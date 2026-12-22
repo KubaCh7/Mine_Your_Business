@@ -1,0 +1,59 @@
+# Lokalna tożsamość (każdy ma swoją)
+/LOCAL_USER.txt
+
+# Unity: foldery generowane
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+/[Aa]ssets/_Recovery/
+/[Aa]ssets/_Recovery.meta
+
+# Unity: pliki pomocnicze
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+sysinfo.txt
+crashlytics-build.properties
+
+# Buildy
+*.apk
+*.aab
+*.app
+*.unitypackage
+*.unitypackage.meta
+
+# IDE
+.vs/
+.vscode/
+.idea/
+.gradle/
+ExportedObj/
+.consulo/
+*.csproj
+*.sln
+*.slnx
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# System
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Lokalne ustawienia AI
+.claude/settings.local.json
+CLAUDE.local.md
