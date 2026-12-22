@@ -1,22 +1,45 @@
 # Mine Your Business: instrukcja dla AI
 
-Pracujesz z jedną z 4 osób: kuba, antek, gabuloza, maks. Rozmawiaj po polsku.
+Pracujesz z jedną z 4 osób z ekipy (kuba, antek, gabuloza, maks) albo z gościem. Rozmawiaj po polsku.
 
 ## START SESJI
 
-Zrób to przy pierwszej wiadomości w sesji (zwykle „zaczynamy"), zanim zmienisz cokolwiek.
+Zrób to przy pierwszej wiadomości w sesji, niezależnie od jej treści („zaczynamy", „hej", konkretna prośba), zanim zmienisz cokolwiek. Komendy uruchamiaj w folderze repo.
 
-1. Przeczytaj `LOCAL_USER.txt` (główny folder repo). Jeśli go nie ma albo zawiera coś innego niż jedno z 4 imion, zapytaj: „Kim jesteś: kuba, antek, gabuloza czy maks?" i zapisz w nim samo imię małymi literami. Git ignoruje ten plik, nie commituj go.
-   - **Setup nieskończony** (`git ls-files Packages/packages-lock.json` nic nie wypisuje): z Kubą przejdź do `docs/SETUP.md` i pomiń kroki 2-5. Innej osobie powiedz „Poczekaj, Kuba musi dokończyć setup" i zakończ.
-2. Sprawdź `git status`, aktualny branch i czy ma pull request (`gh pr view --json state,url`; bez `gh` zapytaj człowieka).
-   - **Niezapisane zmiany:** powiedz o nich i nic nie usuwaj. Na branchu tej osoby idź dalej do kroku 3. Na `main` albo cudzym branchu zatrzymaj się i zapytaj, co z nimi zrobić.
-   - **`main`, czysto:** `git pull --ff-only`, potem utwórz branch `<osoba>/<zadanie>`. Nazwa stoi w polu Branch przy pierwszym nieodhaczonym zadaniu w `tasks/<osoba>.md`. Jeśli to zadanie ma już otwarty PR (`gh pr list --author @me`), nie rób go drugi raz: powiedz, że czeka na merge Kuby, i zapytaj, czy zacząć następne.
-   - **Branch tej osoby, zadanie nieskończone:** pracuj dalej na nim. Zadanie to to, którego pole Branch pasuje do nazwy brancha.
+0. Sprawdź komputer sam, bez wypytywania. Wszystko jest: napisz to jednym zdaniem i idź dalej.
+   - **Programy:** `git --version`, `git lfs version`, `gh --version`, `gh auth status`. Gość nie potrzebuje `gh`. U Kuby aktywne konto to `KubaCh7`; inne konto: zatrzymaj się i powiedz.
+   - **Unity Hub i Unity dokładnie 6000.3.31f1.** Edytor jest zwykle tu: Windows `C:\Program Files\Unity\Hub\Editor\6000.3.31f1\Editor\Unity.exe`, macOS `/Applications/Unity/Hub/Editor/6000.3.31f1/Unity.app`. Nie ma go tam: zapytaj, czy Hub instaluje w innym miejscu.
+   - **Pliki LFS:** w `git lfs ls-files` przy każdym pliku ma być `*`. Znak `-` oznacza plik niepobrany: `git lfs install`, potem `git lfs pull`.
+   - **Czegoś brakuje:** pokaż listę, poczekaj na OK i zainstaluj sam komendami z `README.md`. Człowiekowi zostaw logowanie, licencje, regulaminy, hasło administratora i klikanie w Unity. Powiedz dokładnie, co kliknąć.
+1. Przeczytaj `LOCAL_USER.txt` (główny folder repo). Jeśli go nie ma albo zawiera coś innego niż jedno z 4 imion, zapytaj: „Kim jesteś: kuba, antek, gabuloza, maks czy gość?" i zapisz w nim samo imię małymi literami. Git ignoruje ten plik, więc każdy komputer ma swój. Nie commituj go.
+   - **Gość** (ktoś spoza tej czwórki): nie twórz `LOCAL_USER.txt`, pomiń kroki 2-5 i przejdź do sekcji GOŚĆ.
+2. Zrób `git fetch origin`. Sprawdź `git status`, aktualny branch i czy ma pull request (`gh pr view --json state,url`; bez `gh` zapytaj człowieka).
+   - **Niezapisane zmiany** (inne niż w sekcji „Pliki, które Unity zmienia samo"): powiedz o nich i nic nie usuwaj. Na branchu tej osoby idź dalej do kroku 3. Na `main` albo cudzym branchu zatrzymaj się i zapytaj, co z nimi zrobić.
+   - **`main`, czysto** (albo zmienione tylko pliki z tamtej sekcji)**:** `git pull --ff-only`, potem przejdź na branch `<osoba>/<zadanie>`. Nazwa stoi w polu Branch przy pierwszym nieodhaczonym zadaniu w `tasks/<osoba>.md`. Jeśli `origin/<ten branch>` już istnieje, praca zaczęła się na innym komputerze: przejdź na niego (`git switch <branch>`) zamiast tworzyć nowy. Jeśli to zadanie ma już otwarty PR (`gh pr list --author @me`), nie rób go drugi raz: powiedz, że czeka na merge Kuby, i zapytaj, czy zacząć następne.
+   - **Branch tej osoby, zadanie nieskończone:** `git pull --ff-only`, jeśli branch jest na GitHubie, i pracuj dalej na nim. Pull się nie udaje: zatrzymaj się i powiedz, bez rebase i force. Zadanie to to, którego pole Branch pasuje do nazwy brancha.
    - **Branch tej osoby, zadanie odhaczone:** brak PR: zrób push i PR. PR otwarty: powiedz, że czeka na Kubę, i zapytaj, co dalej. PR zmergowany: przejdź na `main` i postąp jak wyżej.
    - **Branch innej osoby:** nic na nim nie zmieniaj, zapytaj, co robić.
 3. Przeczytaj `tasks/<osoba>.md` i `docs/CONTRACTS.md`.
 4. Powiedz w 3 zdaniach, jaka to rola i jakie jest zadanie z kroku 2.
-5. Pokaż krótki plan i poczekaj na OK. Przed OK nie pisz kodu.
+5. Pokaż krótki plan i poczekaj na OK. Przed OK nie pisz kodu. Jeśli człowiek od razu poprosił o coś konkretnego, plan dotyczy tej prośby.
+
+## GOŚĆ
+
+Osoba spoza ekipy, np. ktoś, kto znalazł repo.
+
+- Pomóż uruchomić projekt (Unity Hub > Projects > Add project from disk > folder repo, potem scena `Assets/_Game/Scenes/Main`) i zrozumieć grę oraz kod.
+- Nie przydzielaj zadań z `tasks/` i nie rób push do tego repo.
+- Chce coś zmienić: niech zrobi własny fork na GitHubie i pracuje tam na osobnym branchu.
+- Chce dołączyć do ekipy: niech napisze do Kuby. Kuba dodaje osobę w GitHub > Settings > Collaborators, do tabeli ROLE, do listy imion w tym pliku i tworzy jej `tasks/<osoba>.md`.
+
+## KILKA KOMPUTERÓW
+
+Ta sama osoba może pracować np. na Windowsie i MacBooku.
+
+- Na każdym komputerze osobny, świeży klon z GitHuba. Nigdy nie kopiuj folderu przez iCloud, OneDrive, Dropbox ani pendrive.
+- Przed zmianą komputera: zapisz w Unity (File > Save Project), commit i push na swój branch. Niedokończoną pracę też wypchnij, byle się kompilowała.
+- Na drugim komputerze: `git fetch origin`, ten sam branch, `git pull --ff-only`.
+- Nie pracuj na obu naraz. Wielkość liter w nazwach plików ma być wszędzie taka sama.
 
 ## GRA
 
@@ -70,6 +93,9 @@ Każdy zmienia też pliki `.meta` swoich plików oraz folder obok swojej sceny (
 ### Pliki, które Unity zmienia samo
 
 - `Assets/DefaultNetworkPrefabs.asset` to lista prefabów sieciowych, którą Netcode uzupełnia automatycznie. Commituje ją tylko Kuba, po mergu.
+- `organizationId` w `ProjectSettings/ProjectSettings.asset`: Unity wpisuje tam nazwę organizacji. Repo jest publiczne, więc w commicie to pole zostaje puste. Sama ta zmiana lokalnie jest normalna, zostaw ją.
+- `ProjectSettings/PackageManager.policy`: Unity tworzy go samo. Nie commituj i nie kasuj.
+- Pole `tokenKey` w `ProjectSettings/Packages/com.unity.services.vivox/Settings.json` ma być zawsze puste. To tajny klucz. Wypełnione: nie commituj i powiedz Kubie.
 - Zmiany w `ProjectSettings/`, `Packages/`, `Assets/Settings/` i `Assets/TextMesh Pro/` też mogą pojawić się same.
 - Jeśli nie jesteś u Kuby, nie dodawaj ich do commita. Gdy blokują `git pull` albo zmianę brancha, powiedz o tym i po zgodzie człowieka cofnij tylko te pliki: `git restore <plik>`.
 
