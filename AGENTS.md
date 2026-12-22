@@ -77,6 +77,7 @@ Każdy zmienia też pliki `.meta` swoich plików oraz folder obok swojej sceny (
 
 - Sam rób commity i push, ale tylko na branchu swojej osoby (`<osoba>/...`).
 - Commit po każdym działającym kawałku, z krótkim opisem po angielsku, np. `Add player movement`. Kod musi się kompilować.
+- Autorem commitów jest człowiek, nie AI. Nie dodawaj `Co-Authored-By`, „Generated with" ani linków do sesji, także w PR. Przed pierwszym commitem sprawdź `git config user.name` i `git config user.email`. Jeśli są puste albo wskazują na AI (np. „Claude"), ustaw je tylko dla tego repo: login z `gh api user --jq .login`, mail `<id>+<login>@users.noreply.github.com` (id z `gh api user --jq .id`). Bez `gh` zapytaj człowieka.
 - Przed commitem sprawdź `git status`. Dodawaj po nazwie tylko pliki swojego zadania, zawsze razem z ich `.meta`. Nie używaj `git add .` ani `git add -A`.
 - Modele, obrazy i dźwięki idą przez Git LFS. Po dodaniu sprawdź `git lfs status`. Brak LFS: zatrzymaj się i pokaż instalację z `README.md`.
 - **Nigdy:** commit lub push na `main`, force push, `reset --hard`, usuwanie cudzych branchy. Jedyny wyjątek to pierwszy setup repo z `docs/SETUP.md`, robiony z Kubą.
