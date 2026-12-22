@@ -3,7 +3,7 @@
 Kooperacyjna gra o górnikach dla 1-4 osób. Kop, uciekaj przed potworem, wyrób normę.
 Ekipa: kuba, antek, gabuloza, maks.
 
-> **Kuba:** projekt Unity nie jest jeszcze dodany. Zacznij od [docs/SETUP.md](docs/SETUP.md).
+> **Kuba:** otwórz projekt pierwszy i sprawdź, czy działa. Instrukcja: [docs/SETUP.md](docs/SETUP.md).
 > **Reszta:** poczekajcie, aż Kuba da znać.
 
 ## Co zrobić raz, na początku
@@ -68,7 +68,7 @@ Nie klonuj do OneDrive, iCloud ani Dropboxa, bo psują projekty Unity.
 ### 5. Zainstaluj Unity
 
 1. Pobierz [Unity Hub](https://unity.com/download) i zaloguj się.
-2. Zainstaluj **dokładnie** wersję zapisaną w `ProjectSettings/ProjectVersion.txt`: Installs > Install Editor. Nie ma jej na liście? Kliknij Archive.
+2. Zainstaluj **dokładnie** wersję **6000.3.31f1**: Installs > Install Editor. Nie ma jej na liście? Kliknij Archive.
 3. Projects > Add > Add project from disk > wybierz folder `Mine_Your_Business`.
 4. Otwórz projekt. Za pierwszym razem trwa to kilka minut.
 

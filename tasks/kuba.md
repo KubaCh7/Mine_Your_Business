@@ -3,8 +3,8 @@
 Rola: sieć, głos, dni, pociąg i składanie wszystkiego w scenie Main. Tylko ty mergujesz PR.
 Foldery: `Assets/_Game/Core`, scena `Main`, `ProjectSettings`, `Packages`, `docs`.
 
-- [ ] **0. Kontrakty w kodzie** (zrób przed zaproszeniem ekipy)
-  - Branch: `kuba/contracts`
+- [ ] **0. Kontrakty w kodzie** (kod już jest, zostało sprawdzenie przy `docs/SETUP.md`)
+  - Branch: `kuba/finish-setup`
   - Cel: typy z `docs/CONTRACTS.md` istnieją jako kod, żeby każdy łączył się z tym samym.
   - Pliki: `Core/Contracts/*.cs`, w tym `PlayerRegistry.cs`
   - Gotowe, gdy: kod się kompiluje i zgadza się z dokumentem.

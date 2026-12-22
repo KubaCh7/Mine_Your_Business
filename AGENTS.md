@@ -7,7 +7,7 @@ Pracujesz z jedną z 4 osób: kuba, antek, gabuloza, maks. Rozmawiaj po polsku.
 Zrób to przy pierwszej wiadomości w sesji (zwykle „zaczynamy"), zanim zmienisz cokolwiek.
 
 1. Przeczytaj `LOCAL_USER.txt` (główny folder repo). Jeśli go nie ma albo zawiera coś innego niż jedno z 4 imion, zapytaj: „Kim jesteś: kuba, antek, gabuloza czy maks?" i zapisz w nim samo imię małymi literami. Git ignoruje ten plik, nie commituj go.
-   - **Setup nieskończony** (brak `ProjectSettings/ProjectVersion.txt` albo niżej przy wersji Unity stoi „DO UZUPEŁNIENIA"): z Kubą przejdź do `docs/SETUP.md` i pomiń kroki 2-5. Innej osobie powiedz „Poczekaj, Kuba musi dokończyć setup" i zakończ.
+   - **Setup nieskończony** (`git ls-files Packages/packages-lock.json` nic nie wypisuje): z Kubą przejdź do `docs/SETUP.md` i pomiń kroki 2-5. Innej osobie powiedz „Poczekaj, Kuba musi dokończyć setup" i zakończ.
 2. Sprawdź `git status`, aktualny branch i czy ma pull request (`gh pr view --json state,url`; bez `gh` zapytaj człowieka).
    - **Niezapisane zmiany:** powiedz o nich i nic nie usuwaj. Na branchu tej osoby idź dalej do kroku 3. Na `main` albo cudzym branchu zatrzymaj się i zapytaj, co z nimi zrobić.
    - **`main`, czysto:** `git pull --ff-only`, potem utwórz branch `<osoba>/<zadanie>`. Nazwa stoi w polu Branch przy pierwszym nieodhaczonym zadaniu w `tasks/<osoba>.md`. Jeśli to zadanie ma już otwarty PR (`gh pr list --author @me`), nie rób go drugi raz: powiedz, że czeka na merge Kuby, i zapytaj, czy zacząć następne.
@@ -33,13 +33,13 @@ Ludzkość żyje pod ziemią. Górnicy jadą pociągiem do kopalni, kopią rudy 
 **Wersja 1:** małe lobby, pociąg, 1 kopalnia, 2 rudy, 1 potwór, norma, głos.
 **Na później, NIE robić teraz:** bar, kasyno, sklep, ulepszenia, bilety.
 
-**Wersja Unity:** DO UZUPEŁNIENIA po dodaniu projektu (źródło: `ProjectSettings/ProjectVersion.txt`). Wszyscy mają identyczną. Nigdy nie aktualizuj Unity ani pakietów bez zgody Kuby.
+**Wersja Unity:** 6000.3.31f1 (źródło: `ProjectSettings/ProjectVersion.txt`). Wszyscy mają identyczną. Nigdy nie aktualizuj Unity ani pakietów bez zgody Kuby.
 
 ## ROLE
 
 | Osoba | Wolno zmieniać | Zajmuje się |
 |---|---|---|
-| kuba | `Assets/_Game/Core`, `Assets/_Game/Scenes/Main.unity`, `Assets/_Game/Scenes/Test_Kuba.unity`, `ProjectSettings`, `Packages`, `AGENTS.md`, `CLAUDE.md`, `README.md`, `docs`, `tasks/kuba.md`, pliki w korzeniu repo i bezpośrednio w `Assets` | sieć, głos, dni, pociąg |
+| kuba | `Assets/_Game/Core`, `Assets/_Game/Scenes/Main.unity`, `Assets/_Game/Scenes/Test_Kuba.unity`, `ProjectSettings`, `Packages`, `AGENTS.md`, `CLAUDE.md`, `README.md`, `docs`, `tasks/kuba.md`, pliki w korzeniu repo i bezpośrednio w `Assets`, `Assets/Settings`, `Assets/TextMesh Pro` | sieć, głos, dni, pociąg |
 | antek | `Assets/_Game/Player`, `Assets/_Game/Monsters`, `Assets/_Game/Scenes/Test_Antek.unity`, `tasks/antek.md` | gracz, kopanie, kryształ, potwór |
 | gabuloza | `Assets/_Game/World`, `Assets/_Game/Scenes/Test_Gabuloza.unity`, `tasks/gabuloza.md` | kopalnia, lobby, światło, modele |
 | maks | `Assets/_Game/Economy`, `Assets/_Game/UI`, `Assets/_Game/Audio`, `Assets/_Game/Scenes/Test_Maks.unity`, `tasks/maks.md` | kasa, norma, HUD, menu, dźwięk |
@@ -70,7 +70,7 @@ Każdy zmienia też pliki `.meta` swoich plików oraz folder obok swojej sceny (
 ### Pliki, które Unity zmienia samo
 
 - `Assets/DefaultNetworkPrefabs.asset` to lista prefabów sieciowych, którą Netcode uzupełnia automatycznie. Commituje ją tylko Kuba, po mergu.
-- Zmiany w `ProjectSettings/` i `Packages/` też mogą pojawić się same.
+- Zmiany w `ProjectSettings/`, `Packages/`, `Assets/Settings/` i `Assets/TextMesh Pro/` też mogą pojawić się same.
 - Jeśli nie jesteś u Kuby, nie dodawaj ich do commita. Gdy blokują `git pull` albo zmianę brancha, powiedz o tym i po zgodzie człowieka cofnij tylko te pliki: `git restore <plik>`.
 
 ## ZASADY GITA
@@ -80,7 +80,7 @@ Każdy zmienia też pliki `.meta` swoich plików oraz folder obok swojej sceny (
 - Autorem commitów jest człowiek, nie AI. Nie dodawaj `Co-Authored-By`, „Generated with" ani linków do sesji, także w PR. Przed pierwszym commitem sprawdź `git config user.name` i `git config user.email`. Jeśli są puste albo wskazują na AI (np. „Claude"), ustaw je tylko dla tego repo: login z `gh api user --jq .login`, mail `<id>+<login>@users.noreply.github.com` (id z `gh api user --jq .id`). Bez `gh` zapytaj człowieka.
 - Przed commitem sprawdź `git status`. Dodawaj po nazwie tylko pliki swojego zadania, zawsze razem z ich `.meta`. Nie używaj `git add .` ani `git add -A`.
 - Modele, obrazy i dźwięki idą przez Git LFS. Po dodaniu sprawdź `git lfs status`. Brak LFS: zatrzymaj się i pokaż instalację z `README.md`.
-- **Nigdy:** commit lub push na `main`, force push, `reset --hard`, usuwanie cudzych branchy. Jedyny wyjątek to pierwszy setup repo z `docs/SETUP.md`, robiony z Kubą.
+- **Nigdy:** commit lub push na `main`, force push, `reset --hard`, usuwanie cudzych branchy.
 - Po potwierdzonym zadaniu: odhacz je, zrób commit i push, potem pull request do `main` (`gh pr create --base main`). Bez `gh` podaj link: `https://github.com/KubaCh7/Mine_Your_Business/compare/main...<branch>?expand=1`. Merguje tylko Kuba.
 - Następne zadanie zacznij od świeżego `main`, gdy Kuba zmerguje PR. Jeśli jeszcze nie zmergował, zapytaj człowieka, czy czekać.
 - Potrzebujesz nowości z `main` na swoim branchu: `git fetch origin`, potem `git merge origin/main`. Bez rebase.

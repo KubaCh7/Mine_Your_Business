@@ -3,7 +3,7 @@
 Foldery nie używają nawzajem swoich klas. Rozmawiają przez typy z `Assets/_Game/Core/Contracts` (namespace `MineYourBusiness.Core`).
 Zmiana kontraktu wymaga zgody Kuby, bo psuje kod innym.
 
-**Stan:** kod kontraktów powstaje w zadaniu 0 z `tasks/kuba.md`, zanim reszta ekipy zacznie. Jeśli na `main` nie ma folderu `Core/Contracts`, nie kopiuj typów do siebie. Rób to, co się bez nich da, i daj znać Kubie.
+**Stan:** kod kontraktów jest w `Assets/_Game/Core/Contracts`. Gdyby różnił się od tego dokumentu, rację ma kod, a różnicę zgłoś Kubie. Systemy, które mają zgłaszać i słuchać zdarzeń, dopiero powstają.
 
 ## Trzy zasady
 
@@ -39,6 +39,7 @@ Zmiana kontraktu wymaga zgody Kuby, bo psuje kod innym.
 
 ```csharp
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
 
@@ -136,6 +137,24 @@ namespace MineYourBusiness.Core
         void ServerTeleport(Vector3 position, Quaternion rotation);
     }
 
+    // Lista graczy na hoście i u klientów. Potwór szuka przez nią celu.
+    public static class PlayerRegistry
+    {
+        private static readonly List<IPlayer> Players = new List<IPlayer>();
+
+        public static IReadOnlyList<IPlayer> All => Players;
+
+        public static void Register(IPlayer player)
+        {
+            if (player != null && !Players.Contains(player)) Players.Add(player);
+        }
+
+        public static void Unregister(IPlayer player) => Players.Remove(player);
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void Reset() => Players.Clear();
+    }
+
     // Obiekt, którego gracz używa klawiszem, np. dźwignia pociągu (Core).
     // Player wykrywa go przed kamerą i prosi hosta, host woła ServerInteract.
     public interface IInteractable
@@ -213,8 +232,6 @@ namespace MineYourBusiness.Core
     }
 }
 ```
-
-`PlayerRegistry` też jest w Core: `Register(IPlayer)`, `Unregister(IPlayer)` i `IReadOnlyList<IPlayer> All`. Potwór szuka przez nią graczy.
 
 ## Rudy
 
