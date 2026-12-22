@@ -666,6 +666,7 @@ Transform:
   m_Children:
   - {fileID: 6625266183786235736}
   - {fileID: 2703552068564815611}
+  - {fileID: 5817007724318185649}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &2414615025162303023
@@ -780,6 +781,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.PlayerLook
   view: {fileID: 5073049597345726775}
   thirdPersonModel: {fileID: 6150904762177241905}
+  firstPerson: {fileID: 3886481104088490205}
 --- !u!114 &2737903566831385823
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -822,7 +824,7 @@ Transform:
   m_GameObject: {fileID: 5073049597345726775}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 1.65, z: 0}
+  m_LocalPosition: {x: 0, y: 1.65, z: 0.092}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1653,3 +1655,80 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1001 &4448211849646394598
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 3564076503927545478}
+    m_Modifications:
+    - target: {fileID: 4650534666625410224, guid: 1ceadd6126bc6b24bb54b7e3cf24d1fd, type: 3}
+      propertyPath: m_Name
+      value: FirstPersonRig
+      objectReference: {fileID: 0}
+    - target: {fileID: 4650534666625410224, guid: 1ceadd6126bc6b24bb54b7e3cf24d1fd, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7854577541408560215, guid: 1ceadd6126bc6b24bb54b7e3cf24d1fd, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7854577541408560215, guid: 1ceadd6126bc6b24bb54b7e3cf24d1fd, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7854577541408560215, guid: 1ceadd6126bc6b24bb54b7e3cf24d1fd, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7854577541408560215, guid: 1ceadd6126bc6b24bb54b7e3cf24d1fd, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7854577541408560215, guid: 1ceadd6126bc6b24bb54b7e3cf24d1fd, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7854577541408560215, guid: 1ceadd6126bc6b24bb54b7e3cf24d1fd, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7854577541408560215, guid: 1ceadd6126bc6b24bb54b7e3cf24d1fd, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7854577541408560215, guid: 1ceadd6126bc6b24bb54b7e3cf24d1fd, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7854577541408560215, guid: 1ceadd6126bc6b24bb54b7e3cf24d1fd, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7854577541408560215, guid: 1ceadd6126bc6b24bb54b7e3cf24d1fd, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 1ceadd6126bc6b24bb54b7e3cf24d1fd, type: 3}
+--- !u!114 &3886481104088490205 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 600303546200304699, guid: 1ceadd6126bc6b24bb54b7e3cf24d1fd, type: 3}
+  m_PrefabInstance: {fileID: 4448211849646394598}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c2bf674641e4754fa0eec7e3a44a25c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.FirstPersonRig
+--- !u!4 &5817007724318185649 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7854577541408560215, guid: 1ceadd6126bc6b24bb54b7e3cf24d1fd, type: 3}
+  m_PrefabInstance: {fileID: 4448211849646394598}
+  m_PrefabAsset: {fileID: 0}

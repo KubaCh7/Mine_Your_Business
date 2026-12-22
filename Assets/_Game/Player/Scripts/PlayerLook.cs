@@ -7,6 +7,7 @@ namespace MineYourBusiness.Player
     {
         [SerializeField] private GameObject view;
         [SerializeField] private GameObject thirdPersonModel;
+        [SerializeField] private FirstPersonRig firstPerson;
 
         private InputAction look, release, capture;
         private float pitch;
@@ -24,10 +25,14 @@ namespace MineYourBusiness.Player
                 capture = controls.FindAction("CaptureCursor", true);
                 pitch = 0f;
                 view.transform.localRotation = Quaternion.identity;
+                if (firstPerson) firstPerson.SetView(view.transform, GetComponent<CharacterController>());
                 SetCapture(true);
             }
-            else if (controlling)
-                SetCapture(false);
+            else
+            {
+                if (firstPerson) firstPerson.gameObject.SetActive(false);
+                if (controlling) SetCapture(false);
+            }
         }
 
         private void SetCapture(bool active)

@@ -1,0 +1,85 @@
+using UnityEngine;
+
+namespace MineYourBusiness.Player
+{
+    // Presentation only. All motion is applied to visual pivots, never to the camera or collider.
+    public sealed class FirstPersonRig : MonoBehaviour
+    {
+        [System.Serializable]
+        private struct Side
+        {
+            public Transform hand, hip, knee, ankle;
+        }
+
+        [SerializeField] private Transform handSpace;
+        [SerializeField] private Side left, right;
+        private Transform eyes;
+        private CharacterController motor;
+        private Vector3 localSpeed;
+        private Quaternion previousView;
+        private Vector2 sway;
+        private float phase, airborne, lift;
+
+        public void SetView(Transform cameraTransform, CharacterController controller)
+        {
+            eyes = cameraTransform;
+            motor = controller;
+            phase = airborne = lift = 0;
+            localSpeed = Vector3.zero;
+            sway = Vector2.zero;
+            previousView = eyes.rotation;
+            gameObject.SetActive(true);
+            LateUpdate();
+        }
+
+        private void LateUpdate()
+        {
+            if (!eyes || !motor) return;
+            float dt = Mathf.Min(.06f, Time.deltaTime);
+            var velocity = transform.InverseTransformDirection(motor.velocity);
+            var planar = new Vector3(velocity.x, 0, velocity.z);
+            localSpeed = Vector3.Lerp(localSpeed, planar, 1f - Mathf.Exp(-15f * dt));
+            float speed = localSpeed.magnitude;
+            float amount = Mathf.Clamp01(speed / 5f);
+            float run = Mathf.InverseLerp(4.2f, 7f, speed);
+            airborne = Mathf.MoveTowards(airborne, motor.isGrounded ? 0f : 1f, 9f * dt);
+            float vertical = motor.isGrounded ? 0f : Mathf.Clamp(velocity.y / 7f, -1, 1);
+            lift = Mathf.Lerp(lift, vertical, 1f - Mathf.Exp(-12f * dt));
+            phase = Mathf.Repeat(phase + dt * Mathf.Min(speed * 2.45f, 14f) * (1f - airborne), 2f * Mathf.PI);
+
+            // Accumulate angular displacement and decay smoothly when the mouse stops.
+            var delta = Quaternion.Inverse(previousView) * eyes.rotation;
+            previousView = eyes.rotation;
+            Vector3 angles = delta.eulerAngles;
+            sway = Vector2.ClampMagnitude(sway * Mathf.Exp(-12f * dt) +
+                new Vector2(-Mathf.DeltaAngle(0f, angles.y), Mathf.DeltaAngle(0f, angles.x)) * .0014f, .022f);
+            handSpace.SetPositionAndRotation(eyes.position, eyes.rotation);
+            float stride = amount * (1f - airborne);
+            float breath = .003f * Mathf.Sin(Time.time * 2.3f) * (1f - amount);
+            Vector3 direction = speed > .001f ? localSpeed / speed : Vector3.zero;
+            Pose(left, -1, direction, stride, run, breath);
+            Pose(right, 1, direction, stride, run, breath);
+        }
+
+        private void Pose(Side side, float sign, Vector3 dir, float stride, float run, float breath)
+        {
+            float swing = sign * Mathf.Sin(phase) * stride;
+            float bend = Mathf.Max(0, sign * Mathf.Cos(phase)) * stride;
+            float reach = swing * (22f + 9f * run);
+            float knee = bend * (23f + 14f * run) + airborne * (23f + 8f * sign);
+            float thigh = -dir.z * reach - knee * .55f;
+            // Limit inward travel so the boots never cross while strafing.
+            float spread = sign * Mathf.Max(-1.5f, sign * dir.x * reach * .42f);
+            side.hip.localRotation = Quaternion.Euler(thigh, 0, spread);
+            side.knee.localRotation = Quaternion.Euler(knee, 0, 0);
+            side.ankle.localRotation = Quaternion.Euler(-thigh - knee, 0, -spread);
+
+            float pump = -swing * (.025f + .038f * run);
+            side.hand.localPosition = new Vector3(
+                sign * (.386f + .012f * run) + sway.x - localSpeed.x * .002f,
+                -.242f + breath + sway.y + pump * .54f - lift * .029f + .014f * airborne,
+                .51f + pump);
+            side.hand.localRotation = Quaternion.Euler(-5f - 6f * lift, -sign * 22f, -sign * (17f + run * 7f));
+        }
+    }
+}
