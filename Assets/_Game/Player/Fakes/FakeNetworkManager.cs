@@ -1,0 +1,94 @@
+using Unity.Netcode;
+using Unity.Netcode.Transports.UTP;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace MineYourBusiness.Player.Fakes
+{
+    // Localhost only. This prefab is used exclusively by Test_Antek.
+    [RequireComponent(typeof(NetworkManager), typeof(UnityTransport))]
+    public sealed class FakeNetworkManager : MonoBehaviour
+    {
+        [SerializeField] private Camera previewCamera;
+        private NetworkManager manager;
+        private string error;
+        private bool waiting;
+        private readonly bool[] slots = new bool[4];
+        private readonly System.Collections.Generic.Dictionary<ulong, int> assigned = new();
+
+        private void Start()
+        {
+            manager = GetComponent<NetworkManager>();
+            GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", 7777, "127.0.0.1");
+            manager.ConnectionApprovalCallback = Approve;
+            manager.OnClientDisconnectCallback += Disconnected;
+        }
+
+        private void Approve(NetworkManager.ConnectionApprovalRequest request,
+            NetworkManager.ConnectionApprovalResponse response)
+        {
+            int index = System.Array.IndexOf(slots, false);
+            response.Approved = index >= 0;
+            if (index < 0) return;
+            slots[index] = true;
+            assigned[request.ClientNetworkId] = index;
+            response.CreatePlayerObject = true;
+            response.Position = new Vector3(index == 0 ? 0f : index == 1 ? 2f : index == 2 ? -2f : 4f, .05f, -7f);
+            response.Rotation = Quaternion.identity;
+        }
+
+        private void Disconnected(ulong id)
+        {
+            if (assigned.Remove(id, out int index)) slots[index] = false;
+            if (!manager.IsServer) error = "Rozłączono. Uruchom hosta i spróbuj ponownie.";
+        }
+
+        private void Update()
+        {
+            bool playing = manager.IsListening && manager.LocalClient?.PlayerObject != null;
+            if (previewCamera && previewCamera.enabled == playing) previewCamera.enabled = !playing;
+            if (playing) waiting = false;
+            if (manager.IsListening || manager.ShutdownInProgress) return;
+            waiting = false;
+            var keyboard = Keyboard.current;
+            if (keyboard == null) return;
+            if (keyboard.hKey.wasPressedThisFrame) Begin(true);
+            else if (keyboard.cKey.wasPressedThisFrame) Begin(false);
+        }
+
+        public void Begin(bool host)
+        {
+            if (manager.IsListening || manager.ShutdownInProgress) return;
+            error = null;
+            waiting = host ? manager.StartHost() : manager.StartClient();
+            if (!waiting) error = "Nie udało się uruchomić połączenia.";
+        }
+
+        private void OnGUI()
+        {
+            if (!manager || (manager.IsListening && manager.LocalClient?.PlayerObject != null)) return;
+            float w = Mathf.Min(460, Screen.width - 20);
+            GUILayout.BeginArea(new Rect((Screen.width-w)/2, Screen.height*.5f-86, w, 185), GUI.skin.window);
+            GUILayout.Label("POLIGON  /  RUCH GRACZA", new GUIStyle(GUI.skin.label)
+                { fontSize = 17, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter });
+            if (waiting || manager.IsListening)
+            {
+                GUILayout.Label("Łączenie z hostem lokalnym...");
+                if (GUILayout.Button("Anuluj")) manager.Shutdown();
+            }
+            else
+            {
+                GUILayout.Space(6);
+                if (GUILayout.Button("Host   [H]     •     Graj sam lub załóż sesję", GUILayout.Height(34))) Begin(true);
+                if (GUILayout.Button("Klient   [C]     •     Dołącz w drugim oknie", GUILayout.Height(32))) Begin(false);
+                GUILayout.Label(error ?? "WASD   •   Shift  bieg   •   Spacja  skok   •   Esc  kursor");
+            }
+            GUILayout.EndArea();
+        }
+
+        private void OnDestroy()
+        {
+            if (manager) manager.OnClientDisconnectCallback -= Disconnected;
+        }
+    }
+}

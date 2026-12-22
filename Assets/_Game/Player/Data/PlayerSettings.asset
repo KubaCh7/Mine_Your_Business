@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5e61aa82a264def45aec6a65aeaa2539, type: 3}
+  m_Name: PlayerSettings
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.PlayerSettings
+  walkSpeed: 4.2
+  sprintSpeed: 7
+  acceleration: 32
+  braking: 42
+  airControl: 9
+  jumpHeight: 1.15
+  gravity: 22
+  terminalSpeed: 35
+  coyoteTime: 0.1
+  jumpBuffer: 0.12
+  degreesPerPixel: 0.115
+  pitchLimit: 85
