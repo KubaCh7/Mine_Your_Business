@@ -8,7 +8,6 @@ namespace MineYourBusiness.Player
         private const float GripDistance = .52f;
         private const float OreRadius = .32f;
         private readonly RaycastHit[] obstacles = new RaycastHit[8];
-        private Vector3 previousPosition, velocity;
         public OreItem Held { get; private set; }
         public bool Holding => Held != null;
         public Vector3 WorldGrip => transform.TransformPoint(0, 1.08f, GripDistance);
@@ -16,8 +15,6 @@ namespace MineYourBusiness.Player
         internal void Attach(OreItem item)
         {
             Held = item;
-            previousPosition = transform.position;
-            velocity = Vector3.zero;
             GetComponent<Pickaxe>().Stow();
         }
 
@@ -26,20 +23,10 @@ namespace MineYourBusiness.Player
             if (Held == item) Held = null;
         }
 
-        private void LateUpdate()
-        {
-            if (!IsServer || IsOwner || !Holding || Time.deltaTime <= 0f) return;
-            // Remote controllers are disabled on the host. Measure their replicated movement.
-            Vector3 step = transform.position - previousPosition;
-            previousPosition = transform.position;
-            velocity = step.sqrMagnitude > 1f ? Vector3.zero :
-                Vector3.Lerp(velocity, step / Time.deltaTime, 1f - Mathf.Exp(-24f * Time.deltaTime));
-        }
-
         public override void OnNetworkDespawn()
         {
             if (Holding && Held.IsServer && Held.IsSpawned && !NetworkManager.ShutdownInProgress)
-                Held.ServerRelease(ReleasePoint(), transform.rotation, Vector3.zero);
+                Held.ServerRelease(ReleasePoint(), transform.rotation, hover: false);
             Held = null;
         }
 
@@ -63,8 +50,7 @@ namespace MineYourBusiness.Player
         internal void ServerDrop()
         {
             if (!IsServer || !Holding) return;
-            Held.ServerRelease(ReleasePoint(), transform.rotation,
-                GetComponent<PlayerMovement>().ReleaseVelocity(velocity));
+            Held.ServerRelease(ReleasePoint(), transform.rotation, hover: true);
         }
     }
 }

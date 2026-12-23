@@ -17,9 +17,11 @@ namespace MineYourBusiness.Player
         private Rigidbody body;
         private Collider shape;
         private CharacterController formerOwner;
+        private const double HoverSeconds = 1.0;
+        private double fallAt;
         private bool awaitingImpact;
         private float releaseBlend;
-        private Vector3 gripOffset, gripScale;
+        private Vector3 gripPosition, gripScale;
         private Quaternion gripRotation;
 
         public int OreTypeId => oreTypeId;
@@ -43,6 +45,7 @@ namespace MineYourBusiness.Player
         {
             carrierId.OnValueChanged -= ChangeCarrier;
             RestoreCollision();
+            fallAt = 0;
             awaitingImpact = false;
             releaseBlend = 0f;
             if (carrier) carrier.Detach(this);
@@ -52,6 +55,7 @@ namespace MineYourBusiness.Player
         private void ChangeCarrier(ulong previous, ulong next)
         {
             RestoreCollision();
+            fallAt = 0;
             releaseBlend = 0f;
             awaitingImpact = false;
             if (carrier)
@@ -59,7 +63,7 @@ namespace MineYourBusiness.Player
                 if (!IsCarried && carrier.IsOwner)
                 {
                     formerOwner = carrier.GetComponent<CharacterController>();
-                    gripOffset = formerOwner.transform.InverseTransformPoint(Visual.position);
+                    gripPosition = Visual.position;
                     gripRotation = Visual.rotation;
                     gripScale = Visual.localScale;
                     releaseBlend = 1f;
@@ -100,13 +104,13 @@ namespace MineYourBusiness.Player
                 }
                 return;
             }
-            // Ease the small first-person mesh into the real falling body without moving physics.
+            // Ease the small first-person mesh into the released body without moving physics.
             if (releaseBlend > 0f)
             {
                 releaseBlend = Mathf.MoveTowards(releaseBlend, 0f, Time.deltaTime / .12f);
                 float t = Mathf.SmoothStep(0f, 1f, releaseBlend);
                 Visual.SetPositionAndRotation(
-                    Vector3.Lerp(transform.position, formerOwner.transform.TransformPoint(gripOffset), t),
+                    Vector3.Lerp(transform.position, gripPosition, t),
                     Quaternion.Slerp(transform.rotation, gripRotation, t));
                 Visual.localScale = Vector3.Lerp(Vector3.one, gripScale, t);
             }
@@ -136,7 +140,7 @@ namespace MineYourBusiness.Player
                 !client.PlayerObject || !client.PlayerObject.TryGetComponent<PlayerCarry>(out var player)
                 || player.Holding) return;
 
-            body.linearVelocity = body.angularVelocity = Vector3.zero;
+            if (!body.isKinematic) body.linearVelocity = body.angularVelocity = Vector3.zero;
             lastCarrier.Value = clientId;
             carrierId.Value = player.NetworkObjectId;
             PickupRpc(transform.position);
@@ -152,10 +156,24 @@ namespace MineYourBusiness.Player
             body.angularVelocity = new Vector3(3.2f, 1.7f, -2.6f);
         }
 
-        internal void ServerRelease(Vector3 position, Quaternion rotation, Vector3 velocity)
+        internal void ServerRelease(Vector3 position, Quaternion rotation, bool hover)
         {
             if (!IsServer || !IsSpawned || !IsCarried) return;
-            Place(position, rotation, velocity);
+            Place(position, rotation);
+            awaitingImpact = !hover;
+            if (!hover) return;
+
+            // The ore is already free to pick up. Only the host controls when gravity starts.
+            body.isKinematic = true;
+            fallAt = Time.timeAsDouble + HoverSeconds;
+        }
+
+        private void FixedUpdate()
+        {
+            if (fallAt == 0 || !IsServer || !IsSpawned || Time.fixedTimeAsDouble < fallAt) return;
+            fallAt = 0;
+            body.isKinematic = false;
+            body.WakeUp();
             awaitingImpact = true;
         }
 
@@ -177,16 +195,18 @@ namespace MineYourBusiness.Player
         {
             if (!IsServer || !IsSpawned) return;
             awaitingImpact = false;
-            Place(position, body.rotation, Vector3.zero);
+            Place(position, body.rotation);
         }
 
-        private void Place(Vector3 position, Quaternion rotation, Vector3 velocity)
+        private void Place(Vector3 position, Quaternion rotation)
         {
+            fallAt = 0;
             carrierId.Value = Free;
+            body.isKinematic = false;
             body.position = position;
             body.rotation = rotation;
             GetComponent<NetworkTransform>().Teleport(position, rotation, transform.localScale);
-            body.linearVelocity = velocity;
+            body.linearVelocity = Vector3.zero;
             body.angularVelocity = Vector3.zero;
             body.WakeUp();
         }
