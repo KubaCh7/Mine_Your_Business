@@ -33,11 +33,14 @@ namespace MineYourBusiness.Player
         public bool CanPickUp => IsSpawned && !IsCarried && grounded.Value;
         public ulong LastCarrierId => lastCarrier.Value;
         internal Transform Visual => model.transform;
+        internal HeavyCrystal Heavy { get; private set; }
+        internal PlayerCarry Carrier => carrier;
 
         private void Awake()
         {
             body = GetComponent<Rigidbody>();
             shape = GetComponent<Collider>();
+            Heavy = GetComponent<HeavyCrystal>();
         }
 
         public override void OnNetworkSpawn()
@@ -72,12 +75,13 @@ namespace MineYourBusiness.Player
                     gripPosition = Visual.position;
                     gripRotation = Visual.rotation;
                     gripScale = Visual.localScale;
-                    releaseBlend = 1f;
+                    releaseBlend = Heavy ? 0f : 1f;
                 }
                 carrier.Detach(this);
             }
             carrier = null;
-            shape.enabled = !IsCarried;
+            if (Heavy) shape.isTrigger = IsCarried;
+            else shape.enabled = !IsCarried;
             // Hands can be closer than the player's collision radius, especially at a wall.
             if (formerOwner && formerOwner.enabled) Physics.IgnoreCollision(shape, formerOwner);
             if (IsServer) body.isKinematic = IsCarried;
@@ -141,7 +145,7 @@ namespace MineYourBusiness.Player
                 return;
             }
             if (!carrier) ResolveCarrier();
-            if (IsServer && carrier) body.position = carrier.WorldGrip;
+            if (IsServer && carrier && !Heavy) body.position = carrier.WorldGrip;
         }
 
         private void ClearSupport()
@@ -177,16 +181,27 @@ namespace MineYourBusiness.Player
 
         public void ServerInteract(ulong clientId)
         {
-            if (!IsServer || !CanPickUp || !HasSupport() ||
+            if (!IsServer || !IsSpawned ||
                 !NetworkManager.ConnectedClients.TryGetValue(clientId, out var client) ||
                 !client.PlayerObject || !client.PlayerObject.TryGetComponent<PlayerCarry>(out var player)
                 || player.Holding) return;
 
+            if (Heavy && IsCarried)
+            {
+                if (Heavy.TryJoin(player)) PickupRpc(transform.position);
+                return;
+            }
+            if (!CanPickUp || !HasSupport()) return;
             ClearSupport();
             body.linearVelocity = body.angularVelocity = Vector3.zero;
-            lastCarrier.Value = clientId;
-            carrierId.Value = player.NetworkObjectId;
+            SetCarrier(player);
             PickupRpc(transform.position);
+        }
+
+        internal void SetCarrier(PlayerCarry player)
+        {
+            lastCarrier.Value = player.OwnerClientId;
+            carrierId.Value = player.NetworkObjectId;
         }
 
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
@@ -256,6 +271,7 @@ namespace MineYourBusiness.Player
 
         private void Place(Vector3 position, Quaternion rotation)
         {
+            if (Heavy) Heavy.ClearPartner();
             ClearSupport();
             fallAt = 0;
             carrierId.Value = Free;

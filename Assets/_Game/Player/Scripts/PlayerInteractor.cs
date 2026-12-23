@@ -22,7 +22,7 @@ namespace MineYourBusiness.Player
             if (!IsSpawned || !IsOwner || !active) return;
             if (carry.Holding)
             {
-                prompt = "Upuść rudę";
+                prompt = carry.Heavy ? (carry.Dragging ? "Puść  •  1/2" : "Puść  •  2/2") : "Upuść rudę";
                 if (pressed) DropRpc(carry.Held.NetworkObjectId, eyes.localRotation, carry.ViewGrip);
                 return;
             }
@@ -30,8 +30,9 @@ namespace MineYourBusiness.Player
             var target = Target(eyes.forward);
             if (!target) return;
             bool isOre = target.TryGetComponent<OreItem>(out var ore);
-            if (isOre && !ore.CanPickUp) return;
-            prompt = isOre ? "Podnieś rudę" : "Użyj";
+            bool join = isOre && ore.Heavy && ore.IsCarried && !ore.Heavy.Paired;
+            if (isOre && !ore.CanPickUp && !join) return;
+            prompt = join ? "Pomóż nieść" : isOre && ore.Heavy ? "Ciągnij  •  0/2" : isOre ? "Podnieś rudę" : "Użyj";
             if (pressed) InteractRpc(target.NetworkObjectId, eyes.forward);
         }
 
@@ -39,12 +40,13 @@ namespace MineYourBusiness.Player
         {
             var origin = eyes.position;
             int count = Physics.SphereCastNonAlloc(origin, .095f, direction, hits, settings.reach,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
             if (count == hits.Length) return null;
             RaycastHit hit = default;
             for (int i = 0; i < count; i++)
             {
-                if (hits[i].collider.transform.IsChildOf(transform)) continue;
+                if (hits[i].collider is CharacterController || hits[i].collider.transform.IsChildOf(transform)) continue;
+                if (hits[i].collider.isTrigger && !hits[i].collider.GetComponent<HeavyCrystal>()) continue;
                 if (!hit.collider || hits[i].distance < hit.distance) hit = hits[i];
             }
             if (!hit.collider) return null;
@@ -58,6 +60,7 @@ namespace MineYourBusiness.Player
             for (int i = 0; i < count; i++)
             {
                 var obstacle = hits[i].collider;
+                if (obstacle is CharacterController) continue;
                 if (!obstacle.transform.IsChildOf(transform) &&
                     obstacle.GetComponentInParent<NetworkObject>() != target) return null;
             }

@@ -65,7 +65,7 @@ namespace MineYourBusiness.Player
             bool accept = view.ReadLook(settings);
             Vector2 input = accept ? move.ReadValue<Vector2>() : Vector2.zero;
             if (accept && jump.WasPressedThisFrame()) pendingJump = settings.jumpBuffer + Time.deltaTime;
-            if (!accept) pendingJump = 0;
+            if (!accept || carry.Dragging) pendingJump = 0;
             float dt = Mathf.Min(Time.deltaTime, .1f);
             // Bound displacement on slow frames, especially on stairs.
             Vector3 start = transform.position;
@@ -83,7 +83,8 @@ namespace MineYourBusiness.Player
         {
             bool grounded = body.isGrounded && verticalSpeed <= 0f;
             float speed = running ? settings.sprintSpeed : settings.walkSpeed;
-            if (carry.Holding) speed *= settings.oreSpeedMultiplier;
+            if (carry.Dragging) speed *= carry.Heavy.DragSpeed;
+            else if (carry.Holding) speed *= settings.oreSpeedMultiplier;
             input = Vector2.ClampMagnitude(input, 1f);
             Vector3 desired = (transform.right * input.x + transform.forward * input.y) * speed;
             float rate = grounded ? (input.sqrMagnitude > 0 ? settings.acceleration : settings.braking)

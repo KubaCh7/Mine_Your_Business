@@ -124,3 +124,4 @@ MonoBehaviour:
   rockfall: {fileID: 8300000, guid: f44e699fe63eff84fb3c03485726f1af, type: 3}
   depositPrefab: {fileID: 7394489636559453480, guid: a4dc930ca441b3446b2a6ee227c18e5c, type: 3}
   orePrefab: {fileID: 6051538332853428047, guid: 551f393b537681d43a0abb9482743b92, type: 3}
+  heavyPrefab: {fileID: 6051538332853428047, guid: 4b6eff02ddd0e2a408e70e07ed7d5acb, type: 3}

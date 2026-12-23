@@ -12,6 +12,8 @@ namespace MineYourBusiness.Player
         internal Vector3 ViewGrip { get; set; }
         public OreItem Held { get; private set; }
         public bool Holding => Held != null;
+        internal HeavyCrystal Heavy => Holding ? Held.Heavy : null;
+        internal bool Dragging => Heavy && !Heavy.Paired;
         public Vector3 WorldGrip => transform.TransformPoint(0, 1.08f, GripDistance);
 
         internal void Attach(OreItem item)
@@ -29,7 +31,10 @@ namespace MineYourBusiness.Player
         public override void OnNetworkDespawn()
         {
             if (Holding && Held.IsServer && Held.IsSpawned && !NetworkManager.ShutdownInProgress)
-                Held.ServerRelease(ReleasePoint(WorldGrip, 1.08f), transform.rotation, hover: false);
+            {
+                if (Heavy) Heavy.Leave(this, false);
+                else Held.ServerRelease(ReleasePoint(WorldGrip, 1.08f), transform.rotation, hover: false);
+            }
             Held = null;
         }
 
@@ -55,6 +60,11 @@ namespace MineYourBusiness.Player
         internal void ServerDrop(Transform eyes, Quaternion view, Vector3 grip)
         {
             if (!IsServer || !Holding) return;
+            if (Heavy)
+            {
+                Heavy.Leave(this, true);
+                return;
+            }
             // Keep the release within arm's reach. The host owns the position and wall sweep.
             if (!Mathf.Approximately(Quaternion.Dot(view, view), 1f)
                 || !((view * Vector3.forward).z >= 0f)

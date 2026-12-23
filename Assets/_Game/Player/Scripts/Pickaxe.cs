@@ -157,6 +157,15 @@ namespace MineYourBusiness.Player
                 worldTool.gameObject.SetActive(!carry.Holding);
             if (carry.Holding)
             {
+                if (carry.Heavy)
+                {
+                    var reach = transform.InverseTransformPoint(carry.Held.transform.position);
+                    shoulder.localRotation = Quaternion.FromToRotation(Vector3.down,
+                        reach - new Vector3(.10f, 1.31f, 0));
+                    var joint = new Vector3(-.335f, 1.31f, 0);
+                    SetLeftArm(joint + Vector3.ClampMagnitude(reach - Vector3.right * .25f - joint, .74f));
+                    return;
+                }
                 shoulder.localRotation = Quaternion.Euler(-68, 0, -9);
                 SetLeftArm(new Vector3(-.235f, 1.09f, .52f));
                 var ore = carry.Held.Visual;

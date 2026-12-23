@@ -69,7 +69,17 @@ namespace MineYourBusiness.Player
             var rightElbow = new Vector3(.59f, -.395f, .12f);
             bool carrying = carry && carry.Holding;
             if (tool && tool.gameObject.activeSelf == carrying) tool.gameObject.SetActive(!carrying);
-            if (carrying)
+            if (carrying && carry.Heavy)
+            {
+                pickup = 1f;
+                var target = eyes.InverseTransformPoint(carry.Held.transform.position);
+                float depth = Mathf.Max(.65f, target.z);
+                var center = new Vector3(Mathf.Clamp(target.x / depth, -.38f, .38f),
+                    Mathf.Clamp(target.y / depth, -.52f, .12f), 1f) * .6f;
+                Cradle(left.hand, -1, center + Vector3.left * .08f);
+                Cradle(right.hand, 1, center + Vector3.right * .08f);
+            }
+            else if (carrying)
             {
                 pickup = Mathf.MoveTowards(pickup, 1f, dt * 5.5f);
                 float rise = Mathf.SmoothStep(0f, 1f, pickup);
