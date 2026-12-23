@@ -11,6 +11,7 @@ namespace MineYourBusiness.Player
         private const ulong Free = ulong.MaxValue;
         [SerializeField, Min(1)] private int oreTypeId = 1;
         [SerializeField] private MeshRenderer model;
+        [SerializeField] private AudioClip impactClip;
         private readonly NetworkVariable<ulong> carrierId = new(Free);
         private readonly NetworkVariable<ulong> lastCarrier = new(Free);
         private PlayerCarry carrier;
@@ -184,11 +185,32 @@ namespace MineYourBusiness.Player
             var contact = collision.GetContact(0);
             // Speculative contacts can start just above a surface.
             var point = contact.point - contact.normal * Mathf.Max(0f, contact.separation);
+            float speed = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, contact.normal));
+            ImpactRpc(point, Mathf.InverseLerp(1f, 8f, speed));
             GameEvents.RaiseNoiseMade(new NoiseInfo
             {
                 Kind = NoiseKind.ItemDrop, Position = point,
                 Radius = 4f, SourceClientId = LastCarrierId
             });
+        }
+
+        [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+        private void ImpactRpc(Vector3 point, float strength)
+        {
+            if (!impactClip) return;
+            // Keep the tail at the contact point even if the ore is picked up immediately.
+            var source = new GameObject("Ore impact").AddComponent<AudioSource>();
+            source.transform.position = point;
+            source.clip = impactClip;
+            source.spatialBlend = .85f;
+            source.dopplerLevel = 0f;
+            source.minDistance = 2f;
+            source.maxDistance = 15f;
+            source.rolloffMode = AudioRolloffMode.Linear;
+            source.volume = Mathf.Lerp(.38f, 1f, strength);
+            source.pitch = Mathf.Lerp(1.03f, .87f, strength);
+            source.Play();
+            Destroy(source.gameObject, impactClip.length / source.pitch + .1f);
         }
 
         public void ServerTeleport(Vector3 position)

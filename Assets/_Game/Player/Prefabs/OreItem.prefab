@@ -265,6 +265,7 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   oreTypeId: 1
   model: {fileID: 1883795458306113825}
+  impactClip: {fileID: 8300000, guid: ef01ae1dd78b2ad40a5f079364c7bf6b, type: 3}
 --- !u!64 &1827344947338807895
 MeshCollider:
   m_ObjectHideFlags: 0
