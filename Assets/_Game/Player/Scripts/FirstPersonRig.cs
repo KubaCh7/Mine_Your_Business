@@ -16,6 +16,8 @@ namespace MineYourBusiness.Player
         [SerializeField] private Transform tool;
         private Transform eyes;
         private Pickaxe pickaxe;
+        private PlayerCarry carry;
+        private float pickup;
         private CharacterController motor;
         private Vector3 localSpeed;
         private Quaternion previousView;
@@ -27,6 +29,7 @@ namespace MineYourBusiness.Player
             eyes = cameraTransform;
             motor = controller;
             pickaxe = controller.GetComponent<Pickaxe>();
+            carry = controller.GetComponent<PlayerCarry>();
             phase = airborne = lift = 0;
             localSpeed = Vector3.zero;
             sway = Vector2.zero;
@@ -64,10 +67,42 @@ namespace MineYourBusiness.Player
             Pose(right, 1, direction, stride, run, breath);
             var leftElbow = new Vector3(-.59f, -.395f, .12f);
             var rightElbow = new Vector3(.59f, -.395f, .12f);
-            if (pickaxe && tool)
-                pickaxe.Pose(right.hand, left.hand, tool, ref rightElbow, ref leftElbow);
+            bool carrying = carry && carry.Holding;
+            if (tool && tool.gameObject.activeSelf == carrying) tool.gameObject.SetActive(!carrying);
+            if (carrying)
+            {
+                pickup = Mathf.MoveTowards(pickup, 1f, dt * 5.5f);
+                float rise = Mathf.SmoothStep(0f, 1f, pickup);
+                var center = new Vector3(sway.x + .012f * stride * Mathf.Sin(phase),
+                    -.235f + breath + sway.y + .012f * stride * Mathf.Sin(phase * 2f)
+                    - .016f * lift - .24f * (1f - rise), .605f);
+                var ore = carry.Held.Visual;
+                ore.SetPositionAndRotation(handSpace.TransformPoint(center),
+                    handSpace.rotation * Quaternion.Euler(12, -22, 4));
+                ore.localScale = Vector3.one * (.70f * handSpace.lossyScale.x);
+                Cradle(left.hand, -1, center);
+                Cradle(right.hand, 1, center);
+            }
+            else
+            {
+                if (pickaxe && tool)
+                    pickaxe.Pose(right.hand, left.hand, tool, ref rightElbow, ref leftElbow);
+                if (pickup > 0f)
+                {
+                    pickup = Mathf.MoveTowards(pickup, 0f, dt * 6f);
+                    var lower = Vector3.down * (.32f * Mathf.SmoothStep(0f, 1f, pickup));
+                    right.hand.localPosition += lower;
+                    left.hand.localPosition += lower * .65f;
+                }
+            }
             AlignSleeve(left, leftElbow);
             AlignSleeve(right, rightElbow);
+        }
+
+        private static void Cradle(Transform hand, float sign, Vector3 center)
+        {
+            hand.localPosition = center + new Vector3(.187f * sign, -.039f, -.057f);
+            hand.localRotation = Quaternion.Euler(-15f, -sign * 23f, -sign * 106f);
         }
 
         // Separate wrist and elbow directions keep both sleeves connected through the overhead arc.

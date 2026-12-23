@@ -645,6 +645,8 @@ GameObject:
   - component: {fileID: 8588765849806566749}
   - component: {fileID: 2737903566831385823}
   - component: {fileID: 6071928940206082721}
+  - component: {fileID: 6368212632400947096}
+  - component: {fileID: 6814768507344922643}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -819,6 +821,34 @@ MonoBehaviour:
   worldTool: {fileID: 390215628434904012}
   leftSleeve: {fileID: 2422745579342604003}
   leftGlove: {fileID: 4271221710062901742}
+--- !u!114 &6368212632400947096
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4525553092613477521}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6881647b726bd3f478d25d843308ba20, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.PlayerCarry
+  ShowTopMostFoldoutHeaderGroup: 1
+--- !u!114 &6814768507344922643
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4525553092613477521}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8ef4c8510fd3e98439528e3f4a8655e4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.PlayerInteractor
+  ShowTopMostFoldoutHeaderGroup: 1
+  eyes: {fileID: 6625266183786235736}
+  settings: {fileID: 11400000, guid: 26301795edfa3a6409c54d1df79bb34f, type: 2}
 --- !u!1 &5073049597345726775
 GameObject:
   m_ObjectHideFlags: 0

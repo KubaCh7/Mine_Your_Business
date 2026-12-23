@@ -20,6 +20,18 @@ namespace MineYourBusiness.Player
         private bool struck, aiming;
         private double lastStart;
         private bool pending;
+        private PlayerCarry carry;
+
+        private void Awake() => carry = GetComponent<PlayerCarry>();
+
+        public void Stow()
+        {
+            phase = 1f;
+            struck = true;
+            pending = aiming = held = repeating = false;
+            gripAmount = 0f;
+            contact = ContactKind.Miss;
+        }
 
         public override void OnNetworkSpawn()
         {
@@ -40,7 +52,7 @@ namespace MineYourBusiness.Player
         // Called after movement and mouse look so a hit uses this frame's aim.
         public void TickOwner(bool active, bool pressed, bool down)
         {
-            if (!IsSpawned || !IsOwner) return;
+            if (!IsSpawned || !IsOwner || carry.Holding) return;
             aiming = active && Trace(eyes.position, eyes.forward, out var aim)
                      && aim.collider.GetComponentInParent<OreDeposit>();
             if (!active) struck = true;
@@ -78,6 +90,7 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void StartSwingRpc()
         {
+            if (carry.Holding) return;
             double now = Time.timeAsDouble;
             if (now - lastStart < settings.swingSeconds * .9f) return;
             lastStart = now;
@@ -96,7 +109,7 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void StrikeRpc(Vector3 direction)
         {
-            if (!pending) return;
+            if (!pending || carry.Holding) return;
             pending = false;
             double elapsed = Time.timeAsDouble - lastStart;
             if (elapsed < settings.swingSeconds * .18f || elapsed > settings.swingSeconds ||
@@ -140,6 +153,17 @@ namespace MineYourBusiness.Player
         private void LateUpdate()
         {
             if (!IsSpawned || IsOwner) return;
+            if (worldTool.gameObject.activeSelf == carry.Holding)
+                worldTool.gameObject.SetActive(!carry.Holding);
+            if (carry.Holding)
+            {
+                shoulder.localRotation = Quaternion.Euler(-68, 0, -9);
+                SetLeftArm(new Vector3(-.235f, 1.09f, .52f));
+                var ore = carry.Held.Visual;
+                ore.SetPositionAndRotation(carry.WorldGrip, transform.rotation);
+                ore.localScale = Vector3.one;
+                return;
+            }
             phase = Mathf.Min(1f, phase + Time.deltaTime / settings.swingSeconds);
             // Keep the off hand on the handle between consecutive network swings.
             UpdateGrip(phase < 1f);
@@ -154,6 +178,11 @@ namespace MineYourBusiness.Player
             var model = shoulder.parent;
             var target = model.InverseTransformPoint(worldTool.TransformPoint(Vector3.up * .19f));
             var palm = Vector3.Lerp(new Vector3(-.335f, .71f, 0), target, grip);
+            SetLeftArm(palm);
+        }
+
+        private void SetLeftArm(Vector3 palm)
+        {
             var joint = new Vector3(-.335f, 1.31f, 0);
             leftGlove.localPosition = palm;
             leftSleeve.localPosition = (joint + palm) * .5f;

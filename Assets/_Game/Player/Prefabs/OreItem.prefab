@@ -264,6 +264,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.OreItem
   ShowTopMostFoldoutHeaderGroup: 1
   oreTypeId: 1
+  model: {fileID: 1883795458306113825}
 --- !u!64 &1827344947338807895
 MeshCollider:
   m_ObjectHideFlags: 0

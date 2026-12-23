@@ -134,7 +134,7 @@ namespace MineYourBusiness.Player.Fakes
                 if (GUILayout.Button("Host   [H]     •     Graj sam lub załóż sesję", GUILayout.Height(34))) Begin(true);
                 if (GUILayout.Button("Klient   [C]     •     Dołącz w drugim oknie", GUILayout.Height(32))) Begin(false);
                 GUILayout.Label(error ?? "WASD  •  Shift  bieg  •  Spacja  skok  •  Esc  kursor");
-                GUILayout.Label("LPM  •  uderz raz lub przytrzymaj, żeby kopać");
+                GUILayout.Label("LPM  •  kop lub przytrzymaj     E  •  podnieś / odłóż rudę");
             }
             GUILayout.EndArea();
         }
