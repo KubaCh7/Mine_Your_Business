@@ -22,6 +22,8 @@ MonoBehaviour:
   terminalSpeed: 35
   coyoteTime: 0.1
   jumpBuffer: 0.12
+  oreSpeedMultiplier: 0.75
+  oreJumpHeightMultiplier: 0.65
   degreesPerPixel: 0.115
   pitchLimit: 85
   cameraMotion: 1.18

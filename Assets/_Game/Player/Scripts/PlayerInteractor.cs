@@ -29,7 +29,9 @@ namespace MineYourBusiness.Player
 
             var target = Target(eyes.forward);
             if (!target) return;
-            prompt = target.TryGetComponent<OreItem>(out _) ? "Podnieś rudę" : "Użyj";
+            bool isOre = target.TryGetComponent<OreItem>(out var ore);
+            if (isOre && !ore.CanPickUp) return;
+            prompt = isOre ? "Podnieś rudę" : "Użyj";
             if (pressed) InteractRpc(target.NetworkObjectId, eyes.forward);
         }
 

@@ -14,6 +14,7 @@ namespace MineYourBusiness.Player
         private InputActionMap actions;
         private InputAction move, sprint, jump, mine, interact;
         private PlayerInteractor interactor;
+        private PlayerCarry carry;
         private Pickaxe pickaxe;
         private Vector3 planarVelocity;
         private float verticalSpeed, grace, pendingJump;
@@ -24,6 +25,7 @@ namespace MineYourBusiness.Player
             view = GetComponent<PlayerLook>();
             pickaxe = GetComponent<Pickaxe>();
             interactor = GetComponent<PlayerInteractor>();
+            carry = GetComponent<PlayerCarry>();
             body.enabled = false;
         }
 
@@ -81,6 +83,7 @@ namespace MineYourBusiness.Player
         {
             bool grounded = body.isGrounded && verticalSpeed <= 0f;
             float speed = running ? settings.sprintSpeed : settings.walkSpeed;
+            if (carry.Holding) speed *= settings.oreSpeedMultiplier;
             input = Vector2.ClampMagnitude(input, 1f);
             Vector3 desired = (transform.right * input.x + transform.forward * input.y) * speed;
             float rate = grounded ? (input.sqrMagnitude > 0 ? settings.acceleration : settings.braking)
@@ -89,7 +92,8 @@ namespace MineYourBusiness.Player
             if (grounded) grace = settings.coyoteTime;
             if (pendingJump > 0 && (grounded || grace > 0))
             {
-                verticalSpeed = Mathf.Sqrt(2f * settings.gravity * settings.jumpHeight);
+                float height = settings.jumpHeight * (carry.Holding ? settings.oreJumpHeightMultiplier : 1f);
+                verticalSpeed = Mathf.Sqrt(2f * settings.gravity * height);
                 grace = pendingJump = 0;
                 grounded = false;
             }

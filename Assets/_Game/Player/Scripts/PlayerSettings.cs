@@ -19,6 +19,10 @@ namespace MineYourBusiness.Player
         [Range(0, .25f)] public float coyoteTime = .10f;
         [Range(0, .25f)] public float jumpBuffer = .12f;
 
+        [Header("Carrying ore")]
+        [Range(.1f, 1f)] public float oreSpeedMultiplier = .75f;
+        [Range(.1f, 1f)] public float oreJumpHeightMultiplier = .65f;
+
         [Header("First person")]
         [Range(.01f, .5f)] public float degreesPerPixel = .115f;
         [Range(45f, 89f)] public float pitchLimit = 85f;

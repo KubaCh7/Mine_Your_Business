@@ -14,6 +14,9 @@ namespace MineYourBusiness.Player
         [SerializeField] private OreImpact impactEffect;
         private readonly NetworkVariable<ulong> carrierId = new(Free);
         private readonly NetworkVariable<ulong> lastCarrier = new(Free);
+        private readonly NetworkVariable<bool> grounded = new();
+        private double supportTime = double.NegativeInfinity;
+        private Collider support;
         private PlayerCarry carrier;
         private Rigidbody body;
         private Collider shape;
@@ -27,6 +30,7 @@ namespace MineYourBusiness.Player
 
         public int OreTypeId => oreTypeId;
         public bool IsCarried => carrierId.Value != Free;
+        public bool CanPickUp => IsSpawned && !IsCarried && grounded.Value;
         public ulong LastCarrierId => lastCarrier.Value;
         internal Transform Visual => model.transform;
 
@@ -38,6 +42,7 @@ namespace MineYourBusiness.Player
 
         public override void OnNetworkSpawn()
         {
+            if (IsServer) ClearSupport();
             carrierId.OnValueChanged += ChangeCarrier;
             ChangeCarrier(Free, carrierId.Value);
         }
@@ -129,19 +134,56 @@ namespace MineYourBusiness.Player
 
         private void Update()
         {
-            if (!IsSpawned || !IsCarried) return;
+            if (!IsSpawned) return;
+            if (!IsCarried)
+            {
+                if (IsServer) grounded.Value = HasSupport();
+                return;
+            }
             if (!carrier) ResolveCarrier();
             if (IsServer && carrier) body.position = carrier.WorldGrip;
         }
 
+        private void ClearSupport()
+        {
+            support = null;
+            supportTime = double.NegativeInfinity;
+            grounded.Value = false;
+        }
+
+        private bool HasSupport()
+        {
+            // Sleeping bodies stop receiving collision callbacks until they wake.
+            return !body.isKinematic && support && support.enabled && support.gameObject.activeInHierarchy
+                && (body.IsSleeping() || supportTime == Time.fixedTimeAsDouble)
+                && Mathf.Abs(body.linearVelocity.y) < .6f;
+        }
+
+        private void OnCollisionStay(Collision collision) => RecordSupport(collision);
+
+        private void RecordSupport(Collision collision)
+        {
+            if (!IsSpawned || !IsServer || body.isKinematic || collision.collider is CharacterController) return;
+            for (int i = 0; i < collision.contactCount; i++)
+            {
+                var contact = collision.GetContact(i);
+                // Ignore walls, ceilings and speculative contacts above the ground.
+                if (contact.normal.y < .55f || contact.separation > .02f) continue;
+                support = collision.collider;
+                supportTime = Time.fixedTimeAsDouble;
+                return;
+            }
+        }
+
         public void ServerInteract(ulong clientId)
         {
-            if (!IsServer || !IsSpawned || IsCarried ||
+            if (!IsServer || !CanPickUp || !HasSupport() ||
                 !NetworkManager.ConnectedClients.TryGetValue(clientId, out var client) ||
                 !client.PlayerObject || !client.PlayerObject.TryGetComponent<PlayerCarry>(out var player)
                 || player.Holding) return;
 
-            if (!body.isKinematic) body.linearVelocity = body.angularVelocity = Vector3.zero;
+            ClearSupport();
+            body.linearVelocity = body.angularVelocity = Vector3.zero;
             lastCarrier.Value = clientId;
             carrierId.Value = player.NetworkObjectId;
             PickupRpc(transform.position);
@@ -153,6 +195,7 @@ namespace MineYourBusiness.Player
         public void Launch(Vector3 direction)
         {
             if (!IsServer) return;
+            ClearSupport();
             body.linearVelocity = Vector3.up * 2.65f + direction * .66f;
             body.angularVelocity = new Vector3(3.2f, 1.7f, -2.6f);
         }
@@ -163,7 +206,7 @@ namespace MineYourBusiness.Player
             Place(position, rotation);
             if (!hover) return;
 
-            // The ore is already free to pick up. Only the host controls when gravity starts.
+            // The host waits before starting gravity. Pickup stays locked until landing.
             body.isKinematic = true;
             fallAt = Time.timeAsDouble + HoverSeconds;
         }
@@ -178,6 +221,7 @@ namespace MineYourBusiness.Player
 
         private void OnCollisionEnter(Collision collision)
         {
+            RecordSupport(collision);
             if (!IsSpawned || !IsServer || body.isKinematic || collision.contactCount == 0 ||
                 Time.fixedTimeAsDouble < nextImpact) return;
             var contact = collision.GetContact(0);
@@ -212,6 +256,7 @@ namespace MineYourBusiness.Player
 
         private void Place(Vector3 position, Quaternion rotation)
         {
+            ClearSupport();
             fallAt = 0;
             carrierId.Value = Free;
             body.isKinematic = false;
