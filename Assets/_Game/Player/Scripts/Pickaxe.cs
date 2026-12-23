@@ -11,7 +11,10 @@ namespace MineYourBusiness.Player
         [SerializeField] private ParticleSystem chips;
         [SerializeField] private Transform worldTool, leftSleeve, leftGlove;
         private const float Contact = .51f;
-        private bool connected, held, repeating;
+        public enum ContactKind : byte { Miss, Blocked, Ore, Break }
+        public static event System.Action<ContactKind, Vector3> SurfaceHit;
+        private ContactKind contact;
+        private bool held, repeating;
         private float gripAmount;
         private float phase = 1f;
         private bool struck, aiming;
@@ -38,7 +41,8 @@ namespace MineYourBusiness.Player
         public void TickOwner(bool active, bool pressed, bool down)
         {
             if (!IsSpawned || !IsOwner) return;
-            aiming = active && Trace(eyes.position, eyes.forward, out _);
+            aiming = active && Trace(eyes.position, eyes.forward, out var aim)
+                     && aim.collider.GetComponentInParent<OreDeposit>();
             if (!active) struck = true;
             // Require a fresh press after focus or cursor capture, even if LMB is still down.
             held = active && down && (held || pressed);
@@ -46,7 +50,7 @@ namespace MineYourBusiness.Player
             {
                 repeating = gripAmount > .99f;
                 phase = 0f;
-                connected = false;
+                contact = ContactKind.Miss;
                 struck = false;
                 StartSwingRpc();
             }
@@ -68,8 +72,7 @@ namespace MineYourBusiness.Player
         private bool Trace(Vector3 origin, Vector3 direction, out RaycastHit hit)
         {
             return Physics.Raycast(origin, direction, out hit, settings.reach,
-                       Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                   && hit.collider.GetComponentInParent<OreDeposit>();
+                       Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
@@ -85,7 +88,9 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
         private void ShowSwingRpc()
         {
-            if (!IsOwner) phase = 0f;
+            if (IsOwner) return;
+            phase = 0f;
+            contact = ContactKind.Miss;
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
@@ -99,29 +104,38 @@ namespace MineYourBusiness.Player
                 Vector3.Dot(transform.forward, direction) < 0f) return;
             // Remote eyes are inactive. Derive the ray origin from the server's copy of the player.
             if (!Trace(eyes.position, direction, out var hit)) return;
+            var deposit = hit.collider.GetComponentInParent<OreDeposit>();
+            var kind = ContactKind.Blocked;
+            if (deposit)
+            {
+                if (deposit.Depleted) return;
+                kind = deposit.ServerHit(hit.point) ? ContactKind.Break : ContactKind.Ore;
+            }
             GameEvents.RaiseNoiseMade(new NoiseInfo
             {
                 Kind = NoiseKind.Mining, Position = hit.point, Radius = settings.noiseRadius,
                 SourceClientId = OwnerClientId
             });
-            ImpactRpc(hit.point, hit.normal);
+            ImpactRpc(hit.point, hit.normal, kind);
         }
 
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
-        private void ImpactRpc(Vector3 point, Vector3 normal)
+        private void ImpactRpc(Vector3 point, Vector3 normal, ContactKind kind)
         {
-            if (IsOwner)
-            {
-                connected = true;
-                GetComponent<PlayerLook>().OnPickaxeImpact();
-            }
+            contact = kind;
+            SurfaceHit?.Invoke(kind, point);
+            if (kind == ContactKind.Blocked) return;
+            if (IsOwner) GetComponent<PlayerLook>().OnPickaxeImpact();
             chips.transform.SetPositionAndRotation(point + normal * .025f, Quaternion.LookRotation(normal));
-            chips.Emit(16);
+            chips.Emit(kind == ContactKind.Break ? 28 : 16);
             LocalSounds.Play(SoundId.PickaxeHit, point);
         }
 
         private static float Ease(float a, float b, float t) =>
             Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(a, b, t));
+
+        private float Deflection => contact == ContactKind.Blocked
+            ? Ease(Contact, .59f, phase) * (1f - Ease(.59f, .8f, phase)) : 0f;
 
         private void LateUpdate()
         {
@@ -133,7 +147,7 @@ namespace MineYourBusiness.Player
             float raise = Ease(.10f, .34f, phase);
             float strike = Ease(.34f, Contact, phase);
             float recover = Ease(.59f, 1f, phase);
-            shoulder.localRotation = Quaternion.Euler(-49f - 98f * raise + 87f * strike + 11f * recover,
+            shoulder.localRotation = Quaternion.Euler(-49f - 98f * raise + 87f * strike + 11f * recover - 22f * Deflection,
                                                       0, -17f * grip);
             worldTool.localRotation = Quaternion.Euler(68f + 15f * (strike - recover), -10f, 7f * grip);
 
@@ -157,7 +171,8 @@ namespace MineYourBusiness.Player
             drop *= drop;
             float rebound = Ease(.575f, .695f, phase);
             float settle = Ease(.68f, 1f, phase);
-            float follow = connected ? 0f : Ease(Contact, .60f, phase) * (1f - Ease(.60f, .78f, phase));
+            float deflect = Deflection;
+            float follow = contact != ContactKind.Miss ? 0f : Ease(Contact, .60f, phase) * (1f - Ease(.60f, .78f, phase));
             float raised = load * (1f - drop);
             float extended = drop * (1f - settle);
 
@@ -175,6 +190,7 @@ namespace MineYourBusiness.Player
             var contactAngle = new Vector3(16f, -3f, 32f);
             angle = Vector3.Lerp(angle, contactAngle, drop);
             angle += new Vector3(-8f, -2f, -3f) * rebound + Vector3.right * (10f * follow);
+            angle += new Vector3(-19f, 11f, -8f) * deflect;
             var rotation = Quaternion.Euler(Vector3.Lerp(angle, carry, settle));
 
             var idlePivot = rest + Quaternion.Euler(ready) * Quaternion.Euler(0, 0, -90) * palmOffset;
@@ -183,6 +199,7 @@ namespace MineYourBusiness.Player
             var impact = Vector3.forward * .97f - Quaternion.Euler(contactAngle) * new Vector3(0, .265f, .315f);
             pivot = Vector3.Lerp(pivot, impact, drop);
             pivot += new Vector3(.02f, .03f, -.11f) * rebound + Vector3.down * (.13f * follow);
+            pivot += new Vector3(.075f, .095f, -.085f) * deflect;
             pivot = Vector3.Lerp(pivot, basePivot, settle);
 
             var shaft = rotation * Vector3.up;

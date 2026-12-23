@@ -11,7 +11,8 @@ namespace MineYourBusiness.Player.Fakes
     public sealed class FakeNetworkManager : MonoBehaviour
     {
         [SerializeField] private Camera previewCamera;
-        [SerializeField] private AudioClip pickaxeHit;
+        [SerializeField] private AudioClip pickaxeHit, blockedHit, rockfall;
+        [SerializeField] private GameObject depositPrefab, orePrefab;
         private AudioSource impactSource;
         private NetworkManager manager;
 
@@ -29,9 +30,29 @@ namespace MineYourBusiness.Player.Fakes
                 impactSource.rolloffMode = AudioRolloffMode.Linear;
             }
             LocalSounds.Requested += PlayImpact;
+            Pickaxe.SurfaceHit += PlaySurface;
         }
 
-        private void OnDisable() => LocalSounds.Requested -= PlayImpact;
+        private void OnDisable()
+        {
+            LocalSounds.Requested -= PlayImpact;
+            Pickaxe.SurfaceHit -= PlaySurface;
+        }
+
+        // These two test cues have no IDs in the shared sound contract yet.
+        private void PlaySurface(Pickaxe.ContactKind kind, Vector3 point)
+        {
+            AudioClip clip = kind switch
+            {
+                Pickaxe.ContactKind.Blocked => blockedHit,
+                Pickaxe.ContactKind.Break => rockfall,
+                _ => null
+            };
+            if (!clip) return;
+            impactSource.transform.position = point;
+            impactSource.pitch = Random.Range(.94f, 1.02f);
+            impactSource.PlayOneShot(clip, .85f);
+        }
 
         private void PlayImpact(SoundId id, Vector3 point)
         {
@@ -48,6 +69,8 @@ namespace MineYourBusiness.Player.Fakes
         private void Start()
         {
             manager = GetComponent<NetworkManager>();
+            foreach (var prefab in new[] { depositPrefab, orePrefab })
+                if (!manager.NetworkConfig.Prefabs.Contains(prefab)) manager.AddNetworkPrefab(prefab);
             GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", 7777, "127.0.0.1");
             manager.ConnectionApprovalCallback = Approve;
             manager.OnClientDisconnectCallback += Disconnected;
