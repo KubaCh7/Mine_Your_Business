@@ -11,7 +11,7 @@ namespace MineYourBusiness.Player
         private const ulong Free = ulong.MaxValue;
         [SerializeField, Min(1)] private int oreTypeId = 1;
         [SerializeField] private MeshRenderer model;
-        [SerializeField] private AudioClip impactClip;
+        [SerializeField] private OreImpact impactEffect;
         private readonly NetworkVariable<ulong> carrierId = new(Free);
         private readonly NetworkVariable<ulong> lastCarrier = new(Free);
         private PlayerCarry carrier;
@@ -20,7 +20,7 @@ namespace MineYourBusiness.Player
         private CharacterController formerOwner;
         private const double HoverSeconds = .5;
         private double fallAt;
-        private bool awaitingImpact;
+        private double nextImpact;
         private float releaseBlend;
         private Vector3 gripPosition, gripScale;
         private Quaternion gripRotation;
@@ -47,7 +47,7 @@ namespace MineYourBusiness.Player
             carrierId.OnValueChanged -= ChangeCarrier;
             RestoreCollision();
             fallAt = 0;
-            awaitingImpact = false;
+            nextImpact = 0;
             releaseBlend = 0f;
             if (carrier) carrier.Detach(this);
             carrier = null;
@@ -58,7 +58,7 @@ namespace MineYourBusiness.Player
             RestoreCollision();
             fallAt = 0;
             releaseBlend = 0f;
-            awaitingImpact = false;
+            nextImpact = 0;
             if (carrier)
             {
                 if (!IsCarried && carrier.IsOwner)
@@ -161,7 +161,6 @@ namespace MineYourBusiness.Player
         {
             if (!IsServer || !IsSpawned || !IsCarried) return;
             Place(position, rotation);
-            awaitingImpact = !hover;
             if (!hover) return;
 
             // The ore is already free to pick up. Only the host controls when gravity starts.
@@ -175,48 +174,39 @@ namespace MineYourBusiness.Player
             fallAt = 0;
             body.isKinematic = false;
             body.WakeUp();
-            awaitingImpact = true;
         }
 
         private void OnCollisionEnter(Collision collision)
         {
-            if (!IsServer || !awaitingImpact || collision.contactCount == 0) return;
-            awaitingImpact = false;
+            if (!IsSpawned || !IsServer || body.isKinematic || collision.contactCount == 0 ||
+                Time.fixedTimeAsDouble < nextImpact) return;
             var contact = collision.GetContact(0);
+            // Normal speed reflects the actual fall, including shorter secondary bounces.
+            float speed = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, contact.normal));
+            if (speed < .65f) return;
+            nextImpact = Time.fixedTimeAsDouble + .065;
+            float strength = Mathf.InverseLerp(.65f, 10f, speed);
             // Speculative contacts can start just above a surface.
             var point = contact.point - contact.normal * Mathf.Max(0f, contact.separation);
-            float speed = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, contact.normal));
-            ImpactRpc(point, Mathf.InverseLerp(1f, 8f, speed));
+            ImpactRpc(point, contact.normal, strength);
             GameEvents.RaiseNoiseMade(new NoiseInfo
             {
                 Kind = NoiseKind.ItemDrop, Position = point,
-                Radius = 4f, SourceClientId = LastCarrierId
+                Radius = Mathf.Lerp(1f, 10f, strength), SourceClientId = LastCarrierId
             });
         }
 
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
-        private void ImpactRpc(Vector3 point, float strength)
+        private void ImpactRpc(Vector3 point, Vector3 normal, float strength)
         {
-            if (!impactClip) return;
-            // Keep the tail at the contact point even if the ore is picked up immediately.
-            var source = new GameObject("Ore impact").AddComponent<AudioSource>();
-            source.transform.position = point;
-            source.clip = impactClip;
-            source.spatialBlend = .85f;
-            source.dopplerLevel = 0f;
-            source.minDistance = 2f;
-            source.maxDistance = 15f;
-            source.rolloffMode = AudioRolloffMode.Linear;
-            source.volume = Mathf.Lerp(.38f, 1f, strength);
-            source.pitch = Mathf.Lerp(1.03f, .87f, strength);
-            source.Play();
-            Destroy(source.gameObject, impactClip.length / source.pitch + .1f);
+            if (impactEffect)
+                Instantiate(impactEffect, point, Quaternion.FromToRotation(Vector3.up, normal)).Play(strength);
         }
 
         public void ServerTeleport(Vector3 position)
         {
             if (!IsServer || !IsSpawned) return;
-            awaitingImpact = false;
+            nextImpact = 0;
             Place(position, body.rotation);
         }
 
