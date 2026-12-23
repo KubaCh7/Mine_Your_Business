@@ -10,16 +10,17 @@ namespace MineYourBusiness.Player
         private ParticleSystem chips;
         [SerializeField] private AudioSource grit;
         private float nextTick;
+        private static SoundVariation impacts, fragments;
+        private float gritGain;
 
         public void Play(float strength)
         {
             var hit = GetComponent<AudioSource>();
-            hit.volume = Mathf.Lerp(.16f, 1f, Mathf.Sqrt(strength));
-            hit.pitch = Mathf.Lerp(1.24f, .77f, strength);
             hit.maxDistance = Mathf.Lerp(6f, 22f, strength);
-            hit.Play();
+            impacts.Play(hit, hit.clip, Mathf.Lerp(1.24f, .77f, strength),
+                Mathf.Lerp(.16f, 1f, Mathf.Sqrt(strength)), .04f);
 
-            grit.volume = hit.volume * .18f;
+            gritGain = hit.volume * .18f;
             nextTick = Time.time + .09f;
             chips = GetComponent<ParticleSystem>();
             var main = chips.main;
@@ -42,8 +43,7 @@ namespace MineYourBusiness.Player
                 var contact = contacts[i];
                 if (contact.normal.y < .45f || contact.velocity.y > -.65f) continue;
                 grit.transform.position = contact.intersection;
-                grit.pitch = Random.Range(1.65f, 2.05f);
-                grit.Play();
+                fragments.Play(grit, grit.clip, 1.85f, gritGain, .11f);
                 nextTick = Time.time + .09f;
                 break;
             }

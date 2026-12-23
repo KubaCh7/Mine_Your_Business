@@ -17,6 +17,11 @@ namespace MineYourBusiness.Player
         private Rigidbody body;
         private Vector3 previous;
         private float dragged;
+        private AudioSource scrape;
+        private ParticleSystem debris;
+        private PlayerCarry lastSolo;
+        private Vector3 lastRock, lastPlayer;
+        private float movingUntil, chipDistance, pitchBase, speed;
         public bool Paired => partnerId.Value != Empty;
         public float DragSpeed => settings.dragSpeed;
 
@@ -24,6 +29,8 @@ namespace MineYourBusiness.Player
         {
             ore = GetComponent<OreItem>();
             body = GetComponent<Rigidbody>();
+            scrape = GetComponent<AudioSource>();
+            debris = GetComponentInChildren<ParticleSystem>();
         }
 
         public override void OnNetworkSpawn()
@@ -35,6 +42,10 @@ namespace MineYourBusiness.Player
         public override void OnNetworkDespawn()
         {
             partnerId.OnValueChanged -= ChangePartner;
+            lastSolo = null;
+            scrape.Stop();
+            scrape.volume = 0;
+            debris.Clear();
             if (partner) partner.Detach(ore);
             partner = null;
         }
@@ -76,6 +87,61 @@ namespace MineYourBusiness.Player
         private void Update()
         {
             if (Paired && !partner && IsSpawned) ChangePartner(Empty, partnerId.Value);
+        }
+
+        // Use the replicated positions on each client. No per-frame audio RPCs.
+        private void LateUpdate()
+        {
+            if (!IsSpawned || !IsClient || Time.deltaTime <= 0) return;
+            var solo = !Paired && ore.IsCarried ? ore.Carrier : null;
+            var rock = transform.position;
+            var player = solo ? solo.transform.position : Vector3.zero;
+            var delta = Vector3.ProjectOnPlane(rock - lastRock, Vector3.up);
+            float distance = delta.magnitude;
+            if (!solo || lastSolo != solo)
+            {
+                movingUntil = chipDistance = speed = 0;
+            }
+            else if (Vector3.ProjectOnPlane(player - lastPlayer, Vector3.up).sqrMagnitude > .000001f)
+                movingUntil = Time.time + .1f;
+            lastPlayer = player;
+            lastRock = rock;
+            lastSolo = solo;
+
+            float dt = Time.deltaTime;
+            float gain = 0;
+            if (Time.time < movingUntil && distance < .6f &&
+                Physics.Raycast(rock, Vector3.down, out var floor, .64f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+                floor.normal.y > .45f && floor.collider is not CharacterController)
+            {
+                speed = Mathf.Lerp(speed, Mathf.Min(distance / dt, 3f), 1 - Mathf.Exp(-14 * dt));
+                float effort = Mathf.Clamp01(speed / 1.4f);
+                gain = .65f * Mathf.Sqrt(effort);
+                if (!scrape.isPlaying && gain > .08f)
+                {
+                    scrape.time = Random.value * scrape.clip.length * .95f;
+                    pitchBase = Random.Range(.84f, .93f);
+                    scrape.Play();
+                }
+                scrape.pitch = pitchBase + .17f * effort + .07f * (Mathf.PerlinNoise(Time.time * 2, 0) - .5f);
+                chipDistance += distance;
+                while (chipDistance >= .065f)
+                {
+                    chipDistance -= .065f;
+                    var back = -delta.normalized;
+                    var side = Vector3.Cross(floor.normal, back) * Random.Range(-.34f, .34f);
+                    debris.Emit(new ParticleSystem.EmitParams {
+                        position = floor.point + Vector3.ProjectOnPlane(back * .36f + side, floor.normal)
+                            + floor.normal * .035f,
+                        velocity = floor.normal * Random.Range(.65f, 1.4f) + back * .45f + side * 1.7f,
+                        startSize = Random.Range(.022f, .055f)
+                    }, 1);
+                }
+            }
+            else speed = 0;
+            scrape.volume = Mathf.MoveTowards(scrape.volume, gain, dt * 6f);
+            if (scrape.volume == 0 && scrape.isPlaying) scrape.Stop();
         }
 
         private void FixedUpdate()

@@ -14,22 +14,14 @@ namespace MineYourBusiness.Player.Fakes
         [SerializeField] private AudioClip pickaxeHit, blockedHit, rockfall;
         [SerializeField] private GameObject depositPrefab, orePrefab;
         [SerializeField] private GameObject heavyPrefab;
-        private AudioSource impactSource;
+        private readonly AudioSource[] voices = new AudioSource[8];
+        private SoundVariation strikes, blocks, breaks;
         private NetworkManager manager;
 
         // Test_Antek only. The shared game's audio system listens to the same event.
         private void OnEnable()
         {
-            if (!impactSource)
-            {
-                impactSource = new GameObject("Test mining audio").AddComponent<AudioSource>();
-                impactSource.transform.SetParent(transform, false);
-                impactSource.spatialBlend = .68f;
-                impactSource.dopplerLevel = 0;
-                impactSource.minDistance = 2f;
-                impactSource.maxDistance = 16f;
-                impactSource.rolloffMode = AudioRolloffMode.Linear;
-            }
+            if (!voices[0]) voices[0] = CreateVoice();
             LocalSounds.Requested += PlayImpact;
             Pickaxe.SurfaceHit += PlaySurface;
         }
@@ -40,27 +32,43 @@ namespace MineYourBusiness.Player.Fakes
             Pickaxe.SurfaceHit -= PlaySurface;
         }
 
+        private AudioSource CreateVoice()
+        {
+            var source = new GameObject("Test mining audio").AddComponent<AudioSource>();
+            source.transform.SetParent(transform, false);
+            source.spatialBlend = .68f;
+            source.dopplerLevel = 0;
+            source.minDistance = 2f;
+            source.maxDistance = 16f;
+            source.rolloffMode = AudioRolloffMode.Linear;
+            return source;
+        }
+
+        private void PlayAt(Vector3 point, AudioClip clip, float gain, ref SoundVariation variation)
+        {
+            for (int i = 0; i < voices.Length; i++)
+            {
+                if (!voices[i]) voices[i] = CreateVoice();
+                if (voices[i].isPlaying) continue;
+                voices[i].transform.position = point;
+                variation.Play(voices[i], clip, .99f, gain);
+                return;
+            }
+        }
+
         // These two test cues have no IDs in the shared sound contract yet.
         private void PlaySurface(Pickaxe.ContactKind kind, Vector3 point)
         {
-            AudioClip clip = kind switch
-            {
-                Pickaxe.ContactKind.Blocked => blockedHit,
-                Pickaxe.ContactKind.Break => rockfall,
-                _ => null
-            };
-            if (!clip) return;
-            impactSource.transform.position = point;
-            impactSource.pitch = Random.Range(.94f, 1.02f);
-            impactSource.PlayOneShot(clip, .85f);
+            if (kind == Pickaxe.ContactKind.Blocked && blockedHit)
+                PlayAt(point, blockedHit, .85f, ref blocks);
+            if (kind == Pickaxe.ContactKind.Break && rockfall)
+                PlayAt(point, rockfall, .85f, ref breaks);
         }
 
         private void PlayImpact(SoundId id, Vector3 point)
         {
             if (id != SoundId.PickaxeHit || !pickaxeHit) return;
-            impactSource.transform.position = point;
-            impactSource.pitch = Random.Range(.94f, 1.04f);
-            impactSource.PlayOneShot(pickaxeHit, .9f);
+            PlayAt(point, pickaxeHit, .9f, ref strikes);
         }
         private string error;
         private bool waiting;
