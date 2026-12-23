@@ -14,6 +14,7 @@ namespace MineYourBusiness.Player
         [SerializeField] private Transform handSpace;
         [SerializeField] private Side left, right;
         private Transform eyes;
+        private Pickaxe pickaxe;
         private CharacterController motor;
         private Vector3 localSpeed;
         private Quaternion previousView;
@@ -24,6 +25,7 @@ namespace MineYourBusiness.Player
         {
             eyes = cameraTransform;
             motor = controller;
+            pickaxe = controller.GetComponent<Pickaxe>();
             phase = airborne = lift = 0;
             localSpeed = Vector3.zero;
             sway = Vector2.zero;
@@ -59,6 +61,7 @@ namespace MineYourBusiness.Player
             Vector3 direction = speed > .001f ? localSpeed / speed : Vector3.zero;
             Pose(left, -1, direction, stride, run, breath);
             Pose(right, 1, direction, stride, run, breath);
+            if (pickaxe) pickaxe.Pose(right.hand, left.hand);
         }
 
         private void Pose(Side side, float sign, Vector3 dir, float stride, float run, float breath)

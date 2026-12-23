@@ -12,7 +12,8 @@ namespace MineYourBusiness.Player
         private CharacterController body;
         private PlayerLook view;
         private InputActionMap actions;
-        private InputAction move, sprint, jump;
+        private InputAction move, sprint, jump, mine;
+        private Pickaxe pickaxe;
         private Vector3 planarVelocity;
         private float verticalSpeed, grace, pendingJump;
 
@@ -20,6 +21,7 @@ namespace MineYourBusiness.Player
         {
             body = GetComponent<CharacterController>();
             view = GetComponent<PlayerLook>();
+            pickaxe = GetComponent<Pickaxe>();
             body.enabled = false;
         }
 
@@ -40,6 +42,7 @@ namespace MineYourBusiness.Player
                 move = actions.FindAction("Move", true);
                 sprint = actions.FindAction("Sprint", true);
                 jump = actions.FindAction("Jump", true);
+                mine = actions.FindAction("Mine", true);
                 actions.Enable();
             }
             else
@@ -66,6 +69,7 @@ namespace MineYourBusiness.Player
                 Simulate(input, accept && sprint.IsPressed(), dt / steps);
             // Controller.velocity describes only the last substep.
             if (dt > 0f) view.UpdateCamera(settings, (transform.position - start) / dt, body.isGrounded);
+            if (pickaxe) pickaxe.TickOwner(accept, mine.WasPressedThisFrame());
         }
 
         private void Simulate(Vector2 input, bool running, float dt)

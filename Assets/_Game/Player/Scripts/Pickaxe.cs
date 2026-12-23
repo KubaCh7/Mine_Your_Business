@@ -1,0 +1,148 @@
+using MineYourBusiness.Core;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace MineYourBusiness.Player
+{
+    public sealed class Pickaxe : NetworkBehaviour
+    {
+        [SerializeField] private MiningSettings settings;
+        [SerializeField] private Transform eyes, shoulder;
+        [SerializeField] private ParticleSystem chips;
+        private const float Contact = .43f;
+        private float phase = 1f;
+        private bool struck, aiming;
+        private double lastStart;
+        private bool pending;
+
+        public override void OnNetworkSpawn()
+        {
+            lastStart = double.NegativeInfinity;
+            phase = 1f;
+            struck = true;
+            pending = aiming = false;
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            aiming = pending = false;
+            phase = 1f;
+        }
+
+        // Called after movement and mouse look so a hit uses this frame's aim.
+        public void TickOwner(bool active, bool pressed)
+        {
+            if (!IsSpawned || !IsOwner) return;
+            aiming = active && Trace(eyes.position, eyes.forward, out _);
+            if (!active) struck = true;
+            if (pressed && active && phase >= 1f)
+            {
+                phase = 0f;
+                struck = false;
+                StartSwingRpc();
+            }
+            phase = Mathf.Min(1f, phase + Time.deltaTime / settings.swingSeconds);
+            if (!struck && phase >= Contact)
+            {
+                struck = true;
+                StrikeRpc(eyes.forward);
+            }
+        }
+
+        private bool Trace(Vector3 origin, Vector3 direction, out RaycastHit hit)
+        {
+            return Physics.Raycast(origin, direction, out hit, settings.reach,
+                       Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                   && hit.collider.GetComponentInParent<OreDeposit>();
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void StartSwingRpc()
+        {
+            double now = Time.timeAsDouble;
+            if (now - lastStart < settings.swingSeconds * .9f) return;
+            lastStart = now;
+            pending = true;
+            ShowSwingRpc();
+        }
+
+        [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+        private void ShowSwingRpc()
+        {
+            if (!IsOwner) phase = 0f;
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void StrikeRpc(Vector3 direction)
+        {
+            if (!pending) return;
+            pending = false;
+            double elapsed = Time.timeAsDouble - lastStart;
+            if (elapsed < settings.swingSeconds * .18f || elapsed > settings.swingSeconds ||
+                !Mathf.Approximately(direction.sqrMagnitude, 1f) ||
+                Vector3.Dot(transform.forward, direction) < 0f) return;
+            // Remote eyes are inactive. Derive the ray origin from the server's copy of the player.
+            if (!Trace(eyes.position, direction, out var hit)) return;
+            GameEvents.RaiseNoiseMade(new NoiseInfo
+            {
+                Kind = NoiseKind.Mining, Position = hit.point, Radius = settings.noiseRadius,
+                SourceClientId = OwnerClientId
+            });
+            ImpactRpc(hit.point, hit.normal);
+        }
+
+        [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+        private void ImpactRpc(Vector3 point, Vector3 normal)
+        {
+            chips.transform.SetPositionAndRotation(point + normal * .025f, Quaternion.LookRotation(normal));
+            chips.Emit(16);
+            LocalSounds.Play(SoundId.PickaxeHit, point);
+        }
+
+        private static float Ease(float a, float b, float t) =>
+            Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(a, b, t));
+
+        private void LateUpdate()
+        {
+            if (!IsSpawned || IsOwner) return;
+            phase = Mathf.Min(1f, phase + Time.deltaTime / settings.swingSeconds);
+            float raise = Ease(0, .28f, phase);
+            float strike = Ease(.28f, Contact, phase);
+            float recover = Ease(.5f, 1f, phase);
+            shoulder.localRotation = Quaternion.Euler(-49f - 69f * raise + 100f * strike - 31f * recover, 0, 0);
+        }
+
+        // The glove and the tool share one pivot. Keep idle walking motion under the swing.
+        public void Pose(Transform hand, Transform support)
+        {
+            float wind = Ease(0f, .27f, phase);
+            float chop = Ease(.27f, Contact, phase);
+            float spring = Ease(.47f, .59f, phase);
+            float reset = Ease(.56f, 1f, phase);
+            float weight = 1f - reset;
+            support.localPosition += new Vector3(-.035f, -.024f, .035f) * wind * weight;
+            var rest = hand.localPosition + new Vector3(-.014f, -.014f, .061f);
+            var grip = Vector3.Lerp(rest, new Vector3(.385f, -.06f, .475f), wind);
+            grip = Vector3.Lerp(grip, new Vector3(.215f, -.2066f, .57f), chop);
+            grip += new Vector3(.035f, .012f, -.045f) * spring;
+            var ready = new Vector3(-5f, -36f, -83f);
+            var angles = Vector3.Lerp(ready, new Vector3(-44f, -18f, -94f), wind);
+            angles = Vector3.Lerp(angles, new Vector3(8f, -26f, -82f), chop);
+            angles.x -= spring * 12f;
+            hand.localPosition = Vector3.Lerp(rest, grip, weight);
+            hand.localRotation = Quaternion.Euler(Vector3.Lerp(ready, angles, weight));
+        }
+
+        private void OnGUI()
+        {
+            if (!IsSpawned || !IsOwner || !aiming || Event.current.type != EventType.Repaint) return;
+            var previous = GUI.color;
+            float x = Screen.width * .5f, y = Screen.height * .5f;
+            GUI.color = new Color(.07f, .09f, .1f, .75f);
+            GUI.DrawTexture(new Rect(x - 3, y - 3, 6, 6), Texture2D.whiteTexture);
+            GUI.color = new Color(1f, .85f, .38f);
+            GUI.DrawTexture(new Rect(x - 2, y - 2, 4, 4), Texture2D.whiteTexture);
+            GUI.color = previous;
+        }
+    }
+}

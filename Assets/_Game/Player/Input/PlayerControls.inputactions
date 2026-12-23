@@ -51,6 +51,15 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "Mine",
+                    "type": "Button",
+                    "id": "9b2e6478-ab62-43ef-956f-000000000018",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
                     "name": "CaptureCursor",
                     "type": "Button",
                     "id": "9b2e6478-ab62-43ef-956f-000000000007",
@@ -157,6 +166,17 @@
                     "processors": "",
                     "groups": "",
                     "action": "ReleaseCursor",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "9b2e6478-ab62-43ef-956f-000000000019",
+                    "path": "<Mouse>/leftButton",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Mine",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

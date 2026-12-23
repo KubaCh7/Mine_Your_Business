@@ -1,0 +1,12 @@
+using UnityEngine;
+
+namespace MineYourBusiness.Player
+{
+    [CreateAssetMenu(menuName = "Mine Your Business/Mining settings")]
+    public sealed class MiningSettings : ScriptableObject
+    {
+        [Min(.25f)] public float swingSeconds = .72f;
+        [Min(.5f)] public float reach = 2.25f;
+        [Min(0f)] public float noiseRadius = 14f;
+    }
+}
