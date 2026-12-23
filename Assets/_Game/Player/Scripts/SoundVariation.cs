@@ -7,7 +7,7 @@ namespace MineYourBusiness.Player
     {
         private float last;
 
-        public void Play(AudioSource source, AudioClip clip, float pitch, float gain, float spread = .055f)
+        public void Play(AudioSource source, AudioClip clip, float pitch, float gain, float spread = .065f)
         {
             float offset = Random.Range(-spread, spread);
             if (Mathf.Abs(offset - last) < spread * .4f)
@@ -15,7 +15,7 @@ namespace MineYourBusiness.Player
             last = offset;
             source.clip = clip;
             source.pitch = pitch * (1f + offset);
-            source.volume = gain * Random.Range(.91f, 1f);
+            source.volume = gain * Random.Range(.89f, 1f);
             source.Play();
         }
     }

@@ -21,6 +21,7 @@ namespace MineYourBusiness.Player
         private double lastStart;
         private bool pending;
         private PlayerCarry carry;
+        private MinerStride stride;
 
         private void Awake() => carry = GetComponent<PlayerCarry>();
 
@@ -36,6 +37,7 @@ namespace MineYourBusiness.Player
         public override void OnNetworkSpawn()
         {
             lastStart = double.NegativeInfinity;
+            if (!IsOwner) stride = new MinerStride(shoulder.parent, transform.position);
             phase = 1f;
             struck = true;
             pending = aiming = held = repeating = false;
@@ -153,23 +155,26 @@ namespace MineYourBusiness.Player
         private void LateUpdate()
         {
             if (!IsSpawned || IsOwner) return;
+            stride ??= new MinerStride(shoulder.parent, transform.position);
+            float swing = stride.Step(transform, Time.deltaTime);
             if (worldTool.gameObject.activeSelf == carry.Holding)
                 worldTool.gameObject.SetActive(!carry.Holding);
             if (carry.Holding)
             {
                 if (carry.Heavy)
                 {
-                    var reach = transform.InverseTransformPoint(carry.Held.transform.position);
+                    var reach = shoulder.parent.InverseTransformPoint(carry.Held.transform.position);
                     shoulder.localRotation = Quaternion.FromToRotation(Vector3.down,
                         reach - new Vector3(.10f, 1.31f, 0));
                     var joint = new Vector3(-.335f, 1.31f, 0);
                     SetLeftArm(joint + Vector3.ClampMagnitude(reach - Vector3.right * .25f - joint, .74f));
                     return;
                 }
-                shoulder.localRotation = Quaternion.Euler(-68, 0, -9);
-                SetLeftArm(new Vector3(-.235f, 1.09f, .52f));
+                shoulder.localRotation = Quaternion.Euler(-68 + swing * 2, 0, -9);
+                var gripPoint = new Vector3(0, 1.08f + .012f * swing, .52f);
+                SetLeftArm(gripPoint + new Vector3(-.235f, .01f, 0));
                 var ore = carry.Held.Visual;
-                ore.SetPositionAndRotation(carry.WorldGrip, transform.rotation);
+                ore.SetPositionAndRotation(shoulder.parent.TransformPoint(gripPoint), transform.rotation);
                 ore.localScale = Vector3.one;
                 return;
             }
@@ -178,15 +183,17 @@ namespace MineYourBusiness.Player
             UpdateGrip(phase < 1f);
             float grip = Ease(0, 1, gripAmount);
             float raise = Ease(.10f, .34f, phase);
-            float strike = Ease(.34f, Contact, phase);
+            float strike = Mathf.InverseLerp(.34f, Contact, phase);
+            strike *= strike;
             float recover = Ease(.59f, 1f, phase);
             shoulder.localRotation = Quaternion.Euler(-49f - 98f * raise + 87f * strike + 11f * recover - 22f * Deflection,
-                                                      0, -17f * grip);
+                                                      7f * raise * (1f - strike), -17f * grip);
+            shoulder.localRotation *= Quaternion.Euler(-10 * swing * (1 - grip), 0, 0);
             worldTool.localRotation = Quaternion.Euler(68f + 15f * (strike - recover), -10f, 7f * grip);
 
             var model = shoulder.parent;
             var target = model.InverseTransformPoint(worldTool.TransformPoint(Vector3.up * .19f));
-            var palm = Vector3.Lerp(new Vector3(-.335f, .71f, 0), target, grip);
+            var palm = Vector3.Lerp(new Vector3(-.335f, .71f + .035f * Mathf.Abs(swing), .19f * swing), target, grip);
             SetLeftArm(palm);
         }
 
@@ -213,22 +220,30 @@ namespace MineYourBusiness.Player
             float follow = contact != ContactKind.Miss ? 0f : Ease(Contact, .60f, phase) * (1f - Ease(.60f, .78f, phase));
             float raised = load * (1f - drop);
             float extended = drop * (1f - settle);
+            float arc = Mathf.Sin(Mathf.PI * drop);
+            float pull = Mathf.Sin(Mathf.PI * load) * (1f - drop);
+            float recoil = contact == ContactKind.Ore || contact == ContactKind.Break
+                ? Mathf.Sin(Mathf.PI * Mathf.InverseLerp(Contact, .602f, phase)) : 0f;
 
             // Elbows lift outward on the backswing, then drive down and forward.
             rightElbow += new Vector3(.035f, .23f, -.065f) * raised
-                        + new Vector3(-.11f, .085f, -.025f) * extended;
+                        + new Vector3(-.11f, .085f, -.025f) * extended
+                        + new Vector3(.045f, .035f, .075f) * arc;
             leftElbow += new Vector3(-.105f, .22f, -.07f) * raised
                        + new Vector3(.055f, -.055f, .145f) * extended;
 
             var palmOffset = new Vector3(0, -.012f, .056f);
             var rest = hand.localPosition + new Vector3(-.014f, -.014f, .061f);
-            var ready = new Vector3(-5f, -36f, 7f);
+            var ready = new Vector3(-5f, -36f, 7f) + .55f * new Vector3(
+                Mathf.DeltaAngle(-5f, hand.localEulerAngles.x), Mathf.DeltaAngle(-22f, hand.localEulerAngles.y),
+                Mathf.DeltaAngle(-17f, hand.localEulerAngles.z));
             var carry = Vector3.Lerp(ready, new Vector3(-9f, -12f, 33f), grasp);
             var angle = Vector3.Lerp(carry, new Vector3(-40f, -3f, 41f), load);
             var contactAngle = new Vector3(16f, -3f, 32f);
             angle = Vector3.Lerp(angle, contactAngle, drop);
             angle += new Vector3(-8f, -2f, -3f) * rebound + Vector3.right * (10f * follow);
             angle += new Vector3(-19f, 11f, -8f) * deflect;
+            angle += new Vector3(-3f, 4f, 3f) * pull + new Vector3(-2f, 0, 1f) * recoil;
             var rotation = Quaternion.Euler(Vector3.Lerp(angle, carry, settle));
 
             var idlePivot = rest + Quaternion.Euler(ready) * Quaternion.Euler(0, 0, -90) * palmOffset;
@@ -238,6 +253,10 @@ namespace MineYourBusiness.Player
             pivot = Vector3.Lerp(pivot, impact, drop);
             pivot += new Vector3(.02f, .03f, -.11f) * rebound + Vector3.down * (.13f * follow);
             pivot += new Vector3(.075f, .095f, -.085f) * deflect;
+            pivot += new Vector3(.046f, -.018f, -.045f) * pull
+                   + new Vector3(.018f, .012f, .064f) * arc
+                   + new Vector3(.004f, .014f, -.026f) * recoil
+                   + new Vector3(.026f, -.035f, -.018f) * Mathf.Sin(Mathf.PI * settle);
             pivot = Vector3.Lerp(pivot, basePivot, settle);
 
             var shaft = rotation * Vector3.up;

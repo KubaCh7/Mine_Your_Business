@@ -18,7 +18,7 @@ namespace MineYourBusiness.Player
             var hit = GetComponent<AudioSource>();
             hit.maxDistance = Mathf.Lerp(6f, 22f, strength);
             impacts.Play(hit, hit.clip, Mathf.Lerp(1.24f, .77f, strength),
-                Mathf.Lerp(.16f, 1f, Mathf.Sqrt(strength)), .04f);
+                Mathf.Lerp(.16f, 1f, Mathf.Sqrt(strength)), .047f);
 
             gritGain = hit.volume * .18f;
             nextTick = Time.time + .09f;
@@ -43,7 +43,7 @@ namespace MineYourBusiness.Player
                 var contact = contacts[i];
                 if (contact.normal.y < .45f || contact.velocity.y > -.65f) continue;
                 grit.transform.position = contact.intersection;
-                fragments.Play(grit, grit.clip, 1.85f, gritGain, .11f);
+                fragments.Play(grit, grit.clip, 1.85f, gritGain, .12f);
                 nextTick = Time.time + .09f;
                 break;
             }

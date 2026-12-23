@@ -121,10 +121,12 @@ namespace MineYourBusiness.Player
                 if (!scrape.isPlaying && gain > .08f)
                 {
                     scrape.time = Random.value * scrape.clip.length * .95f;
-                    pitchBase = Random.Range(.84f, .93f);
+                    pitchBase = Random.Range(.83f, .94f);
                     scrape.Play();
                 }
-                scrape.pitch = pitchBase + .17f * effort + .07f * (Mathf.PerlinNoise(Time.time * 2, 0) - .5f);
+                float texture = Mathf.PerlinNoise(Time.time * 2, pitchBase * 13f) - .5f;
+                scrape.pitch = pitchBase + .17f * effort + .08f * texture;
+                gain *= 1f + .12f * texture;
                 chipDistance += distance;
                 while (chipDistance >= .065f)
                 {
