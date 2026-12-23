@@ -211,26 +211,36 @@ namespace MineYourBusiness.Player
                          ref Vector3 rightElbow, ref Vector3 leftElbow)
         {
             float grasp = Ease(0, 1, gripAmount);
-            float load = Ease(repeating ? 0f : .08f, .34f, phase);
-            float drop = Mathf.InverseLerp(.34f, Contact, phase);
-            drop *= drop;
-            float rebound = Ease(.575f, .695f, phase);
-            float settle = Ease(.68f, 1f, phase);
+            // Lead with the elbows. The head finishes travelling back as the hands start down.
+            float load = Ease(repeating ? 0f : .08f, .335f, phase);
+            float drive = Mathf.InverseLerp(.305f, Contact, phase);
+            float drop = drive * drive * (1.65f - .65f * drive);
+            float head = Mathf.InverseLerp(.345f, Contact, phase);
+            head = head * head * (1.4f - .4f * head);
+            float rebound = Ease(.56f, .71f, phase);
+            float settle = Ease(.665f, .985f, phase);
             float deflect = Deflection;
-            float follow = contact != ContactKind.Miss ? 0f : Ease(Contact, .60f, phase) * (1f - Ease(.60f, .78f, phase));
+            float through = Mathf.InverseLerp(Contact, .608f, phase);
+            float follow = contact != ContactKind.Miss ? 0f :
+                through * (2f - through) * (1f - Ease(.608f, .79f, phase));
             float raised = load * (1f - drop);
             float extended = drop * (1f - settle);
-            float arc = Mathf.Sin(Mathf.PI * drop);
+            float arc = 4f * drop * (1f - drop);
             float pull = Mathf.Sin(Mathf.PI * load) * (1f - drop);
-            float recoil = contact == ContactKind.Ore || contact == ContactKind.Break
-                ? Mathf.Sin(Mathf.PI * Mathf.InverseLerp(Contact, .602f, phase)) : 0f;
+            // Brief compression against solid ore, then pull the head free in one motion.
+            float brace = contact == ContactKind.Ore || contact == ContactKind.Break
+                ? Ease(Contact, .54f, phase) * (1f - Ease(.54f, .615f, phase)) : 0f;
+            float returnArc = Mathf.Sin(Mathf.PI * settle);
 
             // Elbows lift outward on the backswing, then drive down and forward.
             rightElbow += new Vector3(.035f, .23f, -.065f) * raised
                         + new Vector3(-.11f, .085f, -.025f) * extended
-                        + new Vector3(.045f, .035f, .075f) * arc;
+                        + new Vector3(.06f, -.018f, .085f) * arc
+                        + new Vector3(.055f, -.04f, -.05f) * returnArc;
             leftElbow += new Vector3(-.105f, .22f, -.07f) * raised
-                       + new Vector3(.055f, -.055f, .145f) * extended;
+                       + new Vector3(.055f, -.055f, .145f) * extended
+                       + new Vector3(.035f, -.035f, .055f) * arc
+                       + new Vector3(.025f, -.02f, .025f) * brace;
 
             var palmOffset = new Vector3(0, -.012f, .056f);
             var rest = hand.localPosition + new Vector3(-.014f, -.014f, .061f);
@@ -238,30 +248,32 @@ namespace MineYourBusiness.Player
                 Mathf.DeltaAngle(-5f, hand.localEulerAngles.x), Mathf.DeltaAngle(-22f, hand.localEulerAngles.y),
                 Mathf.DeltaAngle(-17f, hand.localEulerAngles.z));
             var carry = Vector3.Lerp(ready, new Vector3(-9f, -12f, 33f), grasp);
-            var angle = Vector3.Lerp(carry, new Vector3(-40f, -3f, 41f), load);
+            var angle = Vector3.Lerp(carry, new Vector3(-42f, -3f, 41f), load);
             var contactAngle = new Vector3(16f, -3f, 32f);
-            angle = Vector3.Lerp(angle, contactAngle, drop);
+            angle = Vector3.Lerp(angle, contactAngle, head);
             angle += new Vector3(-8f, -2f, -3f) * rebound + Vector3.right * (10f * follow);
             angle += new Vector3(-19f, 11f, -8f) * deflect;
-            angle += new Vector3(-3f, 4f, 3f) * pull + new Vector3(-2f, 0, 1f) * recoil;
+            angle += new Vector3(-3f, 4f, 3f) * pull + new Vector3(1.3f, 0, -.5f) * brace;
             var rotation = Quaternion.Euler(Vector3.Lerp(angle, carry, settle));
 
             var idlePivot = rest + Quaternion.Euler(ready) * Quaternion.Euler(0, 0, -90) * palmOffset;
             var basePivot = Vector3.Lerp(idlePivot, new Vector3(.065f, -.145f, .60f), grasp);
-            var pivot = Vector3.Lerp(basePivot, new Vector3(.015f, .225f, .535f), load);
+            var pivot = Vector3.Lerp(basePivot, new Vector3(.038f, .215f, .525f), load);
             var impact = Vector3.forward * .97f - Quaternion.Euler(contactAngle) * new Vector3(0, .265f, .315f);
             pivot = Vector3.Lerp(pivot, impact, drop);
             pivot += new Vector3(.02f, .03f, -.11f) * rebound + Vector3.down * (.13f * follow);
             pivot += new Vector3(.075f, .095f, -.085f) * deflect;
-            pivot += new Vector3(.046f, -.018f, -.045f) * pull
-                   + new Vector3(.018f, .012f, .064f) * arc
-                   + new Vector3(.004f, .014f, -.026f) * recoil
-                   + new Vector3(.026f, -.035f, -.018f) * Mathf.Sin(Mathf.PI * settle);
+            pivot += new Vector3(.056f, -.026f, -.045f) * pull
+                   + new Vector3(.024f, -.008f, .078f) * arc
+                   + new Vector3(-.003f, -.011f, .007f) * brace;
             pivot = Vector3.Lerp(pivot, basePivot, settle);
+            pivot += new Vector3(.044f, -.046f, -.028f) * returnArc;
 
             var shaft = rotation * Vector3.up;
             var lower = pivot - shaft * (.118f * grasp);
-            var upper = pivot + shaft * (.139f - .04f * extended);
+            // The guide hand slides towards the lower grip on the downswing.
+            float slide = Ease(.353f, Contact, phase) * (1f - Ease(.61f, .91f, phase));
+            var upper = pivot + shaft * (.139f + .012f * raised - .058f * slide);
             var restingHand = rotation * Quaternion.Euler(0, 0, -90);
             hand.localRotation = Quaternion.Slerp(restingHand, GripRotation(lower, rightElbow, -shaft), grasp);
             hand.localPosition = lower - hand.localRotation * palmOffset;
