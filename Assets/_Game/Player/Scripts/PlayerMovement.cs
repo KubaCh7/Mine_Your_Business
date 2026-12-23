@@ -60,9 +60,12 @@ namespace MineYourBusiness.Player
             if (!accept) pendingJump = 0;
             float dt = Mathf.Min(Time.deltaTime, .1f);
             // Bound displacement on slow frames, especially on stairs.
+            Vector3 start = transform.position;
             int steps = Mathf.CeilToInt(dt * 90f);
             for (int i = 0; i < steps; i++)
                 Simulate(input, accept && sprint.IsPressed(), dt / steps);
+            // Controller.velocity describes only the last substep.
+            if (dt > 0f) view.UpdateCamera(settings, (transform.position - start) / dt, body.isGrounded);
         }
 
         private void Simulate(Vector2 input, bool running, float dt)

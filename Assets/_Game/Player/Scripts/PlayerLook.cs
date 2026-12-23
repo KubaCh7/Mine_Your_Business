@@ -11,11 +11,15 @@ namespace MineYourBusiness.Player
 
         private InputAction look, release, capture;
         private float pitch;
+        private CameraMotion motion;
+        private Vector2 turn;
         private bool controlling;
 
         public void SetControls(InputActionMap controls)
         {
             bool local = controls != null;
+            motion?.Reset();
+            turn = Vector2.zero;
             view.SetActive(local);
             thirdPersonModel.SetActive(!local);
             if (local)
@@ -24,7 +28,7 @@ namespace MineYourBusiness.Player
                 release = controls.FindAction("ReleaseCursor", true);
                 capture = controls.FindAction("CaptureCursor", true);
                 pitch = 0f;
-                view.transform.localRotation = Quaternion.identity;
+                motion ??= new CameraMotion(view.GetComponent<Camera>());
                 if (firstPerson) firstPerson.SetView(view.transform, GetComponent<CharacterController>());
                 SetCapture(true);
             }
@@ -49,6 +53,7 @@ namespace MineYourBusiness.Player
 
         public bool ReadLook(PlayerSettings settings)
         {
+            turn = Vector2.zero;
             if (release.WasPressedThisFrame()) SetCapture(false);
             if (!controlling)
             {
@@ -59,9 +64,15 @@ namespace MineYourBusiness.Player
             // Mouse delta already represents the displacement for this frame.
             Vector2 delta = look.ReadValue<Vector2>() * settings.degreesPerPixel;
             transform.Rotate(0, delta.x, 0);
+            float previous = pitch;
             pitch = Mathf.Clamp(pitch - delta.y, -settings.pitchLimit, settings.pitchLimit);
-            view.transform.localRotation = Quaternion.Euler(pitch, 0, 0);
+            turn = new Vector2(delta.x, pitch - previous);
             return true;
+        }
+
+        public void UpdateCamera(PlayerSettings settings, Vector3 velocity, bool grounded)
+        {
+            motion.Apply(settings, transform.InverseTransformDirection(velocity), grounded, pitch, turn);
         }
     }
 }
