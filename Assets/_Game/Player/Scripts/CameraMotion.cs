@@ -48,7 +48,7 @@ namespace MineYourBusiness.Player
             float speed = new Vector2(velocity.x, velocity.z).magnitude;
             float blend = 1f - Mathf.Exp(-15f * dt);
             float turnRate = turn.magnitude / dt;
-            blur.intensity.value = settings.turnBlur * Mathf.InverseLerp(45f, 230f, turnRate);
+            blur.intensity.value = settings.turnBlur * Mathf.InverseLerp(45f, 205f, turnRate);
 
             float pace = Mathf.Clamp01(speed / settings.sprintSpeed);
             stride = Mathf.Lerp(stride, grounded ? pace : 0f, blend);

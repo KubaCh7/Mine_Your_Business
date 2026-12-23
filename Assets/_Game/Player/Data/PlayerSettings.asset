@@ -24,3 +24,5 @@ MonoBehaviour:
   jumpBuffer: 0.12
   degreesPerPixel: 0.115
   pitchLimit: 85
+  cameraMotion: 1.18
+  turnBlur: 0.17

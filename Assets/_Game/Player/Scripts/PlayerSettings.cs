@@ -22,7 +22,7 @@ namespace MineYourBusiness.Player
         [Header("First person")]
         [Range(.01f, .5f)] public float degreesPerPixel = .115f;
         [Range(45f, 89f)] public float pitchLimit = 85f;
-        [Range(0f, 1f)] public float cameraMotion = .85f;
-        [Range(0f, .25f)] public float turnBlur = .12f;
+        [Range(0f, 1.5f)] public float cameraMotion = 1.18f;
+        [Range(0f, .25f)] public float turnBlur = .17f;
     }
 }
