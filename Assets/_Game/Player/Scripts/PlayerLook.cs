@@ -70,6 +70,8 @@ namespace MineYourBusiness.Player
             return true;
         }
 
+        public void OnPickaxeImpact() => motion?.OnPickaxeImpact();
+
         public void UpdateCamera(PlayerSettings settings, Vector3 velocity, bool grounded)
         {
             motion.Apply(settings, transform.InverseTransformDirection(velocity), grounded, pitch, turn);

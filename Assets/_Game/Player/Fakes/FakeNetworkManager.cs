@@ -1,3 +1,4 @@
+using MineYourBusiness.Core;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using UnityEngine;
@@ -10,7 +11,35 @@ namespace MineYourBusiness.Player.Fakes
     public sealed class FakeNetworkManager : MonoBehaviour
     {
         [SerializeField] private Camera previewCamera;
+        [SerializeField] private AudioClip pickaxeHit;
+        private AudioSource impactSource;
         private NetworkManager manager;
+
+        // Test_Antek only. The shared game's audio system listens to the same event.
+        private void OnEnable()
+        {
+            if (!impactSource)
+            {
+                impactSource = new GameObject("Test mining audio").AddComponent<AudioSource>();
+                impactSource.transform.SetParent(transform, false);
+                impactSource.spatialBlend = .68f;
+                impactSource.dopplerLevel = 0;
+                impactSource.minDistance = 2f;
+                impactSource.maxDistance = 16f;
+                impactSource.rolloffMode = AudioRolloffMode.Linear;
+            }
+            LocalSounds.Requested += PlayImpact;
+        }
+
+        private void OnDisable() => LocalSounds.Requested -= PlayImpact;
+
+        private void PlayImpact(SoundId id, Vector3 point)
+        {
+            if (id != SoundId.PickaxeHit || !pickaxeHit) return;
+            impactSource.transform.position = point;
+            impactSource.pitch = Random.Range(.94f, 1.04f);
+            impactSource.PlayOneShot(pickaxeHit, .9f);
+        }
         private string error;
         private bool waiting;
         private readonly bool[] slots = new bool[4];

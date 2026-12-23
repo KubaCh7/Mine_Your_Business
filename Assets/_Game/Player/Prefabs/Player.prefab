@@ -816,6 +816,9 @@ MonoBehaviour:
   eyes: {fileID: 6625266183786235736}
   shoulder: {fileID: 7338093018049071713}
   chips: {fileID: 5097382220869961740}
+  worldTool: {fileID: 390215628434904012}
+  leftSleeve: {fileID: 2422745579342604003}
+  leftGlove: {fileID: 4271221710062901742}
 --- !u!1 &5073049597345726775
 GameObject:
   m_ObjectHideFlags: 0

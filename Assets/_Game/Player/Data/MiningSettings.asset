@@ -12,6 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 18ce332456c58ff49b54c1d3d5ee77e5, type: 3}
   m_Name: MiningSettings
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.MiningSettings
-  swingSeconds: 0.72
+  swingSeconds: 1.04
   reach: 2.25
   noiseRadius: 14

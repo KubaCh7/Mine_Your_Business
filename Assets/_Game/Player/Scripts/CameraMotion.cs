@@ -10,6 +10,8 @@ namespace MineYourBusiness.Player
         private readonly Transform eyes;
         private readonly Vector3 origin;
         private readonly MotionBlur blur;
+        private float hitAge = HitDuration;
+        private const float HitDuration = .17f;
         private float phase, stride, roll, rise, fallSpeed, impact, timeSinceImpact;
 
         public CameraMotion(Camera camera)
@@ -33,12 +35,15 @@ namespace MineYourBusiness.Player
             blur.clamp.value = .032f;
         }
 
+        public void OnPickaxeImpact() => hitAge = 0f;
+
         public void Reset()
         {
             eyes.localPosition = origin;
             eyes.localRotation = Quaternion.identity;
             phase = stride = roll = rise = fallSpeed = impact = timeSinceImpact = 0f;
             blur.intensity.value = 0f;
+            hitAge = HitDuration;
         }
 
         public void Apply(PlayerSettings settings, Vector3 velocity, bool grounded, float pitch, Vector2 turn)
@@ -74,8 +79,13 @@ namespace MineYourBusiness.Player
             rise = Mathf.Lerp(rise, grounded ? 0f : Mathf.Clamp(-velocity.y * .003f, -.018f, .023f), blend);
             float x = .009f * stride * Mathf.Sin(phase);
             float y = .012f * stride * Mathf.Sin(2f * phase) + rise + bounce;
-            eyes.localPosition = origin + new Vector3(x, y, 0) * strength;
-            eyes.localRotation = Quaternion.Euler(pitch, 0, roll * strength);
+            // A short, damped tool impulse. Never feed kick back into the player's aim.
+            float envelope = 1f - hitAge / HitDuration;
+            float kick = envelope * envelope * Mathf.Cos(85f * hitAge);
+            float lateral = envelope * envelope * Mathf.Sin(109f * hitAge);
+            hitAge = Mathf.Min(hitAge + dt, HitDuration);
+            eyes.localPosition = origin + new Vector3(x + .006f * lateral, y - .012f * kick, -.009f * kick) * strength;
+            eyes.localRotation = Quaternion.Euler(pitch + .38f * kick * strength, 0, (roll + .23f * lateral) * strength);
         }
     }
 }

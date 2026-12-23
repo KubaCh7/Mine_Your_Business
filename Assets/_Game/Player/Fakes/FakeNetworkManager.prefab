@@ -119,3 +119,4 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.Fakes.FakeNetworkManager
   previewCamera: {fileID: 0}
+  pickaxeHit: {fileID: 8300000, guid: a23649d840eeaa749ad4f6c884c8a85a, type: 3}

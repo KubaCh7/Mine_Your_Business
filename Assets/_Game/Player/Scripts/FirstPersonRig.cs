@@ -8,11 +8,12 @@ namespace MineYourBusiness.Player
         [System.Serializable]
         private struct Side
         {
-            public Transform hand, hip, knee, ankle;
+            public Transform hand, sleeve, hip, knee, ankle;
         }
 
         [SerializeField] private Transform handSpace;
         [SerializeField] private Side left, right;
+        [SerializeField] private Transform tool;
         private Transform eyes;
         private Pickaxe pickaxe;
         private CharacterController motor;
@@ -61,7 +62,20 @@ namespace MineYourBusiness.Player
             Vector3 direction = speed > .001f ? localSpeed / speed : Vector3.zero;
             Pose(left, -1, direction, stride, run, breath);
             Pose(right, 1, direction, stride, run, breath);
-            if (pickaxe) pickaxe.Pose(right.hand, left.hand);
+            if (pickaxe && tool) pickaxe.Pose(right.hand, left.hand, tool);
+            AlignSleeve(left, -1f);
+            AlignSleeve(right, 1f);
+        }
+
+        // Separate wrist and elbow directions keep both sleeves connected through the overhead arc.
+        private static void AlignSleeve(Side side, float sign)
+        {
+            var wrist = side.hand.localPosition + side.hand.localRotation * new Vector3(0, 0, -.074f);
+            var elbow = new Vector3(.59f * sign, -.395f, .12f);
+            Vector3 axis = wrist - elbow;
+            side.sleeve.localPosition = wrist;
+            side.sleeve.localRotation = Quaternion.LookRotation(axis, Vector3.up);
+            side.sleeve.localScale = new Vector3(.92f, .92f, axis.magnitude / .42f);
         }
 
         private void Pose(Side side, float sign, Vector3 dir, float stride, float run, float breath)
