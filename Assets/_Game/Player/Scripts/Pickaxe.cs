@@ -11,7 +11,8 @@ namespace MineYourBusiness.Player
         [SerializeField] private ParticleSystem chips;
         [SerializeField] private Transform worldTool, leftSleeve, leftGlove;
         private const float Contact = .51f;
-        private bool connected;
+        private bool connected, held, repeating;
+        private float gripAmount;
         private float phase = 1f;
         private bool struck, aiming;
         private double lastStart;
@@ -22,34 +23,46 @@ namespace MineYourBusiness.Player
             lastStart = double.NegativeInfinity;
             phase = 1f;
             struck = true;
-            pending = aiming = false;
+            pending = aiming = held = repeating = false;
+            gripAmount = 0f;
         }
 
         public override void OnNetworkDespawn()
         {
-            aiming = pending = false;
+            aiming = pending = held = repeating = false;
+            gripAmount = 0f;
             phase = 1f;
         }
 
         // Called after movement and mouse look so a hit uses this frame's aim.
-        public void TickOwner(bool active, bool pressed)
+        public void TickOwner(bool active, bool pressed, bool down)
         {
             if (!IsSpawned || !IsOwner) return;
             aiming = active && Trace(eyes.position, eyes.forward, out _);
             if (!active) struck = true;
-            if (pressed && active && phase >= 1f)
+            // Require a fresh press after focus or cursor capture, even if LMB is still down.
+            held = active && down && (held || pressed);
+            if (active && (pressed || held) && phase >= 1f)
             {
+                repeating = gripAmount > .99f;
                 phase = 0f;
                 connected = false;
                 struck = false;
                 StartSwingRpc();
             }
             phase = Mathf.Min(1f, phase + Time.deltaTime / settings.swingSeconds);
+            UpdateGrip(phase < .79f || held);
             if (!struck && phase >= Contact)
             {
                 struck = true;
                 StrikeRpc(eyes.forward);
             }
+        }
+
+        private void UpdateGrip(bool engaged)
+        {
+            float duration = settings.swingSeconds * (engaged ? .16f : .21f);
+            gripAmount = Mathf.MoveTowards(gripAmount, engaged ? 1f : 0f, Time.deltaTime / duration);
         }
 
         private bool Trace(Vector3 origin, Vector3 direction, out RaycastHit hit)
@@ -114,13 +127,15 @@ namespace MineYourBusiness.Player
         {
             if (!IsSpawned || IsOwner) return;
             phase = Mathf.Min(1f, phase + Time.deltaTime / settings.swingSeconds);
-            float grip = Ease(0, .15f, phase) * (1f - Ease(.79f, 1f, phase));
+            // Keep the off hand on the handle between consecutive network swings.
+            UpdateGrip(phase < 1f);
+            float grip = Ease(0, 1, gripAmount);
             float raise = Ease(.10f, .34f, phase);
             float strike = Ease(.34f, Contact, phase);
             float recover = Ease(.59f, 1f, phase);
-            shoulder.localRotation = Quaternion.Euler(-49f - 94f * raise + 77f * strike + 17f * recover,
+            shoulder.localRotation = Quaternion.Euler(-49f - 98f * raise + 87f * strike + 11f * recover,
                                                       0, -17f * grip);
-            worldTool.localRotation = Quaternion.Euler(68f + 32f * (strike - recover), -10f, 7f * grip);
+            worldTool.localRotation = Quaternion.Euler(68f + 15f * (strike - recover), -10f, 7f * grip);
 
             var model = shoulder.parent;
             var target = model.InverseTransformPoint(worldTool.TransformPoint(Vector3.up * .19f));
@@ -132,47 +147,64 @@ namespace MineYourBusiness.Player
             leftSleeve.localScale = new Vector3(.14f, (joint - palm).magnitude * .9f, .24f);
         }
 
-        // Animate a single rigid shaft, then solve both glove positions from its grip points.
-        public void Pose(Transform hand, Transform support, Transform tool)
+        // Move the arms through a shared arc. The tool stays rigid between the palms.
+        public void Pose(Transform hand, Transform support, Transform tool,
+                         ref Vector3 rightElbow, ref Vector3 leftElbow)
         {
-            float grasp = Ease(0, .16f, phase) * (1f - Ease(.79f, 1f, phase));
-            float load = Ease(.085f, .34f, phase);
+            float grasp = Ease(0, 1, gripAmount);
+            float load = Ease(repeating ? 0f : .08f, .34f, phase);
             float drop = Mathf.InverseLerp(.34f, Contact, phase);
             drop *= drop;
             float rebound = Ease(.575f, .695f, phase);
             float settle = Ease(.68f, 1f, phase);
             float follow = connected ? 0f : Ease(Contact, .60f, phase) * (1f - Ease(.60f, .78f, phase));
+            float raised = load * (1f - drop);
+            float extended = drop * (1f - settle);
 
-            var rest = hand.localPosition + new Vector3(-.014f, -.014f, .061f);
-            var ready = new Vector3(-5f, -36f, 7f);
-            var angle = Vector3.Lerp(ready, new Vector3(-70f, 5f, 46f), load);
-            var contactAngle = new Vector3(19f, -3f, 32f);
-            angle = Vector3.Lerp(angle, contactAngle, drop);
-            angle += new Vector3(-17f, -5f, -7f) * rebound + Vector3.right * (19f * follow);
-            var rotation = Quaternion.Euler(Vector3.Lerp(angle, ready, settle));
+            // Elbows lift outward on the backswing, then drive down and forward.
+            rightElbow += new Vector3(.035f, .23f, -.065f) * raised
+                        + new Vector3(-.11f, .085f, -.025f) * extended;
+            leftElbow += new Vector3(-.105f, .22f, -.07f) * raised
+                       + new Vector3(.055f, -.055f, .145f) * extended;
 
             var palmOffset = new Vector3(0, -.012f, .056f);
+            var rest = hand.localPosition + new Vector3(-.014f, -.014f, .061f);
+            var ready = new Vector3(-5f, -36f, 7f);
+            var carry = Vector3.Lerp(ready, new Vector3(-9f, -12f, 33f), grasp);
+            var angle = Vector3.Lerp(carry, new Vector3(-40f, -3f, 41f), load);
+            var contactAngle = new Vector3(16f, -3f, 32f);
+            angle = Vector3.Lerp(angle, contactAngle, drop);
+            angle += new Vector3(-8f, -2f, -3f) * rebound + Vector3.right * (10f * follow);
+            var rotation = Quaternion.Euler(Vector3.Lerp(angle, carry, settle));
+
             var idlePivot = rest + Quaternion.Euler(ready) * Quaternion.Euler(0, 0, -90) * palmOffset;
-            var pivot = Vector3.Lerp(idlePivot, new Vector3(.04f, -.205f, .63f), grasp);
-            pivot = Vector3.Lerp(pivot, new Vector3(.01f, .145f, .55f), load);
-            // The point of the pick reaches the reticle at contact, independent of walk bob.
+            var basePivot = Vector3.Lerp(idlePivot, new Vector3(.065f, -.145f, .60f), grasp);
+            var pivot = Vector3.Lerp(basePivot, new Vector3(.015f, .225f, .535f), load);
             var impact = Vector3.forward * .97f - Quaternion.Euler(contactAngle) * new Vector3(0, .265f, .315f);
             pivot = Vector3.Lerp(pivot, impact, drop);
-            pivot += new Vector3(.038f, -.025f, -.108f) * rebound + Vector3.down * (.10f * follow);
-            pivot = Vector3.Lerp(pivot, idlePivot, settle);
+            pivot += new Vector3(.02f, .03f, -.11f) * rebound + Vector3.down * (.13f * follow);
+            pivot = Vector3.Lerp(pivot, basePivot, settle);
 
-            float lowerGrip = -.128f * grasp;
-            hand.localRotation = rotation * Quaternion.Euler(0, -24f * grasp, -90);
-            hand.localPosition = pivot + rotation * (Vector3.up * lowerGrip) - hand.localRotation * palmOffset;
+            var shaft = rotation * Vector3.up;
+            var lower = pivot - shaft * (.118f * grasp);
+            var upper = pivot + shaft * (.139f - .04f * extended);
+            var restingHand = rotation * Quaternion.Euler(0, 0, -90);
+            hand.localRotation = Quaternion.Slerp(restingHand, GripRotation(lower, rightElbow, -shaft), grasp);
+            hand.localPosition = lower - hand.localRotation * palmOffset;
             var inverse = Quaternion.Inverse(hand.localRotation);
             tool.localRotation = inverse * rotation;
             tool.localPosition = inverse * (pivot - hand.localPosition);
 
-            var guideRotation = rotation * Quaternion.Euler(0, 49f, 90);
-            float upperGrip = .16f - .077f * drop;
-            var guide = pivot + rotation * (Vector3.up * upperGrip) - guideRotation * palmOffset;
+            var guideRotation = GripRotation(upper, leftElbow, shaft);
             support.localRotation = Quaternion.Slerp(support.localRotation, guideRotation, grasp);
-            support.localPosition = Vector3.Lerp(support.localPosition, guide, grasp);
+            support.localPosition = Vector3.Lerp(support.localPosition, upper - guideRotation * palmOffset, grasp);
+        }
+
+        // Align the fingers across the handle and the wrist with the approaching forearm.
+        private static Quaternion GripRotation(Vector3 palm, Vector3 elbow, Vector3 across)
+        {
+            Vector3 forearm = Vector3.ProjectOnPlane(palm - elbow, across);
+            return Quaternion.LookRotation(forearm, Vector3.Cross(forearm, across));
         }
 
         private void OnGUI()

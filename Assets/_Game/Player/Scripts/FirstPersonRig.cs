@@ -62,16 +62,18 @@ namespace MineYourBusiness.Player
             Vector3 direction = speed > .001f ? localSpeed / speed : Vector3.zero;
             Pose(left, -1, direction, stride, run, breath);
             Pose(right, 1, direction, stride, run, breath);
-            if (pickaxe && tool) pickaxe.Pose(right.hand, left.hand, tool);
-            AlignSleeve(left, -1f);
-            AlignSleeve(right, 1f);
+            var leftElbow = new Vector3(-.59f, -.395f, .12f);
+            var rightElbow = new Vector3(.59f, -.395f, .12f);
+            if (pickaxe && tool)
+                pickaxe.Pose(right.hand, left.hand, tool, ref rightElbow, ref leftElbow);
+            AlignSleeve(left, leftElbow);
+            AlignSleeve(right, rightElbow);
         }
 
         // Separate wrist and elbow directions keep both sleeves connected through the overhead arc.
-        private static void AlignSleeve(Side side, float sign)
+        private static void AlignSleeve(Side side, Vector3 elbow)
         {
             var wrist = side.hand.localPosition + side.hand.localRotation * new Vector3(0, 0, -.074f);
-            var elbow = new Vector3(.59f * sign, -.395f, .12f);
             Vector3 axis = wrist - elbow;
             side.sleeve.localPosition = wrist;
             side.sleeve.localRotation = Quaternion.LookRotation(axis, Vector3.up);

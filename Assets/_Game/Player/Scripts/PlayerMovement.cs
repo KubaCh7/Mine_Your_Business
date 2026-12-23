@@ -69,7 +69,7 @@ namespace MineYourBusiness.Player
                 Simulate(input, accept && sprint.IsPressed(), dt / steps);
             // Controller.velocity describes only the last substep.
             if (dt > 0f) view.UpdateCamera(settings, (transform.position - start) / dt, body.isGrounded);
-            if (pickaxe) pickaxe.TickOwner(accept, mine.WasPressedThisFrame());
+            if (pickaxe) pickaxe.TickOwner(accept, mine.WasPressedThisFrame(), mine.IsPressed());
         }
 
         private void Simulate(Vector2 input, bool running, float dt)

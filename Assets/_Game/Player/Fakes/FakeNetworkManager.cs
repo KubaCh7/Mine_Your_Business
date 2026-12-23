@@ -97,7 +97,7 @@ namespace MineYourBusiness.Player.Fakes
         {
             if (!manager || (manager.IsListening && manager.LocalClient?.PlayerObject != null)) return;
             float w = Mathf.Min(460, Screen.width - 20);
-            GUILayout.BeginArea(new Rect((Screen.width-w)/2, Screen.height*.5f-86, w, 185), GUI.skin.window);
+            GUILayout.BeginArea(new Rect((Screen.width-w)/2, Screen.height*.5f-96, w, 205), GUI.skin.window);
             GUILayout.Label("POLIGON  /  RUCH I KILOF", new GUIStyle(GUI.skin.label)
                 { fontSize = 17, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter });
             if (waiting || manager.IsListening)
@@ -110,7 +110,8 @@ namespace MineYourBusiness.Player.Fakes
                 GUILayout.Space(6);
                 if (GUILayout.Button("Host   [H]     •     Graj sam lub załóż sesję", GUILayout.Height(34))) Begin(true);
                 if (GUILayout.Button("Klient   [C]     •     Dołącz w drugim oknie", GUILayout.Height(32))) Begin(false);
-                GUILayout.Label(error ?? "WASD  •  Shift  bieg  •  Spacja  skok  •  LPM  kilof  •  Esc  kursor");
+                GUILayout.Label(error ?? "WASD  •  Shift  bieg  •  Spacja  skok  •  Esc  kursor");
+                GUILayout.Label("LPM  •  uderz raz lub przytrzymaj, żeby kopać");
             }
             GUILayout.EndArea();
         }
