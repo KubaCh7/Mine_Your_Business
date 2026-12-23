@@ -23,7 +23,7 @@ namespace MineYourBusiness.Player
             if (carry.Holding)
             {
                 prompt = "Upuść rudę";
-                if (pressed) DropRpc(carry.Held.NetworkObjectId);
+                if (pressed) DropRpc(carry.Held.NetworkObjectId, eyes.localRotation, carry.ViewGrip);
                 return;
             }
 
@@ -73,9 +73,10 @@ namespace MineYourBusiness.Player
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
-        private void DropRpc(ulong expectedId)
+        private void DropRpc(ulong expectedId, Quaternion view, Vector3 grip)
         {
-            if (carry.Holding && carry.Held.NetworkObjectId == expectedId) carry.ServerDrop();
+            if (carry.Holding && carry.Held.NetworkObjectId == expectedId)
+                carry.ServerDrop(eyes, view, grip);
         }
 
         private void OnGUI()

@@ -76,10 +76,13 @@ namespace MineYourBusiness.Player
                 var center = new Vector3(sway.x + .012f * stride * Mathf.Sin(phase),
                     -.235f + breath + sway.y + .012f * stride * Mathf.Sin(phase * 2f)
                     - .016f * lift - .24f * (1f - rise), .605f);
+                // Undo the view model scale so the full-size ore fills the same spot on screen.
+                const float oreScale = .70f;
+                carry.ViewGrip = center / oreScale;
                 var ore = carry.Held.Visual;
                 ore.SetPositionAndRotation(handSpace.TransformPoint(center),
-                    handSpace.rotation * Quaternion.Euler(12, -22, 4));
-                ore.localScale = Vector3.one * (.70f * handSpace.lossyScale.x);
+                    handSpace.rotation * PlayerCarry.GripRotation);
+                ore.localScale = Vector3.one * (oreScale * handSpace.lossyScale.x);
                 Cradle(left.hand, -1, center);
                 Cradle(right.hand, 1, center);
             }
