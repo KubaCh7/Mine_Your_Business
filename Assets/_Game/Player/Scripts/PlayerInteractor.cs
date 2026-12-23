@@ -11,7 +11,6 @@ namespace MineYourBusiness.Player
         [SerializeField] private MiningSettings settings;
         private PlayerCarry carry;
         private string prompt;
-        private bool available;
         private readonly RaycastHit[] hits = new RaycastHit[8];
         private GUIStyle label;
 
@@ -23,15 +22,13 @@ namespace MineYourBusiness.Player
             if (!IsSpawned || !IsOwner || !active) return;
             if (carry.Holding)
             {
-                available = carry.TryDropPoint(out _);
-                prompt = available ? "Odłóż rudę" : "Brak miejsca • cofnij się";
-                if (pressed && available) DropRpc(carry.Held.NetworkObjectId);
+                prompt = "Upuść rudę";
+                if (pressed) DropRpc(carry.Held.NetworkObjectId);
                 return;
             }
 
             var target = Target(eyes.forward);
             if (!target) return;
-            available = true;
             prompt = target.TryGetComponent<OreItem>(out _) ? "Podnieś rudę" : "Użyj";
             if (pressed) InteractRpc(target.NetworkObjectId, eyes.forward);
         }
@@ -90,20 +87,16 @@ namespace MineYourBusiness.Player
             };
             var saved = GUI.color;
             float x = Screen.width * .5f, y = carry.Holding ? Screen.height - 70f : Screen.height * .63f;
-            float width = available ? 162 : 226;
+            const float width = 162;
             GUI.color = new Color(.04f, .09f, .14f, .89f);
             GUI.DrawTexture(new Rect(x - width / 2, y, width, 36), Texture2D.whiteTexture);
-            if (available)
-            {
-                GUI.color = new Color(1f, .75f, .18f);
-                GUI.DrawTexture(new Rect(x - width / 2 + 6, y + 5, 26, 26), Texture2D.whiteTexture);
-                GUI.color = Color.white;
-                label.normal.textColor = Color.black;
-                GUI.Label(new Rect(x - width / 2 + 6, y + 5, 26, 26), "E", label);
-            }
+            GUI.color = new Color(1f, .75f, .18f);
+            GUI.DrawTexture(new Rect(x - width / 2 + 6, y + 5, 26, 26), Texture2D.whiteTexture);
             GUI.color = Color.white;
+            label.normal.textColor = Color.black;
+            GUI.Label(new Rect(x - width / 2 + 6, y + 5, 26, 26), "E", label);
             label.normal.textColor = Color.white;
-            GUI.Label(new Rect(x - width / 2 + (available ? 30 : 0), y, width - (available ? 30 : 0), 36), prompt, label);
+            GUI.Label(new Rect(x - width / 2 + 30, y, width - 30, 36), prompt, label);
             GUI.color = saved;
         }
     }

@@ -16,6 +16,11 @@ namespace MineYourBusiness.Player
         private PlayerCarry carrier;
         private Rigidbody body;
         private Collider shape;
+        private CharacterController formerOwner;
+        private bool awaitingImpact;
+        private float releaseBlend;
+        private Vector3 gripOffset, gripScale;
+        private Quaternion gripRotation;
 
         public int OreTypeId => oreTypeId;
         public bool IsCarried => carrierId.Value != Free;
@@ -37,15 +42,34 @@ namespace MineYourBusiness.Player
         public override void OnNetworkDespawn()
         {
             carrierId.OnValueChanged -= ChangeCarrier;
+            RestoreCollision();
+            awaitingImpact = false;
+            releaseBlend = 0f;
             if (carrier) carrier.Detach(this);
             carrier = null;
         }
 
         private void ChangeCarrier(ulong previous, ulong next)
         {
-            if (carrier) carrier.Detach(this);
+            RestoreCollision();
+            releaseBlend = 0f;
+            awaitingImpact = false;
+            if (carrier)
+            {
+                if (!IsCarried && carrier.IsOwner)
+                {
+                    formerOwner = carrier.GetComponent<CharacterController>();
+                    gripOffset = formerOwner.transform.InverseTransformPoint(Visual.position);
+                    gripRotation = Visual.rotation;
+                    gripScale = Visual.localScale;
+                    releaseBlend = 1f;
+                }
+                carrier.Detach(this);
+            }
             carrier = null;
             shape.enabled = !IsCarried;
+            // Hands can be closer than the player's collision radius, especially at a wall.
+            if (formerOwner && formerOwner.enabled) Physics.IgnoreCollision(shape, formerOwner);
             if (IsServer) body.isKinematic = IsCarried;
             if (IsCarried) ResolveCarrier();
             else
@@ -54,6 +78,40 @@ namespace MineYourBusiness.Player
                 Visual.localScale = Vector3.one;
                 model.enabled = true;
             }
+        }
+
+        private void RestoreCollision()
+        {
+            if (formerOwner && formerOwner.enabled && shape.enabled)
+                Physics.IgnoreCollision(shape, formerOwner, false);
+            formerOwner = null;
+        }
+
+        private void LateUpdate()
+        {
+            if (IsCarried) return;
+            if (!formerOwner)
+            {
+                if (releaseBlend > 0f)
+                {
+                    Visual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                    Visual.localScale = Vector3.one;
+                    releaseBlend = 0f;
+                }
+                return;
+            }
+            // Ease the small first-person mesh into the real falling body without moving physics.
+            if (releaseBlend > 0f)
+            {
+                releaseBlend = Mathf.MoveTowards(releaseBlend, 0f, Time.deltaTime / .12f);
+                float t = Mathf.SmoothStep(0f, 1f, releaseBlend);
+                Visual.SetPositionAndRotation(
+                    Vector3.Lerp(transform.position, formerOwner.transform.TransformPoint(gripOffset), t),
+                    Quaternion.Slerp(transform.rotation, gripRotation, t));
+                Visual.localScale = Vector3.Lerp(Vector3.one, gripScale, t);
+            }
+            if (releaseBlend == 0f && (!formerOwner.enabled || !shape.bounds.Intersects(formerOwner.bounds)))
+                RestoreCollision();
         }
 
         private void ResolveCarrier()
@@ -94,13 +152,42 @@ namespace MineYourBusiness.Player
             body.angularVelocity = new Vector3(3.2f, 1.7f, -2.6f);
         }
 
+        internal void ServerRelease(Vector3 position, Quaternion rotation, Vector3 velocity)
+        {
+            if (!IsServer || !IsSpawned || !IsCarried) return;
+            Place(position, rotation, velocity);
+            awaitingImpact = true;
+        }
+
+        private void OnCollisionEnter(Collision collision)
+        {
+            if (!IsServer || !awaitingImpact || collision.contactCount == 0) return;
+            awaitingImpact = false;
+            var contact = collision.GetContact(0);
+            // Speculative contacts can start just above a surface.
+            var point = contact.point - contact.normal * Mathf.Max(0f, contact.separation);
+            GameEvents.RaiseNoiseMade(new NoiseInfo
+            {
+                Kind = NoiseKind.ItemDrop, Position = point,
+                Radius = 4f, SourceClientId = LastCarrierId
+            });
+        }
+
         public void ServerTeleport(Vector3 position)
         {
             if (!IsServer || !IsSpawned) return;
+            awaitingImpact = false;
+            Place(position, body.rotation, Vector3.zero);
+        }
+
+        private void Place(Vector3 position, Quaternion rotation, Vector3 velocity)
+        {
             carrierId.Value = Free;
-            body.linearVelocity = body.angularVelocity = Vector3.zero;
             body.position = position;
-            GetComponent<NetworkTransform>().Teleport(position, body.rotation, transform.localScale);
+            body.rotation = rotation;
+            GetComponent<NetworkTransform>().Teleport(position, rotation, transform.localScale);
+            body.linearVelocity = velocity;
+            body.angularVelocity = Vector3.zero;
             body.WakeUp();
         }
 

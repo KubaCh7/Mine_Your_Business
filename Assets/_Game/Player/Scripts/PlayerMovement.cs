@@ -15,7 +15,7 @@ namespace MineYourBusiness.Player
         private InputAction move, sprint, jump, mine, interact;
         private PlayerInteractor interactor;
         private Pickaxe pickaxe;
-        private Vector3 planarVelocity;
+        private Vector3 planarVelocity, frameVelocity;
         private float verticalSpeed, grace, pendingJump;
 
         private void Awake()
@@ -71,10 +71,21 @@ namespace MineYourBusiness.Player
             for (int i = 0; i < steps; i++)
                 Simulate(input, accept && sprint.IsPressed(), dt / steps);
             // Controller.velocity describes only the last substep.
-            if (dt > 0f) view.UpdateCamera(settings, (transform.position - start) / dt, body.isGrounded);
+            frameVelocity = dt > 0f ? (transform.position - start) / dt : Vector3.zero;
+            if (dt > 0f) view.UpdateCamera(settings, frameVelocity, body.isGrounded);
             bool use = interact.WasPressedThisFrame();
             interactor.TickOwner(accept, use);
             if (pickaxe) pickaxe.TickOwner(accept, !use && mine.WasPressedThisFrame(), mine.IsPressed());
+        }
+
+        internal Vector3 ReleaseVelocity(Vector3 replicatedVelocity)
+        {
+            Vector3 velocity = IsOwner ? frameVelocity : replicatedVelocity;
+            if (IsOwner && body.isGrounded) velocity.y = 0f;
+            var planar = Vector3.ClampMagnitude(new Vector3(velocity.x, 0, velocity.z), settings.sprintSpeed);
+            planar.y = Mathf.Clamp(velocity.y, -settings.terminalSpeed,
+                Mathf.Sqrt(2f * settings.gravity * settings.jumpHeight));
+            return planar;
         }
 
         private void Simulate(Vector2 input, bool running, float dt)
