@@ -53,6 +53,7 @@ namespace MineYourBusiness.Monsters
 
         private void OnEnable() => placed = false;
         private void OnDisable() => sounds?.Clear();
+        internal void Roar() => sounds.Roar(jaw.position);
 
         private void LateUpdate()
         {
@@ -79,14 +80,14 @@ namespace MineYourBusiness.Monsters
             shift = Mathf.Lerp(shift, (probe.limb % 2 == 0 ? 1 : -1) * probe.weight, blend);
             bool charging = state == MonsterAI.Activity.Charge;
             bool striking = state == MonsterAI.Activity.Strike;
-            focus = Mathf.Lerp(focus, state == MonsterAI.Activity.Listen || probing ? 1 : 0, blend);
+            focus = Mathf.Lerp(focus, state == MonsterAI.Activity.Listen || state == MonsterAI.Activity.Stalk || probing ? 1 : 0, blend);
             search = Mathf.Lerp(search, probing ? 1 : 0, blend);
             upright = Mathf.Lerp(upright, Mathf.InverseLerp(.16f, .94f, transform.up.y) * (1 - .74f * search), blend);
             brace = Mathf.Lerp(brace, state == MonsterAI.Activity.Brace || striking ? 1 : 0, blend);
             float thrust = striking ? Mathf.InverseLerp(.56f, 1, brain.Age / brain.Settings.strikeWindup) : 0;
             lunge = Mathf.Lerp(lunge, charging ? .8f : thrust, 1 - Mathf.Exp(-32 * dt));
             blood = Mathf.Lerp(blood, brain.Anger, 1 - Mathf.Exp(-6 * dt));
-            float breath = Mathf.Sin(Time.time * 2.4f) + .28f * blood * Mathf.Sin(Time.time * 5.2f);
+            float breath = sounds.Breathe(jaw.position, blood, dt) * (1 + .38f * blood);
             swing = Mathf.Sin(phase) * Mathf.Sqrt(pace);
             float roll = Mathf.Cos(phase) * Mathf.Sqrt(pace);
             float rise = .94f * upright - .22f * search - .27f * brace - .17f * lunge;
@@ -98,7 +99,8 @@ namespace MineYourBusiness.Monsters
             head.localRotation = Quaternion.Euler(52 * upright + 3 * breath - 6 * focus - 9 * pace,
                 11 * swing + 21 * turn, 12 * focus - 12 * turn + 2 * breath + 8 * shift);
             head.rotation = Quaternion.AngleAxis(Mathf.Clamp(gaze - twist, -78, 78), transform.up) * head.rotation;
-            jaw.localRotation = Quaternion.Euler(6 + 3 * breath + 26 * blood + 26 * lunge, 0, 0);
+            jaw.localRotation = Quaternion.Euler(6 + 3 * breath + 26 * blood + 26 * lunge +
+                sounds.Gape * (34 - 19 * lunge), 0, 0);
             for (int i = 0; i < ears.Length; i++) AnimateEar(ears[i], i == 0 ? -1 : 1, dt, breath);
             AnimateBodyEars(dt, breath);
             for (int i = 0; i < limbs.Length; i++) AnimateLimb(limbs[i], i, dt);

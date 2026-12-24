@@ -24,6 +24,17 @@ MonoBehaviour:
   approachMemory: 2.6
   faintTurn: 9
   faintInterval: 0.46
+  distantRange: 4.5
+  stalkSpeed: 1.05
+  stalkDelay: 0.72
+  stalkMemory: 3.8
+  breath: {fileID: 8300000, guid: 7855224f1f133034c98e4ecb5a4b4e92, type: 3}
+  chargeRoar: {fileID: 8300000, guid: 8b748e533f7e846479ed33244c568917, type: 3}
+  calmVolume: 0.19
+  angryVolume: 0.84
+  calmRate: 0.88
+  angryRate: 1.28
+  roarVolume: 0.94
   scuttle: {fileID: 8300000, guid: 0acd73a909392dd448300b9f9327fbb1, type: 3}
   joint: {fileID: 8300000, guid: 530d5d8c7e9967f40a6c18822f2273d4, type: 3}
   clawStone: {fileID: 8300000, guid: 5d1361b6e6210ed449f876bd6ba67138, type: 3}

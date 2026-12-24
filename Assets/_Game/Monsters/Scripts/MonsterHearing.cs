@@ -43,13 +43,19 @@ namespace MineYourBusiness.Monsters
             if (id == SoundId.OrePickup) OnNoise(new NoiseInfo { Position = point, Radius = .22f });
         }
 
-        private void Hint(Vector3 direction, float clarity)
+        private void Hint(Vector3 direction, float clarity, bool investigate)
         {
             if (Time.time < nextHint || Time.time < nextPulse) return;
             nextHint = Time.time + listener.Settings.faintInterval;
             // Never replace a live pursuit, identify a player, or reset the silence timer.
             if (listener.CueAge < listener.Settings.earHold && Mathf.Abs(listener.EarCue.w) > .18f) return;
             listener.Glance(direction, Mathf.Clamp01(clarity));
+            if (investigate)
+            {
+                float bias = Random.Range(.48f, .9f) * listener.Settings.bearingError * (1 - clarity);
+                var guess = Quaternion.AngleAxis(Random.value < .5f ? -bias : bias, transform.up) * direction;
+                listener.Investigate(guess, clarity);
+            }
         }
 
         private void OnNoise(NoiseInfo noise)
@@ -77,7 +83,7 @@ namespace MineYourBusiness.Monsters
             if (faint)
             {
                 float clarity = Mathf.Min(1, noise.Radius / .72f) * transmission / (1 + distance / Mathf.Max(1, range));
-                Hint(delta, clarity);
+                Hint(delta, clarity, noise.Radius >= .4f && distance >= cfg.distantRange);
                 return;
             }
             float proximity = 1 - Mathf.Clamp01(distance / range);

@@ -15,6 +15,11 @@ namespace MineYourBusiness.Monsters
         private int reaching = -1;
         private Collider touched;
         private bool heavy;
+        private AudioSource airway, roar;
+        private SoundVariation roarVariation;
+        private float nextTrace, muffling = 1, rest, breathPitch, breathGain;
+        private bool exhaling;
+        internal float Gape { get; private set; }
 
         internal MonsterFoley(MonsterSettings settings) => this.settings = settings;
 
@@ -24,6 +29,78 @@ namespace MineYourBusiness.Monsters
             nextStep = nextTouch = 0;
             touched = null;
             reaching = -1;
+            exhaling = false;
+            rest = nextTrace = Gape = 0;
+            muffling = 1;
+        }
+
+        private AudioSource Source(string name, float near)
+        {
+            if (!pool) pool = new GameObject("Monster sounds");
+            var source = new GameObject(name).AddComponent<AudioSource>();
+            source.transform.SetParent(pool.transform);
+            source.playOnAwake = false;
+            source.spatialBlend = 1;
+            source.dopplerLevel = 0;
+            source.minDistance = near;
+            source.maxDistance = 32;
+            return source;
+        }
+
+        internal void Roar(Vector3 mouth)
+        {
+            if (!settings.chargeRoar || !Camera.main) return;
+            if (!roar) roar = Source("Charge roar", 4);
+            roar.transform.position = mouth;
+            if (airway) airway.Stop();
+            exhaling = false;
+            rest = .15f;
+            roarVariation.Play(roar, settings.chargeRoar, .94f, settings.roarVolume, .05f);
+        }
+
+        internal float Breathe(Vector3 mouth, float anger, float dt)
+        {
+            var camera = Camera.main;
+            if (!camera || !settings.breath) return 0;
+            if (roar) roar.transform.position = mouth;
+            bool roaring = roar && roar.isPlaying;
+            Gape = Mathf.MoveTowards(Gape, roaring ? 1 : 0, dt * (roaring ? 12 : 4));
+            if (roaring) return 0;
+            if (!airway)
+            {
+                airway = Source("Creature breath", 2.1f);
+                airway.clip = settings.breath;
+            }
+            airway.transform.position = mouth;
+            if (Time.time >= nextTrace)
+            {
+                nextTrace = Time.time + .18f;
+                var ears = camera.transform.position;
+                bool clear = AcousticWall.Trace(mouth, ears, 32, out _, out _);
+                muffling = clear ? 1 : .21f;
+                AcousticWall.ApplyOcclusion(airway, clear, Vector3.Distance(mouth, ears));
+            }
+            // The first half is the inhale. Follow playback so changes of pace also move the ribs.
+            bool starting = !airway.isPlaying;
+            if (starting)
+            {
+                if (exhaling)
+                {
+                    rest = Random.Range(.94f, 1.13f);
+                    exhaling = false;
+                }
+                rest -= dt / Mathf.Lerp(1.05f, .09f, anger);
+                if (rest > 0) return -1;
+                breathPitch = Random.Range(.973f, 1.027f);
+                breathGain = Random.Range(.92f, 1);
+                exhaling = true;
+            }
+            float blend = starting ? 1 : 1 - Mathf.Exp(-8 * dt);
+            airway.pitch = Mathf.Lerp(airway.pitch, breathPitch * Mathf.Lerp(settings.calmRate, settings.angryRate, anger), blend);
+            airway.volume = Mathf.Lerp(airway.volume, breathGain * muffling *
+                Mathf.Lerp(settings.calmVolume, settings.angryVolume, anger), blend);
+            if (starting) airway.Play();
+            return -Mathf.Cos(2 * Mathf.PI * airway.time / airway.clip.length);
         }
 
         private void Play(int cue, AudioClip clip, Vector3 point, float gain, float pitch)
@@ -32,17 +109,7 @@ namespace MineYourBusiness.Monsters
             for (int i = 0; i < voices.Length; i++)
             {
                 var voice = voices[i];
-                if (!voice)
-                {
-                    if (!pool) pool = new GameObject("Monster sounds");
-                    voice = voices[i] = new GameObject("Claw").AddComponent<AudioSource>();
-                    voice.transform.SetParent(pool.transform);
-                    voice.playOnAwake = false;
-                    voice.spatialBlend = 1;
-                    voice.dopplerLevel = 0;
-                    voice.minDistance = 2.4f;
-                    voice.maxDistance = 32;
-                }
+                if (!voice) voice = voices[i] = Source("Claw", 2.4f);
                 if (voice.isPlaying) continue;
                 voice.transform.position = point;
                 sounds[cue].Play(voice, clip, pitch, gain, .105f);

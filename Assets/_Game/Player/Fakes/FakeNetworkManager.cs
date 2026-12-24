@@ -91,6 +91,10 @@ namespace MineYourBusiness.Player.Fakes
         private void SpawnTestObjects()
         {
             var crystal = Instantiate(heavyPrefab, new Vector3(-3.55f, .57f, -5.05f), Quaternion.identity);
+            // Start the test boulder on the floor, otherwise its initial drop lures the monster.
+            var bottom = crystal.GetComponent<Collider>().bounds.min.y;
+            crystal.transform.position += Vector3.up * (.003f - bottom);
+            Physics.SyncTransforms();
             crystal.GetComponent<NetworkObject>().Spawn(true);
             var monster = Instantiate(monsterPrefab, new Vector3(.65f, .46f, .35f), Quaternion.Euler(0, 180, 0));
             monster.GetComponent<NetworkObject>().Spawn(true);

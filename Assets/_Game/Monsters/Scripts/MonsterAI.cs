@@ -8,7 +8,7 @@ namespace MineYourBusiness.Monsters
     [RequireComponent(typeof(MonsterHearing))]
     public sealed class MonsterAI : NetworkBehaviour
     {
-        public enum Activity : byte { Idle, Listen, Crawl, Probe, Strike, Brace, Charge, Recover }
+        public enum Activity : byte { Idle, Listen, Crawl, Probe, Strike, Brace, Charge, Recover, Stalk }
         [SerializeField] private MonsterSettings settings;
         private readonly NetworkVariable<Activity> state = new();
         private readonly NetworkVariable<byte> anger = new();
@@ -29,6 +29,7 @@ namespace MineYourBusiness.Monsters
         private float nextArc;
         private int direction;
         private float glance;
+        private float stalkUntil, confidence;
         private float startAt, speed, heardAt, nextCharge, remaining, nextPlan;
         private bool plan, tracking, finishedKill;
         private PlayerHealth victim;
@@ -43,6 +44,7 @@ namespace MineYourBusiness.Monsters
             earCue.Value = Vector4.zero;
             cueTime.Value = -1000;
             speed = nextCharge = nextPlan = glance = 0;
+            stalkUntil = 0;
             plan = tracking = finishedKill = false;
             facing = transform.forward;
             normal = transform.up;
@@ -62,12 +64,13 @@ namespace MineYourBusiness.Monsters
             glance = 0;
             state.Value = next;
             began.Value = NetworkManager.ServerTime.Time;
-            if (next != Activity.Crawl) speed = 0;
+            if (next != Activity.Crawl && next != Activity.Stalk) speed = 0;
         }
 
         private void Stop(Activity next)
         {
             route.Clear();
+            stalkUntil = 0;
             plan = tracking = false;
             if (next == Activity.Probe)
             {
@@ -104,6 +107,21 @@ namespace MineYourBusiness.Monsters
             cueTime.Value = NetworkManager.ServerTime.Time;
         }
 
+        internal void Investigate(Vector3 guess, float clarity)
+        {
+            if (tracking || (State != Activity.Idle && State != Activity.Listen && State != Activity.Stalk)) return;
+            // Only take a few steps along a noisy bearing. Never consult a player's live transform.
+            if (stalkUntil == 0)
+            {
+                Change(Activity.Listen);
+                startAt = Time.time + settings.stalkDelay;
+            }
+            confidence = Mathf.Clamp01(clarity);
+            stalkUntil = Time.time + settings.stalkMemory;
+            target = transform.position + Vector3.ClampMagnitude(guess, settings.stalkSpeed * settings.stalkMemory);
+            plan = true;
+        }
+
         internal void Hear(Vector3 point, NoiseInfo sound, bool direct)
         {
             if (State == Activity.Charge || State == Activity.Brace || State == Activity.Recover) return;
@@ -114,12 +132,26 @@ namespace MineYourBusiness.Monsters
             if (State == Activity.Probe && (target - transform.position).magnitude < settings.probeReach) return;
             if (State == Activity.Idle || State == Activity.Probe)
             {
+                route.Clear();
                 Change(Activity.Listen);
                 startAt = Time.time + settings.listenTime;
             }
             tracking |= hearing.Anger >= settings.moveThreshold;
             // A single close rustle warrants reaching out, not knowing which object is a player.
             if (direct && (target - transform.position).magnitude < settings.probeReach) tracking = true;
+            if (!tracking && (point - transform.position).magnitude >= settings.distantRange)
+            {
+                Investigate(point - transform.position, Mathf.Abs(EarCue.w));
+                return;
+            }
+            if (stalkUntil > 0)
+            {
+                stalkUntil = 0;
+                route.Clear();
+                plan = false;
+                Change(Activity.Listen);
+                startAt = Time.time;
+            }
             if (tracking && (route.Done || (lastPlan - point).sqrMagnitude > .16f)) plan = true;
         }
 
@@ -336,6 +368,13 @@ namespace MineYourBusiness.Monsters
             if (hit || travel < step - .001f || remaining < .01f) Stop(Activity.Recover);
         }
 
+        [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+        private void RoarRpc()
+        {
+            LocalSounds.Play(SoundId.MonsterRoar, transform.position);
+            if (TryGetComponent<MonsterMotion>(out var motion)) motion.Roar();
+        }
+
         private void Update()
         {
             if (!IsSpawned || !IsServer) return;
@@ -356,7 +395,11 @@ namespace MineYourBusiness.Monsters
                 case Activity.Probe: Search(dt); break;
                 case Activity.Strike: Strike(); break;
                 case Activity.Brace:
-                    if (Age >= settings.chargeWindup) Change(Activity.Charge);
+                    if (Age >= settings.chargeWindup)
+                    {
+                        Change(Activity.Charge);
+                        RoarRpc();
+                    }
                     break;
                 case Activity.Charge: Charge(dt); break;
                 case Activity.Recover:
@@ -373,7 +416,9 @@ namespace MineYourBusiness.Monsters
 
         private void Approach(float dt)
         {
-            if (hearing.Silent && (!tracking || Time.time - heardAt > settings.approachMemory))
+            bool cautious = stalkUntil > 0;
+            if (cautious ? Time.time >= stalkUntil :
+                hearing.Silent && (!tracking || Time.time - heardAt > settings.approachMemory))
             {
                 Stop(tracking ? Activity.Probe : Activity.Idle);
                 return;
@@ -388,20 +433,22 @@ namespace MineYourBusiness.Monsters
             if (plan && Time.time >= startAt && Time.time >= nextPlan)
             {
                 plan = false;
-                nextPlan = Time.time + .12f;
+                nextPlan = Time.time + (cautious ? .46f : .12f);
                 lastPlan = target;
                 if (!route.Plan(transform.position, target)) route.Clear();
-                if (route.Done) { Stop(Activity.Probe); return; }
-                Change(Activity.Crawl);
+                if (route.Done) { Stop(cautious ? Activity.Idle : Activity.Probe); return; }
+                Change(cautious ? Activity.Stalk : Activity.Crawl);
             }
             if (route.Done) return;
             float drive = Mathf.InverseLerp(settings.moveThreshold, 1, hearing.Anger);
-            float desired = Mathf.Lerp(settings.startSpeed, settings.topSpeed, drive);
+            float desired = cautious ? settings.stalkSpeed * Mathf.Lerp(.64f, 1, confidence)
+                : Mathf.Lerp(settings.startSpeed, settings.topSpeed, drive);
             if (!Follow(dt, desired))
             {
                 plan = true;
                 nextPlan = Time.time + .12f;
             }
+            else if (route.Done && cautious) Stop(Activity.Idle);
             else if (route.Done && Vector3.Distance(transform.position, target) > 2.2f) plan = true;
             else if (route.Done) Stop(Activity.Probe);
         }
