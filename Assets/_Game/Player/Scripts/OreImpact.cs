@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using MineYourBusiness.Core;
+using Unity.Netcode;
 using UnityEngine;
 
 namespace MineYourBusiness.Player
@@ -44,6 +46,9 @@ namespace MineYourBusiness.Player
                 if (contact.normal.y < .45f || contact.velocity.y > -.65f) continue;
                 grit.transform.position = contact.intersection;
                 fragments.Play(grit, grit.clip, 1.85f, gritGain, .12f);
+                if (NetworkManager.Singleton && NetworkManager.Singleton.IsServer)
+                    GameEvents.RaiseNoiseMade(new NoiseInfo { Kind = NoiseKind.ItemDrop,
+                        Position = contact.intersection, Radius = .12f });
                 nextTick = Time.time + .09f;
                 break;
             }

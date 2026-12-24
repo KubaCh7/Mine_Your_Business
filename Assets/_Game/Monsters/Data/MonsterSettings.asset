@@ -22,6 +22,16 @@ MonoBehaviour:
   hearingMultiplier: 1.65
   crouchRange: 3.4
   approachMemory: 2.6
+  faintTurn: 9
+  faintInterval: 0.46
+  scuttle: {fileID: 8300000, guid: 0acd73a909392dd448300b9f9327fbb1, type: 3}
+  joint: {fileID: 8300000, guid: 530d5d8c7e9967f40a6c18822f2273d4, type: 3}
+  clawStone: {fileID: 8300000, guid: 5d1361b6e6210ed449f876bd6ba67138, type: 3}
+  clawMetal: {fileID: 8300000, guid: e4bdddec1d0de3b458b66225be610383, type: 3}
+  clawWood: {fileID: 8300000, guid: f60a3ed30e4470542bb6520b0a99dd71, type: 3}
+  clawDust: {fileID: 8300000, guid: 7b001cf3e430d1a458dc750c23a50e94, type: 3}
+  movementVolume: 0.52
+  touchVolume: 0.76
   probeReach: 2.15
   probeSeconds: 8.8
   searchRadius: 1.95

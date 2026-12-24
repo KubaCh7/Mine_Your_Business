@@ -8,7 +8,7 @@ namespace MineYourBusiness.Monsters
     public sealed class MonsterHearing : MonoBehaviour
     {
         private MonsterAI listener;
-        private float heardAt, nextPulse, priority;
+        private float heardAt, nextPulse, priority, nextHint;
         private Vector3 bearing;
         public float Anger { get; private set; }
         public bool Silent => Time.time - heardAt > listener.Settings.silenceDelay;
@@ -18,13 +18,15 @@ namespace MineYourBusiness.Monsters
             Forget();
             listener = owner;
             heardAt = float.NegativeInfinity;
-            nextPulse = priority = Anger = 0;
+            nextPulse = priority = Anger = nextHint = 0;
             GameEvents.NoiseMade += OnNoise;
+            LocalSounds.Requested += OnLocalSound;
         }
 
         internal void Forget()
         {
             GameEvents.NoiseMade -= OnNoise;
+            LocalSounds.Requested -= OnLocalSound;
             listener = null;
         }
 
@@ -35,18 +37,34 @@ namespace MineYourBusiness.Monsters
             if (Silent) Anger = Mathf.Max(0, Anger - dt / listener.Settings.calmSeconds);
         }
 
+        private void OnLocalSound(SoundId id, Vector3 point)
+        {
+            // Pickup has no dedicated NoiseKind. Steps and mining already raise their own events.
+            if (id == SoundId.OrePickup) OnNoise(new NoiseInfo { Position = point, Radius = .22f });
+        }
+
+        private void Hint(Vector3 direction, float clarity)
+        {
+            if (Time.time < nextHint || Time.time < nextPulse) return;
+            nextHint = Time.time + listener.Settings.faintInterval;
+            // Never replace a live pursuit, identify a player, or reset the silence timer.
+            if (listener.CueAge < listener.Settings.earHold && Mathf.Abs(listener.EarCue.w) > .18f) return;
+            listener.Glance(direction, Mathf.Clamp01(clarity));
+        }
+
         private void OnNoise(NoiseInfo noise)
         {
             if (!listener || !listener.IsSpawned || !listener.IsServer || !listener.isActiveAndEnabled) return;
             Vector3 delta = noise.Position - transform.position;
             float distance = delta.magnitude;
             var cfg = listener.Settings;
-            if (!(noise.Radius > 0) || float.IsInfinity(noise.Radius)) return;
+            if (!(noise.Radius > 0) || !float.IsFinite(noise.Radius) || !float.IsFinite(distance)) return;
             bool sneak = noise.Kind == NoiseKind.Footstep && noise.Radius < 1;
             float range = sneak ? cfg.crouchRange * Mathf.Clamp(noise.Radius / .72f, .8f, 1.15f)
                                 : noise.Radius * cfg.hearingMultiplier;
-            if (!(distance < range)) return;
-            bool direct = AcousticWall.Trace(noise.Position, transform.position, range,
+            bool faint = noise.Radius < .4f || distance >= range;
+            bool direct = AcousticWall.Trace(noise.Position, transform.position, faint ?
+                Mathf.Min(48, distance + 6) : range,
                 out var echo, out var secondary);
             float transmission = direct ? 1f : .21f;
             if (!direct && echo.gain > .08f)
@@ -55,7 +73,13 @@ namespace MineYourBusiness.Monsters
                 distance = delta.magnitude;
                 transmission = Mathf.Max(transmission, echo.gain + .34f);
             }
-            else if (!direct && distance > range * transmission) return;
+            else if (!direct && distance > range * transmission) faint = true;
+            if (faint)
+            {
+                float clarity = Mathf.Min(1, noise.Radius / .72f) * transmission / (1 + distance / Mathf.Max(1, range));
+                Hint(delta, clarity);
+                return;
+            }
             float proximity = 1 - Mathf.Clamp01(distance / range);
             float intensity = Mathf.Clamp01(noise.Radius / cfg.loudRadius) * (.66f + .34f * proximity);
             // Near-field steps and heavy drops stand out even if their range is modest.

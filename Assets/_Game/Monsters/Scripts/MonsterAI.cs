@@ -28,6 +28,7 @@ namespace MineYourBusiness.Monsters
         private Vector3 centre, orbitUp, radial;
         private float nextArc;
         private int direction;
+        private float glance;
         private float startAt, speed, heardAt, nextCharge, remaining, nextPlan;
         private bool plan, tracking, finishedKill;
         private PlayerHealth victim;
@@ -41,7 +42,7 @@ namespace MineYourBusiness.Monsters
             anger.Value = 0;
             earCue.Value = Vector4.zero;
             cueTime.Value = -1000;
-            speed = nextCharge = nextPlan = 0;
+            speed = nextCharge = nextPlan = glance = 0;
             plan = tracking = finishedKill = false;
             facing = transform.forward;
             normal = transform.up;
@@ -58,6 +59,7 @@ namespace MineYourBusiness.Monsters
 
         private void Change(Activity next)
         {
+            glance = 0;
             state.Value = next;
             began.Value = NetworkManager.ServerTime.Time;
             if (next != Activity.Crawl) speed = 0;
@@ -79,6 +81,17 @@ namespace MineYourBusiness.Monsters
                 nextArc = .68f;
             }
             Change(next);
+        }
+
+        internal void Glance(Vector3 offset, float clarity)
+        {
+            SignalEars(offset, Mathf.Lerp(.055f, .16f, clarity), false);
+            if (State != Activity.Idle) return;
+            var flat = Vector3.ProjectOnPlane(offset, transform.up);
+            if (flat.sqrMagnitude < .0001f) return;
+            float angle = Vector3.SignedAngle(transform.forward, flat, transform.up);
+            float limit = settings.faintTurn * Mathf.Lerp(.36f, 1, clarity);
+            glance = Mathf.Clamp(angle * .3f, -limit, limit);
         }
 
         internal void SignalEars(Vector3 offset, float intensity, bool close)
@@ -132,17 +145,24 @@ namespace MineYourBusiness.Monsters
             return false;
         }
 
-        private float FreeSpace(Vector3 from, Vector3 delta, float radius)
+        private float FreeSpace(Vector3 from, Vector3 delta, float radius) =>
+            FreeSpace(from, delta, radius, out _);
+
+        private float FreeSpace(Vector3 from, Vector3 delta, float radius, out RaycastHit contact)
         {
+            contact = default;
             float length = delta.magnitude;
             if (length < .001f) return 0;
             int count = Physics.SphereCastNonAlloc(from, radius, delta / length, hits, length,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             if (count == hits.Length) return 0;
             for (int i = 0; i < count; i++)
-                if (hits[i].collider is not CharacterController)
-                    length = Mathf.Min(length, Mathf.Max(0, hits[i].distance - .025f));
-            return length;
+                if (hits[i].collider is not CharacterController && hits[i].distance <= length)
+                {
+                    contact = hits[i];
+                    length = contact.distance;
+                }
+            return contact.collider ? Mathf.Max(0, length - .025f) : length;
         }
 
         private bool Reachable(PlayerHealth p)
@@ -159,6 +179,7 @@ namespace MineYourBusiness.Monsters
             public readonly int limb;
             public readonly float weight, yaw, lookYaw;
             public readonly Vector3 tip;
+            public readonly RaycastHit contact;
 
             public ProbePose(MonsterAI owner)
             {
@@ -180,21 +201,26 @@ namespace MineYourBusiness.Monsters
                 lookYaw = side * Mathf.Clamp(angle + lead, 0, 112);
                 if (slot == 4) lookYaw *= 1 - withdraw;
                 float height = Mathf.Lerp(.32f, -.26f, row / 3f) + .17f * Mathf.Sin(t * 2 * Mathf.PI);
+                // Rake the surface briefly at full extension. A wall can stop the tip earlier.
+                float sweep = Mathf.Clamp01(1 - Mathf.Abs(t - .61f) / .16f);
+                height = Mathf.Lerp(height, -.55f, Mathf.SmoothStep(0, 1, sweep));
                 var axis = Quaternion.AngleAxis(yaw, owner.transform.up) * owner.transform.forward;
                 Vector3 extended = axis * owner.settings.tentacleReach + owner.transform.up * height;
                 var rest = owner.transform.TransformVector(side * .75f, row < 2 ? .21f : -.4f, .42f - row * .29f);
                 tip = owner.ClampArm(owner.transform.position + Vector3.Lerp(rest, extended, weight)
-                    + owner.transform.up * (.24f * Mathf.Sin(weight * Mathf.PI)));
+                    + owner.transform.up * (.24f * Mathf.Sin(weight * Mathf.PI)), out contact);
             }
         }
 
         internal ProbePose Probe => new(this);
 
-        internal Vector3 ClampArm(Vector3 point)
+        internal Vector3 ClampArm(Vector3 point) => ClampArm(point, out _);
+
+        private Vector3 ClampArm(Vector3 point, out RaycastHit contact)
         {
             var from = transform.position + transform.up * .45f;
             var delta = point - from;
-            return from + delta.normalized * FreeSpace(from, delta, .095f);
+            return from + delta.normalized * FreeSpace(from, delta, .095f, out contact);
         }
 
         private PlayerHealth Touch(Vector3 from, Vector3 to, float radius)
@@ -319,7 +345,14 @@ namespace MineYourBusiness.Monsters
             if (anger.Value != level) anger.Value = level;
             switch (State)
             {
-                case Activity.Idle: return;
+                case Activity.Idle:
+                    if (Mathf.Abs(glance) > .01f)
+                    {
+                        float turn = glance * (1 - Mathf.Exp(-8 * dt));
+                        transform.rotation *= Quaternion.Euler(0, turn, 0);
+                        glance -= turn;
+                    }
+                    return;
                 case Activity.Probe: Search(dt); break;
                 case Activity.Strike: Strike(); break;
                 case Activity.Brace:

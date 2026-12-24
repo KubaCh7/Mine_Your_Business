@@ -12,6 +12,7 @@ namespace MineYourBusiness.Monsters
             [System.NonSerialized] public Vector3 planted, from, to, probeTip;
             [System.NonSerialized] public float progress, probing;
             [System.NonSerialized] public bool stepping;
+            [System.NonSerialized] public Collider support;
         }
 
         [System.Serializable]
@@ -36,6 +37,7 @@ namespace MineYourBusiness.Monsters
         [SerializeField] private Limb[] limbs;
         [SerializeField] private Ear[] ears;
         private MonsterAI brain;
+        private MonsterFoley sounds;
         private Vector3 previous, rest;
         private Quaternion previousRotation;
         private float phase, pace, focus, blood, turn, search, brace, lunge, upright, swing;
@@ -45,10 +47,12 @@ namespace MineYourBusiness.Monsters
         private void Awake()
         {
             brain = GetComponent<MonsterAI>();
+            sounds = new MonsterFoley(brain.Settings);
             rest = spine.localPosition;
         }
 
         private void OnEnable() => placed = false;
+        private void OnDisable() => sounds?.Clear();
 
         private void LateUpdate()
         {
@@ -69,6 +73,7 @@ namespace MineYourBusiness.Monsters
             var state = brain.State;
             bool probing = state == MonsterAI.Activity.Probe;
             probe = probing ? brain.Probe : default;
+            sounds.Feel(probe);
             gaze = Mathf.SmoothDamp(gaze, probe.lookYaw, ref gazeSpeed, .13f, 380, dt);
             twist = Mathf.Lerp(twist, gaze * .34f, 1 - Mathf.Exp(-10 * dt));
             shift = Mathf.Lerp(shift, (probe.limb % 2 == 0 ? 1 : -1) * probe.weight, blend);
@@ -120,6 +125,7 @@ namespace MineYourBusiness.Monsters
                 float flick = Mathf.Sin(17 * age + ear.angle * .033f);
                 float target = time < 0 || strength == 0 ? 0 : response * envelope *
                     (.74f + .26f * strength + (near ? .09f * flick : 0));
+                if (strength < .18f) target *= .46f;
                 if (!placed) ear.tipLift = ear.lift = 0;
                 ear.lift = Mathf.Lerp(ear.lift, target, 1 - Mathf.Exp(-(target > ear.lift ? 16 : 5) * dt));
                 ear.tipLift = Mathf.Lerp(ear.tipLift, ear.lift, 1 - Mathf.Exp(-12 * dt));
@@ -164,30 +170,32 @@ namespace MineYourBusiness.Monsters
             if (visible) part.localScale = uniform ? Vector3.one * amount : new Vector3(1, amount, 1);
         }
 
-        private bool Probe(Vector3 origin, Vector3 direction, float reach, out Vector3 result)
+        private bool Probe(Vector3 origin, Vector3 direction, float reach, out Vector3 result, out Collider surface)
         {
             int count = Physics.RaycastNonAlloc(origin, direction, contacts, reach,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             float nearest = float.MaxValue;
             result = default;
+            surface = null;
             for (int i = 0; i < count; i++)
             {
                 var hit = contacts[i];
                 if (hit.distance >= nearest || !CrawlRoute.Surface(hit.collider)) continue;
                 result = hit.point + hit.normal * .02f;
+                surface = hit.collider;
                 nearest = hit.distance;
             }
             return nearest < float.MaxValue;
         }
 
-        private Vector3 Anchor(Vector3 target)
+        private Vector3 Anchor(Vector3 target, out Collider surface)
         {
             // Catch a wall before planting through it, and wrap a free foot around a convex lip.
             Vector3 up = transform.up;
             Vector3 reach = target - transform.position;
-            if (Probe(transform.position, reach.normalized, reach.magnitude, out var hit)) return hit;
-            if (Probe(target + up * .32f, -up, 1.2f, out hit)) return hit;
-            if (Probe(target - up * .64f, -reach.normalized, reach.magnitude, out hit)) return hit;
+            if (Probe(transform.position, reach.normalized, reach.magnitude, out var hit, out surface)) return hit;
+            if (Probe(target + up * .32f, -up, 1.2f, out hit, out surface)) return hit;
+            if (Probe(target - up * .64f, -reach.normalized, reach.magnitude, out hit, out surface)) return hit;
             return transform.position + reach * .48f - up * .4f;
         }
 
@@ -203,7 +211,7 @@ namespace MineYourBusiness.Monsters
                 0, Mathf.Lerp(z, row == 2 ? .28f : -.39f, gait));
             if (!placed)
             {
-                limb.planted = Anchor(neutral);
+                limb.planted = Anchor(neutral, out limb.support);
                 limb.probing = 0;
                 limb.stepping = false;
             }
@@ -214,7 +222,7 @@ namespace MineYourBusiness.Monsters
             {
                 limb.from = limb.planted;
                 var heading = search > .5f ? transform.TransformDirection(-turn * .7f, 0, .35f) : transform.forward;
-                limb.to = Anchor(neutral + heading * (.52f * pace));
+                limb.to = Anchor(neutral + heading * (.52f * pace), out limb.support);
                 limb.progress = 0;
                 limb.stepping = (limb.to - limb.from).sqrMagnitude > .0025f;
             }
@@ -223,7 +231,13 @@ namespace MineYourBusiness.Monsters
                 limb.progress = Mathf.Min(1, limb.progress + dt * Mathf.Lerp(4.6f, 12, pace));
                 limb.planted = Vector3.Lerp(limb.from, limb.to, Mathf.SmoothStep(0, 1, limb.progress))
                     + transform.up * (.31f * Mathf.Sin(Mathf.PI * limb.progress));
-                if (limb.progress >= 1) limb.stepping = false;
+                if (limb.progress >= 1)
+                {
+                    limb.stepping = false;
+                    if (limb.support && (!arm || upright < .4f) && limb.probing < .05f &&
+                        (probe.limb != i || probe.weight <= 0))
+                        sounds.Step(limb.support, limb.planted, pace);
+                }
             }
             Vector3 foot = limb.planted;
             if (arm)

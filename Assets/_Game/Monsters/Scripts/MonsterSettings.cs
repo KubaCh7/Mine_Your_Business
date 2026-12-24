@@ -16,6 +16,12 @@ namespace MineYourBusiness.Monsters
         [Min(1)] public float hearingMultiplier = 1.65f;
         [Min(.1f)] public float crouchRange = 3.4f;
         [Min(.1f)] public float approachMemory = 2.6f;
+        [Range(1, 25)] public float faintTurn = 9;
+        [Min(.1f)] public float faintInterval = .46f;
+        [Header("Movement and contact sounds")]
+        public AudioClip scuttle, joint, clawStone, clawMetal, clawWood, clawDust;
+        [Range(0, 1)] public float movementVolume = .52f;
+        [Range(0, 1)] public float touchVolume = .76f;
         [Header("Touch and attack")]
         [Min(.5f)] public float probeReach = 2.15f;
         [Min(.2f)] public float probeSeconds = 8.8f;

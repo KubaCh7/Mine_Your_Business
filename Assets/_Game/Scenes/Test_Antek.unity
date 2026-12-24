@@ -376,6 +376,7 @@ GameObject:
   - component: {fileID: 203850647}
   - component: {fileID: 203850646}
   - component: {fileID: 203850645}
+  - component: {fileID: 203850648}
   m_Layer: 0
   m_Name: Girder
   m_TagString: Untagged
@@ -476,6 +477,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 203850643}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &203850648
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 203850643}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa3abfdbed1cafe4f8696d211e5c8b8f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.Footing
+  surface: 1
 --- !u!1 &243015832
 GameObject:
   m_ObjectHideFlags: 0
@@ -488,6 +502,7 @@ GameObject:
   - component: {fileID: 243015836}
   - component: {fileID: 243015835}
   - component: {fileID: 243015834}
+  - component: {fileID: 243015837}
   m_Layer: 0
   m_Name: Girder
   m_TagString: Untagged
@@ -588,6 +603,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 243015832}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &243015837
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 243015832}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa3abfdbed1cafe4f8696d211e5c8b8f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.Footing
+  surface: 1
 --- !u!1 &247557103
 GameObject:
   m_ObjectHideFlags: 0
@@ -3361,6 +3389,7 @@ GameObject:
   - component: {fileID: 1028783037}
   - component: {fileID: 1028783036}
   - component: {fileID: 1028783035}
+  - component: {fileID: 1028783039}
   m_Layer: 0
   m_Name: Reflector
   m_TagString: Untagged
@@ -3474,6 +3503,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1028783033}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1028783039
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1028783033}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa3abfdbed1cafe4f8696d211e5c8b8f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.Footing
+  surface: 1
 --- !u!1 &1069548828
 GameObject:
   m_ObjectHideFlags: 0
@@ -4212,6 +4254,7 @@ GameObject:
   - component: {fileID: 1287507150}
   - component: {fileID: 1287507149}
   - component: {fileID: 1287507148}
+  - component: {fileID: 1287507152}
   m_Layer: 0
   m_Name: Reflector
   m_TagString: Untagged
@@ -4325,6 +4368,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1287507146}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1287507152
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1287507146}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa3abfdbed1cafe4f8696d211e5c8b8f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.Footing
+  surface: 1
 --- !u!1 &1319288170
 GameObject:
   m_ObjectHideFlags: 0
@@ -5528,6 +5584,7 @@ GameObject:
   - component: {fileID: 1497330816}
   - component: {fileID: 1497330815}
   - component: {fileID: 1497330814}
+  - component: {fileID: 1497330818}
   m_Layer: 0
   m_Name: Reflector
   m_TagString: Untagged
@@ -5641,6 +5698,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1497330812}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1497330818
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1497330812}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa3abfdbed1cafe4f8696d211e5c8b8f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.Footing
+  surface: 1
 --- !u!1 &1500126094
 GameObject:
   m_ObjectHideFlags: 0
@@ -5923,6 +5993,7 @@ GameObject:
   - component: {fileID: 1657770785}
   - component: {fileID: 1657770784}
   - component: {fileID: 1657770783}
+  - component: {fileID: 1657770786}
   m_Layer: 0
   m_Name: Girder
   m_TagString: Untagged
@@ -6023,6 +6094,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1657770781}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1657770786
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1657770781}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa3abfdbed1cafe4f8696d211e5c8b8f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.Footing
+  surface: 1
 --- !u!1 &1676311425
 GameObject:
   m_ObjectHideFlags: 0
@@ -6522,6 +6606,7 @@ GameObject:
   - component: {fileID: 1778414767}
   - component: {fileID: 1778414766}
   - component: {fileID: 1778414765}
+  - component: {fileID: 1778414768}
   m_Layer: 0
   m_Name: Girder
   m_TagString: Untagged
@@ -6622,6 +6707,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1778414763}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1778414768
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1778414763}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa3abfdbed1cafe4f8696d211e5c8b8f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.Footing
+  surface: 1
 --- !u!1 &1811843658
 GameObject:
   m_ObjectHideFlags: 0
@@ -7122,6 +7220,7 @@ GameObject:
   - component: {fileID: 1936382120}
   - component: {fileID: 1936382119}
   - component: {fileID: 1936382118}
+  - component: {fileID: 1936382122}
   m_Layer: 0
   m_Name: Reflector
   m_TagString: Untagged
@@ -7235,6 +7334,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1936382116}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1936382122
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1936382116}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa3abfdbed1cafe4f8696d211e5c8b8f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.Footing
+  surface: 1
 --- !u!1 &1948407671
 GameObject:
   m_ObjectHideFlags: 0
@@ -7373,6 +7485,7 @@ GameObject:
   - component: {fileID: 1966582615}
   - component: {fileID: 1966582614}
   - component: {fileID: 1966582613}
+  - component: {fileID: 1966582616}
   m_Layer: 0
   m_Name: Girder
   m_TagString: Untagged
@@ -7473,6 +7586,19 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1966582611}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &1966582616
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1966582611}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa3abfdbed1cafe4f8696d211e5c8b8f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.Footing
+  surface: 1
 --- !u!1 &2008202612
 GameObject:
   m_ObjectHideFlags: 0
