@@ -13,6 +13,11 @@ namespace MineYourBusiness.Monsters
         private readonly NetworkVariable<Activity> state = new();
         private readonly NetworkVariable<byte> anger = new();
         private readonly NetworkVariable<double> began = new();
+        // The sound is a snapshot, never a reference to a hidden player's transform.
+        private readonly NetworkVariable<Vector4> earCue = new();
+        private readonly NetworkVariable<double> cueTime = new(-1000);
+        internal Vector4 EarCue => earCue.Value;
+        internal float CueAge => Mathf.Max(0, (float)(NetworkManager.ServerTime.Time - cueTime.Value));
         public Activity State => state.Value;
         public float Anger => anger.Value / 255f;
         internal MonsterSettings Settings => settings;
@@ -31,6 +36,8 @@ namespace MineYourBusiness.Monsters
             route = new CrawlRoute();
             Change(Activity.Idle);
             anger.Value = 0;
+            earCue.Value = Vector4.zero;
+            cueTime.Value = -1000;
             speed = nextCharge = nextPlan = 0;
             plan = tracking = false;
             facing = transform.forward;
@@ -58,6 +65,16 @@ namespace MineYourBusiness.Monsters
             route.Clear();
             plan = tracking = false;
             Change(next);
+        }
+
+        internal void SignalEars(Vector3 offset, float intensity, bool close)
+        {
+            float level = Mathf.Clamp01(intensity);
+            if (close) level = Mathf.Max(.65f, level);
+            if (CueAge < .13f && Mathf.Abs(earCue.Value.w) >= level) return;
+            var local = transform.InverseTransformDirection(offset.normalized);
+            earCue.Value = new Vector4(local.x, local.y, local.z, close ? -level : level);
+            cueTime.Value = NetworkManager.ServerTime.Time;
         }
 
         internal void Hear(Vector3 point, NoiseInfo sound, bool direct)
@@ -121,18 +138,43 @@ namespace MineYourBusiness.Monsters
             return FreeSpace(from, delta, .075f) >= delta.magnitude - .001f;
         }
 
-        // Both rendered arms and the server's touch test use this same surface-clamped sweep.
-        internal Vector3 Feel(float side)
+        // Probe the front first, then trace one continuous arc around both flanks and the back.
+        private static readonly int[] Order = { 0, 1, 3, 5, 7, 6, 4, 2 };
+        internal readonly struct ProbePose
         {
-            float t = Age / settings.probeSeconds;
-            float sweep = .5f - .5f * Mathf.Cos((t * 2.4f + side * .06f) * 2 * Mathf.PI);
-            float angle = side * Mathf.Lerp(-9, 112, sweep);
-            Vector3 from = transform.position + transform.up * .45f;
-            var direction = Quaternion.AngleAxis(angle, transform.up) * transform.forward;
-            Vector3 delta = direction * (settings.probeReach * (.85f + .15f * Mathf.Sin(t * 11 + side)))
-                + transform.up * (.36f * Mathf.Sin(t * 15 + side) - .22f);
-            return from + delta.normalized * FreeSpace(from, delta, .095f);
+            public readonly int limb;
+            public readonly float weight, yaw, lookYaw;
+            public readonly Vector3 tip;
+
+            public ProbePose(MonsterAI owner)
+            {
+                float step = Mathf.Clamp01(owner.Age / owner.settings.probeSeconds) * Order.Length;
+                int slot = Mathf.Min((int)step, Order.Length - 1);
+                limb = Order[slot];
+                int row = limb / 2;
+                float side = limb % 2 == 0 ? -1 : 1;
+                float t = step - slot;
+                float reach = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.12f, .43f, t));
+                float withdraw = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.72f, .98f, t));
+                weight = reach * (1 - withdraw);
+                float stroke = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.41f, .78f, t));
+                if (slot == 0 || slot >= 5) stroke = 1 - stroke;
+                float angle = Mathf.Lerp(row * 45f - 3, (row + 1) * 45f + 3, stroke);
+                yaw = side * angle;
+                // Look ahead of the claw and cross back through centre between shoulders.
+                float lead = slot == 0 || slot >= 5 ? -10 : 10;
+                lookYaw = side * Mathf.Clamp(angle + lead, 0, 112);
+                if (slot == 4) lookYaw *= 1 - withdraw;
+                float height = Mathf.Lerp(.32f, -.26f, row / 3f) + .17f * Mathf.Sin(t * 2 * Mathf.PI);
+                var axis = Quaternion.AngleAxis(yaw, owner.transform.up) * owner.transform.forward;
+                Vector3 extended = axis * owner.settings.probeReach + owner.transform.up * height;
+                var rest = owner.transform.TransformVector(side * .75f, row < 2 ? .21f : -.4f, .42f - row * .29f);
+                tip = owner.ClampArm(owner.transform.position + Vector3.Lerp(rest, extended, weight)
+                    + owner.transform.up * (.24f * Mathf.Sin(weight * Mathf.PI)));
+            }
         }
+
+        internal ProbePose Probe => new(this);
 
         internal Vector3 ClampArm(Vector3 point)
         {
@@ -163,15 +205,17 @@ namespace MineYourBusiness.Monsters
 
         private void Search()
         {
-            if (Age < .16f) return;
-            Vector3 start = transform.position + transform.up * .45f;
-            victim = Touch(start, Feel(-1), .51f) ?? Touch(start, Feel(1), .51f);
+            if (Age >= settings.probeSeconds) { Stop(Activity.Idle); return; }
+            var pose = Probe;
+            if (pose.weight < .42f) return;
+            Vector3 start = transform.position + transform.up * .36f;
+            victim = Touch(Vector3.Lerp(start, pose.tip, .17f), pose.tip, .49f);
             if (victim)
             {
                 facing = victim.Body.position - transform.position;
+                SignalEars(facing, 1, true);
                 Stop(Activity.Strike);
             }
-            else if (Age >= settings.probeSeconds) Stop(Activity.Idle);
         }
 
         private void Strike()
@@ -228,7 +272,7 @@ namespace MineYourBusiness.Monsters
                     return;
                 default: Approach(dt); break;
             }
-            if (State != Activity.Idle) Turn(dt);
+            if (State != Activity.Idle && State != Activity.Probe) Turn(dt);
         }
 
         private void Approach(float dt)

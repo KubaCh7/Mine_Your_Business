@@ -23,7 +23,9 @@ MonoBehaviour:
   crouchRange: 3.4
   approachMemory: 2.6
   probeReach: 2.15
-  probeSeconds: 2.65
+  probeSeconds: 8.8
+  earHold: 0.72
+  earRelax: 1.65
   strikeWindup: 0.42
   recovery: 1.05
   strikeDamage: 34

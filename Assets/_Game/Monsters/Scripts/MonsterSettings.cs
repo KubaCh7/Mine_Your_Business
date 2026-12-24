@@ -18,7 +18,9 @@ namespace MineYourBusiness.Monsters
         [Min(.1f)] public float approachMemory = 2.6f;
         [Header("Touch and attack")]
         [Min(.5f)] public float probeReach = 2.15f;
-        [Min(.2f)] public float probeSeconds = 2.65f;
+        [Min(.2f)] public float probeSeconds = 8.8f;
+        [Min(.1f)] public float earHold = .72f;
+        [Min(.1f)] public float earRelax = 1.65f;
         [Min(.1f)] public float strikeWindup = .42f;
         [Min(.1f)] public float recovery = 1.05f;
         [Min(1)] public int strikeDamage = 34;

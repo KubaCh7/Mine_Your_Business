@@ -65,6 +65,8 @@ namespace MineYourBusiness.Monsters
             if (noise.Kind == NoiseKind.ItemDrop || noise.Kind == NoiseKind.CrystalDrag)
                 intensity = Mathf.Max(intensity, .42f + .58f * proximity);
             intensity = Mathf.Clamp01(intensity * (transmission + .18f * (echo.gain + secondary.gain)));
+            // Ears follow the arriving wave, even when the current action cannot be interrupted.
+            listener.SignalEars(delta, intensity, direct && distance < cfg.probeReach + .65f);
             float memory = Mathf.Clamp01(1 - (Time.time - heardAt) / cfg.silenceDelay);
             // Collapse simultaneous bounces and continuous voice samples into pulses.
             if (Time.time < nextPulse && intensity <= priority) return;

@@ -9,8 +9,8 @@ namespace MineYourBusiness.Monsters
         private class Limb
         {
             public Transform upper, lower, claw;
-            [System.NonSerialized] public Vector3 planted, from, to;
-            [System.NonSerialized] public float progress;
+            [System.NonSerialized] public Vector3 planted, from, to, probeTip;
+            [System.NonSerialized] public float progress, probing;
             [System.NonSerialized] public bool stepping;
         }
 
@@ -21,7 +21,18 @@ namespace MineYourBusiness.Monsters
             [System.NonSerialized] public Vector3 velocity, direction;
         }
 
+        [System.Serializable]
+        private class BodyEar
+        {
+            public Transform root, fold;
+            public float angle;
+            [System.NonSerialized] public float lift, tipLift;
+        }
+
         [SerializeField] private Transform spine, head, jaw;
+        [SerializeField] private BodyEar[] bodyEars;
+        private MonsterAI.ProbePose probe;
+        private float gaze, gazeSpeed, twist, shift;
         [SerializeField] private Limb[] limbs;
         [SerializeField] private Ear[] ears;
         private MonsterAI brain;
@@ -57,6 +68,10 @@ namespace MineYourBusiness.Monsters
             phase = Mathf.Repeat(phase + distance * 3.34f + Mathf.Abs(yaw) * .019f, 2 * Mathf.PI);
             var state = brain.State;
             bool probing = state == MonsterAI.Activity.Probe;
+            probe = probing ? brain.Probe : default;
+            gaze = Mathf.SmoothDamp(gaze, probe.lookYaw, ref gazeSpeed, .13f, 380, dt);
+            twist = Mathf.Lerp(twist, gaze * .34f, 1 - Mathf.Exp(-10 * dt));
+            shift = Mathf.Lerp(shift, (probe.limb % 2 == 0 ? 1 : -1) * probe.weight, blend);
             bool charging = state == MonsterAI.Activity.Charge;
             bool striking = state == MonsterAI.Activity.Strike;
             focus = Mathf.Lerp(focus, state == MonsterAI.Activity.Listen || probing ? 1 : 0, blend);
@@ -70,17 +85,50 @@ namespace MineYourBusiness.Monsters
             swing = Mathf.Sin(phase) * Mathf.Sqrt(pace);
             float roll = Mathf.Cos(phase) * Mathf.Sqrt(pace);
             float rise = .94f * upright - .22f * search - .27f * brace - .17f * lunge;
-            spine.localPosition = rest + new Vector3(.105f * roll,
+            spine.localPosition = rest + new Vector3(.105f * roll + .075f * shift,
                 rise + breath * .033f + .075f * Mathf.Cos(2 * phase) * pace + focus * .09f - .09f * pace,
                 .16f * pace - .18f * brace + .44f * lunge);
             spine.localRotation = Quaternion.Euler(-54f * upright + 12 * pace + 13 * search + 17 * lunge,
-                -13 * swing - 14 * brace + 22 * lunge, 6 * roll - 7 * turn);
+                twist - 13 * swing - 14 * brace + 22 * lunge, 6 * roll - 7 * turn - 5 * shift);
             head.localRotation = Quaternion.Euler(52 * upright + 3 * breath - 6 * focus - 9 * pace,
-                11 * swing + 21 * turn + search * Mathf.Sin(brain.Age * 5) * 28, 12 * focus - 12 * turn + 2 * breath);
+                11 * swing + 21 * turn, 12 * focus - 12 * turn + 2 * breath + 8 * shift);
+            head.rotation = Quaternion.AngleAxis(Mathf.Clamp(gaze - twist, -78, 78), transform.up) * head.rotation;
             jaw.localRotation = Quaternion.Euler(6 + 3 * breath + 26 * blood + 26 * lunge, 0, 0);
             for (int i = 0; i < ears.Length; i++) AnimateEar(ears[i], i == 0 ? -1 : 1, dt, breath);
+            AnimateBodyEars(dt, breath);
             for (int i = 0; i < limbs.Length; i++) AnimateLimb(limbs[i], i, dt);
             placed = true;
+        }
+
+        private void AnimateBodyEars(float dt, float breath)
+        {
+            var cue = brain.EarCue;
+            float age = brain.CueAge;
+            float bearing = Mathf.Atan2(cue.x, cue.z) * Mathf.Rad2Deg;
+            float strength = Mathf.Abs(cue.w);
+            bool near = cue.w < 0;
+            float arc = 23 + 78 * strength * strength + (near ? 16 : 0);
+            foreach (var ear in bodyEars)
+            {
+                float angle = Mathf.Abs(Mathf.DeltaAngle(bearing, ear.angle));
+                float time = age - .0014f * angle;
+                float envelope = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(brain.Settings.earHold,
+                    brain.Settings.earHold + brain.Settings.earRelax, time));
+                float response = Mathf.InverseLerp(arc + 10, arc - 10, angle);
+                // Stay cocked towards the last nearby rustle while feeling around in the dark.
+                if (near) envelope = Mathf.Max(envelope, search * .59f);
+                float flick = Mathf.Sin(17 * age + ear.angle * .033f);
+                float target = time < 0 || strength == 0 ? 0 : response * envelope *
+                    (.74f + .26f * strength + (near ? .09f * flick : 0));
+                if (!placed) ear.tipLift = ear.lift = 0;
+                ear.lift = Mathf.Lerp(ear.lift, target, 1 - Mathf.Exp(-(target > ear.lift ? 16 : 5) * dt));
+                ear.tipLift = Mathf.Lerp(ear.tipLift, ear.lift, 1 - Mathf.Exp(-12 * dt));
+                // The membrane unfolds after its base and sags against the ribs in silence.
+                float tilt = Mathf.Lerp(157, 24, ear.lift) + 3 * breath + 5 * swing;
+                ear.root.rotation = transform.rotation * Quaternion.Euler(tilt, ear.angle + twist, 0);
+                ear.fold.localRotation = Quaternion.Euler(19 - 28 * ear.tipLift + 72 * (ear.lift - ear.tipLift),
+                    0, 4 * breath + 8 * turn);
+            }
         }
 
         private void AnimateEar(Ear ear, float side, float dt, float breath)
@@ -156,11 +204,12 @@ namespace MineYourBusiness.Monsters
             if (!placed)
             {
                 limb.planted = Anchor(neutral);
+                limb.probing = 0;
                 limb.stepping = false;
             }
             float error = (limb.planted - (neutral - transform.up * .46f)).magnitude;
             float cycle = Mathf.Sin(phase + (row % 2 == 0 ? 0 : .46f)) * side;
-            if (!limb.stepping && ((error > .23f && cycle > 0) || error > .54f) &&
+            if (brain.State != MonsterAI.Activity.Probe && !limb.stepping && ((error > .23f && cycle > 0) || error > .54f) &&
                 (pace > .025f || Mathf.Abs(turn) > .04f))
             {
                 limb.from = limb.planted;
@@ -182,12 +231,18 @@ namespace MineYourBusiness.Monsters
                     .21f + .22f * row + .13f * Mathf.Abs(swing) + .58f * brace,
                     .36f - row * .68f - side * .56f * swing - .46f * brace);
                 foot = Vector3.Lerp(foot, hand, upright);
-                if (row == 0 && search > .01f) foot = Vector3.Lerp(foot, brain.Feel(side), search);
                 if (lunge > .01f)
                     foot = Vector3.Lerp(foot, transform.TransformPoint(side * (.26f + row * .28f),
                         .48f - row * .24f, 2.32f - row * .68f), lunge);
                 foot = brain.ClampArm(foot);
             }
+            if (probe.limb == i && probe.weight > 0)
+            {
+                limb.probeTip = probe.tip;
+                limb.probing = Mathf.SmoothStep(0, 1, Mathf.Clamp01(probe.weight / .4f));
+            }
+            else limb.probing = Mathf.MoveTowards(limb.probing, 0, dt * 7);
+            foot = Vector3.Lerp(foot, limb.probeTip, limb.probing);
             Vector3 axis = foot - socket;
             Vector3 outward = transform.right * side;
             var pole = arm ? outward - transform.forward * .62f + transform.up * .32f :
