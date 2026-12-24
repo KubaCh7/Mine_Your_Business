@@ -22,6 +22,8 @@ MonoBehaviour:
   sprintNoiseRadius: 11
   crouchNoiseRadius: 0.72
   landingNoiseRadius: 12
+  maxHealth: 100
+  testRespawnSeconds: 4
   stone: {fileID: 8300000, guid: 04e1f6634afefa24aa29f1a2ee8bef61, type: 3}
   metal: {fileID: 8300000, guid: 89d916b97a9980743993c7aa11fa4db5, type: 3}
   wood: {fileID: 8300000, guid: ecce3579b1c7de749837a96af2cdaa89, type: 3}

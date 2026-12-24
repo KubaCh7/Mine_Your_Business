@@ -30,12 +30,17 @@ namespace MineYourBusiness.Player
 
         public override void OnNetworkDespawn()
         {
+            ServerReleaseCargo();
+            Held = null;
+        }
+
+        internal void ServerReleaseCargo()
+        {
             if (Holding && Held.IsServer && Held.IsSpawned && !NetworkManager.ShutdownInProgress)
             {
                 if (Heavy) Heavy.Leave(this, false);
                 else Held.ServerRelease(ReleasePoint(WorldGrip, 1.08f), transform.rotation, hover: false);
             }
-            Held = null;
         }
 
         private Vector3 ReleasePoint(Vector3 target, float height)

@@ -21,6 +21,8 @@ namespace MineYourBusiness.Player
         private bool exhausted, onFloor;
         public float Stamina { get; private set; } = 1;
         public bool Crouching => low.Value;
+        internal Vector3 ServerVelocity { get; private set; }
+        private PlayerHealth health;
         private readonly AudioSource[] steps = new AudioSource[5];
         private readonly SoundVariation[] sounds = new SoundVariation[4];
         private GUIStyle counter;
@@ -33,6 +35,7 @@ namespace MineYourBusiness.Player
         private void Awake()
         {
             body = GetComponent<CharacterController>();
+            health = GetComponent<PlayerHealth>();
             height = body.height;
             view = GetComponent<PlayerLook>();
             pickaxe = GetComponent<Pickaxe>();
@@ -64,18 +67,20 @@ namespace MineYourBusiness.Player
                 drop = Mathf.MoveTowards(drop, low.Value ? settings.crouchDepth : 0, Time.deltaTime * 4f);
                 view.SetRemoteCrouch(drop);
             }
-            if (!IsServer) return;
+            if (!IsServer || (health && !health.IsAlive)) return;
             var point = transform.position;
             var delta = point - lastStepPosition;
             lastStepPosition = point;
             if (delta.sqrMagnitude > 1.5f * 1.5f)
             {
                 walked = stepSpeed = ungrounded = 0;
+                ServerVelocity = Vector3.zero;
                 peak = point.y;
                 onFloor = false;
                 return;
             }
             delta.y = 0;
+            ServerVelocity = Vector3.Lerp(ServerVelocity, delta / Time.deltaTime, 1 - Mathf.Exp(-11 * Time.deltaTime));
             float distance = delta.magnitude;
             stepSpeed = Mathf.Lerp(stepSpeed, distance / Time.deltaTime, 1 - Mathf.Exp(-10 * Time.deltaTime));
             if (!Physics.Raycast(point + Vector3.up * .15f, Vector3.down,
@@ -156,6 +161,22 @@ namespace MineYourBusiness.Player
         public override void OnLostOwnership() => SetLocal(false);
         public override void OnNetworkDespawn() => SetLocal(false);
 
+        internal void ResetMotion(Vector3 position)
+        {
+            planarVelocity = ServerVelocity = Vector3.zero;
+            walked = stepSpeed = ungrounded = verticalSpeed = pendingJump = grace = 0;
+            lastStepPosition = position;
+            peak = position.y;
+            if (!IsOwner) return;
+            low.Value = false;
+            drop = 0;
+            body.height = height;
+            body.center = Vector3.up * (height * .5f);
+            Stamina = 1;
+            exhausted = false;
+            pickaxe.Stow();
+        }
+
         private void SetLocal(bool active)
         {
             if (active == (actions != null)) return;
@@ -184,7 +205,7 @@ namespace MineYourBusiness.Player
 
         private void Update()
         {
-            if (!IsSpawned || !IsOwner || actions == null || !body.enabled) return;
+            if (!IsSpawned || !IsOwner || actions == null || !body.enabled || (health && !health.IsAlive)) return;
             bool accept = view.ReadLook(settings);
             Vector2 input = accept ? move.ReadValue<Vector2>() : Vector2.zero;
             if (accept && jump.WasPressedThisFrame()) pendingJump = settings.jumpBuffer + Time.deltaTime;

@@ -647,6 +647,7 @@ GameObject:
   - component: {fileID: 6071928940206082721}
   - component: {fileID: 6368212632400947096}
   - component: {fileID: 6814768507344922643}
+  - component: {fileID: 7059552059588923851}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -849,6 +850,20 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   eyes: {fileID: 6625266183786235736}
   settings: {fileID: 11400000, guid: 26301795edfa3a6409c54d1df79bb34f, type: 2}
+--- !u!114 &7059552059588923851
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4525553092613477521}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f93f1434eb4a00b4982db1d4c647c9b3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.PlayerHealth
+  ShowTopMostFoldoutHeaderGroup: 1
+  settings: {fileID: 11400000, guid: 699bbd99dc824604088b49ee4e7da18b, type: 2}
 --- !u!1 &5073049597345726775
 GameObject:
   m_ObjectHideFlags: 0

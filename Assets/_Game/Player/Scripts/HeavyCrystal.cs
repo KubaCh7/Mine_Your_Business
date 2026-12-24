@@ -158,6 +158,7 @@ namespace MineYourBusiness.Player
                 nextTrace = Time.time + .09f;
                 var listener = Camera.main.transform.position;
                 bool direct = AcousticWall.Trace(transform.position, listener, 28f, out var path, out _);
+                AcousticWall.ApplyOcclusion(scrape, direct, Vector3.Distance(transform.position, listener));
                 directGain = direct ? 1f : .26f;
                 float delay = (path.distance - Vector3.Distance(transform.position, listener)) / 343f;
                 reflectionGain = delay > .002f ? path.gain * .65f : 0;

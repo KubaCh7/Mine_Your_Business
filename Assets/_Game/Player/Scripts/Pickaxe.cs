@@ -92,7 +92,7 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void StartSwingRpc()
         {
-            if (carry.Holding) return;
+            if (carry.Holding || !GetComponent<PlayerHealth>().IsAlive) return;
             double now = Time.timeAsDouble;
             if (now - lastStart < settings.swingSeconds * .9f) return;
             lastStart = now;
@@ -111,7 +111,7 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void StrikeRpc(Vector3 direction)
         {
-            if (!pending || carry.Holding) return;
+            if (!pending || carry.Holding || !GetComponent<PlayerHealth>().IsAlive) return;
             pending = false;
             double elapsed = Time.timeAsDouble - lastStart;
             if (elapsed < settings.swingSeconds * .18f || elapsed > settings.swingSeconds ||

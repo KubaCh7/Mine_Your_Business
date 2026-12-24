@@ -82,6 +82,7 @@ namespace MineYourBusiness.Player.Fakes
             foreach (var prefab in new[] { depositPrefab, orePrefab, heavyPrefab, monsterPrefab })
                 if (!manager.NetworkConfig.Prefabs.Contains(prefab)) manager.AddNetworkPrefab(prefab);
             manager.OnServerStarted += SpawnTestObjects;
+            GameEvents.PlayerDied += TestDeath;
             GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", 7777, "127.0.0.1");
             manager.ConnectionApprovalCallback = Approve;
             manager.OnClientDisconnectCallback += Disconnected;
@@ -93,6 +94,20 @@ namespace MineYourBusiness.Player.Fakes
             crystal.GetComponent<NetworkObject>().Spawn(true);
             var monster = Instantiate(monsterPrefab, new Vector3(.65f, .46f, .35f), Quaternion.Euler(0, 180, 0));
             monster.GetComponent<NetworkObject>().Spawn(true);
+        }
+
+        private void TestDeath(PlayerDiedInfo info)
+        {
+            if (!manager.IsServer || !manager.ConnectedClients.TryGetValue(info.ClientId, out var client) ||
+                !client.PlayerObject || !assigned.TryGetValue(info.ClientId, out int slot)) return;
+            StartCoroutine(Respawn(client.PlayerObject.GetComponent<PlayerHealth>(), slot));
+        }
+
+        private System.Collections.IEnumerator Respawn(PlayerHealth player, int slot)
+        {
+            yield return new WaitForSeconds(player.TestRespawnSeconds);
+            if (player && player.IsSpawned && player.IsServer && !player.IsAlive)
+                player.ServerRevive(new Vector3(slot == 0 ? 0 : slot == 1 ? 2 : slot == 2 ? -2 : 4, .05f, -7));
         }
 
         private void Approve(NetworkManager.ConnectionApprovalRequest request,
@@ -154,13 +169,14 @@ namespace MineYourBusiness.Player.Fakes
                 if (GUILayout.Button("Klient   [C]     •     Dołącz w drugim oknie", GUILayout.Height(32))) Begin(false);
                 GUILayout.Label(error ?? "WASD   •   Shift  bieg   •   Ctrl  kucanie   •   Spacja  skok");
                 GUILayout.Label("LPM  •  kop lub przytrzymaj     E  •  podnieś / upuść rudę");
-                GUILayout.Label("Uderz kilka razy w ścianę. Obserwuj uszy. Potem cisza.");
+                GUILayout.Label("Uważaj na pazury. Zrób unik w bok, gdy ruszy szarżą.");
             }
             GUILayout.EndArea();
         }
 
         private void OnDestroy()
         {
+            GameEvents.PlayerDied -= TestDeath;
             if (!manager) return;
             manager.OnClientDisconnectCallback -= Disconnected;
             manager.OnServerStarted -= SpawnTestObjects;

@@ -40,24 +40,28 @@ namespace MineYourBusiness.Monsters
             if (!listener || !listener.IsSpawned || !listener.IsServer || !listener.isActiveAndEnabled) return;
             Vector3 delta = noise.Position - transform.position;
             float distance = delta.magnitude;
-            if (!(distance < noise.Radius) || float.IsInfinity(noise.Radius)) return;
-
             var cfg = listener.Settings;
-            bool direct = AcousticWall.Trace(noise.Position, transform.position, noise.Radius,
+            if (!(noise.Radius > 0) || float.IsInfinity(noise.Radius)) return;
+            bool sneak = noise.Kind == NoiseKind.Footstep && noise.Radius < 1;
+            float range = sneak ? cfg.crouchRange * Mathf.Clamp(noise.Radius / .72f, .8f, 1.15f)
+                                : noise.Radius * cfg.hearingMultiplier;
+            if (!(distance < range)) return;
+            bool direct = AcousticWall.Trace(noise.Position, transform.position, range,
                 out var echo, out var secondary);
-            float transmission = direct ? 1f : .27f;
+            float transmission = direct ? 1f : .21f;
             if (!direct && echo.gain > .08f)
             {
                 delta = echo.point - transform.position;
                 distance = delta.magnitude;
-                transmission = Mathf.Max(transmission, echo.gain + .16f);
+                transmission = Mathf.Max(transmission, echo.gain + .34f);
             }
-            else if (!direct && distance > noise.Radius * transmission) return;
-            float proximity = 1 - Mathf.Clamp01(distance / noise.Radius);
+            else if (!direct && distance > range * transmission) return;
+            float proximity = 1 - Mathf.Clamp01(distance / range);
             float intensity = Mathf.Clamp01(noise.Radius / cfg.loudRadius) * (.66f + .34f * proximity);
             // Near-field steps and heavy drops stand out even if their range is modest.
             if (noise.Kind == NoiseKind.Footstep && noise.Radius > 1)
                 intensity = Mathf.Max(intensity, .48f + .52f * proximity);
+            if (sneak) intensity = .22f + .51f * proximity;
             if (noise.Kind == NoiseKind.ItemDrop || noise.Kind == NoiseKind.CrystalDrag)
                 intensity = Mathf.Max(intensity, .42f + .58f * proximity);
             intensity = Mathf.Clamp01(intensity * (transmission + .18f * (echo.gain + secondary.gain)));
@@ -70,6 +74,7 @@ namespace MineYourBusiness.Monsters
             if (direct && distance < 4.5f && noise.Radius >= 10 &&
                 (noise.Kind == NoiseKind.ItemDrop || noise.Kind == NoiseKind.Footstep))
                 gain = Mathf.Max(gain, cfg.moveThreshold + .08f);
+            if (sneak && direct && distance < 1.65f) gain = Mathf.Max(gain, .25f);
             if (Time.time < nextPulse) gain = Mathf.Max(0, gain - Mathf.Pow(priority, 1.15f) * cfg.angerPerHit);
             if (Time.time - heardAt > cfg.silenceDelay) bearing = Vector3.zero;
             nextPulse = Time.time + .16f;
@@ -78,14 +83,15 @@ namespace MineYourBusiness.Monsters
             Anger = Mathf.Clamp01(Anger + gain);
 
             // Repeated loud pulses resolve the bearing. Quiet sounds give a biased, imprecise turn.
-            float uncertainty = cfg.bearingError * (1 - Anger) * (1 - .72f * intensity);
+            float cue = direct ? Mathf.Clamp01(echo.gain + secondary.gain) : 0;
+            float uncertainty = cfg.bearingError * (1 - Anger) * (1 - .72f * intensity) * (1 - .36f * cue);
             if (direct && Anger >= cfg.moveThreshold)
                 uncertainty *= Mathf.InverseLerp(1f, 5f, distance);
             float error = Random.Range(.52f, 1f) * uncertainty * (Random.value < .5f ? -1 : 1);
             var perceived = Quaternion.AngleAxis(error, transform.up) * delta.normalized;
             bearing = Vector3.Dot(bearing, perceived) > .4f ? Vector3.Slerp(bearing, perceived, .58f) : perceived;
             var direction = Vector3.Slerp(bearing, delta.normalized, Mathf.SmoothStep(0, 1, Anger));
-            listener.Hear(transform.position + direction * distance);
+            listener.Hear(transform.position + direction * distance, noise, direct);
         }
     }
 }

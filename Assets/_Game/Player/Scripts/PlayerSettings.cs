@@ -18,6 +18,8 @@ namespace MineYourBusiness.Player
         [Min(0f)] public float sprintNoiseRadius = 11f;
         [Min(0f)] public float crouchNoiseRadius = .72f;
         [Min(0f)] public float landingNoiseRadius = 12f;
+        [Min(1)] public int maxHealth = 100;
+        [Min(.1f)] public float testRespawnSeconds = 4;
         public AudioClip stone, metal, wood, dust;
 
         [Header("Endurance and crouch")]

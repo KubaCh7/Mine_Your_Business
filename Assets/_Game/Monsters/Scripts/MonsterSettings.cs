@@ -13,6 +13,21 @@ namespace MineYourBusiness.Monsters
         [Min(.1f)] public float calmSeconds = 4.2f;
         [Min(.05f)] public float listenTime = .35f;
         [Range(0, 90)] public float bearingError = 46f;
+        [Min(1)] public float hearingMultiplier = 1.65f;
+        [Min(.1f)] public float crouchRange = 3.4f;
+        [Min(.1f)] public float approachMemory = 2.6f;
+        [Header("Touch and attack")]
+        [Min(.5f)] public float probeReach = 2.15f;
+        [Min(.2f)] public float probeSeconds = 2.65f;
+        [Min(.1f)] public float strikeWindup = .42f;
+        [Min(.1f)] public float recovery = 1.05f;
+        [Min(1)] public int strikeDamage = 34;
+        [Min(1)] public int chargeDamage = 50;
+        [Min(1)] public float chargeRange = 5.8f;
+        [Min(.1f)] public float chargeWindup = .36f;
+        [Min(1)] public float chargeSpeed = 12.8f;
+        [Min(1)] public float chargeDistance = 8.5f;
+        [Min(0)] public float chargeCooldown = 3.4f;
         [Header("Climbing")]
         [Min(.1f)] public float startSpeed = 1.3f;
         [Min(.1f)] public float topSpeed = 5.2f;

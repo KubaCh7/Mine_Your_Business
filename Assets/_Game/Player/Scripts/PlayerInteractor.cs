@@ -70,6 +70,7 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void InteractRpc(ulong expectedId, Vector3 direction)
         {
+            if (!GetComponent<PlayerHealth>().IsAlive) return;
             if (carry.Holding || !Mathf.Approximately(direction.sqrMagnitude, 1f)
                 || Vector3.Dot(direction, transform.forward) < 0f) return;
             var target = Target(direction);
@@ -86,7 +87,8 @@ namespace MineYourBusiness.Player
 
         private void OnGUI()
         {
-            if (!IsSpawned || !IsOwner || prompt == null || Event.current.type != EventType.Repaint) return;
+            if (!IsSpawned || !IsOwner || prompt == null || Event.current.type != EventType.Repaint ||
+                !GetComponent<PlayerHealth>().IsAlive) return;
             label ??= new GUIStyle(GUI.skin.label)
             {
                 alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, fontSize = 15

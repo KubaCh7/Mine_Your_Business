@@ -16,7 +16,7 @@ namespace MineYourBusiness.Monsters
             public bool stain, spray;
         }
 
-        private readonly Drop[] pool = new Drop[112];
+        private readonly Drop[] pool = new Drop[256];
         private readonly Vector3[] last = new Vector3[2];
         private readonly float[] fill = new float[2];
         private MonsterAI brain;
@@ -72,7 +72,7 @@ namespace MineYourBusiness.Monsters
         {
             if (!brain.IsSpawned || !brain.IsClient || Time.deltaTime <= 0) return;
             float dt = Time.deltaTime;
-            float flow = Mathf.InverseLerp(.46f, 1, brain.Anger);
+            float flow = Mathf.InverseLerp(.25f, .94f, brain.Anger);
             for (int i = 0; i < pool.Length; i++)
             {
                 ref var d = ref pool[i];
@@ -92,7 +92,7 @@ namespace MineYourBusiness.Monsters
                 {
                     d.shape.SetPositionAndRotation(hit.point + hit.normal * .004f,
                         Quaternion.FromToRotation(Vector3.up, hit.normal));
-                    d.life = d.spray ? .7f : 2.4f;
+                    d.life = d.spray ? .95f : 3.2f;
                     d.size *= Random.Range(1.9f, 3.2f);
                     d.stain = true;
                     if (!d.spray)
@@ -112,11 +112,11 @@ namespace MineYourBusiness.Monsters
                 var v = ready ? Vector3.ClampMagnitude((point - last[i]) / dt, 6) : Vector3.zero;
                 last[i] = point;
                 if (flow <= 0) { fill[i] = 0; continue; }
-                fill[i] += dt * (1 + 6 * flow);
+                fill[i] += dt * (2 + 17 * flow);
                 if (fill[i] < 1) continue;
                 fill[i] = Random.Range(0f, .26f);
-                Spawn(point, v * .74f + Vector3.down * .36f + Random.insideUnitSphere * .26f,
-                    Random.Range(.025f, .044f) * (.8f + .42f * flow), false);
+                Spawn(point, v * .76f + Vector3.down * .57f + Random.insideUnitSphere * .38f,
+                    Random.Range(.041f, .067f) * (.8f + .52f * flow), false);
             }
             ready = true;
         }

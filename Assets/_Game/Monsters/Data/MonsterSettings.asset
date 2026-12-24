@@ -17,9 +17,23 @@ MonoBehaviour:
   moveThreshold: 0.46
   silenceDelay: 1.32
   calmSeconds: 4.2
-  listenTime: 0.42
+  listenTime: 0.32
   bearingError: 46
-  startSpeed: 1.3
-  topSpeed: 5.2
+  hearingMultiplier: 1.65
+  crouchRange: 3.4
+  approachMemory: 2.6
+  probeReach: 2.15
+  probeSeconds: 2.65
+  strikeWindup: 0.42
+  recovery: 1.05
+  strikeDamage: 34
+  chargeDamage: 50
+  chargeRange: 5.8
+  chargeWindup: 0.36
+  chargeSpeed: 12.8
+  chargeDistance: 8.5
+  chargeCooldown: 3.4
+  startSpeed: 2.1
+  topSpeed: 5.9
   acceleration: 7
-  turnDegreesPerSecond: 285
+  turnDegreesPerSecond: 345
