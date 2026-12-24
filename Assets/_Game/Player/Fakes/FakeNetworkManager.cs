@@ -79,6 +79,7 @@ namespace MineYourBusiness.Player.Fakes
         private void Start()
         {
             manager = GetComponent<NetworkManager>();
+            gameObject.AddComponent<FakeMicrophone>();
             foreach (var prefab in new[] { depositPrefab, orePrefab, heavyPrefab, monsterPrefab })
                 if (!manager.NetworkConfig.Prefabs.Contains(prefab)) manager.AddNetworkPrefab(prefab);
             manager.OnServerStarted += SpawnTestObjects;
@@ -173,7 +174,7 @@ namespace MineYourBusiness.Player.Fakes
                 if (GUILayout.Button("Klient   [C]     •     Dołącz w drugim oknie", GUILayout.Height(32))) Begin(false);
                 GUILayout.Label(error ?? "WASD   •   Shift  bieg   •   Ctrl  kucanie   •   Spacja  skok");
                 GUILayout.Label("LPM  •  kop lub przytrzymaj     E  •  podnieś / upuść rudę");
-                GUILayout.Label("Uważaj na pazury. Zrób unik w bok, gdy ruszy szarżą.");
+                GUILayout.Label("M  •  mikrofon dla potwora    N  •  zmień mikrofon");
             }
             GUILayout.EndArea();
         }

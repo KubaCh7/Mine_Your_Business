@@ -22,6 +22,7 @@ MonoBehaviour:
   sprintNoiseRadius: 11
   crouchNoiseRadius: 0.72
   landingNoiseRadius: 12
+  voiceNoiseRadius: 17
   maxHealth: 100
   testRespawnSeconds: 4
   stone: {fileID: 8300000, guid: 04e1f6634afefa24aa29f1a2ee8bef61, type: 3}

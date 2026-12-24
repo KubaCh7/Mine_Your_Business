@@ -61,7 +61,9 @@ namespace MineYourBusiness.Monsters
         private void OnNoise(NoiseInfo noise)
         {
             if (!listener || !listener.IsSpawned || !listener.IsServer || !listener.isActiveAndEnabled) return;
-            Vector3 delta = noise.Position - transform.position;
+            bool voice = noise.Kind == NoiseKind.Voice;
+            var receiver = transform.position + (voice ? transform.up * .92f : Vector3.zero);
+            Vector3 delta = noise.Position - receiver;
             float distance = delta.magnitude;
             var cfg = listener.Settings;
             if (!(noise.Radius > 0) || !float.IsFinite(noise.Radius) || !float.IsFinite(distance)) return;
@@ -69,13 +71,13 @@ namespace MineYourBusiness.Monsters
             float range = sneak ? cfg.crouchRange * Mathf.Clamp(noise.Radius / .72f, .8f, 1.15f)
                                 : noise.Radius * cfg.hearingMultiplier;
             bool faint = noise.Radius < .4f || distance >= range;
-            bool direct = AcousticWall.Trace(noise.Position, transform.position, faint ?
+            bool direct = AcousticWall.Trace(noise.Position, receiver, faint ?
                 Mathf.Min(48, distance + 6) : range,
                 out var echo, out var secondary);
             float transmission = direct ? 1f : .21f;
             if (!direct && echo.gain > .08f)
             {
-                delta = echo.point - transform.position;
+                delta = echo.point - receiver;
                 distance = delta.magnitude;
                 transmission = Mathf.Max(transmission, echo.gain + .34f);
             }
@@ -83,11 +85,18 @@ namespace MineYourBusiness.Monsters
             if (faint)
             {
                 float clarity = Mathf.Min(1, noise.Radius / .72f) * transmission / (1 + distance / Mathf.Max(1, range));
-                Hint(delta, clarity, noise.Radius >= .4f && distance >= cfg.distantRange);
+                bool enough = voice ? clarity > .24f && noise.Radius >= 2 && distance < range * 1.65f
+                                    : noise.Radius >= .4f;
+                Hint(delta, clarity, enough && distance >= cfg.distantRange);
                 return;
             }
             float proximity = 1 - Mathf.Clamp01(distance / range);
             float intensity = Mathf.Clamp01(noise.Radius / cfg.loudRadius) * (.66f + .34f * proximity);
+            if (voice)
+            {
+                // Speech loses definition at the edge of its range. A close whisper still turns ears.
+                intensity = Mathf.Clamp01(noise.Radius / cfg.loudRadius) * (.18f + .82f * proximity);
+            }
             // Near-field steps and heavy drops stand out even if their range is modest.
             if (noise.Kind == NoiseKind.Footstep && noise.Radius > 1)
                 intensity = Mathf.Max(intensity, .48f + .52f * proximity);
@@ -95,6 +104,11 @@ namespace MineYourBusiness.Monsters
             if (noise.Kind == NoiseKind.ItemDrop || noise.Kind == NoiseKind.CrystalDrag)
                 intensity = Mathf.Max(intensity, .42f + .58f * proximity);
             intensity = Mathf.Clamp01(intensity * (transmission + .18f * (echo.gain + secondary.gain)));
+            if (voice && intensity < .12f)
+            {
+                Hint(delta, intensity / .12f, false);
+                return;
+            }
             // Ears follow the arriving wave, even when the current action cannot be interrupted.
             listener.SignalEars(delta, intensity, direct && distance < cfg.probeReach + .65f);
             float memory = Mathf.Clamp01(1 - (Time.time - heardAt) / cfg.silenceDelay);
@@ -102,6 +116,8 @@ namespace MineYourBusiness.Monsters
             if (Time.time < nextPulse && intensity <= priority) return;
             if (intensity < priority * memory * .72f) return;
             float gain = Mathf.Pow(intensity, 1.15f) * cfg.angerPerHit;
+            if (voice && direct && intensity > .76f)
+                gain = Mathf.Max(gain, cfg.moveThreshold + .06f);
             // A heavy landing or a boulder hitting the ground nearby warrants immediate movement.
             if (direct && distance < 4.5f && noise.Radius >= 10 &&
                 (noise.Kind == NoiseKind.ItemDrop || noise.Kind == NoiseKind.Footstep))
