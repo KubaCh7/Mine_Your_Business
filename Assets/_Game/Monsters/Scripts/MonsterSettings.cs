@@ -44,6 +44,10 @@ namespace MineYourBusiness.Monsters
         [Min(.1f)] public float earRelax = 1.65f;
         [Min(.1f)] public float strikeWindup = .42f;
         [Min(.1f)] public float recovery = 1.05f;
+        [Min(.05f)] public float chargeRecovery = .32f;
+        [Min(.1f)] public float distractionSeconds = 2.1f;
+        [Min(1)] public float crashRadius = 18f;
+        [Min(.1f)] public float crashMemory = 5.2f;
         [Min(1)] public int strikeDamage = 34;
         [Min(1)] public int chargeDamage = 50;
         [Min(1)] public float chargeRange = 5.8f;

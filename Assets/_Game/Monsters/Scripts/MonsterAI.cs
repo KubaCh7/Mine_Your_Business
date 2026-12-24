@@ -32,6 +32,8 @@ namespace MineYourBusiness.Monsters
         private float stalkUntil, confidence;
         private float startAt, speed, heardAt, nextCharge, remaining, nextPlan;
         private bool plan, tracking, finishedKill;
+        private bool recoveringCharge, pendingCrash;
+        private float distractedUntil, crashUntil;
         private PlayerHealth victim;
         private readonly RaycastHit[] hits = new RaycastHit[20];
 
@@ -46,6 +48,8 @@ namespace MineYourBusiness.Monsters
             speed = nextCharge = nextPlan = glance = 0;
             stalkUntil = 0;
             plan = tracking = finishedKill = false;
+            recoveringCharge = pendingCrash = false;
+            distractedUntil = crashUntil = 0;
             facing = transform.forward;
             normal = transform.up;
             hearing = GetComponent<MonsterHearing>();
@@ -69,6 +73,7 @@ namespace MineYourBusiness.Monsters
 
         private void Stop(Activity next)
         {
+            recoveringCharge = next == Activity.Recover && State == Activity.Charge;
             route.Clear();
             stalkUntil = 0;
             plan = tracking = false;
@@ -122,11 +127,40 @@ namespace MineYourBusiness.Monsters
             plan = true;
         }
 
+        private void Pursue()
+        {
+            route.Clear();
+            plan = tracking = true;
+            pendingCrash = false;
+            stalkUntil = 0;
+            heardAt = startAt = nextPlan = Time.time;
+            facing = target - transform.position;
+            Change(Activity.Listen);
+        }
+
+        internal void InvestigateCrash(Vector3 point)
+        {
+            target = point;
+            distractedUntil = Time.time + settings.distractionSeconds;
+            crashUntil = Time.time + settings.crashMemory;
+            pendingCrash = true;
+            // Finish a committed dash or strike, then turn toward the impact, not the thrower.
+            if (State != Activity.Brace && State != Activity.Charge && State != Activity.Strike &&
+                State != Activity.Recover) Pursue();
+        }
+
         internal void Hear(Vector3 point, NoiseInfo sound, bool direct)
         {
-            if (State == Activity.Charge || State == Activity.Brace || State == Activity.Recover) return;
+            if (pendingCrash || Time.time < distractedUntil) return;
+            if (State == Activity.Charge || State == Activity.Brace || State == Activity.Recover)
+            {
+                if ((State != Activity.Recover || recoveringCharge) && sound.Radius >= 1)
+                    target = point;
+                return;
+            }
             if (direct && sound.Kind == NoiseKind.Footstep && TryCharge(sound)) return;
             if (State == Activity.Strike) return;
+            crashUntil = 0;
             heardAt = Time.time;
             target = point;
             if (State == Activity.Probe && (target - transform.position).magnitude < settings.probeReach) return;
@@ -167,6 +201,8 @@ namespace MineYourBusiness.Monsters
                 if (p.Velocity.magnitude < 3.1f || Vector3.Dot(flat.normalized, p.Velocity) < 1.7f ||
                     !Reachable(p)) return false;
                 rush = (flat + p.Velocity * .18f).normalized;
+                target = p.Body.position + p.Velocity * .18f;
+                crashUntil = 0;
                 normal = Vector3.up;
                 facing = rush;
                 remaining = settings.chargeDistance;
@@ -362,6 +398,7 @@ namespace MineYourBusiness.Monsters
             remaining -= travel;
             if (hit)
             {
+                if (!pendingCrash) target = hit.Body.position + hit.Velocity * .22f;
                 hit.ServerTakeDamage(settings.chargeDamage, DeathCause.Monster);
                 finishedKill = !hit || !hit.IsAlive;
             }
@@ -403,9 +440,16 @@ namespace MineYourBusiness.Monsters
                     break;
                 case Activity.Charge: Charge(dt); break;
                 case Activity.Recover:
-                    if (Age >= settings.recovery)
+                    if (recoveringCharge || pendingCrash)
                     {
-                        Stop(finishedKill && hearing.Silent ? Activity.Idle : Activity.Probe);
+                        facing = target - transform.position;
+                        Turn(dt);
+                    }
+                    if (Age >= (recoveringCharge ? settings.chargeRecovery : settings.recovery))
+                    {
+                        if (pendingCrash || (recoveringCharge && !finishedKill)) Pursue();
+                        else Stop(finishedKill && hearing.Silent ? Activity.Idle : Activity.Probe);
+                        recoveringCharge = false;
                         finishedKill = false;
                     }
                     return;
@@ -418,7 +462,7 @@ namespace MineYourBusiness.Monsters
         {
             bool cautious = stalkUntil > 0;
             if (cautious ? Time.time >= stalkUntil :
-                hearing.Silent && (!tracking || Time.time - heardAt > settings.approachMemory))
+                hearing.Silent && Time.time >= crashUntil && (!tracking || Time.time - heardAt > settings.approachMemory))
             {
                 Stop(tracking ? Activity.Probe : Activity.Idle);
                 return;
@@ -443,6 +487,7 @@ namespace MineYourBusiness.Monsters
             float drive = Mathf.InverseLerp(settings.moveThreshold, 1, hearing.Anger);
             float desired = cautious ? settings.stalkSpeed * Mathf.Lerp(.64f, 1, confidence)
                 : Mathf.Lerp(settings.startSpeed, settings.topSpeed, drive);
+            if (Time.time < crashUntil) desired = Mathf.Max(desired, settings.searchSpeed);
             if (!Follow(dt, desired))
             {
                 plan = true;

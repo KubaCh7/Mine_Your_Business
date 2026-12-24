@@ -233,7 +233,9 @@ namespace MineYourBusiness.Player
             // Controller.velocity describes only the last substep.
             if (dt > 0f) view.UpdateCamera(settings, moved / dt, body.isGrounded, drop);
             bool use = interact.WasPressedThisFrame();
-            interactor.TickOwner(accept, use);
+            bool throwable = carry.Lure;
+            interactor.TickOwner(accept, use, mine.WasPressedThisFrame());
+            if (throwable) return;
             if (pickaxe) pickaxe.TickOwner(accept, !use && mine.WasPressedThisFrame(), mine.IsPressed());
         }
 

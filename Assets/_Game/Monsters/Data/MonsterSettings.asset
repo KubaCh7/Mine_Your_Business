@@ -52,6 +52,10 @@ MonoBehaviour:
   earRelax: 1.65
   strikeWindup: 0.42
   recovery: 1.05
+  chargeRecovery: 0.32
+  distractionSeconds: 2.1
+  crashRadius: 18
+  crashMemory: 5.2
   strikeDamage: 34
   chargeDamage: 50
   chargeRange: 5.8

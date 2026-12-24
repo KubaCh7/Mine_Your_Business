@@ -189,7 +189,7 @@ namespace MineYourBusiness.Player
             if (!IsServer || !IsSpawned ||
                 !NetworkManager.ConnectedClients.TryGetValue(clientId, out var client) ||
                 !client.PlayerObject || !client.PlayerObject.TryGetComponent<PlayerCarry>(out var player)
-                || player.Holding) return;
+                || player.Occupied) return;
 
             if (Heavy && IsCarried)
             {

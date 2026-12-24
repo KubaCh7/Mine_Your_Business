@@ -84,11 +84,21 @@ namespace MineYourBusiness.Player
             Pose(right, 1, direction, stride, run, breath, land);
             var leftElbow = new Vector3(-.59f, -.395f, .12f);
             var rightElbow = new Vector3(.59f, -.395f, .12f);
-            bool carrying = carry && carry.Holding;
+            bool carrying = carry && carry.Occupied;
             strain = Mathf.MoveTowards(strain, carrying && carry.Dragging ? 1 : 0, dt * 5);
             if (carrying) pickup = Mathf.MoveTowards(pickup, 1f, dt * (carry.Heavy ? 4f : 5.5f));
             float rise = Mathf.SmoothStep(0f, 1f, pickup);
-            if (carrying && carry.Heavy)
+            if (carrying && carry.Lure)
+            {
+                var grip = new Vector3(.182f + sway.x + .012f * stride * Mathf.Sin(phase),
+                    -.185f + breath + sway.y - .26f * (1 - rise) - .042f * land, .55f);
+                var jar = carry.Lure.Visual;
+                jar.SetPositionAndRotation(handSpace.TransformPoint(grip), eyes.rotation * Quaternion.Euler(-9, 8, 12));
+                jar.localScale = Vector3.one * (.91f * handSpace.lossyScale.x);
+                right.hand.localPosition = grip + new Vector3(.083f, -.06f, -.038f);
+                right.hand.localRotation = Quaternion.Euler(-16f, -23f, -103f);
+            }
+            else if (carrying && carry.Heavy)
             {
                 var target = eyes.InverseTransformPoint(carry.Held.transform.position);
                 float depth = Mathf.Max(.65f, target.z);
@@ -133,6 +143,12 @@ namespace MineYourBusiness.Player
                     float withdraw = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0, .55f, release));
                     float returnTool = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.45f, 1, release));
                     var retreat = new Vector3(.095f, -.38f, -.085f) * withdraw;
+                    if (carry && Time.time - carry.ThrowTime < .32f)
+                    {
+                        float toss = Mathf.Sin(Mathf.PI * Mathf.Clamp01(release * 1.65f));
+                        retreat = new Vector3(-.12f, .20f, .28f) * toss;
+                        rightElbow += new Vector3(-.17f, .09f, .20f) * toss;
+                    }
                     right.hand.localPosition = Vector3.Lerp(lastRight + retreat, right.hand.localPosition, returnTool);
                     left.hand.localPosition = Vector3.Lerp(lastLeft + Vector3.Scale(retreat, new Vector3(-1,.72f,1)),
                         left.hand.localPosition, returnTool);

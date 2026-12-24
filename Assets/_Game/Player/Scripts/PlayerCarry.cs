@@ -12,6 +12,9 @@ namespace MineYourBusiness.Player
         internal Vector3 ViewGrip { get; set; }
         public OreItem Held { get; private set; }
         public bool Holding => Held != null;
+        internal NoiseLure Lure { get; set; }
+        internal bool Occupied => Holding || Lure;
+        internal float ThrowTime { get; set; } = float.NegativeInfinity;
         internal HeavyCrystal Heavy => Holding ? Held.Heavy : null;
         internal bool Dragging => Heavy && !Heavy.Paired;
         public Vector3 WorldGrip => transform.TransformPoint(0, 1.08f, GripDistance);
@@ -32,10 +35,13 @@ namespace MineYourBusiness.Player
         {
             ServerReleaseCargo();
             Held = null;
+            Lure = null;
         }
 
         internal void ServerReleaseCargo()
         {
+            if (Lure && Lure.IsServer && Lure.IsSpawned && !NetworkManager.ShutdownInProgress)
+                Lure.ReturnUnused(this);
             if (Holding && Held.IsServer && Held.IsSpawned && !NetworkManager.ShutdownInProgress)
             {
                 if (Heavy) Heavy.Leave(this, false);

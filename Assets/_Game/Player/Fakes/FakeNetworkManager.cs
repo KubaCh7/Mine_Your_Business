@@ -15,6 +15,7 @@ namespace MineYourBusiness.Player.Fakes
         [SerializeField] private GameObject depositPrefab, orePrefab;
         [SerializeField] private GameObject heavyPrefab;
         [SerializeField] private GameObject monsterPrefab;
+        [SerializeField] private GameObject lurePrefab;
         private readonly AudioSource[] voices = new AudioSource[8];
         private SoundVariation strikes, blocks, breaks;
         private NetworkManager manager;
@@ -80,7 +81,7 @@ namespace MineYourBusiness.Player.Fakes
         {
             manager = GetComponent<NetworkManager>();
             gameObject.AddComponent<FakeMicrophone>();
-            foreach (var prefab in new[] { depositPrefab, orePrefab, heavyPrefab, monsterPrefab })
+            foreach (var prefab in new[] { depositPrefab, orePrefab, heavyPrefab, monsterPrefab, lurePrefab })
                 if (!manager.NetworkConfig.Prefabs.Contains(prefab)) manager.AddNetworkPrefab(prefab);
             manager.OnServerStarted += SpawnTestObjects;
             GameEvents.PlayerDied += TestDeath;
@@ -99,6 +100,11 @@ namespace MineYourBusiness.Player.Fakes
             crystal.GetComponent<NetworkObject>().Spawn(true);
             var monster = Instantiate(monsterPrefab, new Vector3(.65f, .46f, .35f), Quaternion.Euler(0, 180, 0));
             monster.GetComponent<NetworkObject>().Spawn(true);
+            for (int i = 0; i < 3; i++)
+            {
+                var p = new Vector3(.65f + .62f * i, .138f, -5.86f + .07f * (i % 2));
+                Instantiate(lurePrefab, p, Quaternion.Euler(0, 27 * i, 0)).GetComponent<NetworkObject>().Spawn(true);
+            }
         }
 
         private void TestDeath(PlayerDiedInfo info)

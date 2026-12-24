@@ -111,6 +111,17 @@ namespace MineYourBusiness.Monsters
             }
             // Ears follow the arriving wave, even when the current action cannot be interrupted.
             listener.SignalEars(delta, intensity, direct && distance < cfg.probeReach + .65f);
+            // A sharp break cuts through recent footsteps. With no direct path, follow the reflection.
+            if (noise.Kind == NoiseKind.ItemDrop && noise.Radius >= cfg.crashRadius && intensity >= .2f)
+            {
+                heardAt = Time.time;
+                nextPulse = Time.time + .16f;
+                bearing = delta.normalized;
+                priority = intensity;
+                Anger = Mathf.Max(Anger, Mathf.Lerp(cfg.moveThreshold, 1, intensity * .9f));
+                listener.InvestigateCrash(transform.position + delta);
+                return;
+            }
             float memory = Mathf.Clamp01(1 - (Time.time - heardAt) / cfg.silenceDelay);
             // Collapse simultaneous bounces and continuous voice samples into pulses.
             if (Time.time < nextPulse && intensity <= priority) return;

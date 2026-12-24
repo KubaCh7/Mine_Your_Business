@@ -54,7 +54,7 @@ namespace MineYourBusiness.Player
         // Called after movement and mouse look so a hit uses this frame's aim.
         public void TickOwner(bool active, bool pressed, bool down)
         {
-            if (!IsSpawned || !IsOwner || carry.Holding) return;
+            if (!IsSpawned || !IsOwner || carry.Occupied) return;
             aiming = active && Trace(eyes.position, eyes.forward, out var aim)
                      && aim.collider.GetComponentInParent<OreDeposit>();
             if (!active) struck = true;
@@ -92,7 +92,7 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void StartSwingRpc()
         {
-            if (carry.Holding || !GetComponent<PlayerHealth>().IsAlive) return;
+            if (carry.Occupied || !GetComponent<PlayerHealth>().IsAlive) return;
             double now = Time.timeAsDouble;
             if (now - lastStart < settings.swingSeconds * .9f) return;
             lastStart = now;
@@ -111,7 +111,7 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void StrikeRpc(Vector3 direction)
         {
-            if (!pending || carry.Holding || !GetComponent<PlayerHealth>().IsAlive) return;
+            if (!pending || carry.Occupied || !GetComponent<PlayerHealth>().IsAlive) return;
             pending = false;
             double elapsed = Time.timeAsDouble - lastStart;
             if (elapsed < settings.swingSeconds * .18f || elapsed > settings.swingSeconds ||
@@ -157,8 +157,15 @@ namespace MineYourBusiness.Player
             if (!IsSpawned || IsOwner) return;
             stride ??= new MinerStride(shoulder.parent, transform.position);
             float swing = stride.Step(transform, Time.deltaTime);
-            if (worldTool.gameObject.activeSelf == carry.Holding)
-                worldTool.gameObject.SetActive(!carry.Holding);
+            if (worldTool.gameObject.activeSelf == carry.Occupied)
+                worldTool.gameObject.SetActive(!carry.Occupied);
+            if (carry.Lure)
+            {
+                shoulder.localRotation = Quaternion.Euler(-62 + swing * 2, 0, -7);
+                SetLeftArm(new Vector3(-.34f, .74f, .12f));
+                carry.Lure.Visual.SetPositionAndRotation(shoulder.parent.TransformPoint(.25f, 1.12f, .56f), transform.rotation);
+                return;
+            }
             if (carry.Holding)
             {
                 if (carry.Heavy)

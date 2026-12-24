@@ -16,10 +16,16 @@ namespace MineYourBusiness.Player
 
         private void Awake() => carry = GetComponent<PlayerCarry>();
 
-        public void TickOwner(bool active, bool pressed)
+        public void TickOwner(bool active, bool pressed, bool toss)
         {
             prompt = null;
             if (!IsSpawned || !IsOwner || !active) return;
+            if (carry.Lure)
+            {
+                prompt = "Rzuć grzechotkę";
+                if (toss) ThrowRpc(carry.Lure.NetworkObjectId, eyes.forward);
+                return;
+            }
             if (carry.Holding)
             {
                 prompt = carry.Heavy ? (carry.Dragging ? "Puść  •  1/2" : "Puść  •  2/2") : "Upuść rudę";
@@ -32,7 +38,8 @@ namespace MineYourBusiness.Player
             bool isOre = target.TryGetComponent<OreItem>(out var ore);
             bool join = isOre && ore.Heavy && ore.IsCarried && !ore.Heavy.Paired;
             if (isOre && !ore.CanPickUp && !join) return;
-            prompt = join ? "Pomóż nieść" : isOre && ore.Heavy ? "Ciągnij  •  0/2" : isOre ? "Podnieś rudę" : "Użyj";
+            prompt = target.GetComponent<NoiseLure>() ? "Weź grzechotkę" :
+                join ? "Pomóż nieść" : isOre && ore.Heavy ? "Ciągnij  •  0/2" : isOre ? "Podnieś rudę" : "Użyj";
             if (pressed) InteractRpc(target.NetworkObjectId, eyes.forward);
         }
 
@@ -46,7 +53,8 @@ namespace MineYourBusiness.Player
             for (int i = 0; i < count; i++)
             {
                 if (hits[i].collider is CharacterController || hits[i].collider.transform.IsChildOf(transform)) continue;
-                if (hits[i].collider.isTrigger && !hits[i].collider.GetComponent<HeavyCrystal>()) continue;
+                if (hits[i].collider.isTrigger && !hits[i].collider.GetComponent<HeavyCrystal>() &&
+                    !hits[i].collider.GetComponent<NoiseLure>()) continue;
                 if (!hit.collider || hits[i].distance < hit.distance) hit = hits[i];
             }
             if (!hit.collider) return null;
@@ -71,11 +79,19 @@ namespace MineYourBusiness.Player
         private void InteractRpc(ulong expectedId, Vector3 direction)
         {
             if (!GetComponent<PlayerHealth>().IsAlive) return;
-            if (carry.Holding || !Mathf.Approximately(direction.sqrMagnitude, 1f)
+            if (carry.Occupied || !Mathf.Approximately(direction.sqrMagnitude, 1f)
                 || Vector3.Dot(direction, transform.forward) < 0f) return;
             var target = Target(direction);
             if (target && target.NetworkObjectId == expectedId)
                 target.GetComponent<IInteractable>().ServerInteract(OwnerClientId);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void ThrowRpc(ulong expectedId, Vector3 direction)
+        {
+            if (!carry.Lure || carry.Lure.NetworkObjectId != expectedId || !GetComponent<PlayerHealth>().IsAlive ||
+                !Mathf.Approximately(direction.sqrMagnitude, 1) || Vector3.Dot(transform.forward, direction) < -.05f) return;
+            carry.Lure.Throw(carry, eyes.position, direction);
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
@@ -94,17 +110,18 @@ namespace MineYourBusiness.Player
                 alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, fontSize = 15
             };
             var saved = GUI.color;
-            float x = Screen.width * .5f, y = carry.Holding ? Screen.height - 70f : Screen.height * .63f;
-            const float width = 162;
+            float x = Screen.width * .5f, y = carry.Occupied ? Screen.height - 70f : Screen.height * .63f;
+            float width = carry.Lure ? 216 : 184;
+            float key = carry.Lure ? 48 : 26;
             GUI.color = new Color(.04f, .09f, .14f, .89f);
             GUI.DrawTexture(new Rect(x - width / 2, y, width, 36), Texture2D.whiteTexture);
             GUI.color = new Color(1f, .75f, .18f);
-            GUI.DrawTexture(new Rect(x - width / 2 + 6, y + 5, 26, 26), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(x - width / 2 + 6, y + 5, key, 26), Texture2D.whiteTexture);
             GUI.color = Color.white;
             label.normal.textColor = Color.black;
-            GUI.Label(new Rect(x - width / 2 + 6, y + 5, 26, 26), "E", label);
+            GUI.Label(new Rect(x - width / 2 + 6, y + 5, key, 26), carry.Lure ? "LPM" : "E", label);
             label.normal.textColor = Color.white;
-            GUI.Label(new Rect(x - width / 2 + 30, y, width - 30, 36), prompt, label);
+            GUI.Label(new Rect(x - width / 2 + key + 6, y, width - key - 6, 36), prompt, label);
             GUI.color = saved;
         }
     }

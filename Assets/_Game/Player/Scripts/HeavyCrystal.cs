@@ -63,7 +63,7 @@ namespace MineYourBusiness.Player
 
         internal bool TryJoin(PlayerCarry player)
         {
-            if (!IsServer || Paired || !ore.Carrier || player.Holding ||
+            if (!IsServer || Paired || !ore.Carrier || player.Occupied ||
                 Vector3.Distance(ore.Carrier.transform.position, player.transform.position) > settings.maxSeparation)
                 return false;
             partnerId.Value = player.NetworkObjectId;

@@ -16,3 +16,6 @@ MonoBehaviour:
   reach: 2.25
   hitsToBreak: 3
   noiseRadius: 14
+  throwSpeed: 13
+  throwLift: 1.65
+  breakRadius: 24
