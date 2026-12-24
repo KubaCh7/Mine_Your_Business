@@ -1,160 +1,114 @@
 using Unity.Netcode;
 using UnityEngine;
-using UnityEngine.AI;
 
 namespace MineYourBusiness.Monsters
 {
-    [RequireComponent(typeof(NavMeshAgent), typeof(MonsterHearing))]
+    [RequireComponent(typeof(MonsterHearing))]
     public sealed class MonsterAI : NetworkBehaviour
     {
-        public enum Activity : byte { Patrol, Listen, Investigate, Search }
+        public enum Activity : byte { Idle, Listen, Crawl }
         [SerializeField] private MonsterSettings settings;
         private readonly NetworkVariable<Activity> state = new();
+        private readonly NetworkVariable<byte> anger = new();
         public Activity State => state.Value;
+        public float Anger => anger.Value / 255f;
         internal MonsterSettings Settings => settings;
-        private NavMeshAgent agent;
         private MonsterHearing hearing;
-        private NavMeshPath candidate;
-        private Vector3 home, sound, progress;
-        private float deadline, lastMove, scanYaw;
-        private bool walking;
+        private CrawlRoute route;
+        private Vector3 target, lastPlan, normal, facing;
+        private float startAt, speed;
+        private bool plan;
 
         public override void OnNetworkSpawn()
         {
-            agent = GetComponent<NavMeshAgent>();
-            hearing = GetComponent<MonsterHearing>();
-            agent.enabled = IsServer;
             if (!IsServer) return;
-            if (!agent.isOnNavMesh)
-            {
-                Debug.LogError("Spawn the monster on a baked NavMesh.", this);
-                agent.enabled = false;
-                return;
-            }
-            agent.updateRotation = false;
-            agent.stoppingDistance = settings.arrivalDistance * .8f;
-            candidate = new NavMeshPath();
-            home = transform.position;
+            route = new CrawlRoute();
+            state.Value = Activity.Idle;
+            anger.Value = 0;
+            speed = 0;
+            plan = false;
+            facing = transform.forward;
+            normal = transform.up;
+            hearing = GetComponent<MonsterHearing>();
             hearing.Listen(this);
-            Patrol();
         }
 
         public override void OnNetworkDespawn()
         {
-            hearing.Forget();
-            agent.enabled = false;
-            walking = false;
+            if (hearing) hearing.Forget();
+            route = null;
         }
 
-        private bool TryRoute(Vector3 point, float radius)
+        internal void Hear(Vector3 point)
         {
-            if (!NavMesh.SamplePosition(point, out var hit, radius, agent.areaMask) ||
-                !agent.CalculatePath(hit.position, candidate) || candidate.status != NavMeshPathStatus.PathComplete)
-                return false;
-            if (!agent.SetPath(candidate)) return false;
-            return true;
-        }
-
-        internal bool Investigate(Vector3 point)
-        {
-            if (!agent.enabled || !agent.isOnNavMesh) return false;
-            bool near = (point - sound).sqrMagnitude < settings.arrivalDistance * settings.arrivalDistance;
-            if (State != Activity.Patrol && near)
+            target = point;
+            if (State == Activity.Idle)
             {
-                if (State == Activity.Search) deadline = Time.time + settings.searchTime;
-                return true;
+                state.Value = Activity.Listen;
+                startAt = Time.time + settings.listenTime;
             }
-            if (!TryRoute(point, settings.noiseProjection)) return false;
-            sound = point;
-            if (State == Activity.Investigate)
-            {
-                Walk(settings.investigateSpeed);
-                return true;
-            }
-            // Updating a burst of footsteps must not keep restarting the listening delay.
-            if (State != Activity.Listen) deadline = Time.time + settings.listenTime;
-            state.Value = Activity.Listen;
-            agent.isStopped = true;
-            walking = false;
-            return true;
-        }
-
-        private void Walk(float speed)
-        {
-            progress = transform.position;
-            lastMove = Time.time;
-            agent.speed = speed;
-            agent.isStopped = false;
-            walking = true;
-        }
-
-        private void Patrol()
-        {
-            state.Value = Activity.Patrol;
-            for (int i = 0; i < 10; i++)
-            {
-                var offset = Random.insideUnitCircle * settings.patrolRadius;
-                var target = home + new Vector3(offset.x, 0, offset.y);
-                if ((target - transform.position).sqrMagnitude < 16 || !TryRoute(target, 2f)) continue;
-                Walk(settings.patrolSpeed);
-                return;
-            }
-            Pause(false);
-        }
-
-        private void Pause(bool search)
-        {
-            agent.ResetPath();
-            walking = false;
-            state.Value = search ? Activity.Search : Activity.Patrol;
-            scanYaw = transform.eulerAngles.y;
-            deadline = Time.time + (search ? settings.searchTime : settings.patrolPause);
-        }
-
-        private void Face(Vector3 direction)
-        {
-            direction.y = 0;
-            if (direction.sqrMagnitude < .0001f) return;
-            transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(direction),
-                settings.turnDegreesPerSecond * Time.deltaTime);
+            if (hearing.Anger >= settings.moveThreshold &&
+                (route.Done || (lastPlan - point).sqrMagnitude > .16f)) plan = true;
         }
 
         private void Update()
         {
-            if (!IsSpawned || !IsServer || !agent.enabled || !agent.isOnNavMesh) return;
-            if (State == Activity.Listen)
+            if (!IsSpawned || !IsServer) return;
+            float dt = Time.deltaTime;
+            hearing.CoolDown(dt);
+            byte quantized = (byte)Mathf.RoundToInt(hearing.Anger * 255f);
+            if (anger.Value != quantized) anger.Value = quantized;
+            if (hearing.Silent)
             {
-                Face(sound - transform.position);
-                if (Time.time >= deadline)
+                plan = false;
+                speed = 0;
+                route.Clear();
+                if (State != Activity.Idle) state.Value = Activity.Idle;
+                return;
+            }
+            if (plan && Time.time >= startAt)
+            {
+                plan = false;
+                lastPlan = target;
+                if (!route.Plan(transform.position, target)) route.Clear();
+            }
+            if (!route.Done)
+            {
+                state.Value = Activity.Crawl;
+                float drive = Mathf.InverseLerp(settings.moveThreshold, 1, hearing.Anger);
+                float desired = Mathf.Lerp(settings.startSpeed, settings.topSpeed, drive);
+                speed = Mathf.MoveTowards(speed, desired, dt * settings.acceleration);
+                float budget = speed * dt;
+                while (!route.Done && budget > 0)
                 {
-                    state.Value = Activity.Investigate;
-                    Walk(settings.investigateSpeed);
+                    var next = route.Current;
+                    var ahead = route.Ahead;
+                    var delta = next.Point - transform.position;
+                    float distance = delta.magnitude;
+                    normal = Vector3.Slerp(next.Normal, ahead.Normal, .35f);
+                    facing = ahead.Point - transform.position;
+                    transform.position = Vector3.MoveTowards(transform.position, next.Point, budget);
+                    budget -= distance;
+                    if (budget >= 0) route.Advance();
                 }
-                return;
             }
-            if (!walking)
+            if (route.Done)
             {
-                if (Time.time >= deadline) Patrol();
-                else if (State == Activity.Search)
-                {
-                    float t = 1 - (deadline - Time.time) / settings.searchTime;
-                    Face(Quaternion.Euler(0, scanYaw + 52f * Mathf.Sin(t * 2 * Mathf.PI), 0) * Vector3.forward);
-                }
-                return;
+                speed = 0;
+                if (State != Activity.Listen) state.Value = Activity.Listen;
+                facing = target - transform.position;
             }
-            if (agent.pathPending) return;
-            if ((transform.position - progress).sqrMagnitude > .04f)
+            // Transport forward across corners, including when heading straight into a wall.
+            Vector3 up = Vector3.RotateTowards(transform.up, normal, 8.5f * dt, 0);
+            Vector3 forward = Vector3.ProjectOnPlane(facing, up);
+            Vector3 transported = Quaternion.FromToRotation(transform.up, up) * transform.forward;
+            if (forward.sqrMagnitude > .001f)
             {
-                lastMove = Time.time;
-                progress = transform.position;
+                float yaw = Vector3.SignedAngle(transported, forward, up);
+                float limit = settings.turnDegreesPerSecond * dt;
+                transported = Quaternion.AngleAxis(Mathf.Clamp(yaw, -limit, limit), up) * transported;
             }
-            if (!agent.hasPath || agent.pathStatus != NavMeshPathStatus.PathComplete ||
-                agent.remainingDistance <= settings.arrivalDistance || Time.time - lastMove > settings.stuckTimeout)
-            {
-                Pause(State == Activity.Investigate);
-                return;
-            }
-            Face(agent.steeringTarget - transform.position);
+            transform.rotation = Quaternion.LookRotation(transported, up);
         }
     }
 }

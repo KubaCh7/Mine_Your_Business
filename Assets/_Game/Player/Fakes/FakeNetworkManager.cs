@@ -91,7 +91,7 @@ namespace MineYourBusiness.Player.Fakes
         {
             var crystal = Instantiate(heavyPrefab, new Vector3(-3.55f, .57f, -5.05f), Quaternion.identity);
             crystal.GetComponent<NetworkObject>().Spawn(true);
-            var monster = Instantiate(monsterPrefab, new Vector3(.65f, .05f, .35f), Quaternion.Euler(0, 180, 0));
+            var monster = Instantiate(monsterPrefab, new Vector3(.65f, .46f, .35f), Quaternion.Euler(0, 180, 0));
             monster.GetComponent<NetworkObject>().Spawn(true);
         }
 
@@ -154,7 +154,7 @@ namespace MineYourBusiness.Player.Fakes
                 if (GUILayout.Button("Klient   [C]     •     Dołącz w drugim oknie", GUILayout.Height(32))) Begin(false);
                 GUILayout.Label(error ?? "WASD  •  Shift  bieg  •  Spacja  skok  •  Esc  kursor");
                 GUILayout.Label("LPM  •  kop lub przytrzymaj     E  •  podnieś / upuść rudę");
-                GUILayout.Label("Uderz kilofem, odejdź i obserwuj, gdzie nasłuchuje.");
+                GUILayout.Label("Uderz kilka razy w ścianę. Obserwuj uszy. Potem cisza.");
             }
             GUILayout.EndArea();
         }
