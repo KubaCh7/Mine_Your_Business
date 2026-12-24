@@ -17,6 +17,9 @@ MonoBehaviour:
   acceleration: 32
   braking: 42
   airControl: 9
+  stepDistance: 1.55
+  walkNoiseRadius: 3
+  sprintNoiseRadius: 7
   jumpHeight: 1.15
   gravity: 22
   terminalSpeed: 35

@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8d283aaa0be44a14a8748731ef006ba5, type: 3}
+  m_Name: MonsterSettings
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Monsters.MonsterSettings
+  patrolSpeed: 1.65
+  patrolRadius: 13
+  patrolPause: 1.35
+  stuckTimeout: 2
+  investigateSpeed: 3.65
+  turnDegreesPerSecond: 285
+  listenTime: 0.42
+  searchTime: 3.8
+  attentionTime: 1.4
+  arrivalDistance: 0.72
+  noiseProjection: 2.4

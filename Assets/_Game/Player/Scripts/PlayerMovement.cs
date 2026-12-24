@@ -1,5 +1,6 @@
 using Unity.Netcode;
 using UnityEngine;
+using MineYourBusiness.Core;
 using UnityEngine.InputSystem;
 
 namespace MineYourBusiness.Player
@@ -29,7 +30,46 @@ namespace MineYourBusiness.Player
             body.enabled = false;
         }
 
-        public override void OnNetworkSpawn() => SetLocal(IsOwner);
+        private Vector3 lastStepPosition;
+        private float walked, stepSpeed;
+
+        public override void OnNetworkSpawn()
+        {
+            lastStepPosition = transform.position;
+            walked = stepSpeed = 0;
+            SetLocal(IsOwner);
+        }
+
+        // Measure the replicated displacement on the host. Clients never supply a noise radius.
+        private void LateUpdate()
+        {
+            if (!IsSpawned || !IsServer || Time.deltaTime <= 0) return;
+            var point = transform.position;
+            var delta = point - lastStepPosition;
+            lastStepPosition = point;
+            if (delta.sqrMagnitude > 1.5f * 1.5f)
+            {
+                walked = stepSpeed = 0;
+                return;
+            }
+            delta.y = 0;
+            float distance = delta.magnitude;
+            stepSpeed = Mathf.Lerp(stepSpeed, distance / Time.deltaTime, 1 - Mathf.Exp(-10 * Time.deltaTime));
+            if (distance < .0001f || !Physics.Raycast(point + Vector3.up * .2f, Vector3.down,
+                out var hit, .36f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                hit.normal.y < .5f) return;
+            walked += distance;
+            if (walked < settings.stepDistance) return;
+            walked %= settings.stepDistance;
+            float run = Mathf.InverseLerp(settings.walkSpeed, settings.sprintSpeed, stepSpeed);
+            GameEvents.RaiseNoiseMade(new NoiseInfo { Kind = NoiseKind.Footstep, Position = hit.point,
+                Radius = Mathf.Lerp(settings.walkNoiseRadius, settings.sprintNoiseRadius, run),
+                SourceClientId = OwnerClientId });
+            StepRpc(hit.point);
+        }
+
+        [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+        private void StepRpc(Vector3 point) => LocalSounds.Play(SoundId.Footstep, point);
         public override void OnGainedOwnership() => SetLocal(true);
         public override void OnLostOwnership() => SetLocal(false);
         public override void OnNetworkDespawn() => SetLocal(false);

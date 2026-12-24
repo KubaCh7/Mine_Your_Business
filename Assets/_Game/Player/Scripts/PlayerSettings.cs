@@ -12,6 +12,11 @@ namespace MineYourBusiness.Player
         [Min(0.1f)] public float braking = 42f;
         [Min(0f)] public float airControl = 9f;
 
+        [Header("Footsteps (metres)")]
+        [Min(.1f)] public float stepDistance = 1.55f;
+        [Min(0f)] public float walkNoiseRadius = 3f;
+        [Min(0f)] public float sprintNoiseRadius = 7f;
+
         [Header("Jump (metres, seconds)")]
         [Min(0.1f)] public float jumpHeight = 1.15f;
         [Min(0.1f)] public float gravity = 22f;

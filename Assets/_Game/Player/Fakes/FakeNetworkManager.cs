@@ -14,6 +14,7 @@ namespace MineYourBusiness.Player.Fakes
         [SerializeField] private AudioClip pickaxeHit, blockedHit, rockfall;
         [SerializeField] private GameObject depositPrefab, orePrefab;
         [SerializeField] private GameObject heavyPrefab;
+        [SerializeField] private GameObject monsterPrefab;
         private readonly AudioSource[] voices = new AudioSource[8];
         private SoundVariation strikes, blocks, breaks;
         private NetworkManager manager;
@@ -78,18 +79,20 @@ namespace MineYourBusiness.Player.Fakes
         private void Start()
         {
             manager = GetComponent<NetworkManager>();
-            foreach (var prefab in new[] { depositPrefab, orePrefab, heavyPrefab })
+            foreach (var prefab in new[] { depositPrefab, orePrefab, heavyPrefab, monsterPrefab })
                 if (!manager.NetworkConfig.Prefabs.Contains(prefab)) manager.AddNetworkPrefab(prefab);
-            manager.OnServerStarted += SpawnCrystal;
+            manager.OnServerStarted += SpawnTestObjects;
             GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", 7777, "127.0.0.1");
             manager.ConnectionApprovalCallback = Approve;
             manager.OnClientDisconnectCallback += Disconnected;
         }
 
-        private void SpawnCrystal()
+        private void SpawnTestObjects()
         {
             var crystal = Instantiate(heavyPrefab, new Vector3(-3.55f, .57f, -5.05f), Quaternion.identity);
             crystal.GetComponent<NetworkObject>().Spawn(true);
+            var monster = Instantiate(monsterPrefab, new Vector3(.65f, .05f, .35f), Quaternion.Euler(0, 180, 0));
+            monster.GetComponent<NetworkObject>().Spawn(true);
         }
 
         private void Approve(NetworkManager.ConnectionApprovalRequest request,
@@ -137,7 +140,7 @@ namespace MineYourBusiness.Player.Fakes
             if (!manager || (manager.IsListening && manager.LocalClient?.PlayerObject != null)) return;
             float w = Mathf.Min(460, Screen.width - 20);
             GUILayout.BeginArea(new Rect((Screen.width-w)/2, Screen.height*.5f-112, w, 230), GUI.skin.window);
-            GUILayout.Label("POLIGON  /  RUCH I KILOF", new GUIStyle(GUI.skin.label)
+            GUILayout.Label("POLIGON  /  SŁUCH POTWORA", new GUIStyle(GUI.skin.label)
                 { fontSize = 17, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter });
             if (waiting || manager.IsListening)
             {
@@ -151,7 +154,7 @@ namespace MineYourBusiness.Player.Fakes
                 if (GUILayout.Button("Klient   [C]     •     Dołącz w drugim oknie", GUILayout.Height(32))) Begin(false);
                 GUILayout.Label(error ?? "WASD  •  Shift  bieg  •  Spacja  skok  •  Esc  kursor");
                 GUILayout.Label("LPM  •  kop lub przytrzymaj     E  •  podnieś / upuść rudę");
-                GUILayout.Label("Turkusowy kamień po lewej  •  E  ciągnij lub dołącz");
+                GUILayout.Label("Uderz kilofem, odejdź i obserwuj, gdzie nasłuchuje.");
             }
             GUILayout.EndArea();
         }
@@ -160,7 +163,7 @@ namespace MineYourBusiness.Player.Fakes
         {
             if (!manager) return;
             manager.OnClientDisconnectCallback -= Disconnected;
-            manager.OnServerStarted -= SpawnCrystal;
+            manager.OnServerStarted -= SpawnTestObjects;
         }
     }
 }
