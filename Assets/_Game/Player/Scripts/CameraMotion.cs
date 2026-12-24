@@ -46,7 +46,7 @@ namespace MineYourBusiness.Player
             hitAge = HitDuration;
         }
 
-        public void Apply(PlayerSettings settings, Vector3 velocity, bool grounded, float pitch, Vector2 turn)
+        public void Apply(PlayerSettings settings, Vector3 velocity, bool grounded, float pitch, Vector2 turn, float crouch)
         {
             float dt = Mathf.Clamp(Time.deltaTime, .0001f, .1f);
             float strength = settings.cameraMotion;
@@ -84,7 +84,8 @@ namespace MineYourBusiness.Player
             float kick = envelope * envelope * Mathf.Cos(85f * hitAge);
             float lateral = envelope * envelope * Mathf.Sin(109f * hitAge);
             hitAge = Mathf.Min(hitAge + dt, HitDuration);
-            eyes.localPosition = origin + new Vector3(x + .006f * lateral, y - .012f * kick, -.009f * kick) * strength;
+            eyes.localPosition = origin - Vector3.up * crouch +
+                new Vector3(x + .006f * lateral, y - .012f * kick, -.009f * kick) * strength;
             eyes.localRotation = Quaternion.Euler(pitch + .38f * kick * strength, 0, (roll + .23f * lateral) * strength);
         }
     }

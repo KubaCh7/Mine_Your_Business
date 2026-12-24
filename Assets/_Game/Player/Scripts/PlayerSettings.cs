@@ -14,8 +14,18 @@ namespace MineYourBusiness.Player
 
         [Header("Footsteps (metres)")]
         [Min(.1f)] public float stepDistance = 1.55f;
-        [Min(0f)] public float walkNoiseRadius = 3f;
-        [Min(0f)] public float sprintNoiseRadius = 7f;
+        [Min(0f)] public float walkNoiseRadius = 6f;
+        [Min(0f)] public float sprintNoiseRadius = 11f;
+        [Min(0f)] public float crouchNoiseRadius = .72f;
+        [Min(0f)] public float landingNoiseRadius = 12f;
+        public AudioClip stone, metal, wood, dust;
+
+        [Header("Endurance and crouch")]
+        [Min(.1f)] public float sprintSeconds = 6f;
+        [Min(.1f)] public float recoverySeconds = 4f;
+        [Min(0f)] public float recoveryDelay = .9f;
+        [Min(.1f)] public float crouchSpeed = 1.85f;
+        [Range(.2f, .8f)] public float crouchDepth = .62f;
 
         [Header("Jump (metres, seconds)")]
         [Min(0.1f)] public float jumpHeight = 1.15f;

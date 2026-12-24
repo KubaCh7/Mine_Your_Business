@@ -6,6 +6,13 @@
             "id": "9b2e6478-ab62-43ef-956f-000000000001",
             "actions": [
                 {
+                    "name": "Crouch",
+                    "type": "Button",
+                    "id": "c211fbf2-b26e-4e16-a082-2936c781d712",
+                    "expectedControlType": "Button",
+                    "initialStateCheck": true
+                },
+                {
                     "name": "Move",
                     "type": "Value",
                     "id": "9b2e6478-ab62-43ef-956f-000000000002",
@@ -79,6 +86,11 @@
                 }
             ],
             "bindings": [
+                {
+                    "id": "473bb22b-16b2-48b2-b721-7157891bdbb3",
+                    "path": "<Keyboard>/leftCtrl",
+                    "action": "Crouch"
+                },
                 {
                     "name": "WASD",
                     "id": "9b2e6478-ab62-43ef-956f-000000000008",

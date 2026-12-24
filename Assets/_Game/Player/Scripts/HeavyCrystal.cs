@@ -18,6 +18,8 @@ namespace MineYourBusiness.Player
         private Vector3 previous;
         private float dragged;
         private AudioSource scrape;
+        private AudioSource reflectedDrag;
+        private float nextTrace, reflectionGain, directGain = 1;
         private ParticleSystem debris;
         private PlayerCarry lastSolo;
         private Vector3 lastRock, lastPlayer;
@@ -44,6 +46,7 @@ namespace MineYourBusiness.Player
             partnerId.OnValueChanged -= ChangePartner;
             lastSolo = null;
             scrape.Stop();
+            if (reflectedDrag) reflectedDrag.Stop();
             scrape.volume = 0;
             debris.Clear();
             if (partner) partner.Detach(ore);
@@ -142,8 +145,49 @@ namespace MineYourBusiness.Player
                 }
             }
             else speed = 0;
-            scrape.volume = Mathf.MoveTowards(scrape.volume, gain, dt * 6f);
+            UpdateReflectedDrag(gain, dt);
+            scrape.volume = Mathf.MoveTowards(scrape.volume, gain * directGain, dt * 6f);
             if (scrape.volume == 0 && scrape.isPlaying) scrape.Stop();
+        }
+
+        private void UpdateReflectedDrag(float gain, float dt)
+        {
+            if (gain <= 0) { nextTrace = reflectionGain = 0; directGain = 1; }
+            else if (Time.time >= nextTrace && Camera.main)
+            {
+                nextTrace = Time.time + .09f;
+                var listener = Camera.main.transform.position;
+                bool direct = AcousticWall.Trace(transform.position, listener, 28f, out var path, out _);
+                directGain = direct ? 1f : .26f;
+                float delay = (path.distance - Vector3.Distance(transform.position, listener)) / 343f;
+                reflectionGain = delay > .002f ? path.gain * .65f : 0;
+                if (reflectionGain > .02f)
+                {
+                    if (!reflectedDrag)
+                    {
+                        reflectedDrag = new GameObject("Drag reflection").AddComponent<AudioSource>();
+                        reflectedDrag.transform.SetParent(transform, false);
+                        reflectedDrag.gameObject.AddComponent<AudioLowPassFilter>().cutoffFrequency = 3200;
+                        reflectedDrag.loop = true;
+                        reflectedDrag.clip = scrape.clip;
+                        reflectedDrag.dopplerLevel = 0;
+                        reflectedDrag.spatialBlend = 1;
+                        reflectedDrag.rolloffMode = AudioRolloffMode.Linear;
+                        reflectedDrag.maxDistance = 28;
+                        reflectedDrag.volume = 0;
+                    }
+                    reflectedDrag.transform.position = path.point;
+                    if (!reflectedDrag.isPlaying)
+                    {
+                        reflectedDrag.time = scrape.time;
+                        reflectedDrag.PlayDelayed(delay);
+                    }
+                }
+            }
+            if (!reflectedDrag) return;
+            reflectedDrag.pitch = scrape.pitch;
+            reflectedDrag.volume = Mathf.MoveTowards(reflectedDrag.volume, gain * reflectionGain, dt * 3);
+            if (reflectedDrag.volume == 0 && reflectedDrag.isPlaying) reflectedDrag.Stop();
         }
 
         private void FixedUpdate()

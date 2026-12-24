@@ -88,11 +88,11 @@ namespace MineYourBusiness.Monsters
             ear.tip.localRotation = Quaternion.Euler(14 + 10 * breath + 15 * pace, 0, side * 8 + 22 * turn);
 
             // Reveal the blood from the fold to the tip, then retract in the reverse order.
-            float flow = Mathf.InverseLerp(.08f, .68f, blood);
-            float drip = Mathf.InverseLerp(.55f, .96f, blood);
+            float flow = Mathf.InverseLerp(.08f, .38f, blood);
+            float drip = Mathf.InverseLerp(.32f, .55f, blood);
             Reveal(ear.vein, flow);
             Reveal(ear.trail, drip);
-            Reveal(ear.drop, Mathf.InverseLerp(.76f, .99f, blood) * (1 + .1f * breath), true);
+            Reveal(ear.drop, Mathf.InverseLerp(.44f, .81f, blood) * (.8f + .2f * breath), true);
             ear.drop.rotation = Quaternion.identity;
         }
 

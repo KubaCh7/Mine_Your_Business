@@ -18,8 +18,19 @@ MonoBehaviour:
   braking: 42
   airControl: 9
   stepDistance: 1.55
-  walkNoiseRadius: 3
-  sprintNoiseRadius: 7
+  walkNoiseRadius: 6
+  sprintNoiseRadius: 11
+  crouchNoiseRadius: 0.72
+  landingNoiseRadius: 12
+  stone: {fileID: 8300000, guid: 04e1f6634afefa24aa29f1a2ee8bef61, type: 3}
+  metal: {fileID: 8300000, guid: 89d916b97a9980743993c7aa11fa4db5, type: 3}
+  wood: {fileID: 8300000, guid: ecce3579b1c7de749837a96af2cdaa89, type: 3}
+  dust: {fileID: 8300000, guid: 284ffbc7bf426f44eb57349b46287c93, type: 3}
+  sprintSeconds: 6
+  recoverySeconds: 4
+  recoveryDelay: 0.9
+  crouchSpeed: 1.85
+  crouchDepth: 0.62
   jumpHeight: 1.15
   gravity: 22
   terminalSpeed: 35

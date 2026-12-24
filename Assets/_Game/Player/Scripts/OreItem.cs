@@ -24,6 +24,7 @@ namespace MineYourBusiness.Player
         private const double HoverSeconds = .5;
         private double fallAt;
         private double nextImpact;
+        private bool heavySetDown;
         private float releaseBlend;
         private Vector3 gripPosition, gripScale;
         private Quaternion gripRotation;
@@ -163,7 +164,11 @@ namespace MineYourBusiness.Player
                 && Mathf.Abs(body.linearVelocity.y) < .6f;
         }
 
-        private void OnCollisionStay(Collision collision) => RecordSupport(collision);
+        private void OnCollisionStay(Collision collision)
+        {
+            if (heavySetDown) OnCollisionEnter(collision);
+            else RecordSupport(collision);
+        }
 
         private void RecordSupport(Collision collision)
         {
@@ -200,6 +205,7 @@ namespace MineYourBusiness.Player
 
         internal void SetCarrier(PlayerCarry player)
         {
+            heavySetDown = false;
             lastCarrier.Value = player.OwnerClientId;
             carrierId.Value = player.NetworkObjectId;
         }
@@ -219,6 +225,7 @@ namespace MineYourBusiness.Player
         {
             if (!IsServer || !IsSpawned || !IsCarried) return;
             Place(position, rotation);
+            heavySetDown = Heavy && hover;
             if (!hover) return;
 
             // The host waits before starting gravity. Pickup stays locked until landing.
@@ -242,16 +249,20 @@ namespace MineYourBusiness.Player
             var contact = collision.GetContact(0);
             // Normal speed reflects the actual fall, including shorter secondary bounces.
             float speed = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, contact.normal));
-            if (speed < .65f) return;
+            bool putDown = heavySetDown && contact.normal.y > .4f;
+            if (speed < .65f && !putDown) return;
+            if (putDown) heavySetDown = false;
             nextImpact = Time.fixedTimeAsDouble + .065;
             float strength = Mathf.InverseLerp(.65f, 10f, speed);
+            if (putDown) strength = Mathf.Max(.67f, strength);
             // Speculative contacts can start just above a surface.
             var point = contact.point - contact.normal * Mathf.Max(0f, contact.separation);
             ImpactRpc(point, contact.normal, strength);
             GameEvents.RaiseNoiseMade(new NoiseInfo
             {
                 Kind = NoiseKind.ItemDrop, Position = point,
-                Radius = Mathf.Lerp(1f, 10f, strength), SourceClientId = LastCarrierId
+                Radius = putDown ? Mathf.Lerp(10f, 16f, strength) :
+                    Mathf.Lerp(1.3f, Heavy ? 14f : 12f, Mathf.Sqrt(strength)), SourceClientId = LastCarrierId
             });
         }
 
@@ -271,6 +282,7 @@ namespace MineYourBusiness.Player
 
         private void Place(Vector3 position, Quaternion rotation)
         {
+            heavySetDown = false;
             if (Heavy) Heavy.ClearPartner();
             ClearSupport();
             fallAt = 0;

@@ -72,9 +72,17 @@ namespace MineYourBusiness.Player
 
         public void OnPickaxeImpact() => motion?.OnPickaxeImpact();
 
-        public void UpdateCamera(PlayerSettings settings, Vector3 velocity, bool grounded)
+        private float remoteDrop;
+        public void SetRemoteCrouch(float drop)
         {
-            motion.Apply(settings, transform.InverseTransformDirection(velocity), grounded, pitch, turn);
+            view.transform.localPosition += Vector3.up * (remoteDrop - drop);
+            remoteDrop = drop;
+            thirdPersonModel.transform.localScale = new Vector3(1, 1 - drop / 1.84f, 1);
+        }
+
+        public void UpdateCamera(PlayerSettings settings, Vector3 velocity, bool grounded, float crouch)
+        {
+            motion.Apply(settings, transform.InverseTransformDirection(velocity), grounded, pitch, turn, crouch);
         }
     }
 }

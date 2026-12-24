@@ -10042,6 +10042,7 @@ GameObject:
   - component: {fileID: 3398905339695066812}
   - component: {fileID: 7026587968371994312}
   - component: {fileID: 2897296050355801820}
+  - component: {fileID: 5390631421319078365}
   m_Layer: 0
   m_Name: Monster
   m_TagString: Untagged
@@ -10241,6 +10242,22 @@ MonoBehaviour:
     vein: {fileID: 168800830337052713}
     trail: {fileID: 7397319607144199272}
     drop: {fileID: 3412460975525072937}
+--- !u!114 &5390631421319078365
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8491521710151902108}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d0f2b1bbdfb6f4845b4b8f2246a5defa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Monsters.EarBleeding
+  fluid: {fileID: 2100000, guid: d906be9ce9cc69c4b858b0bfeb56f5ab, type: 2}
+  tips:
+  - {fileID: 4708277210759049391}
+  - {fileID: 3412460975525072937}
 --- !u!1 &8527213239624350900
 GameObject:
   m_ObjectHideFlags: 0

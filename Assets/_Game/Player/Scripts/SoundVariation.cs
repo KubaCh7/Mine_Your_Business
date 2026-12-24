@@ -16,7 +16,7 @@ namespace MineYourBusiness.Player
             source.clip = clip;
             source.pitch = pitch * (1f + offset);
             source.volume = gain * Random.Range(.89f, 1f);
-            source.Play();
+            AcousticWall.Play(source);
         }
     }
 }
