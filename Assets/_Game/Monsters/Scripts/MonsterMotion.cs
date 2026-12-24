@@ -76,7 +76,7 @@ namespace MineYourBusiness.Monsters
             bool striking = state == MonsterAI.Activity.Strike;
             focus = Mathf.Lerp(focus, state == MonsterAI.Activity.Listen || probing ? 1 : 0, blend);
             search = Mathf.Lerp(search, probing ? 1 : 0, blend);
-            upright = Mathf.Lerp(upright, Mathf.InverseLerp(.16f, .94f, transform.up.y), blend);
+            upright = Mathf.Lerp(upright, Mathf.InverseLerp(.16f, .94f, transform.up.y) * (1 - .74f * search), blend);
             brace = Mathf.Lerp(brace, state == MonsterAI.Activity.Brace || striking ? 1 : 0, blend);
             float thrust = striking ? Mathf.InverseLerp(.56f, 1, brain.Age / brain.Settings.strikeWindup) : 0;
             lunge = Mathf.Lerp(lunge, charging ? .8f : thrust, 1 - Mathf.Exp(-32 * dt));
@@ -173,7 +173,7 @@ namespace MineYourBusiness.Monsters
             for (int i = 0; i < count; i++)
             {
                 var hit = contacts[i];
-                if (hit.distance >= nearest || hit.collider is CharacterController || hit.rigidbody) continue;
+                if (hit.distance >= nearest || !CrawlRoute.Surface(hit.collider)) continue;
                 result = hit.point + hit.normal * .02f;
                 nearest = hit.distance;
             }
@@ -209,11 +209,12 @@ namespace MineYourBusiness.Monsters
             }
             float error = (limb.planted - (neutral - transform.up * .46f)).magnitude;
             float cycle = Mathf.Sin(phase + (row % 2 == 0 ? 0 : .46f)) * side;
-            if (brain.State != MonsterAI.Activity.Probe && !limb.stepping && ((error > .23f && cycle > 0) || error > .54f) &&
+            if (!limb.stepping && ((error > .23f && cycle > 0) || error > .54f) &&
                 (pace > .025f || Mathf.Abs(turn) > .04f))
             {
                 limb.from = limb.planted;
-                limb.to = Anchor(neutral + transform.forward * (.52f * pace));
+                var heading = search > .5f ? transform.TransformDirection(-turn * .7f, 0, .35f) : transform.forward;
+                limb.to = Anchor(neutral + heading * (.52f * pace));
                 limb.progress = 0;
                 limb.stepping = (limb.to - limb.from).sqrMagnitude > .0025f;
             }
@@ -233,7 +234,8 @@ namespace MineYourBusiness.Monsters
                 foot = Vector3.Lerp(foot, hand, upright);
                 if (lunge > .01f)
                     foot = Vector3.Lerp(foot, transform.TransformPoint(side * (.26f + row * .28f),
-                        .48f - row * .24f, 2.32f - row * .68f), lunge);
+                        .48f - row * .24f, (brain.State == MonsterAI.Activity.Strike ?
+                            brain.Settings.tentacleReach : 2.32f) - row * .68f), lunge);
                 foot = brain.ClampArm(foot);
             }
             if (probe.limb == i && probe.weight > 0)
@@ -250,7 +252,10 @@ namespace MineYourBusiness.Monsters
             Vector3 bend = Vector3.ProjectOnPlane(pole, axis).normalized;
             float length = arm ? 1.07f : .91f;
             float height = Mathf.Sqrt(Mathf.Max(.035f, length * length - axis.sqrMagnitude * .25f));
+            // A long feeler bows on the way out and straightens at full extension.
+            height += .34f * limb.probing * Mathf.Sin(probe.weight * Mathf.PI);
             var elbow = (socket + foot) * .5f + bend * height;
+            if (limb.probing > .01f) elbow = brain.ClampArm(elbow);
             Segment(limb.upper, socket, elbow);
             Segment(limb.lower, elbow, foot);
             limb.claw.SetPositionAndRotation(foot, Quaternion.FromToRotation(transform.up, (elbow - foot).normalized) * transform.rotation);

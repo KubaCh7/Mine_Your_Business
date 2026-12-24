@@ -25,8 +25,11 @@ namespace MineYourBusiness.Monsters
         private MonsterHearing hearing;
         private CrawlRoute route;
         private Vector3 target, lastPlan, normal, facing, rush;
+        private Vector3 centre, orbitUp, radial;
+        private float nextArc;
+        private int direction;
         private float startAt, speed, heardAt, nextCharge, remaining, nextPlan;
-        private bool plan, tracking;
+        private bool plan, tracking, finishedKill;
         private PlayerHealth victim;
         private readonly RaycastHit[] hits = new RaycastHit[20];
 
@@ -39,7 +42,7 @@ namespace MineYourBusiness.Monsters
             earCue.Value = Vector4.zero;
             cueTime.Value = -1000;
             speed = nextCharge = nextPlan = 0;
-            plan = tracking = false;
+            plan = tracking = finishedKill = false;
             facing = transform.forward;
             normal = transform.up;
             hearing = GetComponent<MonsterHearing>();
@@ -64,6 +67,17 @@ namespace MineYourBusiness.Monsters
         {
             route.Clear();
             plan = tracking = false;
+            if (next == Activity.Probe)
+            {
+                orbitUp = transform.up;
+                var towards = Vector3.ProjectOnPlane(target - transform.position, orbitUp);
+                if (State == Activity.Recover || towards.sqrMagnitude < .04f || towards.magnitude > settings.searchRadius * 1.5f)
+                    towards = transform.forward * settings.searchRadius;
+                centre = transform.position + Vector3.ClampMagnitude(towards, settings.searchRadius);
+                radial = -towards.normalized;
+                direction = Vector3.Dot(transform.right, towards) > 0 ? 1 : -1;
+                nextArc = .68f;
+            }
             Change(next);
         }
 
@@ -167,7 +181,7 @@ namespace MineYourBusiness.Monsters
                 if (slot == 4) lookYaw *= 1 - withdraw;
                 float height = Mathf.Lerp(.32f, -.26f, row / 3f) + .17f * Mathf.Sin(t * 2 * Mathf.PI);
                 var axis = Quaternion.AngleAxis(yaw, owner.transform.up) * owner.transform.forward;
-                Vector3 extended = axis * owner.settings.probeReach + owner.transform.up * height;
+                Vector3 extended = axis * owner.settings.tentacleReach + owner.transform.up * height;
                 var rest = owner.transform.TransformVector(side * .75f, row < 2 ? .21f : -.4f, .42f - row * .29f);
                 tip = owner.ClampArm(owner.transform.position + Vector3.Lerp(rest, extended, weight)
                     + owner.transform.up * (.24f * Mathf.Sin(weight * Mathf.PI)));
@@ -203,9 +217,47 @@ namespace MineYourBusiness.Monsters
             return result;
         }
 
-        private void Search()
+        // Walk successive chords around the last sound. Keep the centre fixed even on slopes.
+        private void Circle(float dt)
+        {
+            if (Age < nextArc) return;
+            if (route.Done)
+            {
+                var step = Quaternion.AngleAxis(direction * 36, orbitUp);
+                var candidate = radial;
+                for (int i = 0; i < 2; i++)
+                {
+                    candidate = step * candidate;
+                    var point = route.SurfacePoint(centre + candidate * settings.searchRadius, orbitUp);
+                    if (!route.Plan(transform.position, point, true)) continue;
+                    radial = candidate;
+                    break;
+                }
+                if (route.Done)
+                {
+                    // Reverse at a blocked arc instead of pushing into the same wall.
+                    direction = -direction;
+                    radial = Vector3.ProjectOnPlane(transform.position - centre, orbitUp).normalized;
+                    if (radial.sqrMagnitude < .01f) radial = -transform.forward;
+                    nextArc = Age + .14f;
+                    return;
+                }
+            }
+            if (!Follow(dt, settings.searchSpeed))
+            {
+                nextArc = Age + .075f;
+                return;
+            }
+            var inward = Vector3.ProjectOnPlane(centre - transform.position, normal);
+            if (inward.sqrMagnitude > .04f)
+                facing = inward.normalized + facing.normalized * .6f;
+            Turn(dt);
+        }
+
+        private void Search(float dt)
         {
             if (Age >= settings.probeSeconds) { Stop(Activity.Idle); return; }
+            Circle(dt);
             var pose = Probe;
             if (pose.weight < .42f) return;
             Vector3 start = transform.position + transform.up * .36f;
@@ -224,9 +276,12 @@ namespace MineYourBusiness.Monsters
             if (victim && victim.IsSpawned && victim.IsAlive)
             {
                 var offset = victim.Body.position + Vector3.up * victim.ChestHeight - transform.position;
-                if (offset.magnitude < settings.probeReach + .48f &&
+                if (offset.magnitude < settings.tentacleReach + .48f &&
                     Vector3.Dot(transform.forward, offset.normalized) > .05f && Reachable(victim))
+                {
                     victim.ServerTakeDamage(settings.strikeDamage, DeathCause.Monster);
+                    finishedKill = !victim || !victim.IsAlive;
+                }
             }
             victim = null;
             Stop(Activity.Recover);
@@ -247,7 +302,11 @@ namespace MineYourBusiness.Monsters
             var hit = Touch(start, end, .85f);
             transform.position = floor.point + Vector3.up * .46f;
             remaining -= travel;
-            if (hit) hit.ServerTakeDamage(settings.chargeDamage, DeathCause.Monster);
+            if (hit)
+            {
+                hit.ServerTakeDamage(settings.chargeDamage, DeathCause.Monster);
+                finishedKill = !hit || !hit.IsAlive;
+            }
             if (hit || travel < step - .001f || remaining < .01f) Stop(Activity.Recover);
         }
 
@@ -261,14 +320,18 @@ namespace MineYourBusiness.Monsters
             switch (State)
             {
                 case Activity.Idle: return;
-                case Activity.Probe: Search(); break;
+                case Activity.Probe: Search(dt); break;
                 case Activity.Strike: Strike(); break;
                 case Activity.Brace:
                     if (Age >= settings.chargeWindup) Change(Activity.Charge);
                     break;
                 case Activity.Charge: Charge(dt); break;
                 case Activity.Recover:
-                    if (Age >= settings.recovery) Stop(Activity.Probe);
+                    if (Age >= settings.recovery)
+                    {
+                        Stop(finishedKill && hearing.Silent ? Activity.Idle : Activity.Probe);
+                        finishedKill = false;
+                    }
                     return;
                 default: Approach(dt); break;
             }
@@ -301,12 +364,29 @@ namespace MineYourBusiness.Monsters
             if (route.Done) return;
             float drive = Mathf.InverseLerp(settings.moveThreshold, 1, hearing.Anger);
             float desired = Mathf.Lerp(settings.startSpeed, settings.topSpeed, drive);
-            speed = Mathf.MoveTowards(speed, desired, dt * settings.acceleration);
+            if (!Follow(dt, desired))
+            {
+                plan = true;
+                nextPlan = Time.time + .12f;
+            }
+            else if (route.Done && Vector3.Distance(transform.position, target) > 2.2f) plan = true;
+            else if (route.Done) Stop(Activity.Probe);
+        }
+
+        private bool Follow(float dt, float desired)
+        {
+            speed = Mathf.MoveTowards(speed, desired, dt * settings.acceleration * (State == Activity.Probe ? 2 : 1));
             float budget = speed * dt;
             while (!route.Done && budget > 0)
             {
                 var next = route.Current;
                 var ahead = route.Ahead;
+                // Ore can move after planning. Invalidate this leg and replan from the current pose.
+                if (!route.ClearStep(transform.position, next.Point))
+                {
+                    route.Clear();
+                    return false;
+                }
                 float distance = Vector3.Distance(next.Point, transform.position);
                 normal = Vector3.Slerp(next.Normal, ahead.Normal, .35f);
                 facing = ahead.Point - transform.position;
@@ -314,7 +394,7 @@ namespace MineYourBusiness.Monsters
                 budget -= distance;
                 if (budget >= 0) route.Advance();
             }
-            if (route.Done) Stop(Activity.Probe);
+            return true;
         }
 
         private void Turn(float dt)

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using MineYourBusiness.Player;
 using UnityEngine;
 
 namespace MineYourBusiness.Monsters
@@ -23,6 +24,7 @@ namespace MineYourBusiness.Monsters
 
         private const float Step = .25f, Clearance = .46f;
         private readonly Collider[] hits = new Collider[32];
+        private readonly RaycastHit[] casts = new RaycastHit[24];
         private readonly Dictionary<Vector3Int, Node> nodes = new();
         private readonly SortedSet<(float score, int x, int y, int z)> queue = new();
         private readonly List<Pose> path = new();
@@ -32,6 +34,43 @@ namespace MineYourBusiness.Monsters
         public Pose Ahead => path[Mathf.Min(index + 1, path.Count - 1)];
         public void Advance() => index++;
         public void Clear() { path.Clear(); index = 0; }
+
+        internal static bool Surface(Collider c)
+        {
+            if (c is CharacterController) return false;
+            var body = c.attachedRigidbody;
+            return !body || (body.TryGetComponent<OreItem>(out var ore) && !ore.IsCarried);
+        }
+
+        // Snap a search waypoint onto the top of a low obstacle, without snapping onto ceilings.
+        public Vector3 SurfacePoint(Vector3 point, Vector3 up)
+        {
+            int count = Physics.RaycastNonAlloc(point + up * 2.25f, -up, casts, 5,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float first = float.MaxValue;
+            Vector3 result = point;
+            for (int i = 0; i < count; i++)
+            {
+                var hit = casts[i];
+                if (hit.distance >= first || Vector3.Dot(hit.normal, up) < .25f || !Surface(hit.collider)) continue;
+                first = hit.distance;
+                result = hit.point + hit.normal * Clearance;
+            }
+            return result;
+        }
+
+        // Test the segment too. A thin or slanted triangle can pass between adjacent free nodes.
+        public bool ClearStep(Vector3 from, Vector3 to)
+        {
+            var delta = to - from;
+            float distance = delta.magnitude;
+            if (distance < .001f) return true;
+            int count = Physics.SphereCastNonAlloc(from, .285f, delta / distance, casts, distance,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+                if (Surface(casts[i].collider)) return false;
+            return count < casts.Length;
+        }
 
         private static readonly Vector3[] Axes = { Vector3.up, Vector3.down, Vector3.forward,
             Vector3.back, Vector3.left, Vector3.right };
@@ -59,7 +98,7 @@ namespace MineYourBusiness.Monsters
             for (int i = 0; i < count; i++)
             {
                 var c = hits[i];
-                if (c is CharacterController || c.attachedRigidbody) continue;
+                if (!Surface(c)) continue;
                 Vector3 gap = p - Nearest(c, p);
                 float d = gap.magnitude;
                 nearest = Mathf.Min(nearest, d);
@@ -81,12 +120,15 @@ namespace MineYourBusiness.Monsters
             return d.magnitude;
         }
 
-        public bool Plan(Vector3 start, Vector3 target)
+        public bool Plan(Vector3 start, Vector3 target, bool orbit = false)
         {
+            Clear();
             nodes.Clear();
             queue.Clear();
             Vector3Int origin = Vector3Int.RoundToInt(start / Step);
             var first = Sample(origin);
+            // Rounding near a corner can put the first grid point inside solid rock.
+            first.pose = new Pose(start, first.closed ? Vector3.zero : first.pose.Normal);
             first.cost = 0;
             first.closed = false;
             nodes[origin] = first;
@@ -94,7 +136,9 @@ namespace MineYourBusiness.Monsters
             var best = origin;
             float error = float.MaxValue;
             // Bound work for disconnected or suspended noise sources.
-            for (int visited = 0; queue.Count > 0 && visited < 2800; visited++)
+            bool climbing = target.y > start.y + .65f;
+            int limit = orbit ? (climbing ? 520 : 210) : 2800;
+            for (int visited = 0; queue.Count > 0 && visited < limit; visited++)
             {
                 var pop = queue.Min;
                 queue.Remove(pop);
@@ -106,7 +150,8 @@ namespace MineYourBusiness.Monsters
                 var pose = current.pose;
                 float miss = (pose.Point - target).magnitude;
                 if (miss < error) { best = key; error = miss; }
-                if (miss <= .54f || (error < 2 && pop.score > nodes[best].cost + error + .9f)) break;
+                if (miss <= (orbit ? .23f : .54f) || (error < (orbit ? .85f : 2f)
+                    && pop.score > nodes[best].cost + error + .9f)) break;
                 for (int x = -1; x <= 1; x++)
                 for (int y = -1; y <= 1; y++)
                 for (int z = -1; z <= 1; z++)
@@ -116,15 +161,16 @@ namespace MineYourBusiness.Monsters
                     if (n.closed || Vector3.Dot(n.pose.Normal, pose.Normal) < -.1f) continue;
                     var delta = n.pose.Point - pose.Point;
                     float cost = current.cost + Mathf.Max(.06f, Distance(delta));
-                    if (cost >= n.cost) continue;
+                    if (cost >= n.cost || !ClearStep(pose.Point, n.pose.Point)) continue;
                     n.cost = cost;
                     n.parent = key;
                     nodes[next] = n;
-                    queue.Add((cost + 1.14f * Distance(target - n.pose.Point), next.x, next.y, next.z));
+                    var gap = target - n.pose.Point;
+                    float estimate = climbing ? gap.magnitude : Distance(gap);
+                    queue.Add((cost + 1.14f * estimate, next.x, next.y, next.z));
                 }
             }
-            if (error > 2.2f) return false;
-            Clear();
+            if (best == origin || (orbit && error > .85f)) return false;
             for (var key = best; key != origin; key = nodes[key].parent)
                 path.Add(nodes[key].pose);
             path.Reverse();

@@ -24,6 +24,9 @@ MonoBehaviour:
   approachMemory: 2.6
   probeReach: 2.15
   probeSeconds: 8.8
+  searchRadius: 1.95
+  searchSpeed: 4.65
+  tentacleReach: 3.65
   earHold: 0.72
   earRelax: 1.65
   strikeWindup: 0.42

@@ -19,6 +19,9 @@ namespace MineYourBusiness.Monsters
         [Header("Touch and attack")]
         [Min(.5f)] public float probeReach = 2.15f;
         [Min(.2f)] public float probeSeconds = 8.8f;
+        [Min(1)] public float searchRadius = 1.95f;
+        [Min(.5f)] public float searchSpeed = 4.65f;
+        [Min(1)] public float tentacleReach = 3.65f;
         [Min(.1f)] public float earHold = .72f;
         [Min(.1f)] public float earRelax = 1.65f;
         [Min(.1f)] public float strikeWindup = .42f;
