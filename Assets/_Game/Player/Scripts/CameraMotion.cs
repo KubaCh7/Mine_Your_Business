@@ -10,17 +10,19 @@ namespace MineYourBusiness.Player
         private readonly Transform eyes;
         private readonly Vector3 origin;
         private readonly Camera view;
+        private readonly Pickaxe pickaxe;
         private readonly ColorAdjustments monochrome;
         private float normalFov;
         private readonly MotionBlur blur;
         private readonly DepthOfField focus;
         private float hitAge = HitDuration;
-        private const float HitDuration = .17f;
+        private const float HitDuration = .34f;
         private float phase, stride, roll, rise, fallSpeed, impact, timeSinceImpact;
 
         public CameraMotion(Camera camera)
         {
             view = camera;
+            pickaxe = camera.GetComponentInParent<Pickaxe>(true);
             eyes = camera.transform;
             origin = eyes.localPosition;
             var data = camera.GetUniversalAdditionalCameraData();
@@ -117,14 +119,16 @@ namespace MineYourBusiness.Player
             float y = .012f * stride * Mathf.Sin(2f * phase) + rise + bounce;
             // A short, damped tool impulse. Never feed kick back into the player's aim.
             float envelope = 1f - hitAge / HitDuration;
-            float kick = envelope * envelope * Mathf.Cos(85f * hitAge);
-            float lateral = envelope * envelope * Mathf.Sin(109f * hitAge);
+            envelope *= envelope;
+            float kick = envelope * envelope * Mathf.Cos(46f * hitAge);
+            float lateral = envelope * envelope * Mathf.Sin(58f * hitAge);
             hitAge = Mathf.Min(hitAge + dt, HitDuration);
             eyes.localPosition = origin - Vector3.up * crouch +
-                new Vector3(x + .006f * lateral, y - .012f * kick, -.009f * kick) * strength;
+                new Vector3(x + .007f * lateral, y - .017f * kick, -.020f * kick) * strength;
+            var swing = pickaxe ? pickaxe.CameraSwing : Vector2.zero;
             float wobble = beer * (1.8f * Mathf.Sin(Time.time * 1.65f) + .65f * wave);
-            eyes.localRotation = Quaternion.Euler(pitch + (.38f * kick + .8f * beer * wave) * strength,
-                0, shotRoll + (roll + .23f * lateral + wobble) * strength);
+            eyes.localRotation = Quaternion.Euler(pitch + (1.15f * kick + swing.x + .8f * beer * wave) * strength,
+                0, shotRoll + (roll + .55f * lateral + swing.y + wobble) * strength);
         }
     }
 }
