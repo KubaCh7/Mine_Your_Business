@@ -112,7 +112,7 @@ namespace MineYourBusiness.Core.EditorTools
             capsule.height = 1.8f;
             capsule.radius = .3f;
             Cashier(cashier);
-            var speech = Text(checkout, "Speech", new Vector3(0, 2.2f, .7f), new Vector2(2.6f, .5f), 1.3f);
+            var speech = Text(checkout, "Speech", new Vector3(0, 2.03f, .7f), new Vector2(1.7f, .4f), 1.1f);
 
             // Sign over the counter and a wall behind, so the shop reads from across the lobby.
             Cube(root.transform, "Back wall", new Vector3(0, 1.45f, 1.62f), new Vector3(6.3f, 2.9f, .1f), dark);
