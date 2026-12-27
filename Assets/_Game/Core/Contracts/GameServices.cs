@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace MineYourBusiness.Core
@@ -8,6 +9,24 @@ namespace MineYourBusiness.Core
         public static IDayState Day { get; set; }
         public static IQuotaState Quota { get; set; }
         public static IConnectionService Connection { get; set; }
+        public static IWorldService World { get; set; }
+
+        // The local player's body. Player sets it when the owner spawns and clears it when the owner despawns.
+        public static ILocalBody LocalBody
+        {
+            get => localBody;
+            set
+            {
+                if (ReferenceEquals(localBody, value)) return;
+                localBody = value;
+                LocalBodyChanged?.Invoke();
+            }
+        }
+
+        // Fires after LocalBody changes, also when it becomes null.
+        public static event Action LocalBodyChanged;
+
+        private static ILocalBody localBody;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
@@ -15,6 +34,9 @@ namespace MineYourBusiness.Core
             Day = null;
             Quota = null;
             Connection = null;
+            World = null;
+            localBody = null;
+            LocalBodyChanged = null;
         }
     }
 }

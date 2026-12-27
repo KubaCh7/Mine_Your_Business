@@ -1,0 +1,17 @@
+using UnityEngine;
+
+namespace MineYourBusiness.Core
+{
+    // The local player's body as the world sees it. Implemented by Player, registered only on the owner.
+    public interface ILocalBody
+    {
+        Transform Root { get; }
+        Camera Eyes { get; }
+        CharacterController Controller { get; }
+        Vector3 Velocity { get; }
+        bool InputLocked { get; set; }   // world blocks movement, look and actions (screens, loading)
+        bool UseTaken { get; set; }      // world has its own action on E this frame, Player skips its E
+        void Teleport(Vector3 position, float yaw);   // immediate, owner side
+        void LookAt(float yaw, float pitch);
+    }
+}
