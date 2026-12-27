@@ -176,6 +176,12 @@ namespace MineYourBusiness.Player
             beer = beerStrength;
             turn = Vector2.zero;
             if (release.WasPressedThisFrame()) SetCapture(false);
+            else if (controlling != (Cursor.lockState == CursorLockMode.Locked))
+            {
+                // The world locked or freed the cursor for one of its screens. Follow it and skip this frame, like a capture click.
+                SetCapture(!controlling);
+                return false;
+            }
             if (!controlling)
             {
                 if (capture.WasPressedThisFrame()) SetCapture(true);
@@ -196,6 +202,24 @@ namespace MineYourBusiness.Player
             pitch = Mathf.Clamp(pitch - delta.y, -settings.pitchLimit, settings.pitchLimit);
             turn = new Vector2(delta.x, pitch - previous);
             return true;
+        }
+
+        private Camera eyes;
+        public Camera Eyes => eyes ? eyes : eyes = view.GetComponent<Camera>();
+
+        // Lets the world turn the player, for example after a teleport.
+        public void SetLook(float yaw, float pitchAngle)
+        {
+            transform.rotation = Quaternion.Euler(0, yaw, 0);
+            pitch = Mathf.Clamp(pitchAngle, -89f, 89f);
+            turn = remainingTurn = Vector2.zero;
+        }
+
+        // Look input is blocked by the world. Nothing turns and the cursor state is left alone.
+        public bool Hold()
+        {
+            turn = remainingTurn = Vector2.zero;
+            return false;
         }
 
         public void OnPickaxeImpact() => motion?.OnPickaxeImpact();

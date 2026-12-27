@@ -1,4 +1,5 @@
 using Unity.Netcode;
+using Unity.Netcode.Components;
 using UnityEngine;
 using MineYourBusiness.Core;
 using UnityEngine.InputSystem;
@@ -6,7 +7,7 @@ using UnityEngine.InputSystem;
 namespace MineYourBusiness.Player
 {
     [RequireComponent(typeof(CharacterController), typeof(PlayerLook))]
-    public sealed class PlayerMovement : NetworkBehaviour
+    public sealed class PlayerMovement : NetworkBehaviour, ILocalBody
     {
         [SerializeField] private PlayerSettings settings;
         [SerializeField] private InputActionAsset controls;
@@ -33,6 +34,30 @@ namespace MineYourBusiness.Player
         private Pickaxe pickaxe;
         private Vector3 planarVelocity;
         private float verticalSpeed, grace, pendingJump;
+
+        // ILocalBody: the world (lobby, its screens) reads and drives the local player through these.
+        public Transform Root => transform;
+        public Camera Eyes => view.Eyes;
+        public CharacterController Controller => body;
+        public Vector3 Velocity { get; private set; }
+        public bool InputLocked { get; set; }
+        public bool UseTaken { get; set; }
+
+        // Owner side. Same steps as PlayerHealth.PlaceRpc, plus the view direction.
+        public void Teleport(Vector3 position, float yaw)
+        {
+            var rotation = Quaternion.Euler(0, yaw, 0);
+            body.enabled = false;
+            ResetMotion(position);
+            var net = GetComponent<NetworkTransform>();
+            if (IsSpawned && net.CanCommitToTransform) net.Teleport(position, rotation, transform.localScale);
+            else transform.SetPositionAndRotation(position, rotation);
+            view.SetLook(yaw, 0f);
+            Velocity = Vector3.zero;
+            body.enabled = health.IsAlive && !health.Grabbed;
+        }
+
+        public void LookAt(float yaw, float pitch) => view.SetLook(yaw, pitch);
 
         private void Awake()
         {
@@ -191,6 +216,9 @@ namespace MineYourBusiness.Player
         private void SetLocal(bool active)
         {
             if (active == (actions != null)) return;
+            // The world lets go of this body before its camera and controls are switched off.
+            if (!active && ReferenceEquals(GameServices.LocalBody, this)) GameServices.LocalBody = null;
+            InputLocked = UseTaken = false;
             body.enabled = active;
             planarVelocity = Vector3.zero;
             verticalSpeed = grace = pendingJump = 0;
@@ -212,6 +240,8 @@ namespace MineYourBusiness.Player
                 actions = null;
             }
             view.SetControls(actions);
+            // Registered last: the world builds itself around a body that is already complete.
+            if (active) GameServices.LocalBody = this;
         }
 
         private float standBlend, sweptDistance;
@@ -263,8 +293,8 @@ namespace MineYourBusiness.Player
             float mystery = health.MysteryStrength;
             float pulse = health.WhiskyPulse;
             float speedBonus = .25f * beer + .1f * shot + mystery + settings.whiskySpeedBonus * pulse;
-            bool treating = health.WrapInput(view);
-            bool accept = !treating && view.ReadLook(settings, beer);
+            bool treating = !InputLocked && health.WrapInput(view);
+            bool accept = !treating && (InputLocked ? view.Hold() : view.ReadLook(settings, beer));
             Vector2 input = accept ? move.ReadValue<Vector2>() : Vector2.zero;
             if (accept && standBlend <= 0 && jump.WasPressedThisFrame()) pendingJump = settings.jumpBuffer + Time.deltaTime;
             float dt = Mathf.Min(Time.deltaTime, .1f);
@@ -277,6 +307,7 @@ namespace MineYourBusiness.Player
             for (int i = 0; i < steps; i++)
                 Simulate(input, running, dt / steps, beer, speedBonus, mystery);
             Vector3 moved = transform.position - start;
+            Velocity = dt > 0f ? moved / dt : Vector3.zero;
             if (running && body.isGrounded && new Vector2(moved.x, moved.z).magnitude > dt * .35f)
             {
                 Stamina = Mathf.Max(0, Stamina - dt * (1f + .6f * beer) / settings.sprintSeconds);
@@ -302,7 +333,7 @@ namespace MineYourBusiness.Player
                 interactor.TickOwner(false, false, false);
                 return;
             }
-            bool use = interact.WasPressedThisFrame();
+            bool use = interact.WasPressedThisFrame() && !UseTaken;
             bool usingItem = carry.Lure;
             interactor.TickOwner(accept, use, mine.WasPressedThisFrame());
             if (usingItem) return;
