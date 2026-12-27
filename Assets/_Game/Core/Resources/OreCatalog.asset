@@ -30,7 +30,7 @@ MonoBehaviour:
   worstSizeBias: 2.2
   bestSizeBias: 1.6
   types:
-  - name: "W\u0119giel"
+  - name: Coal
     rarity: 0
     minKg: 3
     maxKg: 20
@@ -41,7 +41,7 @@ MonoBehaviour:
     accent: {r: 0.2627451, g: 0.27058825, b: 0.29803923, a: 1}
     metallic: 0
     smoothness: 0.35
-  - name: "\u017Belazo"
+  - name: Iron
     rarity: 0
     minKg: 4
     maxKg: 25
@@ -52,7 +52,7 @@ MonoBehaviour:
     accent: {r: 0.64705884, g: 0.3137255, b: 0.18039216, a: 1}
     metallic: 0.5
     smoothness: 0.3
-  - name: "Mied\u017A"
+  - name: Copper
     rarity: 0
     minKg: 3
     maxKg: 20
@@ -63,7 +63,7 @@ MonoBehaviour:
     accent: {r: 0.30980393, g: 0.627451, b: 0.5411765, a: 1}
     metallic: 0.6
     smoothness: 0.45
-  - name: Cyna
+  - name: Tin
     rarity: 0
     minKg: 2
     maxKg: 15
@@ -74,7 +74,7 @@ MonoBehaviour:
     accent: {r: 0.49019608, g: 0.52156866, b: 0.54901963, a: 1}
     metallic: 0.6
     smoothness: 0.5
-  - name: Kwarc
+  - name: Quartz
     rarity: 0
     minKg: 2
     maxKg: 14
@@ -85,7 +85,7 @@ MonoBehaviour:
     accent: {r: 0.8117647, g: 0.7764706, b: 0.74509805, a: 1}
     metallic: 0
     smoothness: 0.75
-  - name: Nikiel
+  - name: Nickel
     rarity: 1
     minKg: 3
     maxKg: 20
@@ -96,7 +96,7 @@ MonoBehaviour:
     accent: {r: 0.5568628, g: 0.54509807, b: 0.44705883, a: 1}
     metallic: 0.7
     smoothness: 0.55
-  - name: Malachit
+  - name: Malachite
     rarity: 1
     minKg: 2
     maxKg: 14
@@ -107,7 +107,7 @@ MonoBehaviour:
     accent: {r: 0.05882353, g: 0.3529412, b: 0.23921569, a: 1}
     metallic: 0
     smoothness: 0.55
-  - name: Bursztyn
+  - name: Amber
     rarity: 1
     minKg: 1
     maxKg: 8
@@ -118,7 +118,7 @@ MonoBehaviour:
     accent: {r: 1, g: 0.7607843, b: 0.2901961, a: 1}
     metallic: 0
     smoothness: 0.8
-  - name: Ametyst
+  - name: Amethyst
     rarity: 1
     minKg: 1
     maxKg: 10
@@ -129,7 +129,7 @@ MonoBehaviour:
     accent: {r: 0.70980394, g: 0.5411765, b: 0.9411765, a: 1}
     metallic: 0
     smoothness: 0.8
-  - name: Srebro
+  - name: Silver
     rarity: 1
     minKg: 2
     maxKg: 12
@@ -140,7 +140,7 @@ MonoBehaviour:
     accent: {r: 0.65882355, g: 0.69803923, b: 0.7372549, a: 1}
     metallic: 0.85
     smoothness: 0.7
-  - name: Turkus
+  - name: Turquoise
     rarity: 2
     minKg: 1
     maxKg: 10
@@ -151,7 +151,7 @@ MonoBehaviour:
     accent: {r: 0.47843137, g: 0.3529412, b: 0.23529412, a: 1}
     metallic: 0
     smoothness: 0.55
-  - name: Granat
+  - name: Garnet
     rarity: 2
     minKg: 1
     maxKg: 9
@@ -173,7 +173,7 @@ MonoBehaviour:
     accent: {r: 1, g: 0.8784314, b: 0.5411765, a: 1}
     metallic: 0
     smoothness: 0.88
-  - name: Akwamaryn
+  - name: Aquamarine
     rarity: 2
     minKg: 1
     maxKg: 8
@@ -184,7 +184,7 @@ MonoBehaviour:
     accent: {r: 0.7058824, g: 0.9411765, b: 0.98039216, a: 1}
     metallic: 0
     smoothness: 0.88
-  - name: "Z\u0142oto"
+  - name: Gold
     rarity: 2
     minKg: 2
     maxKg: 14
@@ -206,7 +206,7 @@ MonoBehaviour:
     accent: {r: 0.47843137, g: 0.84705883, b: 0.8784314, a: 1}
     metallic: 0
     smoothness: 0.9
-  - name: Szafir
+  - name: Sapphire
     rarity: 3
     minKg: 1
     maxKg: 7
@@ -217,7 +217,7 @@ MonoBehaviour:
     accent: {r: 0.3529412, g: 0.54901963, b: 1, a: 1}
     metallic: 0
     smoothness: 0.92
-  - name: Rubin
+  - name: Ruby
     rarity: 3
     minKg: 1
     maxKg: 7
@@ -228,7 +228,7 @@ MonoBehaviour:
     accent: {r: 1, g: 0.3529412, b: 0.47058824, a: 1}
     metallic: 0
     smoothness: 0.92
-  - name: Szmaragd
+  - name: Emerald
     rarity: 3
     minKg: 1
     maxKg: 8
@@ -239,7 +239,7 @@ MonoBehaviour:
     accent: {r: 0.3529412, g: 0.9411765, b: 0.627451, a: 1}
     metallic: 0
     smoothness: 0.9
-  - name: Platyna
+  - name: Platinum
     rarity: 3
     minKg: 2
     maxKg: 12
@@ -250,7 +250,7 @@ MonoBehaviour:
     accent: {r: 0.7529412, g: 0.8, b: 0.84705883, a: 1}
     metallic: 0.95
     smoothness: 0.85
-  - name: Uran
+  - name: Uranium
     rarity: 4
     minKg: 3
     maxKg: 16
@@ -261,7 +261,7 @@ MonoBehaviour:
     accent: {r: 0.17254902, g: 0.22745098, b: 0.15686275, a: 1}
     metallic: 0.2
     smoothness: 0.6
-  - name: Meteoryt
+  - name: Meteorite
     rarity: 4
     minKg: 5
     maxKg: 30
@@ -272,7 +272,7 @@ MonoBehaviour:
     accent: {r: 1, g: 0.41568628, b: 0.11764706, a: 1}
     metallic: 0.6
     smoothness: 0.5
-  - name: Diament
+  - name: Diamond
     rarity: 4
     minKg: 1
     maxKg: 6
@@ -283,7 +283,7 @@ MonoBehaviour:
     accent: {r: 0.65882355, g: 0.89411765, b: 1, a: 1}
     metallic: 0.1
     smoothness: 0.97
-  - name: Czarny diament
+  - name: Black Diamond
     rarity: 4
     minKg: 1
     maxKg: 6
@@ -294,7 +294,7 @@ MonoBehaviour:
     accent: {r: 0.2901961, g: 0.22745098, b: 0.41568628, a: 1}
     metallic: 0.3
     smoothness: 0.97
-  - name: "Serce g\xF3ry"
+  - name: Heart of the Mountain
     rarity: 4
     minKg: 8
     maxKg: 35

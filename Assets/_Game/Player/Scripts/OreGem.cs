@@ -171,7 +171,7 @@ namespace MineYourBusiness.Player
             punch = 1f;
             var colors = OreShapes.Materials(kind.Value, Template);
             OreRubble.Burst(transform.position, colors[0], radius * .28f, 4 + Mathf.RoundToInt(12 * (before - now)), 1.9f);
-            OrePopup.Show(((IOreInfo)this).LabelPoint, "-" + Mathf.Max(5, loss) + " $", new Color(1f, .36f, .26f), 1f);
+            OrePopup.Show(((IOreInfo)this).LabelPoint, "-$" + Mathf.Max(5, loss), new Color(1f, .36f, .26f), 1f);
         }
 
         private void Shattered(bool before, bool now)
@@ -182,7 +182,7 @@ namespace MineYourBusiness.Player
             var colors = OreShapes.Materials(kind.Value, Template);
             OreRubble.Burst(transform.position, colors[0], radius * .62f, 9, 3.4f);
             OreRubble.Burst(transform.position, colors[1], radius * .30f, 14, 4.6f);
-            OrePopup.Show(((IOreInfo)this).LabelPoint, "ROZBITE  -" + lost + " $", new Color(1f, .20f, .16f), 1.5f);
+            OrePopup.Show(((IOreInfo)this).LabelPoint, "SHATTERED  -$" + lost, new Color(1f, .20f, .16f), 1.5f);
             if (impactEffect) Instantiate(impactEffect, transform.position, Quaternion.identity).Play(1f, ChipLook);
             Hide();
         }

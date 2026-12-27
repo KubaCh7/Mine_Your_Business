@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace MineYourBusiness.Player
 {
-    // "-40 $" that jumps out of a damaged ore and fades away.
+    // "-$40" that jumps out of a damaged ore and fades away.
     internal sealed class OrePopup : MonoBehaviour
     {
         private TextMeshPro text;

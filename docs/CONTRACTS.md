@@ -244,7 +244,7 @@ Tabela wszystkich rud to `OreCatalog` (kod w `Core/Contracts`, dane w `Core/Reso
 - **Mnożnik jaskini** decyduje, ile dolarów w niej leży i jak dobre są rudy (`PoolFor`, `Roll`). Nie mnoż przez niego drugi raz przy sprzedaży.
 - **Złoże** (`OreDeposit`): każde uderzenie odłupuje jeden kamień skorupy. Gdy zostanie około 1/3, ruda wypada.
 - **Uszkodzenia** liczy host w `OreItem`: mocny upadek obniża stan, bardzo mocny niszczy rudę. Pierwszy upadek ze złoża jest za darmo.
-- `HeavyCrystal` to „Serce góry" (`OreCatalog.HeavyTypeId`), niosą je dwie osoby. Nie losuje się go w `Roll`.
+- `HeavyCrystal` to „Heart of the Mountain" (`OreCatalog.HeavyTypeId`), niosą je dwie osoby. Nie losuje się go w `Roll`.
 
 ## Kto robi który obiekt
 
