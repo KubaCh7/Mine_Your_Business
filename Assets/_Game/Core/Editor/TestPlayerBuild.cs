@@ -1,0 +1,58 @@
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEditor.Build.Reporting;
+using UnityEngine;
+
+namespace MineYourBusiness.Core.EditorTools
+{
+    // Builds a Windows development player of scene Main for testing with two game windows on one computer.
+    // The scene list is passed here, so the project's build settings stay as they are.
+    // Output: a folder next to the project folder, or the folder given with -buildOut. It is never inside the repo.
+    // Menu: Mine Your Business > Build test player. Command line:
+    // -executeMethod MineYourBusiness.Core.EditorTools.TestPlayerBuild.Build [-buildOut <folder>]
+    public static class TestPlayerBuild
+    {
+        private const string ExeName = "MineYourBusiness.exe";
+        private static readonly string[] Scenes = { "Assets/_Game/Scenes/Main.unity" };
+
+        [MenuItem("Mine Your Business/Build test player (Windows)")]
+        public static void Build()
+        {
+            string project = Path.GetDirectoryName(Application.dataPath);
+            string folder = Arg("-buildOut") ?? Path.Combine(Path.GetDirectoryName(project), "MYB_builds", "test");
+            folder = Path.GetFullPath(folder);
+            if (folder.StartsWith(Path.GetFullPath(project), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("The build folder must be outside the project folder: " + folder);
+
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = Scenes,
+                locationPathName = Path.Combine(folder, ExeName),
+                targetGroup = BuildTargetGroup.Standalone,
+                target = BuildTarget.StandaloneWindows64,
+                options = BuildOptions.Development
+            });
+            var summary = report.summary;
+            string line = "Build test player: " + summary.result + ", errors " + summary.totalErrors + ", size " +
+                          (summary.totalSize / (1024 * 1024)) + " MB, folder " + folder;
+            if (summary.result == BuildResult.Succeeded)
+            {
+                // For testing with two windows: every start of this file opens one 1280 x 720 window instead of full screen.
+                File.WriteAllText(Path.Combine(folder, "start-okno.cmd"),
+                    "@echo off\r\nstart \"\" \"%~dp0" + ExeName + "\" -screen-fullscreen 0 -screen-width 1280 -screen-height 720\r\n");
+                Debug.Log(line);
+                return;
+            }
+            Debug.LogError(line);
+            if (Application.isBatchMode) EditorApplication.Exit(1);
+        }
+
+        private static string Arg(string name)
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            int at = Array.IndexOf(args, name);
+            return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+        }
+    }
+}
