@@ -13,10 +13,16 @@ namespace CaveTest
     /// ten sam tekst mozna kiedys wyslac innym graczom.
     public static class MinerLook
     {
-        const string Key = "CaveTest.miner";
+        const string Key = "CaveTest.miner2", Old = "CaveTest.miner";
+        /// Janusz: podkoszulek, dresy, skarpety w sandalach, wasy i zloty lancuch
+        public static string Default { get { return CharacterCustomizer.Presets[0] + "||0"; } }
         public static string Saved
         {
-            get { return PlayerPrefs.GetString(Key, CharacterCustomizer.Presets[1] + "||0"); }
+            get
+            {
+                // wczesniejszy domyslny brygadzista tez zamienia sie w Janusza, ale wlasny stroj gracza zostaje
+                if (PlayerPrefs.HasKey(Key)) return PlayerPrefs.GetString(Key); var was = PlayerPrefs.GetString(Old, ""); return was == "" || was == CharacterCustomizer.Presets[1] + "||0" ? Default : was;
+            }
             set { PlayerPrefs.SetString(Key, value); PlayerPrefs.Save(); }
         }
     }
@@ -83,7 +89,7 @@ namespace CaveTest
         public string Code { get { var l = new List<string>(); foreach (var t in tints) l.Add(t.Key + "=" + ColorUtility.ToHtmlStringRGB(t.Value)); return look.GetCode() + "|" + string.Join(",", l) + "|" + (BigHead ? "1" : "0"); } }
         public void Apply(string code)
         {
-            var f = (code ?? "").Split('|'); if (f.Length != 3 || !look.ApplyCode(f[0])) { look.ApplyCode(CharacterCustomizer.Presets[1]); f = new[] { "", "", "0" }; }
+            var f = (code ?? "").Split('|'); if (f.Length != 3 || !look.ApplyCode(f[0])) { look.ApplyCode(CharacterCustomizer.Presets[0]); f = new[] { "", "", "0" }; }
             ClearTints(); SetBigHead(f[2] == "1");
             foreach (var t in f[1].Split(',')) { var q = t.Split('='); Color c; if (q.Length == 2 && CanTint(q[0]) && ColorUtility.TryParseHtmlString("#" + q[1], out c)) SetPartColor(q[0], c); }
         }
@@ -107,8 +113,10 @@ namespace CaveTest
             float sum = 0; for (int i = 0; i < weight.Length; i++) { weight[i] = Mathf.MoveTowards(weight[i], i == current ? 1 : 0, Time.deltaTime * Fade); sum += weight[i]; }
             for (int i = 0; i < weight.Length; i++) mixer.SetInputWeight(i, sum > 0 ? weight[i] / sum : 0);
         }
+        /// Rece w rytmie krokow: animacja stoi, a jej miejsce ustawia at (0-1)
+        public void Stride(string clip, float at) { Play(clip, 0); int i; if (index.TryGetValue(clip, out i)) clips[i].SetTime(at * clips[i].GetAnimationClip().length); }
         /// Miejsce w cyklu krokow (0-1) dla chodu i biegu; false, gdy postac nie idzie
-        public bool Step(out float at) { at = 0; int i; if (limp || current < 0 || !(index.TryGetValue("Walk", out i) && i == current || index.TryGetValue("Run", out i) && i == current)) return false; at = Mathf.Repeat((float)(clips[i].GetTime() / clips[i].GetAnimationClip().length), 1); return true; }
+        public bool Step(out float at) { at = 0; int i; if (!limp && pose.walk != null && pose.walk.On > .5f) { at = pose.walk.Phase; return pose.walk.Speed > .35f; } if (limp || current < 0 || !(index.TryGetValue("Walk", out i) && i == current || index.TryGetValue("Run", out i) && i == current)) return false; at = Mathf.Repeat((float)(clips[i].GetTime() / clips[i].GetAnimationClip().length), 1); return true; }
         float Weight(string clip) { int i; return index.TryGetValue(clip, out i) ? weight[i] : 0; }
         /// Po animacji: poprawki pozy, a zaraz po upadku plynne przejscie z miejsca, w ktorym lezalo cialo
         void LateUpdate()
@@ -141,7 +149,7 @@ namespace CaveTest
 
         public static MinerBody Create(Player p)
         {
-            Inp.down = false; var m = Miner.Create("Gornik", p.transform); if (!m) return null; var b = p.gameObject.AddComponent<MinerBody>(); b.miner = m; b.player = p; p.body = b; m.transform.localPosition = new Vector3(0, 0, Back);
+            Inp.down = false; var m = Miner.Create("Gornik", p.transform); if (!m) return null; var b = p.gameObject.AddComponent<MinerBody>(); b.miner = m; m.pose.walk = new MinerWalk(m.pose); b.player = p; p.body = b; m.transform.localPosition = new Vector3(0, 0, Back);
             // lampa jest na kasku, wiec cien wlasnego ciala zaslanialby caly snop swiatla
             foreach (var r in m.parts) { r.shadowCastingMode = ShadowCastingMode.Off; r.updateWhenOffscreen = false; r.localBounds = new Bounds(Vector3.zero, Vector3.one * (5 / Mathf.Max(1e-4f, Mathf.Abs((r.rootBone ? r.rootBone : r.transform).lossyScale.x)))); r.gameObject.layer = 2; }
             b.heads = Array.FindAll(m.parts, r => Array.Exists(Head, h => r.name.StartsWith(h, StringComparison.Ordinal))); foreach (var r in b.heads) r.forceRenderingOff = true; return b;
@@ -154,11 +162,12 @@ namespace CaveTest
         void LateUpdate()
         {
             float dt = Time.deltaTime; lids.Tick(dt); player.cam.nearClipPlane = Down || after >= 0 ? .03f : .06f; // lezac, oko jest tuz nad ziemia
-            if (rag != null) { Lie(dt); return; } if (after >= 0) Settle(dt);
+            if (rag != null) { miner.pose.walk.Stop(); Lie(dt); return; } if (after >= 0) Settle(dt);
             // cialo widac tylko wtedy, gdy kamera naprawde jest w glowie i patrzy tam, gdzie gracz (nie w menu, nie w locie)
             var c = player.cam.transform; Show(after >= 0 || !player.fly && !player.swimming && (c.localPosition - new Vector3(0, 1.62f, 0)).sqrMagnitude < .1f && Vector3.Dot(c.right, transform.right) > .8f); Jump(dt);
-            var life = player.game.lobby ? player.game.lobby.life : null; var v = player.cc.velocity; v.y = 0; float s = speed = player.locked || player.transform.parent && !player.Grounded ? 0 : v.magnitude;
-            if (player.Climbing) miner.Play("Walk", .8f); else if (life && life.hand) miner.Play("Carry", s > .3f ? 1.3f : .6f); else if (s > 5.6f) miner.Play("Run", s / 6); else if (s > .4f) miner.Play("Walk", Mathf.Max(.7f, s / 2.6f)); else miner.Play("Idle");
+            var life = player.game.lobby ? player.game.lobby.life : null; var v = player.cc.velocity; v.y = 0; bool stuck = player.locked || player.transform.parent && !player.Grounded; float s = speed = stuck ? 0 : v.magnitude;
+            var walk = miner.pose.walk; var own = stuck ? Vector3.zero : player.cc.velocity; walk.Tick(own, player.Free_ && !player.fly && !player.swimming && !player.Airborne, dt); if (walk.On > .5f) s = walk.Speed;
+            if (player.Climbing) miner.Play("Walk", .8f); else if (life && life.hand) miner.Play("Carry", s > .3f ? 1.3f : .6f); else if (walk.On > .5f && s > .35f) miner.Stride(s > 5.6f ? "Run" : "Walk", walk.Phase); else if (s > 5.6f) miner.Play("Run", s / 6); else if (s > .4f) miner.Play("Walk", Mathf.Max(.7f, s / 2.6f)); else miner.Play("Idle");
         }
 
         // ---------- skok ----------

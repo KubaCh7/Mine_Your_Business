@@ -14,6 +14,8 @@ namespace CaveTest
         public float keep = 1;
         /// Numer granej animacji. Po zmianie ruchu rece szybciej wracaja blizej ciala
         public int gait;
+        /// Nogi stawiane na ziemi. Ma je tylko cialo gracza, model w garderobie zostaje przy animacji
+        public MinerWalk walk;
 
         public readonly Transform root, hips, spine, chest, neck, head; public readonly Transform[] ua = new Transform[2], la = new Transform[2], ha = new Transform[2], th = new Transform[2], sh = new Transform[2], ft = new Transform[2], toe = new Transform[2];
         readonly SkinnedMeshRenderer[] parts; readonly float[][] sizes; readonly int[] fat; readonly Vector3[] tip = new Vector3[2]; readonly float[] armOut = new float[2], spread = new float[2]; const float Widest = 34; float loosen; int lastGait; readonly float[] g = new float[10];
@@ -61,7 +63,7 @@ namespace CaveTest
         public void Apply(float dt)
         {
             float w = rise + tuck + fall + land + crouch; if (w > .001f) { Flail(); Jump(w); }
-            Measure(); Arms(dt); Legs();
+            if (walk != null) walk.Apply(land * .10f + crouch * .24f, dt); Measure(); Arms(dt); if (walk == null || walk.On < 1) Legs();
         }
         void Jump(float sum)
         {

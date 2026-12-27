@@ -120,7 +120,9 @@ Model to `MinerCharacter.fbx` z paczki modeli, a strój składa `CharacterCustom
 ![Garderoba](zdjecia/M_2_garderoba.jpg)
 
 - **Garderoba:** części stroju, kolory, budowa ciała, gotowe zestawy i losowanie.
-- **Zapis:** wygląd trafia do `PlayerPrefs` pod kluczem `CaveTest.miner` jako tekst `kod|Część=RRGGBB,...|wielkaGłowa`. Taki sam tekst można kiedyś wysyłać innym graczom.
+- **Domyślny wygląd:** Janusz, czyli zestaw `Presets[0]` (podkoszulek, dresy, sandały ze skarpetami, wąsy, złoty łańcuch). Kto miał stary domyślny strój, też dostaje Janusza, a własne stroje zostają.
+- **Chodzenie:** `MinerWalk` stawia stopy na ziemi i trzyma je w miejscu, a krok idzie w stronę ruchu, także bokiem i tyłem. Ręce i głowa zostają z animacji. W Unity jeszcze nieuruchomione.
+- **Zapis:** wygląd trafia do `PlayerPrefs` pod kluczem `CaveTest.miner2` jako tekst `kod|Część=RRGGBB,...|wielkaGłowa`. Taki sam tekst można kiedyś wysyłać innym graczom.
 - **Skok:** wybicie, lot i lądowanie są liczone w `MinerPose`. Ten sam plik pilnuje, żeby ręce i nogi nie wchodziły w ciało.
 - **Ragdoll:** włącza się po upadku z ponad 5 m (`Player.Far`) i jest widziany z oczu postaci. Po chwili WASD i spacja rzucają leżącym ciałem, a potem wraca siła mięśni (`Ragdoll.Drive`) i ciało samo wstaje, bez animacji. Czasy są w `MinerBody`: `Limp`, `Flop`, `Rise`.
 - **Śmierć:** `MinerBody.Struck(prędkość, tekst)` to śmiertelne potrącenie, np. przez pociąg. Powieki (`Eyelids`) się zamykają, a `Game.Respawn` budzi gracza w lobby.
@@ -184,7 +186,7 @@ Game ── Player ── Miner (model, pozy, ragdoll)
 | `Machines`, `Obstacles`, `Trials`, `Shatter` | rzeczy do użycia, przeszkody, rozbijane blokady |
 | `Events`, `Dynamite`, `Fun` | wydarzenia, dynamit i ukryte komory, żarty (kaczki) |
 | `MapView`, `Look`, `Props` | mapa, światło i mgła, wczytywanie modeli i materiałów |
-| `Miner`, `MinerModel`, `MinerPose`, `Ragdoll`, `Eyelids`, `Mirrors` | postać, jej ruch, upadek, powieki, lustra |
+| `Miner`, `MinerModel`, `MinerPose`, `MinerWalk`, `Ragdoll`, `Eyelids`, `Mirrors` | postać, jej ruch, upadek, powieki, lustra |
 | `Wardrobe`, `WardrobePage` | ekran garderoby |
 | `Parlor`, `Pool`, `PoolTable`, `Piano` | bilard i pianino w barze |
 | `Lift`, `LiftPage` | jazda windy i jej ekran (640 x 360) |
@@ -241,7 +243,7 @@ Testy same grają w grę. Uruchamia się je z menu „Szyb 09", a wyniki i zdję
 | Menu | Wynik | Ostatni przebieg (Unity 6000.4.9f1) |
 |---|---|---|
 | Run automatic test | `run.txt` | wersja v9, 0 błędów |
-| Test wardrobe | `miner.txt` | wersja m2, 0 błędów; m3 (nowy ragdoll, śmierć, dłonie) jeszcze nieuruchomiona |
+| Test wardrobe | `miner.txt` | wersja m2, 0 błędów; m4 (nowe chodzenie) jeszcze nieuruchomiona |
 | Test lift | `lift.txt` | wersja w1, 0 błędów. Wersja w2 (ciemniejsza tablica przy windzie i nowe kroki testu) jest w repo, ale jeszcze się nie uruchomiła |
 | Test pool and piano | `parlor.txt` | jeszcze nie uruchomiony w Unity |
 

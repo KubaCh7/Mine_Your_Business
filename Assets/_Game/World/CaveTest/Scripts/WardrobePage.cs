@@ -14,7 +14,7 @@ namespace CaveTest
         readonly Miner m; struct Spot { public RectInt r; public Action act; } readonly List<Spot> spots = new List<Spot>(); int scroll; float since = 9; int preset = -1;
 
         static readonly string[] Label = { "OUTFITS", "BODY", "EYES", "MOUTH", "HAIR", "BEARD", "HAT", "GLASSES", "TOP", "VEST", "PANTS", "SHOES", "GLOVES", "BACK", "BELT", "NECK" };
-        static readonly string[] Outfits = { "SUNDAY SHIFT", "THE FOREMAN", "DEMOLITION", "THE BOSS" };
+        static readonly string[] Outfits = { "JANUSZ", "THE FOREMAN", "DEMOLITION", "THE BOSS" };
         static readonly int[] Skins = { 0xF6D3B8, 0xEAB28C, 0xE2A27C, 0xC98D64, 0xA8704A, 0x8A5A3C, 0x633D28, 0x422A1E, 0x8FBF6A, 0x7FA8D8, 0xB48AD0, 0x9AA39C };
         static readonly int[] Hairs = { 0x1F1A18, 0x4A2F1E, 0x6B4A2F, 0xB5562A, 0xD9A441, 0xE8D9A8, 0x9A9A96, 0xF2F0EA, 0x3FAE5A, 0x3C7DD9, 0xD94F9A, 0xC23A32 };
         static readonly int[] Dyes = { 0xF2B01E, 0xE06A28, 0xC23A32, 0xD94F9A, 0x7A4FB0, 0x3C6DB8, 0x3FA39A, 0x4F8A3C, 0x7A5A3A, 0xE8E2D0, 0x7C8084, 0x26282C };

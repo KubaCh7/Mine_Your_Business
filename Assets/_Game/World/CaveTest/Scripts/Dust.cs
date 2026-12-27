@@ -89,13 +89,17 @@ namespace CaveTest
         }
         /// Czy w tym miejscu lezy pyl (dla testu)
         public bool Rocky(Vector3 p, out Vector3 at) { RaycastHit h; bool ok = Ground(p + Vector3.up * 2, 6, out h); at = h.point; return ok; }
+        int steps;
         void Walk(Vector3 p)
         {
             var pl = game.player; var d = p - was; was = p; d.y = 0; float step = d.magnitude, v = step / Mathf.Max(Time.deltaTime, .001f); if (step > 1.5f || pl.fly || pl.swimming || !pl.Free_ || pl.transform.parent) { air = walked = 0; moving = false; return; }
             if (!pl.Grounded) { air += Time.deltaTime; return; } var f = pl.transform.forward; bool land = air > .3f; air = 0;
             if (land) { Foot(p, f, true, 1); Foot(p, f, false, 1); Puff(p, 5 + 4 * level, d * 0); walked = 0; moving = false; return; }
             if (v < .3f) { if (moving && walked > .2f) { Foot(p, f, left, .7f); Foot(p, f, !left, .7f); } moving = false; walked = 0; return; }
-            bool run = v > 5.6f; moving = true; walked += step; if (walked < (run ? 1.15f : .72f)) return; walked = 0; left = !left; if (Foot(p + d.normalized * .12f, f, left, run ? 1 : .8f) && run) Puff(p, 2 + level, d.normalized * -.5f);
+            bool run = v > 5.6f; moving = true; var legs = pl.body ? pl.body.miner.pose.walk : null;
+            // slad zostaje dokladnie tam, gdzie postac postawila but
+            if (legs != null && legs.On > .5f) { if (legs.Steps == steps) return; steps = legs.Steps; walked = 1; left = legs.Left; if (Foot(legs.Mark - Vector3.Cross(Vector3.up, f) * (left ? -.11f : .11f), f, left, run ? 1 : .8f) && run) Puff(legs.Mark, 2 + level, d.normalized * -.5f); return; }
+            walked += step; if (walked < (run ? 1.15f : .72f)) return; walked = 0; left = !left; if (Foot(p + d.normalized * .12f, f, left, run ? 1 : .8f) && run) Puff(p, 2 + level, d.normalized * -.5f);
         }
         bool Foot(Vector3 p, Vector3 f, bool l, float power)
         {

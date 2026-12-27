@@ -86,7 +86,7 @@ namespace CaveTest
             else if (swimming) { peak = transform.position.y; vy = Mathf.MoveTowards(vy, Inp.Jump ? 2.6f : pitch > 30 && mv.y > 0 ? -2.2f : Mathf.Clamp((w - 1.35f - transform.position.y) * 1.4f, -1, 1.2f), dt * 9); vel = Vector3.Lerp(vel, dir * (Inp.Run ? 3.6f : 2.6f), dt * 4); cc.Move((vel + Vector3.up * vy) * dt); }
             else
             {
-                if (cc.isGrounded && vy < 0) vy = -3; if (cc.isGrounded && jump && vy <= 0) vy = 7f * Mathf.Lerp(.6f, 1, legs); vy -= 18 * dt; if (transform.position.y + .5f < w) sp *= .6f; vel = Vector3.Lerp(vel, dir * sp, dt * (cc.isGrounded ? 12 : 3)); push = Vector3.Lerp(push, Vector3.zero, dt * 4); var f = cc.Move((vel + push + Vector3.up * vy) * dt); if ((f & CollisionFlags.Above) != 0 && vy > 0) vy = 0;
+                if (cc.isGrounded && vy < 0) vy = -3; if (cc.isGrounded && jump && vy <= 0) vy = 7f * Mathf.Lerp(.6f, 1, legs); vy -= 18 * dt; if (transform.position.y + .5f < w) sp *= .6f; vel = Vector3.Lerp(vel, dir * sp, dt * (cc.isGrounded ? 9 : 3)); push = Vector3.Lerp(push, Vector3.zero, dt * 4); var f = cc.Move((vel + push + Vector3.up * vy) * dt); if ((f & CollisionFlags.Above) != 0 && vy > 0) vy = 0;
                 float y = transform.position.y; if (!cc.isGrounded) { peak = Mathf.Max(peak, y); airT += dt; } else { if (peak - y > Far && !soft && Time.time - born > 2) crash = peak - y; if (!ground) { hit = -vy; hitAt = Time.time; } peak = y; airT = 0; if (vy <= 0) soft = false; } ground = cc.isGrounded;
                 if (cc.isGrounded) { float v = new Vector3(cc.velocity.x, 0, cc.velocity.z).magnitude; stepD += v * dt; }
             }
@@ -95,9 +95,9 @@ namespace CaveTest
             // glowa opada przy ladowaniu, a w locie lekko pochyla sie w strone ruchu
             sway = Mathf.Lerp(sway, Airborne ? Mathf.Clamp(-vy * .32f, -2.2f, 4) : 0, dt * 6); float dip = Squash;
             // glowa kolysze sie w rytmie krokow ciala, wiec dlonie nie plywaja w obrazie: najwyzej, gdy stopy sie mijaja
-            float step = 0, going = new Vector2(cc.velocity.x, cc.velocity.z).magnitude; bool land = !climb && !hang && !fly && !swimming && !Airborne; if (!climb && body && body.miner && body.miner.Step(out step)) bob += Mathf.DeltaAngle(bob * Mathf.Rad2Deg, (step - .31f) * 360) * Mathf.Deg2Rad * (1 - Mathf.Exp(-dt * 18)); else if (land) bob += going * dt * 1.75f;
+            float step = 0, going = new Vector2(cc.velocity.x, cc.velocity.z).magnitude; bool land = !climb && !hang && !fly && !swimming && !Airborne; if (!climb && body && body.miner && body.miner.Step(out step)) bob += Mathf.DeltaAngle(bob * Mathf.Rad2Deg, (step - body.miner.pose.walk.Top) * 360) * Mathf.Deg2Rad * (1 - Mathf.Exp(-dt * 18)); else if (land) bob += going * dt * 1.75f;
             gait = Mathf.MoveTowards(gait, climb || land && going > .4f ? 1 : 0, dt * 5);
-            float s = shake * shake; cam.transform.localPosition = new Vector3(-Mathf.Cos(bob) * .026f * gait, 1.62f + Mathf.Abs(Mathf.Cos(bob)) * .034f * gait - dip * .24f, 0) + new Vector3(Mathf.PerlinNoise(Time.time * 22, 1) - .5f, Mathf.PerlinNoise(2, Time.time * 24) - .5f, 0) * s * .55f; cam.transform.localRotation = Quaternion.Euler(pitch + sway + dip * 7, 0, (Mathf.PerlinNoise(Time.time * 18, 5) - .5f) * s * 9);
+            float s = shake * shake; cam.transform.localPosition = new Vector3(-Mathf.Cos(bob) * .026f * gait, 1.62f + Mathf.Abs(Mathf.Cos(bob)) * .034f * gait - dip * .24f + (body && body.miner ? body.miner.pose.walk.Sag : 0), 0) + new Vector3(Mathf.PerlinNoise(Time.time * 22, 1) - .5f, Mathf.PerlinNoise(2, Time.time * 24) - .5f, 0) * s * .55f; cam.transform.localRotation = Quaternion.Euler(pitch + sway + dip * 7, 0, (Mathf.PerlinNoise(Time.time * 18, 5) - .5f) * s * 9);
         }
     }
 }
