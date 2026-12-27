@@ -41,7 +41,7 @@ namespace CaveTest
             {
                 string name = "par_" + Name(r); int nv = r.ReadInt32(), ni = r.ReadInt32(); var v = new List<Vector3>(nv); var no = new List<Vector3>(nv); var uv = new List<Vector2>(nv); var t = new int[ni];
                 for (int k = 0; k < nv; k++) { v.Add(new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle())); no.Add(new Vector3(r.ReadSByte(), r.ReadSByte(), r.ReadSByte()).normalized); int s = r.ReadByte(); uv.Add(new Vector2((Free + s + .5f) / N, r.ReadByte() / 255f)); }
-                for (int k = 0; k < ni; k++) t[k] = r.ReadUInt16(); Props.mesh[name] = Props.Build(name, v, no, uv, t);
+                for (int k = 0; k < ni; k++) t[k - k % 3 + (3 - k % 3) % 3] = r.ReadUInt16(); /* w pliku scianki sa zapisane w odwrotnej kolejnosci */ Props.mesh[name] = Props.Build(name, v, no, uv, t);
             }
             return true;
         }
@@ -60,11 +60,18 @@ namespace CaveTest
         }
 
         // ---------- wejscie i kamera ----------
+        static readonly RaycastHit[] hits = new RaycastHit[16];
+        /// Najblizsza rzecz, na ktora patrzy gracz. Jego wlasne cialo i drobiazgi, ktore mozna podniesc (np. stolek przy pianinie), nie zaslaniaja
+        public Transform Seen()
+        {
+            var c = pl.cam.transform; int n = Physics.RaycastNonAlloc(c.position, c.forward, hits, 3, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore); Transform best = null; float near = 99;
+            for (int i = 0; i < n; i++) { var h = hits[i]; if (h.distance >= near || h.collider.transform.IsChildOf(pl.transform) || h.rigidbody && h.rigidbody.GetComponent<Loose>()) continue; near = h.distance; best = h.collider.transform; } return best;
+        }
         /// Podpowiedz, gdy gracz patrzy z bliska na stol albo pianino
         public string Hint(out Action act)
         {
-            act = null; if (Busy || pl.locked) return null; var c = pl.cam.transform; RaycastHit h; if (!Physics.Raycast(c.position, c.forward, out h, 2.6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return null;
-            if (h.transform == pool.transform) { act = () => Sit(pool); return "[E] Play pool"; } if (piano && h.transform == piano.transform) { act = () => Sit(piano); return "[E] Play the piano"; } return null;
+            act = null; if (Busy || pl.locked) return null; var t = Seen(); if (!t) return null;
+            if (t == pool.transform) { act = () => Sit(pool); return "[E] Play pool"; } if (piano && t == piano.transform) { act = () => Sit(piano); return "[E] Play the piano"; } return null;
         }
         public void Sit(IParlorSeat s) { if (Busy) return; seat = last = s; s.Enter(); }
         public void Leave() { if (seat == null) return; seat.Leave(); seat = null; }
