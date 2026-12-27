@@ -8,7 +8,7 @@ namespace CaveTest
     /// Model powstal w Blenderze; tu tylko ustawiamy siatki, kolizje i swiatla.
     public class Lobby : MonoBehaviour
     {
-        public Screens screens; public LobbyLife life; public MinerBody body; public Mirrors mirrors; public Look look = new Look(); public CaveSpec spec; public Game game; Transform far;
+        public Screens screens; public LobbyLife life; public MinerBody body; public Mirrors mirrors; public Lift lift; public Look look = new Look(); public CaveSpec spec; public Game game; Transform far;
         /// Terminal na peronie, miejsce startu gracza i tor: srodek toru przy peronie, kierunek jazdy, konce tuneli
         public static readonly Vector3 Desk = new Vector3(-35.9f, 0, 3.8f), Spawn = new Vector3(-19, .25f, 0), Track = new Vector3(-40, -.71f, 0), Dir = new Vector3(0, 0, 1); public const float Mouth = 20.5f, Deep = 40;
 
@@ -28,7 +28,7 @@ namespace CaveTest
                 // szklana czesc jezdzi razem z reszta przedmiotu
                 if (tag.StartsWith("+")) { if (last) p.transform.SetParent(last, true); continue; } last = p.transform; if (tag.Length > 0) life.Tag(p, tag);
             }
-            l.mirrors = Mirrors.Create(l); foreach (var q in Props.lights) l.Lamp(q); life.Air(); l.look.lit = 72;
+            l.mirrors = Mirrors.Create(l); foreach (var q in Props.lights) l.Lamp(q); life.Air(); l.lift = Lift.Create(l); l.look.lit = 72;
             // tunele dalej niz w modelu lobby, zeby pociag mial dokad jechac
             for (int d = -1; d <= 1; d += 2) for (int k = 0; k < 9; k++) Tube(t, Track + Dir * d * (Deep + 8 * k), Dir * d, k, l.look);
             for (int d = -1; d <= 1; d += 2) { var q = Quaternion.LookRotation(Vector3.Cross(Dir * d, Vector3.up), Vector3.up); Props.Put("kolnierz", Track + Dir * d * Deep, q, Vector3.one, t); Props.Put("zaslepka", Track + Dir * d * (Deep + 72), q, Vector3.one, t); }
@@ -52,6 +52,6 @@ namespace CaveTest
             look.Tick(game.player.cam.transform.position); if (far) far.localPosition = new Vector3(0, 0, Mathf.Repeat(Time.time * 9 + 170, 340) - 170); // daleki pociag na wiadukcie
         }
         /// Kto wypadnie z peronu w przepasc, wraca na plac
-        public bool Lost(Vector3 p) { return p.y < -14 || p.y < -3 && Mathf.Abs(p.x) > 9; }
+        public bool Lost(Vector3 p) { if (lift && lift.Keeps(p)) return false; return p.y < -14 || p.y < -3 && Mathf.Abs(p.x) > 9; }
     }
 }

@@ -61,12 +61,12 @@ namespace CaveTest
         System.Action act; string hint;
         void Update()
         {
-            haze = Mathf.MoveTowards(haze, 0, Time.deltaTime * .25f); if (Inp.Esc) { if (menu || map) menu = map = false; else Lock(false); } if (Inp.Click && !menu && !lobby.screens.dress && Cursor.lockState != CursorLockMode.Locked) Lock(true); if (busy) return; if (train.stage != Train.Stage.Leaving) fade = Mathf.MoveTowards(fade, 0, Time.deltaTime * .8f); var p = player.transform.position; act = null; hint = null;
+            haze = Mathf.MoveTowards(haze, 0, Time.deltaTime * .25f); if (Inp.Esc) { if (menu || map) menu = map = false; else Lock(false); } if (Inp.Click && !menu && !lobby.screens.dress && !(lobby.lift && lobby.lift.Busy) && Cursor.lockState != CursorLockMode.Locked) Lock(true); if (busy) return; if (train.stage != Train.Stage.Leaving) fade = Mathf.MoveTowards(fade, 0, Time.deltaTime * .8f); var p = player.transform.position; act = null; hint = null;
             if (!world)
             {
                 if (lobby.Lost(p) && !train.Aboard && !player.fly) { player.Teleport(Lobby.Spawn, -90); Note("That was close. Mind the gap.", 3); }
                 bool near = (p - Lobby.Desk).magnitude < 2.9f, ask = train.stage == Train.Stage.Away || train.stage == Train.Stage.Open && !train.hasGoal; if (near && ask) { hint = "[E] Order a train"; act = () => { menu = true; }; if (menu) hint = null; } else { menu = false; if (near) hint = train.Status; }
-                if (act == null && !menu && !lobby.screens.dress && !train.Aboard) { string x = lobby.life.Hint(out act); if (x != null) hint = x; }
+                if (act == null && !menu && !lobby.screens.dress && !train.Aboard && !(lobby.lift && lobby.lift.Busy)) { string x = lobby.lift ? lobby.lift.Hint(out act) : null; if (x == null) x = lobby.life.Hint(out act); if (x != null) hint = x; }
                 if (menu) { act = null; hint = null; int k = lobby.screens.Keys(); if (k >= 0) { menu = false; train.Order((CaveType)k); } }
             }
             else { hint = train.Hint(p, out act) ?? world.Hint(p, out act); int k = Inp.Num; if (k > 0) world.events.Fire(k - 1); if (Inp.Dynamite) world.Plant(); if (Inp.New) Go(world.cave.spec.type, Random.Range(1, 99999)); if (Inp.Home) { Hub(); return; } if (Inp.Map) { map = !map; if (map) view.Auto(); } if (map && Inp.Floor) view.Switch(); }
@@ -85,7 +85,7 @@ namespace CaveTest
         {
             float k = Screen.height / 900f; GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1)); float W = Screen.width / k, H = 900; var cream = new Color(.96f, .90f, .78f); var dim = new Color(.96f, .90f, .78f, .62f);
             if (title == null) { title = new GUIStyle(GUI.skin.label) { font = big, fontSize = 38, alignment = TextAnchor.MiddleCenter }; mid = new GUIStyle(title) { font = font, fontSize = 23 }; small = new GUIStyle(mid) { fontSize = 18, alignment = TextAnchor.UpperLeft, richText = true }; tiny = new GUIStyle(small) { fontSize = 15 }; }
-            if (busy) { Loading(W, H, cream, dim); return; } if (!world && lobby.screens.Gui(W, H)) return; if (fade > .003f) Box(new Rect(0, 0, W, H), new Color(0, 0, 0, fade));
+            if (busy) { Loading(W, H, cream, dim); return; } if (!world && (lobby.screens.Gui(W, H) || lobby.lift && lobby.lift.Gui(W, H))) return; if (fade > .003f) Box(new Rect(0, 0, W, H), new Color(0, 0, 0, fade));
             if (map && view != null) { view.Draw(W, H, font, big); return; }
             Box(new Rect(W / 2 - 1.5f, H / 2 - 1.5f, 3, 3), new Color(1, 1, 1, .6f)); if (hint != null && !menu) { float w = mid.CalcSize(new GUIContent(hint)).x + 44; Box(new Rect(W / 2 - w / 2, H - 214, w, 44), new Color(.05f, .04f, .035f, .78f)); Txt(new Rect(W / 2 - w / 2, H - 214, w, 44), hint, mid, cream); } if (Time.time < noteT) Txt(new Rect(0, H - 290, W, 50), note, mid, cream);
             string st = train.Status; if (st != null && !menu) Txt(new Rect(0, 58, W, 40), st, mid, new Color(1, .80f, .46f)); if (!world) { Txt(new Rect(26, 22, 700, 90), "<b>SHAFT 09</b>\nWASD walk   Shift run   Space jump   F lamp   E use, pick up", small, dim); return; }
