@@ -40,25 +40,26 @@ namespace CaveTest
             {
                 bool front = i == 0; var c = new GameObject("Wagon " + (i + 1)).transform; c.SetParent(body, false); c.localPosition = new Vector3(CarX[i], 0, 0); cars.Add(c); Part(front ? "t2_front" : "t2_cargo", c, Vector3.zero);
                 foreach (float b in front ? new[] { -6.2f, 1.9f } : new[] { -3.6f, 3.6f }) for (int d = -1; d <= 1; d += 2) wheels.Add(Part("t2_wheel", c, new Vector3(b + d * .72f, .46f, 0)).transform);
-                // kolizje: podloga, dach i sciany z przerwami na drzwi
+                // kolizje: podloga, dach i sciany z przerwami na drzwi. Nadproza zaczynaja sie dopiero na 3.6 m (model ma 3.07), bo CharacterController
+                // przy kazdym kroku sprawdza miejsce o stepOffset (0.5 m) wyzej i pod nizsza belka gracz stawal w drzwiach
                 float x0 = front ? -8.5f : -5.6f, x1 = front ? 4.2f : 5.6f, m = (x0 + x1) / 2, L = x1 - x0, w = front ? 1.7f : 3.2f; Box(c, m, .97f, 0, L, .2f, 4.4f); Box(c, m, 4.12f, 0, L, .12f, 4.4f); var ds = front ? new[] { -6f, -1.6f } : new[] { 0f };
-                for (int z = -1; z <= 1; z += 2) { float a = x0; foreach (float d in ds) { Wall(c, a, d - w / 2, z); a = d + w / 2; Box(c, d, 3.55f, z * 2.2f, w, .96f, .16f); } Wall(c, a, x1, z); End(c, x0 + .05f, z); if (!front) End(c, x1 - .05f, z); }
-                Box(c, x0 + .05f, 3.7f, 0, .12f, .86f, 1.8f); if (!front) Box(c, x1 - .05f, 3.7f, 0, .12f, .86f, 1.8f);
+                for (int z = -1; z <= 1; z += 2) { float a = x0; foreach (float d in ds) { Wall(c, a, d - w / 2, z); a = d + w / 2; Box(c, d, 3.83f, z * 2.2f, w, .46f, .16f); } Wall(c, a, x1, z); End(c, x0 + .05f, z); if (!front) End(c, x1 - .05f, z); }
+                Box(c, x0 + .05f, 3.87f, 0, .12f, .5f, 1.8f); if (!front) Box(c, x1 - .05f, 3.87f, 0, .12f, .5f, 1.8f);
                 if (front)
                 {
                     // kabina: sciana z drzwiami na srodku, pulpit i czolo
-                    for (int z = -1; z <= 1; z += 2) Box(c, Cab, 2.5f, z * 1.36f, .12f, 3, 1.74f); Box(c, Cab, 3.6f, 0, .12f, .9f, 1); Box(c, 3.32f, 1.55f, 0, .72f, 1, 3.2f); Box(c, 4.1f, 2.5f, 0, .5f, 3.2f, 4.4f);
-                    cabDoor = Part("t2_cabdoor", c, new Vector3(Cab, Deck, -.45f)).transform; cabWall = Box(c, Cab, 2.1f, 0, .08f, 2, .9f);
+                    for (int z = -1; z <= 1; z += 2) Box(c, Cab, 2.5f, z * 1.36f, .12f, 3, 1.74f); Box(c, Cab, 3.83f, 0, .12f, .46f, 1); Box(c, 3.32f, 1.55f, 0, .72f, 1, 3.2f); Box(c, 4.1f, 2.5f, 0, .5f, 3.2f, 4.4f);
+                    cabDoor = Part("t2_cabdoor", c, new Vector3(Cab, Deck, -.45f)).transform; cabWall = Box(c, Cab, 2.35f, 0, .08f, 2.5f, .9f);
                     Part("tr_lbox", c, new Vector3(Cab - .10f, 1.80f, -1.33f)); lever = Part("tr_lever", c, new Vector3(Cab - .13f, 1.83f, -1.33f)).transform; driver = Driver.Create(this, c, new Vector3(2.62f, Deck, .95f));
                     head = Lit(c, new Vector3(4.6f, 1.5f, 0), new Color(1, .90f, .70f), 230, 46); head.type = LightType.Spot; head.spotAngle = 74; head.innerSpotAngle = 30; head.transform.localRotation = Quaternion.Euler(4, 90, 0); head.enabled = false;
                 }
                 if (i == CarX.Length - 1) { Part("t2_tail", c, new Vector3(x0, 0, 0)); Box(c, x0, 2.2f, 0, .14f, 2.4f, 1.8f); }
-                else { float j = (CarX[i] + x0 + CarX[i + 1] + 5.6f) / 2; Part("t2_bellow", body, new Vector3(j, 0, 0)); Box(body, j, .97f, 0, 1.1f, .2f, 2); for (int z = -1; z <= 1; z += 2) Box(body, j, 2.2f, z * 1.04f, 1.1f, 2.6f, .14f); Box(body, j, 3.45f, 0, 1.1f, .14f, 2); }
+                else { float j = (CarX[i] + x0 + CarX[i + 1] + 5.6f) / 2; Part("t2_bellow", body, new Vector3(j, 0, 0)); Box(body, j, .97f, 0, 1.1f, .2f, 2); for (int z = -1; z <= 1; z += 2) Box(body, j, 2.2f, z * 1.04f, 1.1f, 2.6f, .14f); Box(body, j, 3.70f, 0, 1.1f, .14f, 2); }
                 foreach (float d in ds) for (int z = -1; z <= 1; z += 2)
                     {
                         // z = -1 to prawa strona pociagu; skrzydla najpierw odsuwaja sie na zewnatrz, potem jada w boki
                         string n = front ? "t2_leaf" : "t2_wide"; var h = new GameObject("Drzwi").transform; h.SetParent(c, false); h.localPosition = new Vector3(d, Deck, z * 2.21f); h.localRotation = Quaternion.Euler(0, z < 0 ? 0 : 180, 0); var o = new Door { x = CarX[i] + d, w = w, side = z, l0 = new Vector3(-w / 4, 0, 0), r0 = new Vector3(w / 4, 0, 0) };
-                        o.l = Part(n + "L", h, o.l0).transform; o.r = Part(n + "R", h, o.r0).transform; o.lit = Part("t2_dlamp", h, new Vector3(0, 2.10f, -.09f)).GetComponent<MeshRenderer>(); o.wall = Box(h, 0, 1.05f, 0, w, 2.1f, .16f); all.Add(o);
+                        o.l = Part(n + "L", h, o.l0).transform; o.r = Part(n + "R", h, o.r0).transform; o.lit = Part("t2_dlamp", h, new Vector3(0, 2.10f, -.09f)).GetComponent<MeshRenderer>(); o.wall = Box(h, 0, 1.28f, 0, w, 2.56f, .16f); all.Add(o);
                     }
                 // jedno swiatlo na wagon, bez cieni: ma dzialac tez na slabych komputerach
                 inner.Add(Lit(c, new Vector3(front ? -3.2f : 0, 3.3f, 0), new Color(1, .70f, .42f), 9, 9.5f));
