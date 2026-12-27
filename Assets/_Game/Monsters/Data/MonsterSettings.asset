@@ -1,0 +1,69 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8d283aaa0be44a14a8748731ef006ba5, type: 3}
+  m_Name: MonsterSettings
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Monsters.MonsterSettings
+  loudRadius: 14
+  angerPerHit: 0.38
+  moveThreshold: 0.46
+  silenceDelay: 1.32
+  calmSeconds: 4.2
+  listenTime: 0.32
+  bearingError: 46
+  hearingMultiplier: 1.65
+  crouchRange: 3.4
+  approachMemory: 2.6
+  faintTurn: 9
+  faintInterval: 0.46
+  distantRange: 4.5
+  stalkSpeed: 1.05
+  stalkDelay: 0.72
+  stalkMemory: 3.8
+  breath: {fileID: 8300000, guid: 7855224f1f133034c98e4ecb5a4b4e92, type: 3}
+  chargeRoar: {fileID: 8300000, guid: 8b748e533f7e846479ed33244c568917, type: 3}
+  calmVolume: 0.19
+  angryVolume: 0.84
+  calmRate: 0.88
+  angryRate: 1.28
+  roarVolume: 0.94
+  scuttle: {fileID: 8300000, guid: 0acd73a909392dd448300b9f9327fbb1, type: 3}
+  joint: {fileID: 8300000, guid: 530d5d8c7e9967f40a6c18822f2273d4, type: 3}
+  clawStone: {fileID: 8300000, guid: 5d1361b6e6210ed449f876bd6ba67138, type: 3}
+  clawMetal: {fileID: 8300000, guid: e4bdddec1d0de3b458b66225be610383, type: 3}
+  clawWood: {fileID: 8300000, guid: f60a3ed30e4470542bb6520b0a99dd71, type: 3}
+  clawDust: {fileID: 8300000, guid: 7b001cf3e430d1a458dc750c23a50e94, type: 3}
+  movementVolume: 0.52
+  touchVolume: 0.76
+  probeReach: 2.15
+  probeSeconds: 8.8
+  searchRadius: 1.95
+  searchSpeed: 4.65
+  tentacleReach: 3.65
+  earHold: 0.72
+  earRelax: 1.65
+  strikeWindup: 0.42
+  recovery: 1.05
+  chargeRecovery: 0.32
+  distractionSeconds: 2.1
+  crashRadius: 18
+  crashMemory: 5.2
+  strikeDamage: 34
+  chargeDamage: 50
+  chargeRange: 5.8
+  chargeWindup: 0.36
+  chargeSpeed: 12.8
+  chargeDistance: 8.5
+  chargeCooldown: 3.4
+  startSpeed: 2.1
+  topSpeed: 5.9
+  acceleration: 7
+  turnDegreesPerSecond: 345
