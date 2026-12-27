@@ -38,6 +38,8 @@ namespace MineYourBusiness.Player
         public int Value => broken.Value ? 0 : OreCatalog.Main.ValueOf(kind.Value, weight.Value, condition.Value);
         public bool Broken => broken.Value;
         internal Material Template => model.sharedMaterial;
+        // Chips in the colour of this ore. The heavy crystal keeps the look of its own model.
+        private Material ChipLook => Heavy || kind.Value == 0 ? null : OreShapes.Materials(kind.Value, Template)[0];
         bool IOreInfo.HasInfo => IsSpawned && !broken.Value && kind.Value != 0;
         Vector3 IOreInfo.LabelPoint => shape.bounds.center + Vector3.up * shape.bounds.extents.y;
 
@@ -181,7 +183,7 @@ namespace MineYourBusiness.Player
             OreRubble.Burst(transform.position, colors[0], radius * .62f, 9, 3.4f);
             OreRubble.Burst(transform.position, colors[1], radius * .30f, 14, 4.6f);
             OrePopup.Show(((IOreInfo)this).LabelPoint, "ROZBITE  -" + lost + " $", new Color(1f, .20f, .16f), 1.5f);
-            if (impactEffect) Instantiate(impactEffect, transform.position, Quaternion.identity).Play(1f);
+            if (impactEffect) Instantiate(impactEffect, transform.position, Quaternion.identity).Play(1f, ChipLook);
             Hide();
         }
 

@@ -52,7 +52,10 @@ namespace MineYourBusiness.Player
             text.transform.SetParent(transform, false);
             text.rectTransform.sizeDelta = new Vector2(1.36f, .36f);
             text.rectTransform.localPosition = position;
-            text.fontSize = size;
+            // Long names shrink to stay inside the panel.
+            text.enableAutoSizing = true;
+            text.fontSizeMin = size * .6f;
+            text.fontSizeMax = size;
             text.alignment = TextAlignmentOptions.Left;
             text.textWrappingMode = TextWrappingModes.NoWrap;
             text.sortingOrder = 11;
@@ -100,10 +103,13 @@ namespace MineYourBusiness.Player
             shownType = target.OreTypeId;
             shownKg = target.WeightKg;
             var type = OreCatalog.Main.Get(shownType);
-            title.text = type.name + "  <size=55%>" + OreCatalog.NameOf(type.rarity) + "</size>";
+            title.text = TitleOf(type);
             details.text = shownKg.ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',') + " kg     <b>" + value + " $</b>" +
                 (target.Condition < .995f ? "\n<size=70%><color=#FF8A6A>stan " + Mathf.RoundToInt(target.Condition * 100f) + "%</color></size>" : "");
         }
+
+        internal static string TitleOf(OreType type) =>
+            type.name + "  <size=55%>" + OreCatalog.NameOf(type.rarity) + "</size>";
 
         private IOreInfo Find(Transform eye)
         {

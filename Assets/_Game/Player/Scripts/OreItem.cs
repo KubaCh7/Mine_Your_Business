@@ -277,7 +277,7 @@ namespace MineYourBusiness.Player
         private void ImpactRpc(Vector3 point, Vector3 normal, float strength)
         {
             if (impactEffect)
-                Instantiate(impactEffect, point, Quaternion.FromToRotation(Vector3.up, normal)).Play(strength);
+                Instantiate(impactEffect, point, Quaternion.FromToRotation(Vector3.up, normal)).Play(strength, ChipLook);
         }
 
         public void ServerTeleport(Vector3 position)

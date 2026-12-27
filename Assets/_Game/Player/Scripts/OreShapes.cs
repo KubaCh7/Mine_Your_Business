@@ -31,7 +31,8 @@ namespace MineYourBusiness.Player
         {
             var material = new Material(template);
             material.SetColor("_BaseColor", color);
-            material.SetFloat("_Metallic", metallic);
+            // A mine has no reflections, so a full metal would look almost black instead of its colour.
+            material.SetFloat("_Metallic", metallic * .4f);
             material.SetFloat("_Smoothness", smoothness);
             return material;
         }
