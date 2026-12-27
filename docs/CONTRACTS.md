@@ -166,6 +166,8 @@ namespace MineYourBusiness.Core
     public interface ICargo
     {
         int OreTypeId { get; }
+        float WeightKg { get; }
+        int Value { get; }            // w dolarach, już po uszkodzeniach
         bool IsCarried { get; }
         ulong LastCarrierId { get; }
         void ServerTeleport(Vector3 position);
@@ -235,13 +237,14 @@ namespace MineYourBusiness.Core
 
 ## Rudy
 
-Player i World znają tylko numer `OreTypeId`. Nazwę i cenę zna Economy (ScriptableObject `OreType`).
+Tabela wszystkich rud to `OreCatalog` (kod w `Core/Contracts`, dane w `Core/Resources/OreCatalog.asset`). `OreTypeId` to pozycja w tabeli liczona od 1, więc nowe rudy dopisuj tylko na końcu.
 
-| OreTypeId | Co to |
-|---|---|
-| 1 | tańsza ruda |
-| 2 | droższa ruda |
-| 3 | duży kryształ |
+- **Wartość** = waga x cena za kg x stan. Gotową kwotę podaje `ICargo.Value`.
+- **Rozmiar** wynika z wagi tak samo dla każdej rudy (`OreCatalog.RadiusOf`).
+- **Mnożnik jaskini** decyduje, ile dolarów w niej leży i jak dobre są rudy (`PoolFor`, `Roll`). Nie mnoż przez niego drugi raz przy sprzedaży.
+- **Złoże** (`OreDeposit`): każde uderzenie odłupuje jeden kamień skorupy. Gdy zostanie około 1/3, ruda wypada.
+- **Uszkodzenia** liczy host w `OreItem`: mocny upadek obniża stan, bardzo mocny niszczy rudę. Pierwszy upadek ze złoża jest za darmo.
+- `HeavyCrystal` to „Serce góry" (`OreCatalog.HeavyTypeId`), niosą je dwie osoby. Nie losuje się go w `Roll`.
 
 ## Kto robi który obiekt
 

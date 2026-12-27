@@ -7,13 +7,20 @@ namespace MineYourBusiness.Player
     {
         [Min(.25f)] public float swingSeconds = 1.04f;
         [Min(.5f)] public float reach = 2.25f;
-        [Min(1)] public int hitsToBreak = 3;
+        // One hit removes one rock. The ore falls out once this part of the shell is left.
+        [Range(4, 24)] public int minShellRocks = 9, maxShellRocks = 15;
+        [Range(0f, .9f)] public float releaseAt = .34f;
         [Min(0f)] public float noiseRadius = 14f;
         // Shared by the editor and the existing Poligon player build.
         [System.NonSerialized] public float glassCrackSpeed = 4.1f;
         [System.NonSerialized] public float snapRadius = 13f;
         [System.NonSerialized] public float snapDelay = .38f;
         [System.NonSerialized] public float returnSeconds = 1.25f;
+
+        [Header("Ore damage (impact speed in m/s, a fall of h metres hits at sqrt(19.6 h))")]
+        [Min(1f)] public float safeImpact = 6f;
+        [Min(2f)] public float shatterImpact = 13.6f;
+        [Range(0f, .9f)] public float maxLoss = .4f;
 
         [Header("Ceramic decoy")]
         [Min(1)] public float throwSpeed = 13f;
