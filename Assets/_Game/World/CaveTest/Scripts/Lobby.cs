@@ -31,6 +31,7 @@ namespace CaveTest
             l.mirrors = Mirrors.Create(l); foreach (var q in Props.lights) l.Lamp(q); life.Air(); l.lift = Lift.Create(l); l.look.lit = 72;
             // tunele dalej niz w modelu lobby, zeby pociag mial dokad jechac
             for (int d = -1; d <= 1; d += 2) for (int k = 0; k < 9; k++) Tube(t, Track + Dir * d * (Deep + 8 * k), Dir * d, k, l.look);
+            l.look.Tunnel(Track, Dir, Mouth, true); // koniec tunelu zaslania mgla
             for (int d = -1; d <= 1; d += 2) { var q = Quaternion.LookRotation(Vector3.Cross(Dir * d, Vector3.up), Vector3.up); Props.Put("kolnierz", Track + Dir * d * Deep, q, Vector3.one, t); Props.Put("zaslepka", Track + Dir * d * (Deep + 72), q, Vector3.one, t); }
             for (int d = -1; d <= 1; d += 2) { var w = new GameObject("Koniec tunelu").AddComponent<BoxCollider>(); w.transform.SetParent(t, false); w.transform.localPosition = Track + Dir * d * (Deep + 72.5f) + Vector3.up * 2; w.size = new Vector3(8, 8, 1); }
             return l;

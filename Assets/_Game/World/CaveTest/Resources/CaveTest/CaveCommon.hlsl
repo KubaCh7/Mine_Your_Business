@@ -33,10 +33,24 @@ float3 CaveGlowOf(float3 eye, float3 v, float len, int count)
     return c;
 }
 float3 CaveGlow(float3 eye, float3 v, float len) { return CaveGlowOf(eye, v, len, (int)_CaveLampN); }
+// Gesta mgla w tunelach pociagu: rosnie od wlotu w glab. Ustawia ja Look.Tunnel, a swiatlo nadjezdzajacego pociagu Look.Beam.
+float4 _CaveTunP, _CaveTunD, _CaveTunK, _CaveTunB, _CaveTunC; // P: srodek, w = odleglosc wlotu; D: kierunek w glab, w = 1 gdy tunel jest z obu stron; K: gdzie mgla sie zaczyna i jak szybko gestnieje; B: lampa; C: jej kolor
+float CaveTunnel(float3 eye, float3 ws)
+{
+    if (_CaveTunK.y < .01) return 0;
+    float3 r = ws - _CaveTunP.xyz; float a = dot(r, _CaveTunD.xyz), e = dot(eye - _CaveTunP.xyz, _CaveTunD.xyz); float2 q = r.xz - _CaveTunD.xz * a; if (_CaveTunD.w > .5 && a < 0) { a = -a; e = -e; }
+    float x = max(0, min(a - _CaveTunP.w, abs(a - e)) - _CaveTunK.x) / _CaveTunK.y; return (1 - exp(-x * x)) * saturate((4.6 - length(q)) * 1.6);
+}
+float3 CaveBeam(float3 eye, float3 v, float fog)
+{
+    if (_CaveTunC.r + _CaveTunC.g < .001 || fog < .01) return 0;
+    float3 l = _CaveTunB.xyz - eye; float t = dot(l, v); if (t < 0) return 0;
+    return _CaveTunC.rgb * (fog * pow(abs(1 - CaveTunnel(eye, _CaveTunB.xyz)), .35) / (1 + max(0, dot(l, l) - t * t) * .35));
+}
 float3 CaveAir(float3 col, float3 ws, float glow)
 {
     float3 eye = GetCameraPositionWS(), d = ws - eye; float len = max(length(d), 1e-3), f = 1 - exp(-pow(abs(len * _CaveFog.a), 1.5));
-    return lerp(col, _CaveFog.rgb, f) + CaveGlowOf(eye, d / len, len, (int)_CaveGlowN) * glow;
+    float tun = CaveTunnel(eye, ws); return lerp(lerp(col, _CaveFog.rgb, f), _CaveFog.rgb + float3(.020, .024, .024), tun) + CaveGlowOf(eye, d / len, len, (int)_CaveGlowN) * (glow * (1 - .85 * tun)) + CaveBeam(eye, d / len, tun);
 }
 // Uproszczone swiatlo lamp i latarki w punkcie (dla dymu i pylu)
 float3 CaveLightAt(float3 p)

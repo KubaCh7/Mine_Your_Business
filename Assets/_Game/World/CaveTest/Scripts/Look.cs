@@ -15,7 +15,15 @@ namespace CaveTest
 
         /// Czy ramie wlasnie spawa i czy cewka strzela (ustawia LobbyLife)
         public float Weld, Zap;
-        public void Apply(CaveSpec s) { fog = s.fog; top = s.ambTop; low = s.ambLow; density = s.fogDensity; Shader.SetGlobalVector("_CaveAmbSide", s.ambSide); Air(fog, top, low, density, World.Hex(s.rock[3])); }
+        Vector4 tunP, tunD;
+        /// Mgla w tunelu pociagu: srodek toru, kierunek w glab, odleglosc wlotu od srodka i czy tunel jest z obu stron
+        public void Tunnel(Vector3 p, Vector3 d, float mouth, bool both) { tunP = new Vector4(p.x, p.y, p.z, mouth); tunD = new Vector4(d.x, d.y, d.z, both ? 1 : 0); PushTunnel(); }
+        void PushTunnel() { Shader.SetGlobalVector("_CaveTunP", tunP); Shader.SetGlobalVector("_CaveTunD", tunD); }
+        /// ride 0 = gracz na peronie (mgla od samego wlotu), 1 = w wagonie (mgla dalej od oczu, zeby nie wchodzila do srodka)
+        public static void Mist(float ride) { Shader.SetGlobalVector("_CaveTunK", new Vector4(Mathf.Lerp(1.5f, 14, ride), Mathf.Lerp(14, 18, ride), 0, 0)); }
+        /// Lampa pociagu przebijajaca sie przez mgle; czarny = brak
+        public static void Beam(Vector3 p, Color c) { Shader.SetGlobalVector("_CaveTunB", p); Shader.SetGlobalVector("_CaveTunC", c); }
+        public void Apply(CaveSpec s) { PushTunnel(); fog = s.fog; top = s.ambTop; low = s.ambLow; density = s.fogDensity; Shader.SetGlobalVector("_CaveAmbSide", s.ambSide); Air(fog, top, low, density, World.Hex(s.rock[3])); }
         public static void Air(Color fog, Color top, Color low, float density, Color dust)
         {
             Shader.SetGlobalVector("_CaveFog", new Vector4(fog.r, fog.g, fog.b, density)); Shader.SetGlobalVector("_CaveAmbTop", top); Shader.SetGlobalVector("_CaveAmbLow", low); Shader.SetGlobalVector("_CaveDust", dust.linear);

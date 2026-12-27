@@ -60,17 +60,16 @@ namespace CaveTest
                 var t = new int[ni]; for (int k = 0; k < ni; k++) t[k] = nv < 65536 ? r.ReadUInt16() : (int)r.ReadUInt32();
                 var me = mesh[name] = Build(name, v, no, stone ? null : uv, t); if (stone) me.SetUVs(0, uv4);
             }
-            Scene(col, em, ms, m);
+            Scene(col, em, ms, m); var tr = Unzip("train"); if (tr != null) Packed(tr, m); // train.bytes: nowe pociagi, w kolorach z palety lobby
             mat = New("Prop", null); mat.SetTexture("_Pal", Strip(col, false, "paleta")); mat.SetTexture("_Emi", Strip(em, false, "swiecenie")); mat.SetTexture("_Mg", Strip(ms, true, "metal")); mat.SetFloat("_Glow", 2.4f);
             matOff = new Material(mat) { name = "CaveTest Prop (off)" }; matOff.SetFloat("_Glow", .05f);
             glass = New("Glass", null); glass.SetTexture("_Pal", mat.GetTexture("_Pal")); glass.SetTexture("_Emi", mat.GetTexture("_Emi"));
         }
         static Vector3 V3(BinaryReader r) { return new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); }
-        /// Lobby i czesci pociagu (lobby.bytes, spakowane). Paleta idzie za paleta przedmiotow.
-        static void Scene(Color[] col, Color[] em, Color[] ms, int off)
+        static BinaryReader Unzip(string file) { var data = Bytes(file); if (data == null) return null; var mem = new MemoryStream(); using (var z = new GZipStream(new MemoryStream(data), CompressionMode.Decompress)) z.CopyTo(mem); mem.Position = 0; var r = new BinaryReader(mem); r.ReadBytes(4); return r; }
+        /// Siatki zapisane jak w lobby.bytes: wierzcholki, normalne, numer koloru i cien w zakamarkach
+        static void Packed(BinaryReader r, int off)
         {
-            scene.Clear(); lights.Clear(); var data = Bytes("lobby"); if (data == null) return; var mem = new MemoryStream(); using (var z = new GZipStream(new MemoryStream(data), CompressionMode.Decompress)) z.CopyTo(mem); mem.Position = 0; var r = new BinaryReader(mem); r.ReadBytes(4); int m = r.ReadUInt16();
-            for (int i = 0; i < m; i++) { Str(r); int k = off + i; col[k] = new Color(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); float sm = r.ReadSingle(), me = r.ReadSingle(); var e = new Color(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); float g = Mathf.Pow(Mathf.Clamp01(r.ReadSingle() / 3), 1 / 2.2f); em[k] = new Color(e.r * g, e.g * g, e.b * g); ms[k] = new Color(me * .8f, 0, 0, sm * .8f); }
             int n = r.ReadUInt16(); for (int i = 0; i < n; i++)
             {
                 string name = Str(r); int nv = (int)r.ReadUInt32(), ni = (int)r.ReadUInt32(); Vector3 lo = V3(r), ex = V3(r) / 65535f; var b = r.ReadBytes(nv * 12); var v = new Vector3[nv]; var no = new Vector3[nv]; var uv = new Vector2[nv]; int q = nv * 6, c = nv * 9, a = nv * 11;
@@ -78,6 +77,13 @@ namespace CaveTest
                 var t = new int[ni]; if (nv < 65536) { var x = r.ReadBytes(ni * 2); for (int k = 0; k < ni; k++) t[k] = x[k * 2] | x[k * 2 + 1] << 8; } else for (int k = 0; k < ni; k++) t[k] = (int)r.ReadUInt32();
                 var me = new Mesh { name = name, indexFormat = nv > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 }; me.vertices = v; me.normals = no; me.uv = uv; me.triangles = t; me.RecalculateBounds(); mesh[name] = me;
             }
+        }
+        /// Lobby i czesci pociagu (lobby.bytes, spakowane). Paleta idzie za paleta przedmiotow.
+        static void Scene(Color[] col, Color[] em, Color[] ms, int off)
+        {
+            scene.Clear(); lights.Clear(); var data = Bytes("lobby"); if (data == null) return; var mem = new MemoryStream(); using (var z = new GZipStream(new MemoryStream(data), CompressionMode.Decompress)) z.CopyTo(mem); mem.Position = 0; var r = new BinaryReader(mem); r.ReadBytes(4); int m = r.ReadUInt16();
+            for (int i = 0; i < m; i++) { Str(r); int k = off + i; col[k] = new Color(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); float sm = r.ReadSingle(), me = r.ReadSingle(); var e = new Color(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); float g = Mathf.Pow(Mathf.Clamp01(r.ReadSingle() / 3), 1 / 2.2f); em[k] = new Color(e.r * g, e.g * g, e.b * g); ms[k] = new Color(me * .8f, 0, 0, sm * .8f); }
+            Packed(r, off); int n;
             var names = new string[r.ReadUInt16()]; for (int i = 0; i < names.Length; i++) names[i] = Str(r); n = r.ReadUInt16();
             for (int i = 0; i < n; i++) { var x = new Item { mesh = names[r.ReadUInt16()], p = V3(r) }; x.q = new Quaternion(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); x.s = V3(r); x.flags = r.ReadByte(); x.tag = Str(r); scene.Add(x); }
             n = r.ReadUInt16(); for (int i = 0; i < n; i++) { var x = new Bulb { p = V3(r) }; x.c = new Color(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); x.w = r.ReadSingle(); x.area = r.ReadSingle(); x.kind = r.ReadSingle(); lights.Add(x); }

@@ -11,7 +11,7 @@ namespace CaveTest
     public class Game : MonoBehaviour
     {
         public Player player; public World world; public float haze; public bool menu, map, busy; public int seed = 1, runs, sticks = 3, cash;
-        public Lobby lobby; public Train train; public float fade; CaveType loadType; bool loadHome; string note = ""; float noteT; Bloom bloom; ColorAdjustments ca; Vignette vig; MapView view; Color tint = Color.white; Font font, big;
+        public Lobby lobby; public Train train; public FreightTrain freight; public float fade; CaveType loadType; bool loadHome; string note = ""; float noteT; Bloom bloom; ColorAdjustments ca; Vignette vig; MapView view; Color tint = Color.white; Font font, big;
         public float WaterY { get { return world ? world.water : -999; } }
 
         void Awake()
@@ -56,7 +56,7 @@ namespace CaveTest
         }
         IEnumerator Back()
         {
-            busy = true; loadHome = true; loadT = Time.unscaledTime; menu = map = false; player.locked = true; yield return null; Clear(); yield return null; Home(); lobby.life.Tidy(); train.Move(() => train.Return()); lobby.look.Tick(player.cam.transform.position, true); Physics.SyncTransforms(); while (Time.unscaledTime - loadT < 2.2f) yield return null;
+            busy = true; loadHome = true; loadT = Time.unscaledTime; menu = map = false; player.locked = true; yield return null; Clear(); yield return null; Home(); train.cargo.Strays(); lobby.life.Tidy(); train.Move(() => train.Return()); lobby.look.Tick(player.cam.transform.position, true); Physics.SyncTransforms(); while (Time.unscaledTime - loadT < 2.2f) yield return null;
             player.locked = false; busy = false; Note("Back in Shaft 09. You brought $" + cash + ".", 5);
         }
 
@@ -70,6 +70,7 @@ namespace CaveTest
                 bool near = (p - Lobby.Desk).magnitude < 2.9f, ask = train.stage == Train.Stage.Away || train.stage == Train.Stage.Open && !train.hasGoal; if (near && ask) { hint = "[E] Order a train"; act = () => { menu = true; }; if (menu) hint = null; } else { menu = false; if (near) hint = train.Status; }
                 if (act == null && !menu && !lobby.screens.dress && !train.Aboard && !(lobby.lift && lobby.lift.Busy)) { string x = lobby.lift ? lobby.lift.Hint(out act) : null; if (x == null) x = lobby.life.Hint(out act); if (x != null) hint = x; }
                 if (menu) { act = null; hint = null; int k = lobby.screens.Keys(); if (k >= 0) { menu = false; train.Order((CaveType)k); } }
+                if (act == null && !menu && train.Aboard) { string y = train.Hint(p, out act) ?? lobby.life.Hint(out act); if (y != null) hint = y; }
             }
             else { hint = train.Hint(p, out act) ?? world.Hint(p, out act); int k = Inp.Num; if (k > 0) world.events.Fire(k - 1); if (Inp.Dynamite) world.Plant(); if (Inp.New) Go(world.cave.spec.type, Random.Range(1, 99999)); if (Inp.Home) { Hub(); return; } if (Inp.Map) { map = !map; if (map) view.Auto(); } if (map && Inp.Floor) view.Switch(); }
             if (Inp.Use && act != null) act(); if (world) Mist(); ca.colorFilter.Override(tint); vig.intensity.Override(.42f + .30f * (1 - player.health / 100));
