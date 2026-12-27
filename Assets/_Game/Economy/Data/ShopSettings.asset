@@ -17,10 +17,10 @@ MonoBehaviour:
   restockSeconds: 4
   leaveDistance: 7
   offers:
-  - name: Piwo
+  - name: Beer
     itemId: 2
     price: 8
-  - name: "W\xF3dka"
+  - name: Vodka
     itemId: 3
     price: 12
   - name: Whisky
@@ -29,9 +29,9 @@ MonoBehaviour:
   - name: ???
     itemId: 4
     price: 10
-  - name: Grzechotka
+  - name: Rattle
     itemId: 1
     price: 15
-  - name: "Banda\u017C"
+  - name: Bandage
     itemId: 6
     price: 20
