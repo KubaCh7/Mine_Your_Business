@@ -131,6 +131,30 @@ namespace MineYourBusiness.Monsters
             Play((int)kind, clip, point, volume * Footing.Loudness(kind), pitch);
         }
 
+        internal void Launch(Vector3 point) =>
+            Play(5, settings.joint, point, settings.movementVolume, .76f);
+
+        internal void Impact(Vector3 point)
+        {
+            Play(5, settings.joint, point, 1f, .69f);
+            Play(4, settings.scuttle, point, .9f, .48f);
+        }
+
+        internal void Bite(Vector3 point)
+        {
+            Play(5, settings.joint, point, settings.touchVolume, .54f);
+            Play(4, settings.scuttle, point, settings.movementVolume, .68f);
+        }
+
+        internal void Land(Vector3 point, Vector3 direction)
+        {
+            Play(4, settings.scuttle, point, settings.touchVolume, .63f);
+            if (Physics.Raycast(point, direction, out var hit, .85f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                Tap(hit.collider, hit.point, settings.touchVolume, .7f);
+            nextStep = Time.time + .18f;
+        }
+
         internal void Step(Collider surface, Vector3 point, float pace)
         {
             if (Time.time < nextStep || pace < .045f) return;

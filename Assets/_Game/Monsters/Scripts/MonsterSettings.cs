@@ -55,6 +55,44 @@ namespace MineYourBusiness.Monsters
         [Min(1)] public float chargeSpeed = 12.8f;
         [Min(1)] public float chargeDistance = 8.5f;
         [Min(0)] public float chargeCooldown = 3.4f;
+        [System.Serializable]
+        public sealed class JumpSettings
+        {
+            [Min(1)] public float range = 6.4f;
+            [Min(.1f)] public float rise = 2.15f;
+            [Min(.1f)] public float drop = 6f;
+            [Min(.1f)] public float windup = .68f;
+            [Min(.1f)] public float flight = .64f;
+            [Min(.1f)] public float landing = .3f;
+            [Min(0)] public float cooldown = .85f;
+            [Header("Hunting jump")]
+            [Min(.3f)] public float kneelSeconds = .82f;
+            [Min(.2f)] public float pounceFlight = .48f;
+            [Min(.3f)] public float impactRadius = 1.35f;
+            [Min(.5f)] public float huntMemory = 6.5f;
+            [Min(1)] public float chaseSpeed = 6.65f;
+            [Min(1)] public float runBeforePounce = 2.45f;
+            [Min(1)] public float pounceInterval = 13f;
+            [Header("Quiet roaming")]
+            [Min(.1f)] public float patrolSpeed = 1.15f;
+            [Min(1)] public float patrolJumpInterval = 18f;
+            [Min(.1f)] public float patrolPause = 1.3f;
+            [Header("Ceiling ambush")]
+            [Min(2)] public float perchInterval = 25f;
+            [Min(.2f)] public float creepSpeed = 1.48f;
+            [Min(1)] public float creepMemory = 8.5f;
+            [Min(.1f)] public float grabRadius = 1.18f;
+            [Min(.1f)] public float reachSeconds = 1.28f;
+            [Min(.1f)] public float liftSeconds = 1.04f;
+            [Min(.1f)] public float biteSeconds = .52f;
+        }
+
+#if ANTEK_POLIGON
+        // Preserve the serialized layout of the existing standalone arena.
+        [System.NonSerialized]
+#endif
+        public JumpSettings jump = new();
+
         [Header("Climbing")]
         [Min(.1f)] public float startSpeed = 1.3f;
         [Min(.1f)] public float topSpeed = 5.2f;

@@ -21,7 +21,7 @@ namespace MineYourBusiness.Player
         private Rigidbody body;
         private Collider shape;
         private CharacterController formerOwner;
-        private const double HoverSeconds = .5;
+        internal const double HoverSeconds = .5;
         private double fallAt;
         private double nextImpact;
         private bool heavySetDown;

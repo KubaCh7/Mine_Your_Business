@@ -23,7 +23,17 @@ namespace MineYourBusiness.Player
         private PlayerCarry carry;
         private MinerStride stride;
 
-        private void Awake() => carry = GetComponent<PlayerCarry>();
+        private PlayerHealth health;
+        private DrinkGlass mug;
+        private float swingDuration, serverDuration;
+        private float SwingDuration => settings.swingSeconds / ((1f + .35f * health.BeerStrength) * health.Dexterity);
+
+        private void Awake()
+        {
+            carry = GetComponent<PlayerCarry>();
+            health = GetComponent<PlayerHealth>();
+            swingDuration = serverDuration = settings.swingSeconds;
+        }
 
         public void Stow()
         {
@@ -46,6 +56,8 @@ namespace MineYourBusiness.Player
 
         public override void OnNetworkDespawn()
         {
+            mug?.Dispose();
+            mug = null;
             aiming = pending = held = repeating = false;
             gripAmount = 0f;
             phase = 1f;
@@ -62,13 +74,14 @@ namespace MineYourBusiness.Player
             held = active && down && (held || pressed);
             if (active && (pressed || held) && phase >= 1f)
             {
+                swingDuration = SwingDuration;
                 repeating = gripAmount > .99f;
                 phase = 0f;
                 contact = ContactKind.Miss;
                 struck = false;
                 StartSwingRpc();
             }
-            phase = Mathf.Min(1f, phase + Time.deltaTime / settings.swingSeconds);
+            phase = Mathf.Min(1f, phase + Time.deltaTime / swingDuration);
             UpdateGrip(phase < .79f || held);
             if (!struck && phase >= Contact)
             {
@@ -79,7 +92,7 @@ namespace MineYourBusiness.Player
 
         private void UpdateGrip(bool engaged)
         {
-            float duration = settings.swingSeconds * (engaged ? .16f : .21f);
+            float duration = swingDuration * (engaged ? .16f : .21f);
             gripAmount = Mathf.MoveTowards(gripAmount, engaged ? 1f : 0f, Time.deltaTime / duration);
         }
 
@@ -92,18 +105,20 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void StartSwingRpc()
         {
-            if (carry.Occupied || !GetComponent<PlayerHealth>().IsAlive) return;
+            if (carry.Occupied || !health.IsAlive || health.Busy || health.Drinking) return;
             double now = Time.timeAsDouble;
-            if (now - lastStart < settings.swingSeconds * .9f) return;
+            if (now - lastStart < serverDuration * .9f) return;
+            serverDuration = SwingDuration;
             lastStart = now;
             pending = true;
-            ShowSwingRpc();
+            ShowSwingRpc(serverDuration);
         }
 
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
-        private void ShowSwingRpc()
+        private void ShowSwingRpc(float duration)
         {
             if (IsOwner) return;
+            swingDuration = duration;
             phase = 0f;
             contact = ContactKind.Miss;
         }
@@ -111,10 +126,10 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void StrikeRpc(Vector3 direction)
         {
-            if (!pending || carry.Occupied || !GetComponent<PlayerHealth>().IsAlive) return;
+            if (!pending || carry.Occupied || !health.IsAlive || health.Busy || health.Drinking) return;
             pending = false;
             double elapsed = Time.timeAsDouble - lastStart;
-            if (elapsed < settings.swingSeconds * .18f || elapsed > settings.swingSeconds ||
+            if (elapsed < serverDuration * .18f || elapsed > serverDuration ||
                 !Mathf.Approximately(direction.sqrMagnitude, 1f) ||
                 Vector3.Dot(transform.forward, direction) < 0f) return;
             // Remote eyes are inactive. Derive the ray origin from the server's copy of the player.
@@ -128,7 +143,7 @@ namespace MineYourBusiness.Player
             }
             GameEvents.RaiseNoiseMade(new NoiseInfo
             {
-                Kind = NoiseKind.Mining, Position = hit.point, Radius = settings.noiseRadius,
+                Kind = NoiseKind.Mining, Position = hit.point, Radius = settings.noiseRadius * health.NoiseMultiplier,
                 SourceClientId = OwnerClientId
             });
             ImpactRpc(hit.point, hit.normal, kind);
@@ -152,17 +167,64 @@ namespace MineYourBusiness.Player
         private float Deflection => contact == ContactKind.Blocked
             ? Ease(Contact, .59f, phase) * (1f - Ease(.59f, .8f, phase)) : 0f;
 
+        private bool hiddenHead;
         private void LateUpdate()
         {
             if (!IsSpawned || IsOwner) return;
             stride ??= new MinerStride(shoulder.parent, transform.position);
             float swing = stride.Step(transform, Time.deltaTime);
-            if (worldTool.gameObject.activeSelf == carry.Occupied)
-                worldTool.gameObject.SetActive(!carry.Occupied);
+            bool bitten = health.Grabbed && health.Ending == PlayerHealth.Finish.Drag && health.GripAge >= health.BiteAt + .07f;
+            if (bitten != hiddenHead)
+            {
+                hiddenHead = bitten;
+                foreach (Transform piece in shoulder.parent)
+                    if (piece.name is "Head" or "Helmet" or "Brim" or "Goggles" or "Stripe")
+                        piece.gameObject.SetActive(!bitten);
+            }
+            var miner = shoulder.parent;
+            if (health.OnBack)
+            {
+                float lean = health.FloorPose;
+                float tilt = -87 * lean;
+                if (health.Grabbed)
+                    tilt -= health.Ending == PlayerHealth.Finish.Toss ? 83 * PlayerHealth.Ease(1.99f, 2.52f, health.GripAge) :
+                        17 * PlayerHealth.Ease(.46f, .68f, health.GripAge);
+                miner.localRotation = Quaternion.Euler(tilt, 0, 3 * lean * Mathf.Sin(Time.time * 6));
+                var headPivot = Vector3.up * .36f - miner.localRotation * Vector3.up * 1.52f;
+                miner.localPosition = Vector3.Lerp(miner.localPosition, headPivot, lean);
+                miner.localScale = Vector3.one;
+            }
+            else miner.localRotation = Quaternion.identity;
+            bool drinking = health.Drinking;
+            bool showTool = !carry.Occupied && !drinking && !health.Busy;
+            if (worldTool.gameObject.activeSelf != showTool)
+                worldTool.gameObject.SetActive(showTool);
+            if (drinking || carry.HasDrink)
+            {
+                var kind = drinking ? health.SipKind : carry.Lure.ItemKind;
+                int mix = drinking ? health.SipMix : carry.Lure.Mix;
+                if (mug == null || mug.Kind != kind || mug.Mix != mix)
+                {
+                    mug?.Dispose();
+                    mug = new DrinkGlass(shoulder.parent, shoulder.GetComponentInChildren<Renderer>(true), kind, mix);
+                }
+                mug.Pose(drinking ? Mathf.Lerp(.2f, 1f, health.SipProgress) : .2f, shoulder: shoulder);
+                mug.InHand(carry.Lure, drinking);
+                float gesture = carry.HasDrink ? carry.Lure.SnapGesture : 0;
+                float flick = carry.HasDrink ? carry.Lure.Flick : 0;
+                SetLeftArm(Vector3.Lerp(new Vector3(-.34f, .74f, .12f),
+                    new Vector3(-.2f - .13f * flick, 1.4f + .17f * flick, .51f), gesture));
+                return;
+            }
+            mug?.Hide();
             if (carry.Lure)
             {
                 shoulder.localRotation = Quaternion.Euler(-62 + swing * 2, 0, -7);
-                SetLeftArm(new Vector3(-.34f, .74f, .12f));
+                mug.InHand(carry.Lure, drinking);
+                float gesture = carry.HasDrink ? carry.Lure.SnapGesture : 0;
+                float flick = carry.HasDrink ? carry.Lure.Flick : 0;
+                SetLeftArm(Vector3.Lerp(new Vector3(-.34f, .74f, .12f),
+                    new Vector3(-.2f - .13f * flick, 1.4f + .17f * flick, .51f), gesture));
                 carry.Lure.Visual.SetPositionAndRotation(shoulder.parent.TransformPoint(.25f, 1.12f, .56f), transform.rotation);
                 return;
             }
@@ -185,7 +247,7 @@ namespace MineYourBusiness.Player
                 ore.localScale = Vector3.one;
                 return;
             }
-            phase = Mathf.Min(1f, phase + Time.deltaTime / settings.swingSeconds);
+            phase = Mathf.Min(1f, phase + Time.deltaTime / swingDuration);
             // Keep the off hand on the handle between consecutive network swings.
             UpdateGrip(phase < 1f);
             float grip = Ease(0, 1, gripAmount);

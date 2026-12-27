@@ -21,7 +21,16 @@ namespace MineYourBusiness.Player
         [Min(1f)] public float voiceNoiseRadius = 17f;
         [Min(1)] public int maxHealth = 100;
         [Min(.1f)] public float testRespawnSeconds = 4;
+        [Min(1)] public int testMiningSeconds = 300;
+        [Min(5)] public float beerSeconds = 45f;
         public AudioClip stone, metal, wood, dust;
+
+        [Header("Whisky")]
+        [Min(1f)] public float whiskySeconds = 20f;
+        [Min(1f)] public float whiskyPulseSeconds = 4f;
+        [Range(0f, 1f)] public float whiskySpeedBonus = .65f;
+        [Range(0f, 2f)] public float whiskyNoiseBonus = .75f;
+        [Range(0f, .85f)] public float whiskyZoom = .8f;
 
         [Header("Endurance and crouch")]
         [Min(.1f)] public float sprintSeconds = 6f;

@@ -1,0 +1,61 @@
+Process is running in low integrity mode...
+Mono path[0] = 'C:/workspace/Mine_Your_Business/wszystko_co_utworzył_Antek/Poligon_Data/Managed'
+Mono config path = 'C:/workspace/Mine_Your_Business/wszystko_co_utworzył_Antek/MonoBleedingEdge/etc'
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+Initialize engine version: 6000.3.31f1 (52445af23368)
+[Subsystems] Discovering subsystems at path C:/workspace/Mine_Your_Business/wszystko_co_utworzył_Antek/Poligon_Data/UnitySubsystems
+Forcing GfxDevice: Null
+GfxDevice: creating device client; kGfxThreadingModeNonThreaded
+NullGfxDevice:
+    Version:  NULL 1.0 [1.0]
+    Renderer: Null Device
+    Vendor:   Unity Technologies
+Begin MonoManager ReloadAssembly
+- Loaded All Assemblies, in  0.169 seconds
+- Finished resetting the current domain, in  0.002 seconds
+[Physics::Module] Selected backend.
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+Microsoft Media Foundation video decoding to texture disabled: graphics device is Null, only Direct3D 11 and Direct3D 12 (only on desktop) are supported for hardware-accelerated video decoding.
+UnloadTime: 0.432300 ms
+PROBE OK local controller (0.00, 0.03, -7.00)
+PROBE OK one camera and listener
+PROBE OK local rig without third person model
+PROBE OK 3 network deposits
+PROBE OK authority
+PROBE OK take Beer
+PROBE OK upright gentle Beer (2.40, 0.12, -6.79)
+PROBE OK pickup full Beer
+PROBE OK finish Beer
+PROBE OK no duplicate sip Beer
+PROBE OK shatter Beer
+PROBE OK take Vodka
+PROBE OK upright gentle Vodka (2.40, 0.06, -6.79)
+PROBE OK pickup full Vodka
+PROBE OK finish Vodka
+PROBE OK no duplicate sip Vodka
+PROBE OK shatter Vodka
+PROBE OK take Mystery
+PROBE OK upright gentle Mystery (2.40, 0.09, -6.79)
+PROBE OK pickup full Mystery
+PROBE OK finish Mystery
+PROBE OK no duplicate sip Mystery
+PROBE OK shatter Mystery
+PROBE OK take Whisky
+PROBE OK upright gentle Whisky (2.40, 0.08, -6.79)
+PROBE OK pickup full Whisky
+PROBE OK finish Whisky
+PROBE OK no duplicate sip Whisky
+PROBE OK shatter Whisky
+PROBE OK only crashes, no snaps 4
+PROBE FINISHED 0
+[Physics::Module] Cleanup current backend.
+[Physics::Module] Id: 0xf2b8ea05
+Input System module state changed to: ShutdownInProgress.
+Input System polling thread exited.
+Input System module state changed to: Shutdown.

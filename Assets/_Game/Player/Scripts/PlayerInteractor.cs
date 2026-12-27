@@ -20,6 +20,16 @@ namespace MineYourBusiness.Player
         {
             prompt = null;
             if (!IsSpawned || !IsOwner || !active) return;
+            if (carry.HasDrink)
+            {
+                if (carry.Lure.Recalling) return;
+                prompt = (carry.Lure.Empty ? "Rzu\u0107 szk\u0142em" : "Wypij") + "   \u00b7   [E] Upu\u015b\u0107";
+                if (carry.Lure.Cracked) prompt += "   (p\u0119kni\u0119te)";
+                if (pressed) UseDrinkRpc(carry.Lure.NetworkObjectId, true, eyes.localRotation);
+                else if (toss && carry.Lure.Empty) ThrowRpc(carry.Lure.NetworkObjectId, eyes.forward);
+                else if (toss) UseDrinkRpc(carry.Lure.NetworkObjectId, false, eyes.localRotation);
+                return;
+            }
             if (carry.Lure)
             {
                 prompt = "Rzuć grzechotkę";
@@ -38,7 +48,21 @@ namespace MineYourBusiness.Player
             bool isOre = target.TryGetComponent<OreItem>(out var ore);
             bool join = isOre && ore.Heavy && ore.IsCarried && !ore.Heavy.Paired;
             if (isOre && !ore.CanPickUp && !join) return;
-            prompt = target.GetComponent<NoiseLure>() ? "Weź grzechotkę" :
+            var item = target.GetComponent<NoiseLure>();
+            if (item && !item.Available) return;
+            if (item && item.IsBandage)
+            {
+                int count = GetComponent<PlayerHealth>().Bandages;
+                prompt = count >= 3 ? "Brak miejsca   3/3" : "Bandaż    " + count + "/3";
+                if (pressed && count < 3) InteractRpc(target.NetworkObjectId, eyes.forward);
+                return;
+            }
+            prompt = item && item.Empty ? "Podnie\u015b szk\u0142o" :
+                item && item.Spilled ? "Podnie\u015b i pstryknij" :
+                item && item.ItemKind == NoiseLure.Kind.Whisky ? "Podnie\u015b whisky" :
+                item && item.Mix != 0 ? "Podnie\u015b ???" :
+                item && item.IsShot ? "Podnie\u015b w\u00f3dk\u0119" :
+                item && item.IsDrink ? "Podnie\u015b piwo" : item ? "Weź grzechotkę" :
                 join ? "Pomóż nieść" : isOre && ore.Heavy ? "Ciągnij  •  0/2" : isOre ? "Podnieś rudę" : "Użyj";
             if (pressed) InteractRpc(target.NetworkObjectId, eyes.forward);
         }
@@ -78,12 +102,23 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void InteractRpc(ulong expectedId, Vector3 direction)
         {
-            if (!GetComponent<PlayerHealth>().IsAlive) return;
+            var health = GetComponent<PlayerHealth>();
+            if (!health.IsAlive || health.Busy || health.Drinking) return;
             if (carry.Occupied || !Mathf.Approximately(direction.sqrMagnitude, 1f)
                 || Vector3.Dot(direction, transform.forward) < 0f) return;
             var target = Target(direction);
             if (target && target.NetworkObjectId == expectedId)
                 target.GetComponent<IInteractable>().ServerInteract(OwnerClientId);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void UseDrinkRpc(ulong expectedId, bool drop, Quaternion view)
+        {
+            if (!carry.HasDrink || carry.Lure.NetworkObjectId != expectedId) return;
+            var health = GetComponent<PlayerHealth>();
+            if (!health.IsAlive || health.Busy || health.Drinking || carry.Lure.Recalling) return;
+            if (drop) carry.DropGlass(eyes, view);
+            else carry.Lure.Drink(carry);
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
@@ -111,7 +146,7 @@ namespace MineYourBusiness.Player
             };
             var saved = GUI.color;
             float x = Screen.width * .5f, y = carry.Occupied ? Screen.height - 70f : Screen.height * .63f;
-            float width = carry.Lure ? 216 : 184;
+            float width = carry.HasDrink ? (carry.Lure.Cracked ? 372 : 280) : carry.Lure ? 216 : 210;
             float key = carry.Lure ? 48 : 26;
             GUI.color = new Color(.04f, .09f, .14f, .89f);
             GUI.DrawTexture(new Rect(x - width / 2, y, width, 36), Texture2D.whiteTexture);
