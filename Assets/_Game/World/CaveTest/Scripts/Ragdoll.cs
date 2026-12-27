@@ -42,6 +42,14 @@ namespace CaveTest
             float y; if (!Ground(1.6f, out y)) return; y += Ankle + hipUp - aim[4].y * thigh - aim[6].y * shin; var want = new Vector3(walk.x, Mathf.Clamp((y - b.hips.position.y) / .2f, -1, 1.2f), walk.z); var dv = Vector3.ClampMagnitude(want - Hips.linearVelocity, 4) * (power * .4f); Hips.AddForce(dv, ForceMode.VelocityChange); all[1].AddForce(dv * .7f, ForceMode.VelocityChange);
         }
 
+        /// Stopy nie maja wlasnych bryl i zostaja tak, jak byly w locie (palce w dol). Przy wstawaniu ustawiaja sie plasko, zeby nie wchodzily w ziemie
+        public void Feet(float k, Quaternion face)
+        {
+            for (int i = 0; i < 2; i++) { var now = b.toe[i].position - b.ft[i].position; if (now.sqrMagnitude < 1e-6f) continue; var to = face * new Vector3(i == 0 ? .06f : -.06f, -.6f, .8f); b.ft[i].rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(now, to), k) * b.ft[i].rotation; }
+        }
+        /// Najnizszy palec nad ziemia w metrach (dla testu)
+        public float Toes { get { float y; return Ground(1.6f, out y) ? Mathf.Min(b.toe[0].position.y, b.toe[1].position.y) - y : 9; } }
+
         public Ragdoll(Miner m, Vector3 speed, Vector3 spin)
         {
             miner = m; b = m.pose; m.Limp(true); if (!skin) skin = new PhysicsMaterial("Cialo") { dynamicFriction = .7f, staticFriction = .8f, bounciness = .12f }; float fat = 1 + .35f * Mathf.Max(0, m.Build);
@@ -54,7 +62,7 @@ namespace CaveTest
             foreach (var r in all) muscles.Add(new Muscle { r = r, rel = Quaternion.Inverse(R.rotation) * r.transform.rotation }); Socket(torso, hips, up, right, 20, 28, 18); Socket(head, torso, up, right, 30, 35, 25);
             for (int i = 0; i < 2; i++)
             {
-                var u = Body(b.ua[i], 2.6f); Rod(b.ua[i], b.la[i].position, .06f, 0); var l = Body(b.la[i], 2); Rod(b.la[i], b.ha[i].position, .055f, .13f); var t = Body(b.th[i], 7); Rod(b.th[i], b.sh[i].position, .085f, 0); var s = Body(b.sh[i], 4.5f); Rod(b.sh[i], b.ft[i].position, .08f, .07f);
+                var u = Body(b.ua[i], 2.6f); Rod(b.ua[i], b.la[i].position, .06f, 0); var l = Body(b.la[i], 2); Rod(b.la[i], b.ha[i].position, .055f, .13f); var t = Body(b.th[i], 7); Rod(b.th[i], b.sh[i].position, .085f, 0); var s = Body(b.sh[i], 4.5f); Rod(b.sh[i], b.ft[i].position, .08f, .10f);
                 Vector3 ud = b.la[i].position - b.ua[i].position, ld = b.ha[i].position - b.la[i].position, td = b.sh[i].position - b.th[i].position, sd = b.ft[i].position - b.sh[i].position;
                 Limb(u, ud, i); Limb(l, ld, 2 + i); Limb(t, td, 4 + i); Limb(s, sd, 6 + i); Socket(u, torso, ud, fwd, 40, 75, 75); Hinge(l, u, Vector3.Cross(ud, ld)); Socket(t, hips, td, right, 15, 55, 18); Hinge(s, t, Vector3.Cross(td, sd));
             }

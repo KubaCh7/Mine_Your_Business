@@ -153,7 +153,8 @@ namespace CaveTest
 
         void LateUpdate()
         {
-            float dt = Time.deltaTime; lids.Tick(dt); if (rag != null) { Lie(dt); return; } if (after >= 0) Settle(dt);
+            float dt = Time.deltaTime; lids.Tick(dt); player.cam.nearClipPlane = Down || after >= 0 ? .03f : .06f; // lezac, oko jest tuz nad ziemia
+            if (rag != null) { Lie(dt); return; } if (after >= 0) Settle(dt);
             // cialo widac tylko wtedy, gdy kamera naprawde jest w glowie i patrzy tam, gdzie gracz (nie w menu, nie w locie)
             var c = player.cam.transform; Show(after >= 0 || !player.fly && !player.swimming && (c.localPosition - new Vector3(0, 1.62f, 0)).sqrMagnitude < .1f && Vector3.Dot(c.right, transform.right) > .8f); Jump(dt);
             var life = player.game.lobby ? player.game.lobby.life : null; var v = player.cc.velocity; v.y = 0; float s = speed = player.locked || player.transform.parent && !player.Grounded ? 0 : v.magnitude;
@@ -204,7 +205,7 @@ namespace CaveTest
             if (h.y + .3f < g.WaterY) { Vector3 swim = h - Vector3.up * .7f, floor; if (Fits(h, out floor) && floor.y > swim.y) swim = floor; Stand(swim); return; }
             float y; bool near = rag.Ground(.75f, out y); if (free < 0) { if (t > Limp && near && (rag.Hips.linearVelocity.magnitude < 2.5f || t > 2.6f) || t > 7) free = 0; } else { free += dt; Struggle(dt, near); }
             if (rising < 0 && free > Flop && (near && rag.Hips.linearVelocity.magnitude < 2.2f || free > 3.2f)) { rising = 0; player.Face(Ahead(rag.HeadTurn)); }
-            if (rising >= 0) { rising += dt; player.Aim(Inp.LieLook); } Look(dt); if (rising > Rise && rag.Upright > .9f && rag.Ground(1.1f, out y) || rising > 4.2f) Stand(Spot());
+            if (rising >= 0) { rising += dt; player.Aim(Inp.LieLook); rag.Feet(1 - Mathf.Exp(-dt * 9 * Power), player.Facing); } Look(dt); if (rising > Rise && rag.Upright > .9f && rag.Ground(1.1f, out y) || rising > 4.2f) Stand(Spot());
         }
         /// Lezacy gracz przepycha sie klawiszami i podskakuje calym cialem
         void Struggle(float dt, bool near)
@@ -236,7 +237,8 @@ namespace CaveTest
             if (rising < 0) { var l = Inp.LieLook; look = new Vector2(Mathf.Clamp(look.x + l.x, -55, 55), Mathf.Clamp(look.y - l.y, -45, 45)); } else look = Vector2.MoveTowards(look, Vector2.zero, dt * 60);
             var head = miner.pose.head.position; var turn = rag.HeadTurn; view = Quaternion.Slerp(view, turn * Quaternion.Euler(look.y, look.x, 0), 1 - Mathf.Exp(-dt * (t < .4f ? 9 : 15))); var c = player.cam.transform; c.rotation = Quaternion.Slerp(view, player.Sight, rising < 0 ? 0 : Ease((rising - .6f) / 1.3f));
             // oko jest przed srodkiem glowy, ale nigdy za sciana ani pod ziemia
-            var mid = head + turn * new Vector3(0, .2f, 0); var at = turn * new Vector3(0, .06f, .13f); float d = at.magnitude; RaycastHit hit; if (Physics.SphereCast(mid, .08f, at / d, out hit, d, Solid, QueryTriggerInteraction.Ignore)) d = hit.distance; c.position = Vector3.Lerp(eye, mid + at.normalized * d, Ease(t / .25f));
+            var mid = head + turn * new Vector3(0, .2f, 0); var at = turn * new Vector3(0, .06f, .13f); float d = at.magnitude; RaycastHit hit; if (Physics.SphereCast(mid, .08f, at / d, out hit, d, Solid, QueryTriggerInteraction.Ignore)) d = hit.distance; var spot = mid + at.normalized * d;
+            if (Physics.Raycast(spot + Vector3.up * .3f, Vector3.down, out hit, .4f, Solid, QueryTriggerInteraction.Ignore)) spot.y = Mathf.Max(spot.y, hit.point.y + .1f); c.position = Vector3.Lerp(eye, spot, Ease(t / .25f));
         }
         void Settle(float dt)
         {
