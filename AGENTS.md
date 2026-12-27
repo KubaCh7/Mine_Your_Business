@@ -78,7 +78,7 @@ Każdy zmienia też pliki `.meta` swoich plików oraz folder obok swojej sceny (
 - Obiekty jako prefaby. Każdy testuje w swojej scenie `Test_`. Scenę `Main` edytuje tylko Kuba.
 - Ceny, czasy i normy w ScriptableObject, nie w kodzie.
 - Brakuje czegoś od innej osoby: zrób prostą atrapę według `docs/CONTRACTS.md` (sekcja „Atrapy") i powiedz o tym.
-- Kod po angielsku, teksty w grze po polsku.
+- Kod i wszystkie teksty w grze po angielsku (decyzja Kuby z 27.12).
 - Namespace = folder, np. `MineYourBusiness.Player`. Sterowanie przez Input System, nie przez stare `UnityEngine.Input`.
 - Rozmówca może nie znać Unity. Tłumacz prosto, krok po kroku: jakie menu, jaki przycisk, co ma zobaczyć.
 - Nie pisz „działa", jeśli tego nie sprawdziłeś. Na końcu podaj zmienione pliki, sposób sprawdzenia i co jest niesprawdzone.
