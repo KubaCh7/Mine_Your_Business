@@ -368,7 +368,7 @@ namespace MineYourBusiness.Player
             GUI.DrawTexture(new Rect(22, y, 192, 44), Texture2D.whiteTexture);
             GUI.color = Color.white;
             GUI.Label(new Rect(32, y + 3, 180, 22),
-                (low.Value ? "SKRADANIE" : exhausted ? "ODPOCZYNEK" : "KONDYCJA") + "   " +
+                (low.Value ? "SNEAKING" : exhausted ? "RESTING" : "STAMINA") + "   " +
                 Mathf.RoundToInt(Stamina * 100) + "%", counter);
             GUI.color = new Color(.21f, .25f, .28f);
             GUI.DrawTexture(new Rect(33, y + 29, 170, 6), Texture2D.whiteTexture);

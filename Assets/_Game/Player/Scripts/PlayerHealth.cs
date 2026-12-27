@@ -440,7 +440,7 @@ namespace MineYourBusiness.Player
                 GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
             }
             GUI.color = Color.white;
-            GUI.Box(new Rect(22, Screen.height - 94, 192, 26), "ZDROWIE   " + Health + " / " + MaxHealth);
+            GUI.Box(new Rect(22, Screen.height - 94, 192, 26), "HEALTH   " + Health + " / " + MaxHealth);
             GUI.color = color;
         }
     }

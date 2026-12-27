@@ -79,12 +79,12 @@ namespace MineYourBusiness.Player.Fakes
         {
             Close();
             var devices = Microphone.devices;
-            if (devices.Length == 0) { error = "Brak mikrofonu • M ponów"; return; }
+            if (devices.Length == 0) { error = "No microphone • M retry"; return; }
             if (System.Array.IndexOf(devices, device) < 0) device = null;
             Microphone.GetDeviceCaps(device, out int min, out int max);
             int hz = max > 0 ? Mathf.Clamp(24000, min, max) : 24000;
             ring = Microphone.Start(device, true, 1, hz);
-            if (!ring) { error = "Sprawdź dostęp do mikrofonu • M ponów"; return; }
+            if (!ring) { error = "Check microphone access • M retry"; return; }
             samples = new float[ring.frequency / 20 * ring.channels];
             lastPosition = 0;
             nextPoll = Time.unscaledTime + .06f;
@@ -127,13 +127,13 @@ namespace MineYourBusiness.Player.Fakes
             int pos = Microphone.GetPosition(device);
             if (pos < 0 || pos == lastPosition)
             {
-                if (now > timeout) Close("Brak sygnału • M ponów");
+                if (now > timeout) Close("No signal • M retry");
                 return;
             }
             timeout = now + 1;
             lastPosition = pos;
             int start = (pos + ring.samples - samples.Length / ring.channels) % ring.samples;
-            if (!ring.GetData(samples, start)) { Close("Błąd odczytu • M ponów"); return; }
+            if (!ring.GetData(samples, start)) { Close("Read error • M retry"); return; }
             player.Report(meter.Sample(Decibels(samples), now));
         }
 
@@ -156,12 +156,12 @@ namespace MineYourBusiness.Player.Fakes
             GUI.color = new Color(.035f, .06f, .09f, .88f);
             GUI.DrawTexture(new Rect(x, y, w, ring ? 76 : 34), Texture2D.whiteTexture);
             GUI.color = Color.white;
-            string title = !ring ? error ?? "[M]  Włącz mikrofon" : meter.Calibrating ?
-                "Pomiar tła • zachowaj ciszę" : "[M]  Wycisz     [−/+]  Czułość " + meter.Gain + " dB";
+            string title = !ring ? error ?? "[M]  Turn on microphone" : meter.Calibrating ?
+                "Measuring background • stay quiet" : "[M]  Mute     [−/+]  Sensitivity " + meter.Gain + " dB";
             GUI.Label(new Rect(x + 10, y + 6, w - 20, 22), title, label);
             if (ring)
             {
-                GUI.Label(new Rect(x + 10, y + 28, w - 20, 22), "[N]  " + (device ?? "Domyślny mikrofon"), label);
+                GUI.Label(new Rect(x + 10, y + 28, w - 20, 22), "[N]  " + (device ?? "Default microphone"), label);
                 GUI.color = new Color(.21f, .25f, .28f);
                 GUI.DrawTexture(new Rect(x + 12, y + 56, w - 24, 7), Texture2D.whiteTexture);
                 GUI.color = Color.Lerp(new Color(.26f,.89f,.75f), new Color(1,.27f,.13f), meter.Level);
