@@ -25,15 +25,15 @@ namespace MineYourBusiness.Monsters
         [Min(.5f)] public float stalkMemory = 3.8f;
         [Header("Voice")]
         public AudioClip breath, chargeRoar;
-        [Range(0, 1)] public float calmVolume = .19f;
-        [Range(0, 1)] public float angryVolume = .84f;
+        [Range(0, 1)] public float calmVolume = .076f;
+        [Range(0, 1)] public float angryVolume = .504f;
         [Range(.5f, 1.5f)] public float calmRate = .88f;
         [Range(.5f, 1.5f)] public float angryRate = 1.28f;
-        [Range(0, 1)] public float roarVolume = .94f;
+        [Range(0, 1)] public float roarVolume = .752f;
         [Header("Movement and contact sounds")]
         public AudioClip scuttle, joint, clawStone, clawMetal, clawWood, clawDust;
-        [Range(0, 1)] public float movementVolume = .52f;
-        [Range(0, 1)] public float touchVolume = .76f;
+        [Range(0, 1)] public float movementVolume = .234f;
+        [Range(0, 1)] public float touchVolume = .418f;
         [Header("Touch and attack")]
         [Min(.5f)] public float probeReach = 2.15f;
         [Min(.2f)] public float probeSeconds = 8.8f;

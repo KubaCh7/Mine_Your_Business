@@ -43,7 +43,12 @@ namespace MineYourBusiness.Monsters
             source.spatialBlend = 1;
             source.dopplerLevel = 0;
             source.minDistance = near;
-            source.maxDistance = 32;
+            // End the falloff at silence, even in mines hundreds of metres across.
+            source.maxDistance = near * 8;
+            source.rolloffMode = AudioRolloffMode.Custom;
+            source.SetCustomCurve(AudioSourceCurveType.CustomRolloff, new AnimationCurve(
+                new Keyframe(0, 1), new Keyframe(.125f, 1), new Keyframe(.25f, .5f),
+                new Keyframe(.5f, .2f), new Keyframe(1, 0)));
             return source;
         }
 
@@ -136,8 +141,8 @@ namespace MineYourBusiness.Monsters
 
         internal void Impact(Vector3 point)
         {
-            Play(5, settings.joint, point, 1f, .69f);
-            Play(4, settings.scuttle, point, .9f, .48f);
+            Play(5, settings.joint, point, settings.touchVolume, .69f);
+            Play(4, settings.scuttle, point, settings.touchVolume * .9f, .48f);
         }
 
         internal void Bite(Vector3 point)

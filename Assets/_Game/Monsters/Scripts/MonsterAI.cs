@@ -76,6 +76,7 @@ namespace MineYourBusiness.Monsters
         private Vector3 previousStep, stepVelocity;
         private float distractedUntil, crashUntil;
         private PlayerHealth victim;
+        private IPlayer strikeTarget;
         private Vector3 takeoff, landing;
         private Quaternion launchRotation, landingRotation;
         private float arch, nextLeap, nextScan, flightSeconds;
@@ -124,6 +125,7 @@ namespace MineYourBusiness.Monsters
             if (hearing) hearing.Forget();
             route = null;
             victim = null;
+            strikeTarget = null;
         }
 
         private void Change(Activity next)
@@ -144,8 +146,8 @@ namespace MineYourBusiness.Monsters
             if (next == Activity.Strike)
             {
                 heardDuringStrike = false;
-                thrustZone.Value = ChooseZone(victim);
-                sweepPoint.Value = ContactPoint(victim);
+                thrustZone.Value = victim ? ChooseZone(victim) : PlayerHealth.Zone.None;
+                sweepPoint.Value = victim ? ContactPoint(victim) : strikeTarget.Body.position + Vector3.up * .75f;
             }
             route.Clear();
             stalkUntil = 0;
@@ -422,10 +424,12 @@ namespace MineYourBusiness.Monsters
             return contact.collider ? Mathf.Max(0, length - .025f) : length;
         }
 
-        private bool Reachable(PlayerHealth p)
+        private static float Chest(IPlayer p) => p is PlayerHealth player ? player.ChestHeight : 1.04f;
+
+        private bool Reachable(IPlayer p)
         {
             Vector3 from = transform.position + transform.up * .32f;
-            Vector3 delta = p.Body.position + Vector3.up * p.ChestHeight - from;
+            Vector3 delta = p.Body.position + Vector3.up * Chest(p) - from;
             return FreeSpace(from, delta, .075f) >= delta.magnitude - .001f;
         }
 
@@ -480,19 +484,19 @@ namespace MineYourBusiness.Monsters
             return from + delta.normalized * FreeSpace(from, delta, .095f, out contact);
         }
 
-        private PlayerHealth Touch(Vector3 from, Vector3 to, float radius)
+        private IPlayer Touch(Vector3 from, Vector3 to, float radius)
         {
             Vector3 line = to - from;
             float best = float.MaxValue;
-            PlayerHealth result = null;
-            foreach (var item in PlayerRegistry.All)
+            IPlayer result = null;
+            foreach (var p in PlayerRegistry.All)
             {
-                if (item is not PlayerHealth p || !p.CanSweep) continue;
+                if (!p.IsAlive || (p is PlayerHealth player && !player.CanSweep)) continue;
                 // Remote controllers are disabled. Test the replicated standing/crouched capsule.
-                Vector3 center = p.Body.position + Vector3.up * p.ChestHeight;
+                Vector3 center = p.Body.position + Vector3.up * Chest(p);
                 float u = Mathf.Clamp01(Vector3.Dot(center - from, line) / Mathf.Max(.0001f, line.sqrMagnitude));
                 Vector3 contact = from + u * line;
-                center.y = Mathf.Clamp(contact.y, p.Body.position.y + .32f, p.Body.position.y + p.ChestHeight + .38f);
+                center.y = Mathf.Clamp(contact.y, p.Body.position.y + .32f, center.y + .38f);
                 if ((center - contact).sqrMagnitude > radius * radius || u >= best || !Reachable(p)) continue;
                 best = u;
                 result = p;
@@ -544,13 +548,7 @@ namespace MineYourBusiness.Monsters
             var pose = Probe;
             if (pose.weight < .42f) return;
             Vector3 start = transform.position + transform.up * .36f;
-            victim = Touch(Vector3.Lerp(start, pose.tip, .17f), pose.tip, .49f);
-            if (victim)
-            {
-                facing = victim.Body.position - transform.position;
-                SignalEars(facing, 1, true);
-                Stop(Activity.Strike);
-            }
+            BeginStrike(Touch(Vector3.Lerp(start, pose.tip, .17f), pose.tip, .49f));
         }
 
         private void Strike()
@@ -564,6 +562,16 @@ namespace MineYourBusiness.Monsters
                     facing = sweepPoint.Value - transform.position;
                 }
                 return;
+            }
+            // A player without a grapple rig can still dodge the committed swing.
+            var hit = strikeTarget;
+            strikeTarget = null;
+            if (hit != null && hit is not PlayerHealth && hit.IsAlive && Reachable(hit) &&
+                (hit.Body.position + Vector3.up * .75f - SweepPoint).sqrMagnitude <= 1f &&
+                (SweepPoint - transform.position).magnitude <= settings.tentacleReach)
+            {
+                PunctureRpc(SweepPoint);
+                hit.ServerTakeDamage(settings.strikeDamage, DeathCause.Monster);
             }
             if (victim && victim.IsSpawned && victim.IsAlive)
             {
@@ -609,9 +617,14 @@ namespace MineYourBusiness.Monsters
             // Physical contact works in silence. A fresh sound guides a longer swipe.
             if (Time.time < huntUntil && State != Activity.Roam && State != Activity.Idle)
                 reach = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(target - from, Vector3.up), 1.45f);
-            var hit = Touch(from, from + reach, 1.03f);
-            if (!hit) return false;
-            victim = hit;
+            return BeginStrike(Touch(from, from + reach, 1.03f));
+        }
+
+        private bool BeginStrike(IPlayer hit)
+        {
+            if (hit == null) return false;
+            strikeTarget = hit;
+            victim = hit as PlayerHealth;
             facing = hit.Body.position - transform.position;
             SignalEars(facing, 1, true);
             Stop(Activity.Strike);
@@ -622,9 +635,10 @@ namespace MineYourBusiness.Monsters
         {
             var centre = transform.position + Vector3.up * .32f;
             var hit = Touch(centre, centre, settings.jump.impactRadius);
-            if (!hit) return;
+            if (hit == null) return;
             sweepPoint.Value = hit.Body.position + Vector3.up * .23f;
-            Sweep(hit);
+            if (hit is PlayerHealth player) Sweep(player);
+            else hit.ServerTakeDamage(settings.chargeDamage, DeathCause.Monster);
         }
 
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]

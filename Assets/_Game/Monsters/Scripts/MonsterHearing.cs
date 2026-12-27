@@ -70,6 +70,8 @@ namespace MineYourBusiness.Monsters
             bool sneak = noise.Kind == NoiseKind.Footstep && noise.Radius < 1;
             float range = sneak ? cfg.crouchRange * Mathf.Clamp(noise.Radius / .72f, .8f, 1.15f)
                                 : noise.Radius * cfg.hearingMultiplier;
+            // Faint footsteps can guide a short investigation, not one across the entire mine.
+            if (noise.Kind == NoiseKind.Footstep && distance > range * 1.65f) return;
             bool faint = noise.Radius < .4f || distance >= range;
             bool direct = AcousticWall.Trace(noise.Position, receiver, faint ?
                 Mathf.Min(48, distance + 6) : range,
