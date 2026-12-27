@@ -56,6 +56,8 @@ namespace MineYourBusiness.Player.Fakes
             CheckCatalog();
             yield return Pictures();
             yield return Mine();
+            yield return Labels();
+            yield return Carry();
             yield return Falls();
             Write("scenario finished");
         }
@@ -139,7 +141,12 @@ namespace MineYourBusiness.Player.Fakes
             var high = Drop("Opal", 4, Place + new Vector3(0, 12.2f, 0));
             var metal = Drop("Platyna", 4, Place + new Vector3(3, 12.2f, 0));
             int full = low.Value;
-            yield return new WaitForSeconds(2.6f);
+            Look(Place + new Vector3(-1.5f, 1.5f, -3.4f), Place + new Vector3(-1.5f, .5f, 0));
+            yield return new WaitForSeconds(1.05f);
+            yield return Snap("ores_damage");
+            yield return new WaitForSeconds(.6f);
+            yield return Snap("ores_shatter");
+            yield return new WaitForSeconds(.9f);
             Check(low && low.Condition == 1f, "1 m: no loss");
             Check(middle && middle.Condition < 1f && middle.Value < full, "4 m: " + full + " $ to " + (middle ? middle.Value : 0) + " $");
             Check(!high, "12 m: opal shattered and removed");
@@ -152,7 +159,7 @@ namespace MineYourBusiness.Player.Fakes
             var spot = new GameObject("Ore test light").AddComponent<Light>();
             spot.type = LightType.Directional;
             spot.transform.rotation = Quaternion.Euler(48, -28, 0);
-            spot.intensity = 1.3f;
+            spot.intensity = .4f;    // the scene has its own sun, more light washes the colours out
             var shown = new System.Collections.Generic.List<NetworkObject>();
             for (int i = 0; i < 25; i++)
             {
@@ -174,23 +181,106 @@ namespace MineYourBusiness.Player.Fakes
             yield return null;
             for (int i = 1; i < 3; i++)
                 for (int hit = 0; hit < i * 3; hit++) deposits[i].ServerHit(deposits[i].transform.position + new Vector3(0, .5f, -1));
-            // The hologram follows the main camera, so borrow it for a moment.
-            var main = Camera.main;
-            if (main)
+            // First a whole shell, where the ore must stay unknown, then one with a gap.
+            for (int i = 0; i < 3; i += 2)
             {
-                var pickaxeView = deposits[2].transform.position + new Vector3(0, 1.15f, -2.2f);
-                float until = Time.time + .5f;
-                var rig = main.transform;
-                while (Time.time < until)
-                {
-                    yield return new WaitForEndOfFrame();
-                    rig.SetPositionAndRotation(pickaxeView, Quaternion.LookRotation(
-                        ((IOreInfo)deposits[2]).LabelPoint + Vector3.down * .35f - pickaxeView));
-                }
+                Look(deposits[i].transform.position + new Vector3(0, 1.15f, -2.2f),
+                    ((IOreInfo)deposits[i]).LabelPoint + Vector3.down * .35f);
+                yield return new WaitForSeconds(.5f);
+                CheckHologram(i == 2 ? "Ametyst" : null);
             }
+            yield return Snap("ores_hologram");
+            CheckTitles();
             Shoot(Place + new Vector3(0, 1.7f, 8.4f), Place + new Vector3(0, .6f, 12), "ores_mining");
             foreach (var deposit in deposits) deposit.NetworkObject.Despawn();
             Destroy(spot.gameObject);
+        }
+
+        // The real way to get an ore into the hands: it lies on the floor and the host picks it up.
+        private IEnumerator Carry()
+        {
+            var player = NetworkManager.Singleton.LocalClient.PlayerObject.GetComponent<PlayerCarry>();
+            foreach (var (name, kg) in new[] { ("Meteoryt", 30f), ("Diament", 1f) })
+            {
+                var item = Drop(name, kg, Place + new Vector3(0, .4f, 0));
+                Look(Place + new Vector3(0, 1.6f, -4), Place + new Vector3(0, .6f, 4));
+                yield return new WaitForSeconds(.8f);
+                item.ServerInteract(NetworkManager.Singleton.LocalClientId);
+                Check(player.Held == item, name + " " + kg + " kg can be picked up");
+                yield return new WaitForSeconds(.5f);
+                yield return Snap("ores_carry_" + kg + "kg");
+                item.ServerConsume();
+                yield return null;
+                Check(!player.Holding, "the hands are free again");
+            }
+        }
+
+        // The longest name and the Polish letters, on the real panel.
+        private IEnumerator Labels()
+        {
+            foreach (string name in new[] { "Czarny diament", "Żelazo" })
+            {
+                var item = Drop(name, 5, Place + new Vector3(0, .4f, 0));
+                yield return new WaitForSeconds(.4f);
+                Look(Place + new Vector3(0, 1.3f, -2), item.transform.position);
+                yield return new WaitForSeconds(.4f);
+                CheckHologram(name);
+                yield return Snap("ores_label_" + item.OreTypeId);
+                item.ServerConsume();
+                yield return null;
+            }
+        }
+
+        private static void CheckTitles()
+        {
+            var title = FindFirstObjectByType<OreHologram>().GetComponentInChildren<TMPro.TextMeshPro>();
+            float width = title.rectTransform.rect.width;
+            string before = title.text;
+            foreach (var type in OreCatalog.Main.types)
+            {
+                title.text = OreHologram.TitleOf(type);
+                title.ForceMeshUpdate(true);
+                float needed = title.textBounds.size.x;
+                bool letters = title.font.HasCharacters(type.name, out uint[] missing, true, true);
+                if (needed > width + .001f || needed < .3f || !letters)
+                    Check(false, "title " + type.name + ": width " + needed + " of " + width + ", letters " + letters);
+            }
+            title.text = before;
+            Check(true, "all 25 titles measured");
+        }
+
+        private static void CheckHologram(string name)
+        {
+            var hologram = FindFirstObjectByType<OreHologram>();
+            bool visible = hologram && hologram.transform.localScale.x > .1f;
+            if (name == null) Check(!visible, "no hologram through a whole shell");
+            else Check(visible && hologram.GetComponentsInChildren<TMPro.TMP_Text>().Any(text => text.text.StartsWith(name)),
+                "hologram shows " + name);
+        }
+
+        // PlayerLook puts the camera back in every Update. This runs before all other LateUpdates,
+        // so the hologram and the hands follow the borrowed camera.
+        [DefaultExecutionOrder(-1000)]
+        private sealed class Eye : MonoBehaviour
+        {
+            public Vector3 from, at;
+
+            private void LateUpdate() => transform.SetPositionAndRotation(from, Quaternion.LookRotation(at - from));
+        }
+
+        private static void Look(Vector3 from, Vector3 at)
+        {
+            var main = Camera.main;
+            if (!main.TryGetComponent<Eye>(out var eye)) eye = main.gameObject.AddComponent<Eye>();
+            eye.from = from;
+            eye.at = at;
+        }
+
+        // What the player sees.
+        private static IEnumerator Snap(string name)
+        {
+            yield return new WaitForEndOfFrame();
+            Save(Camera.main, name);
         }
 
         private static void Shoot(Vector3 from, Vector3 at, string name)
@@ -201,16 +291,22 @@ namespace MineYourBusiness.Player.Fakes
             camera.fieldOfView = 50;
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color(.10f, .11f, .13f);
+            Save(camera, name);
+            Destroy(camera.gameObject);
+        }
+
+        private static void Save(Camera camera, string name)
+        {
             var target = new RenderTexture(1280, 800, 24);
             camera.targetTexture = target;
             camera.Render();
+            camera.targetTexture = null;
             RenderTexture.active = target;
             var picture = new Texture2D(1280, 800, TextureFormat.RGB24, false);
             picture.ReadPixels(new Rect(0, 0, 1280, 800), 0, 0);
             RenderTexture.active = null;
             File.WriteAllBytes(Path.Combine(Folder, name + ".png"), picture.EncodeToPNG());
             Destroy(picture);
-            Destroy(camera.gameObject);
             target.Release();
         }
     }
