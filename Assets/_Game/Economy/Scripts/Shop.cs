@@ -15,6 +15,9 @@ namespace MineYourBusiness.Economy
         [SerializeField] private Transform[] shelfSpots, counterSpots;
         [SerializeField] private TMP_Text[] priceTags;
         [SerializeField] private TMP_Text register, speech;
+        [SerializeField] private GameObject speechBubble;
+        [SerializeField] private Transform speechPanel, speechFrame;
+        [SerializeField] private Color amountColor, alarmColor;
 
         private readonly NetworkVariable<int> cash = new();
         private readonly NetworkVariable<int> total = new();       // unpaid goods on the counter
@@ -31,9 +34,9 @@ namespace MineYourBusiness.Economy
             for (int i = 0; i < priceTags.Length; i++)
             {
                 var offer = OfferAt(i);
-                priceTags[i].text = offer.name + "\n$" + offer.price;
+                priceTags[i].text = offer.name + "\n" + Money(offer.price, amountColor);
             }
-            speech.text = "";
+            speechBubble.SetActive(false);
             cash.OnValueChanged += Changed;
             total.OnValueChanged += Changed;
             if (IsServer)
@@ -61,7 +64,10 @@ namespace MineYourBusiness.Economy
         // Delivered ore counts towards the quota and fills the crew's purse by the same amount.
         private void Earn(OreDeliveredInfo info) => cash.Value += Mathf.Max(0, info.Value);
         private void Changed(int before, int now) =>
-            register.text = "Total: $" + total.Value + "\nCrew cash: $" + cash.Value;
+            register.text = "Total " + Money(total.Value, total.Value > cash.Value ? alarmColor : amountColor) +
+                "\nCrew cash " + Money(cash.Value, amountColor);
+        private static string Money(int amount, Color color) =>
+            "<color=#" + ColorUtility.ToHtmlStringRGB(color) + ">$" + amount + "</color>";
 
         private static bool Alive(IGoods goods) => goods is NetworkBehaviour item && item && item.IsSpawned;
 
@@ -70,7 +76,7 @@ namespace MineYourBusiness.Economy
             if (speechUntil > 0 && Time.time > speechUntil)
             {
                 speechUntil = 0;
-                speech.text = "";
+                speechBubble.SetActive(false);
             }
             if (!IsSpawned || !IsServer) return;
             TickShelves();
@@ -176,10 +182,17 @@ namespace MineYourBusiness.Economy
             {
                 Line.Next => "Anything else?",
                 Line.Thanks => "Thanks. No refunds.",
-                Line.TooPoor => "Not enough cash. Back to the mine.",
+                Line.TooPoor => "Not enough cash.\nBack to the mine.",
                 Line.Thief => "Hey! Pay first!",
                 _ => "Grab something off the shelf and put it on the counter."
             };
+            speechBubble.SetActive(true);
+            // Fit the panel to the line. Its bottom edge stays on the tail.
+            var size = speech.GetPreferredValues(speech.text, speech.rectTransform.rect.width, 0);
+            speechPanel.localScale = new Vector3(size.x + .14f, size.y + .09f, speechPanel.localScale.z);
+            speechFrame.localScale = speechPanel.localScale + new Vector3(.02f, .02f, 0);
+            foreach (var part in new[] { speechPanel, speechFrame, speech.transform })
+                part.localPosition = new Vector3(0, speechPanel.localScale.y / 2, part.localPosition.z);
             speechUntil = Time.time + 3.5f;
         }
     }

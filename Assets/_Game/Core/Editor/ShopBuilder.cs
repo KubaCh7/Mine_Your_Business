@@ -21,7 +21,13 @@ namespace MineYourBusiness.Core.EditorTools
         private const string Root = "Assets/_Game/Economy/", Models = "Assets/_Game/World/Models/";
         private const string GoodsPath = "Assets/_Game/Player/Prefabs/NoiseLure.prefab";
         private const string ScenePath = "Assets/_Game/Scenes/Test_Kuba.unity";
-        private static Material wood, dark, steel, paint, floor;
+        // The game's shared screen palette: Ice for price plates and the speech bubble, Amber for the
+        // register. All panel colours are here, so another style is one edit and one rebuild.
+        private static readonly Color IceBack = Hex(0x11161B), IceFrame = Hex(0x6C8090), IceText = Hex(0xC4D6E6),
+            AmberBack = Hex(0x0B0704), AmberDark = Hex(0x2A1708), AmberDim = Hex(0x8A5520), AmberAmount = Hex(0xFFA83C),
+            AmberBright = Hex(0xFFE2B0), Alarm = Hex(0xFF5030),
+            SignColor = new(.12f, .36f, .30f), SignTextColor = new(1f, .95f, .82f), LampColor = new(1f, .84f, .60f);
+        private static Material wood, dark, steel, paint, floor, metal, lamp, ice, iceFrame, amber, amberDark, amberFrame;
 
         [MenuItem("Mine Your Business/Build shop (prefabs and Test_Kuba)")]
         public static void Build()
@@ -32,7 +38,14 @@ namespace MineYourBusiness.Core.EditorTools
             wood = Paint("ShopWood", new Color(.50f, .31f, .16f));
             dark = Paint("ShopDarkWood", new Color(.27f, .16f, .09f));
             steel = Paint("ShopSteel", new Color(.23f, .26f, .29f));
-            paint = Paint("ShopPaint", new Color(.12f, .36f, .30f));
+            paint = Paint("ShopPaint", SignColor);
+            ice = Paint("ShopIceBack", IceBack);
+            iceFrame = Paint("ShopIceFrame", IceFrame);
+            amber = Paint("ShopAmberBack", AmberBack);
+            amberDark = Paint("ShopAmberDark", AmberDark);
+            amberFrame = Paint("ShopAmberFrame", AmberDim);
+            metal = Paint("ShopMetal", new Color(.55f, .58f, .60f));
+            lamp = Paint("ShopLamp", LampColor, 1.6f);
             floor = Paint("ShopTestFloor", new Color(.33f, .31f, .29f));
 
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -70,7 +83,9 @@ namespace MineYourBusiness.Core.EditorTools
             root.AddComponent<NetworkObject>();
             var shop = root.AddComponent<Shop>();
 
-            // Shelves on the left: two boards, six goods each. The front edge carries the price tags.
+            // Shelves on the left: two boards, six goods each. Goods stand at the front edge, right
+            // above their own price plate, so the pair also reads from the side.
+            const float edge = -.2f, step = .47f;
             var shelf = Child(root.transform, "Shelf", new Vector3(-1.5f, 0, 1.2f));
             Frame(shelf, 3f, 1.95f);
             var shelfSpots = new Transform[12];
@@ -79,17 +94,27 @@ namespace MineYourBusiness.Core.EditorTools
             {
                 float top = row == 0 ? 1.45f : .95f;
                 Cube(shelf, "Board", new Vector3(0, top - .025f, 0), new Vector3(2.9f, .05f, .4f), wood);
-                Cube(shelf, "Tag rail", new Vector3(0, top - .075f, -.205f), new Vector3(2.9f, .15f, .012f), dark, false);
+                Cube(shelf, "Tag rail", new Vector3(0, top - .085f, -.205f), new Vector3(2.9f, .17f, .012f), dark, false);
+                Cube(shelf, "Lamp", new Vector3(0, top - .06f, -.17f), new Vector3(2.8f, .02f, .03f), lamp, false);
                 for (int i = 0; i < 6; i++)
                 {
-                    float x = .47f * (i - 2.5f);
-                    shelfSpots[row * 6 + i] = Child(shelf, "Spot", new Vector3(x, top, 0));
-                    tags[row * 6 + i] = Text(shelf, "Price", new Vector3(x, top - .075f, -.215f), new Vector2(.45f, .15f), .55f);
+                    float x = step * (i - 2.5f);
+                    float radius = Radius(settings.offers[(row * 6 + i) % settings.offers.Length].itemId);
+                    shelfSpots[row * 6 + i] = Child(shelf, "Spot", new Vector3(x, top, edge + radius + .01f));
+                    Cube(shelf, "Price frame", new Vector3(x, top - .085f, -.213f), new Vector3(.416f, .162f, .006f), iceFrame, false);
+                    Cube(shelf, "Price plate", new Vector3(x, top - .085f, -.216f), new Vector3(.404f, .15f, .006f), ice, false);
+                    var tag = Text(shelf, "Price", new Vector3(x, top - .085f, -.223f), new Vector2(.4f, .15f), .6f);
+                    tag.color = IceText;
+                    tag.fontStyle = FontStyles.Bold | FontStyles.UpperCase;
+                    tags[row * 6 + i] = tag;
+                    // Not solid: a collider here would block the aim at the goods behind it.
+                    if (i > 0) Cube(shelf, "Divider", new Vector3(x - step / 2, top + .035f, 0), new Vector3(.014f, .07f, .4f), iceFrame, false);
                 }
             }
             Cube(shelf, "Board", new Vector3(0, .425f, 0), new Vector3(2.9f, .05f, .4f), wood);
             Prop(shelf, "Mining/Crate", new Vector3(-.8f, .45f, 0), 180, .45f);
             Prop(shelf, "Bar/BeerCrate", new Vector3(.8f, .45f, 0), 180, .45f);
+            Lamp(shelf, new Vector3(.3f, 1.3f, -1f));
 
             // One interactive group: counter, register and cashier.
             var checkout = Child(root.transform, "Checkout", new Vector3(1.9f, 0, .2f));
@@ -99,25 +124,32 @@ namespace MineYourBusiness.Core.EditorTools
             Cube(checkout, "Counter top", new Vector3(0, .97f, 0), new Vector3(2.42f, .06f, .74f), wood);
             Cube(checkout, "Kick board", new Vector3(0, .06f, -.32f), new Vector3(2.32f, .12f, .02f), dark, false);
             var counterSpots = new Transform[4];
-            for (int i = 0; i < 4; i++) counterSpots[i] = Child(checkout, "Counter spot", new Vector3(-.95f + .36f * i, 1f, -.12f));
-            Cube(checkout, "Register", new Vector3(.78f, 1.09f, .05f), new Vector3(.42f, .18f, .36f), steel);
-            Cube(checkout, "Register screen", new Vector3(.78f, 1.33f, .08f), new Vector3(.62f, .26f, .05f), dark);
-            var register = Text(checkout, "Register text", new Vector3(.78f, 1.33f, .05f), new Vector2(.6f, .24f), .55f);
-            register.color = new Color(1f, .78f, .35f);
-            Prop(checkout, "Items/MoneyStack", new Vector3(.45f, 1f, .18f), 160, .16f);
+            for (int i = 0; i < 4; i++) counterSpots[i] = Child(checkout, "Counter spot", new Vector3(-.5f + .36f * i, 1f, -.12f));
+            var register = Register(Child(checkout, "Register", new Vector3(-.9f, 1f, .1f)));
+            Prop(checkout, "Items/MoneyStack", new Vector3(.95f, 1f, .1f), 160, .16f);
 
-            var cashier = Child(checkout, "Cashier", new Vector3(0, 0, .85f));
+            // He stands on a step, so the prompt in the middle of the screen stays below his face.
+            Cube(checkout, "Step", new Vector3(0, .07f, .85f), new Vector3(1f, .14f, .7f), dark);
+            var cashier = Child(checkout, "Cashier", new Vector3(0, .14f, .85f));
             var capsule = cashier.gameObject.AddComponent<CapsuleCollider>();
             capsule.center = new Vector3(0, .9f, 0);
             capsule.height = 1.8f;
             capsule.radius = .3f;
             Cashier(cashier);
-            var speech = Text(checkout, "Speech", new Vector3(0, 2.03f, .7f), new Vector2(1.7f, .4f), 1.1f);
+            // The bubble shows only while he talks. Shop fits the panel to the line.
+            var bubble = Child(checkout, "Speech bubble", new Vector3(0, 1.99f, .7f));
+            var speechPanel = Cube(bubble, "Panel", new Vector3(0, .17f, 0), new Vector3(1.8f, .34f, .02f), ice, false);
+            var speechFrame = Cube(bubble, "Frame", new Vector3(0, .17f, .004f), new Vector3(1.82f, .36f, .02f), iceFrame, false);
+            Cube(bubble, "Tail", new Vector3(0, 0, .006f), new Vector3(.1f, .1f, .018f), iceFrame, false)
+                .localRotation = Quaternion.Euler(0, 0, 45);
+            var speech = Text(bubble, "Speech", new Vector3(0, .17f, -.016f), new Vector2(1.7f, .32f), .95f);
+            speech.color = IceText;
+            speech.fontStyle = FontStyles.UpperCase;
 
-            // Sign over the counter and a wall behind, so the shop reads from across the lobby.
+            // Sign over the shelves, clear of the speech bubble, and a wall behind, so the shop reads from across the lobby.
             Cube(root.transform, "Back wall", new Vector3(0, 1.45f, 1.62f), new Vector3(6.3f, 2.9f, .1f), dark);
-            Cube(root.transform, "Sign", new Vector3(0, 2.62f, 1.5f), new Vector3(2.4f, .46f, .08f), paint, false);
-            Text(root.transform, "Sign text", new Vector3(0, 2.62f, 1.45f), new Vector2(2.3f, .44f), 3f).text = "SHOP";
+            Cube(root.transform, "Sign", new Vector3(-1.5f, 2.62f, 1.5f), new Vector3(2.4f, .46f, .08f), paint, false);
+            Text(root.transform, "Sign text", new Vector3(-1.5f, 2.62f, 1.45f), new Vector2(2.3f, .44f), 3f).text = "SHOP";
 
             Set(shop, "settings", settings);
             Set(shop, "shelfSpots", shelfSpots);
@@ -125,6 +157,11 @@ namespace MineYourBusiness.Core.EditorTools
             Set(shop, "priceTags", tags);
             Set(shop, "register", register);
             Set(shop, "speech", speech);
+            Set(shop, "speechBubble", bubble.gameObject);
+            Set(shop, "speechPanel", speechPanel);
+            Set(shop, "speechFrame", speechFrame);
+            Set(shop, "amountColor", AmberAmount);
+            Set(shop, "alarmColor", Alarm);
             return Save(root, "Shop");
         }
 
@@ -140,11 +177,13 @@ namespace MineYourBusiness.Core.EditorTools
             for (int row = 0; row < 3; row++)
             {
                 Cube(root.transform, "Board", new Vector3(0, heights[row] - .025f, 0), new Vector3(3.3f, .05f, .4f), wood);
+                Cube(root.transform, "Lamp", new Vector3(0, heights[row] - .06f, -.17f), new Vector3(3.2f, .02f, .03f), lamp, false);
                 for (int i = 0; i < 8; i++)
                     spots[row * 8 + i] = Child(root.transform, "Spot", new Vector3(.4f * (i - 3.5f), heights[row], 0));
             }
             Cube(root.transform, "Sign", new Vector3(0, 2.12f, -.05f), new Vector3(1.9f, .34f, .06f), paint, false);
             Text(root.transform, "Sign text", new Vector3(0, 2.12f, -.09f), new Vector2(1.85f, .32f), 2f).text = "STORAGE";
+            Lamp(root.transform, new Vector3(0, 1.3f, -1f));
             Set(rack, "goodsPrefab", goods);
             Set(rack, "spots", spots);
             return Save(root, "StorageRack");
@@ -192,6 +231,50 @@ namespace MineYourBusiness.Core.EditorTools
         }
 
         // ---------- pieces ----------
+
+        // Half the depth of each item, so all of them line up with the front edge.
+        private static float Radius(int itemId) => itemId switch { 3 => .045f, 4 => .07f, 1 => .13f, 6 => .162f, _ => .087f };
+
+        // Till facing the customer: drawer, sloped keys, and the amount on a pole, high enough
+        // to stay clear of the hands at the bottom of the player's view.
+        private static TMP_Text Register(Transform parent)
+        {
+            Cube(parent, "Drawer box", new Vector3(0, .05f, 0), new Vector3(.44f, .1f, .42f), steel);
+            Cube(parent, "Drawer", new Vector3(0, .05f, -.214f), new Vector3(.39f, .07f, .012f), metal, false);
+            Cube(parent, "Drawer handle", new Vector3(0, .055f, -.226f), new Vector3(.12f, .016f, .014f), dark, false);
+            Cube(parent, "Body", new Vector3(0, .19f, .11f), new Vector3(.42f, .2f, .18f), steel);
+            Cube(parent, "Key bed", new Vector3(0, .115f, -.08f), new Vector3(.42f, .05f, .2f), steel);
+            var keys = Child(parent, "Keys", new Vector3(0, .175f, -.075f));
+            keys.localRotation = Quaternion.Euler(-28, 0, 0);
+            Cube(keys, "Key plate", Vector3.zero, new Vector3(.42f, .03f, .23f), steel);
+            for (int row = 0; row < 3; row++)
+                for (int i = 0; i < 5; i++)
+                    Cube(keys, "Key", new Vector3(.075f * (i - 2), .022f, .068f * (row - 1)),
+                        new Vector3(.055f, .022f, .048f), i == 4 ? amberFrame : metal, false);
+            Cube(parent, "Pole", new Vector3(0, .33f, .11f), new Vector3(.05f, .1f, .05f), metal, false);
+            Cube(parent, "Screen case", new Vector3(0, .54f, .115f), new Vector3(.64f, .35f, .05f), steel);
+            Cube(parent, "Screen frame", new Vector3(0, .54f, .088f), new Vector3(.6f, .31f, .006f), amberFrame, false);
+            Cube(parent, "Screen", new Vector3(0, .54f, .085f), new Vector3(.588f, .298f, .006f), amber, false);
+            Cube(parent, "Screen header", new Vector3(0, .656f, .083f), new Vector3(.588f, .066f, .006f), amberDark, false);
+            var header = Text(parent, "Header text", new Vector3(0, .656f, .078f), new Vector2(.57f, .06f), .42f);
+            header.text = "CHECKOUT";
+            header.color = AmberBright;
+            var text = Text(parent, "Register text", new Vector3(0, .507f, .078f), new Vector2(.57f, .22f), .6f);
+            text.color = AmberBright;
+            text.fontStyle = FontStyles.Bold | FontStyles.UpperCase;
+            return text;
+        }
+
+        // One small light without shadows per prefab. The strips under the boards only glow.
+        private static void Lamp(Transform parent, Vector3 position)
+        {
+            var light = Child(parent, "Light", position).gameObject.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = LampColor;
+            light.range = 3.5f;
+            light.intensity = 1.6f;
+            light.shadows = LightShadows.None;
+        }
 
         private static void Cashier(Transform parent)
         {
@@ -245,7 +328,7 @@ namespace MineYourBusiness.Core.EditorTools
             return child;
         }
 
-        private static void Cube(Transform parent, string name, Vector3 position, Vector3 size, Material material, bool solid = true)
+        private static Transform Cube(Transform parent, string name, Vector3 position, Vector3 size, Material material, bool solid = true)
         {
             var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
             cube.name = name;
@@ -254,6 +337,7 @@ namespace MineYourBusiness.Core.EditorTools
             cube.transform.localScale = size;
             cube.GetComponent<Renderer>().sharedMaterial = material;
             if (!solid) Object.DestroyImmediate(cube.GetComponent<Collider>());
+            return cube.transform;
         }
 
         // Decoration from the model pack, scaled so its largest side has the given size.
@@ -286,19 +370,28 @@ namespace MineYourBusiness.Core.EditorTools
             text.fontSize = fontSize;
             text.alignment = TextAlignmentOptions.Center;
             text.textWrappingMode = TextWrappingModes.Normal;
-            text.color = new Color(1f, .95f, .82f);
+            text.color = SignTextColor;
             return text;
         }
 
-        private static Material Paint(string name, Color color)
+        private static Material Paint(string name, Color color, float glow = 0)
         {
             string path = Root + "Materials/" + name + ".mat";
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (material) return material;
-            material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            if (!material)
+            {
+                material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                material.SetFloat("_Smoothness", .15f);
+                AssetDatabase.CreateAsset(material, path);
+            }
             material.SetColor("_BaseColor", color);
-            material.SetFloat("_Smoothness", .15f);
-            AssetDatabase.CreateAsset(material, path);
+            if (glow > 0)
+            {
+                material.EnableKeyword("_EMISSION");
+                material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                material.SetColor("_EmissionColor", color * glow);
+            }
+            EditorUtility.SetDirty(material);
             return material;
         }
 
@@ -331,6 +424,16 @@ namespace MineYourBusiness.Core.EditorTools
             for (int i = 0; i < values.Length; i++) list.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
             data.ApplyModifiedPropertiesWithoutUndo();
         }
+
+        private static void Set(Component target, string field, Color value)
+        {
+            var data = new SerializedObject(target);
+            Find(data, field).colorValue = value;
+            data.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static Color Hex(int rgb) =>
+            new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
 
         private static SerializedProperty Find(SerializedObject data, string field) =>
             data.FindProperty(field) ?? throw new System.ArgumentException("ShopBuilder: no field " + field);
