@@ -33,7 +33,9 @@ namespace CaveTest
         void Clear() { if (world) { world.gameObject.SetActive(false); Destroy(world.gameObject); world = null; } if (view != null) { view.Free(); view = null; } haze = 0; }
 
         // ---------- przejscia ----------
-        public void Faint(string why = null) { if (busy) return; Hub(); Note(why ?? "You passed out. The crew dragged you back.", 5); }
+        public void Faint(string why = null) { Respawn(why); }
+        /// Gracz budzi sie w lobby. W lobby przenosimy tylko jego (zamowiony pociag jedzie dalej), z jaskini wracamy cala scena
+        public void Respawn(string why = null) { if (busy) return; if (world) Hub(); else { menu = map = false; player.Teleport(Lobby.Spawn, -90); player.locked = false; } Note(why ?? "You passed out. The crew dragged you back.", 5); }
         /// Lup z jaskini razy mnoznik tej jaskini. Zwraca, ile naprawde wpadlo
         public int Earn(int n) { n = Mathf.RoundToInt(n * (world ? world.cave.spec.pay : 1)); cash += n; return n; }
         public void Note(string s, float t) { note = s; noteT = Time.time + t; }
@@ -86,6 +88,7 @@ namespace CaveTest
             float k = Screen.height / 900f; GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1)); float W = Screen.width / k, H = 900; var cream = new Color(.96f, .90f, .78f); var dim = new Color(.96f, .90f, .78f, .62f);
             if (title == null) { title = new GUIStyle(GUI.skin.label) { font = big, fontSize = 38, alignment = TextAnchor.MiddleCenter }; mid = new GUIStyle(title) { font = font, fontSize = 23 }; small = new GUIStyle(mid) { fontSize = 18, alignment = TextAnchor.UpperLeft, richText = true }; tiny = new GUIStyle(small) { fontSize = 15 }; }
             if (busy) { Loading(W, H, cream, dim); return; } if (!world && (lobby.screens.Gui(W, H) || lobby.lift && lobby.lift.Gui(W, H))) return; if (fade > .003f) Box(new Rect(0, 0, W, H), new Color(0, 0, 0, fade));
+            if (lobby.body && lobby.body.lids.Draw(W, H)) return;
             if (map && view != null) { view.Draw(W, H, font, big); return; }
             Box(new Rect(W / 2 - 1.5f, H / 2 - 1.5f, 3, 3), new Color(1, 1, 1, .6f)); if (hint != null && !menu) { float w = mid.CalcSize(new GUIContent(hint)).x + 44; Box(new Rect(W / 2 - w / 2, H - 214, w, 44), new Color(.05f, .04f, .035f, .78f)); Txt(new Rect(W / 2 - w / 2, H - 214, w, 44), hint, mid, cream); } if (Time.time < noteT) Txt(new Rect(0, H - 290, W, 50), note, mid, cream);
             string st = train.Status; if (st != null && !menu) Txt(new Rect(0, 58, W, 40), st, mid, new Color(1, .80f, .46f)); if (!world) { Txt(new Rect(26, 22, 700, 90), "<b>SHAFT 09</b>\nWASD walk   Shift run   Space jump   F lamp   E use, pick up", small, dim); return; }

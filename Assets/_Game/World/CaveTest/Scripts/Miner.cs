@@ -30,7 +30,7 @@ namespace CaveTest
         public CharacterCustomizer look; public SkinnedMeshRenderer[] parts;
         readonly SortedDictionary<string, Color> tints = new SortedDictionary<string, Color>(StringComparer.Ordinal);
         readonly Dictionary<string, int> index = new Dictionary<string, int>();
-        PlayableGraph graph; AnimationMixerPlayable mixer; AnimationClipPlayable[] clips; float[] weight; List<Material> owned = new List<Material>(); int current = -1; bool once, limp; Animator puppet; Transform[] bones; Quaternion[] lay; Vector3 layHips; float wake = 1; public MinerPose pose;
+        PlayableGraph graph; AnimationMixerPlayable mixer; AnimationClipPlayable[] clips; float[] weight; List<Material> owned = new List<Material>(); int current = -1; bool once, limp; Animator puppet; Transform[] bones; Quaternion[] lay; Vector3 layHips; bool local; float wake = 1; public MinerPose pose;
         static GameObject prefab;
 
         public bool BigHead { get; private set; }
@@ -107,33 +107,37 @@ namespace CaveTest
             float sum = 0; for (int i = 0; i < weight.Length; i++) { weight[i] = Mathf.MoveTowards(weight[i], i == current ? 1 : 0, Time.deltaTime * Fade); sum += weight[i]; }
             for (int i = 0; i < weight.Length; i++) mixer.SetInputWeight(i, sum > 0 ? weight[i] / sum : 0);
         }
+        /// Miejsce w cyklu krokow (0-1) dla chodu i biegu; false, gdy postac nie idzie
+        public bool Step(out float at) { at = 0; int i; if (limp || current < 0 || !(index.TryGetValue("Walk", out i) && i == current || index.TryGetValue("Run", out i) && i == current)) return false; at = Mathf.Repeat((float)(clips[i].GetTime() / clips[i].GetAnimationClip().length), 1); return true; }
         float Weight(string clip) { int i; return index.TryGetValue(clip, out i) ? weight[i] : 0; }
         /// Po animacji: poprawki pozy, a zaraz po upadku plynne przejscie z miejsca, w ktorym lezalo cialo
         void LateUpdate()
         {
-            if (limp) return; pose.keep = Mathf.Clamp01(1 - Weight("Mine") - Weight("Drink") - Weight("Cheer") - Weight("Death")); pose.Apply(Time.deltaTime); if (wake >= 1) return;
-            float k = wake * wake * (3 - 2 * wake); var now = new Quaternion[bones.Length]; for (int i = 0; i < now.Length; i++) now[i] = bones[i].rotation; pose.hips.position = Vector3.Lerp(layHips, pose.hips.position, k); for (int i = 0; i < now.Length; i++) bones[i].rotation = Quaternion.Slerp(lay[i], now[i], k); wake = Mathf.MoveTowards(wake, 1, Time.deltaTime / Rise);
+            if (limp) return; pose.gait = current; pose.keep = Mathf.Clamp01(1 - Weight("Mine") - Weight("Drink") - Weight("Cheer") - Weight("Death")); pose.Apply(Time.deltaTime); if (wake >= 1) return;
+            // ulozenie lezacego ciala trzymamy wzgledem gracza, bo moze on juz isc
+            if (!local) { local = true; var inv = Quaternion.Inverse(transform.rotation); for (int i = 0; i < lay.Length; i++) lay[i] = inv * lay[i]; layHips = transform.InverseTransformPoint(layHips); }
+            float k = wake * wake * (3 - 2 * wake); var now = new Quaternion[bones.Length]; for (int i = 0; i < now.Length; i++) now[i] = bones[i].rotation; pose.hips.position = Vector3.Lerp(transform.TransformPoint(layHips), pose.hips.position, k); for (int i = 0; i < now.Length; i++) bones[i].rotation = Quaternion.Slerp(transform.rotation * lay[i], now[i], k); wake = Mathf.MoveTowards(wake, 1, Time.deltaTime / Rise);
         }
-        public const float Rise = .95f;
+        const float Rise = .35f;
         /// true = cialem rusza fizyka (Ragdoll), false = wraca animacja
         public void Limp(bool on)
         {
             if (on == limp) return; limp = on; puppet.enabled = !on; if (on) { wake = 1; return; }
-            bones = pose.hips.GetComponentsInChildren<Transform>(true); lay = Array.ConvertAll(bones, b => b.rotation); layHips = pose.hips.position; wake = 0;
+            bones = pose.hips.GetComponentsInChildren<Transform>(true); lay = Array.ConvertAll(bones, b => b.rotation); layHips = pose.hips.position; local = false; wake = 0;
         }
         /// Od razu do zwyklej pozy, np. po przeniesieniu gracza
         public void Snap() { wake = 1; }
         void OnDestroy() { if (graph.IsValid()) graph.Destroy(); foreach (var m in owned) Destroy(m); }
     }
 
-    /// Cialo gracza widziane z jego oczu. Glowa jest ukryta, bo w niej siedzi kamera; widac ja w lustrze i po upadku z wysoka.
+    /// Cialo gracza widziane z jego oczu. Glowa jest ukryta, bo w niej siedzi kamera; widac ja tylko w lustrze.
     [DefaultExecutionOrder(-60)]
     public class MinerBody : MonoBehaviour
     {
-        const float Back = -.24f; public Miner miner; public Ragdoll rag; Player player; bool shown = true, face, air, dead; float t, rising = -1, speed; Vector3 start, eye; Quaternion eyeTurn; SkinnedMeshRenderer[] heads;
+        const float Back = -.24f; public Miner miner; public Ragdoll rag; Player player; public readonly Eyelids lids = new Eyelids(); bool shown = true, air, dead; float t, free = -1, rising = -1, after = -1, wait, speed; string why; Vector3 start, eye; Vector2 look; Quaternion view; SkinnedMeshRenderer[] heads;
         static readonly string[] Head = { "Body_Head", "Eyes_", "Mouth_", "Hair_", "Beard_", "Hat_", "Eyewear_", "Neck_Scarf" };
         /// Lezy albo wstaje
-        public bool Down { get { return rag != null || rising >= 0; } }
+        public bool Down { get { return rag != null; } }
 
         public static MinerBody Create(Player p)
         {
@@ -144,15 +148,14 @@ namespace CaveTest
         }
         void OnDestroy() { Inp.down = false; }
         void Show(bool on) { if (on == shown) return; shown = on; foreach (var r in miner.parts) r.enabled = on; }
-        void Face(bool on) { if (on == face) return; face = on; foreach (var r in heads) r.forceRenderingOff = !on; }
         /// Lustro prosi o cala postac, a zaraz potem oddaje ukryte czesci
-        public void Whole(bool on) { foreach (var r in miner.parts) r.enabled = on || shown; foreach (var r in heads) r.forceRenderingOff = !on && !face; }
+        public void Whole(bool on) { foreach (var r in miner.parts) r.enabled = on || shown; foreach (var r in heads) r.forceRenderingOff = !on; }
 
         void LateUpdate()
         {
-            float dt = Time.deltaTime; if (rag != null) { Lie(dt); return; } if (rising >= 0) { GetUp(dt); return; }
+            float dt = Time.deltaTime; lids.Tick(dt); if (rag != null) { Lie(dt); return; } if (after >= 0) Settle(dt);
             // cialo widac tylko wtedy, gdy kamera naprawde jest w glowie i patrzy tam, gdzie gracz (nie w menu, nie w locie)
-            var c = player.cam.transform; Show(!player.fly && !player.swimming && (c.localPosition - new Vector3(0, 1.62f, 0)).sqrMagnitude < .1f && Vector3.Dot(c.right, transform.right) > .8f); Jump(dt);
+            var c = player.cam.transform; Show(after >= 0 || !player.fly && !player.swimming && (c.localPosition - new Vector3(0, 1.62f, 0)).sqrMagnitude < .1f && Vector3.Dot(c.right, transform.right) > .8f); Jump(dt);
             var life = player.game.lobby ? player.game.lobby.life : null; var v = player.cc.velocity; v.y = 0; float s = speed = player.locked || player.transform.parent && !player.Grounded ? 0 : v.magnitude;
             if (player.Climbing) miner.Play("Walk", .8f); else if (life && life.hand) miner.Play("Carry", s > .3f ? 1.3f : .6f); else if (s > 5.6f) miner.Play("Run", s / 6); else if (s > .4f) miner.Play("Walk", Mathf.Max(.7f, s / 2.6f)); else miner.Play("Idle");
         }
@@ -166,35 +169,78 @@ namespace CaveTest
             float q = now ? 0 : player.Squash * (speed > 2 ? .55f : 1); p.crouch = Mathf.Clamp01(q * 1.7f - .7f); p.land = Mathf.Clamp01(q * 1.8f) * (1 - p.crouch);
         }
 
-        // ---------- upadek z wysoka ----------
+        // ---------- upadek, potracenie i smierc ----------
         /// Zamienia gracza w bezwladne cialo. false = teraz sie nie da (np. w pociagu)
-        public bool Crash(Vector3 push, bool faint)
+        public bool Crash(Vector3 push, bool faint) { return Fall(Vector3.ClampMagnitude(push * 1.15f, 7) + Vector3.down * 2, faint, null); }
+        /// Uderzenie pociagu, zawsze smiertelne. velocity = predkosc, z jaka odlatuje cialo (m/s, w swiecie), text = napis po przebudzeniu. false = gracz lezy, siedzi w wagonie albo jest zablokowany
+        public bool Struck(Vector3 velocity, string text) { if (player.fly || !Fall(Vector3.ClampMagnitude(velocity, 18), true, text)) return false; player.health = 0; player.shake = 1; return true; }
+        bool Fall(Vector3 speed, bool kill, string text)
         {
-            if (Down || !miner || player.transform.parent || player.locked) return false; dead = faint; t = 0; start = player.transform.position; var c = player.cam.transform; eye = c.position; eyeTurn = c.rotation; player.locked = Inp.down = true; player.cc.enabled = false; Show(true);
-            var p = miner.pose; p.rise = p.tuck = p.fall = p.land = p.crouch = 0; rag = new Ragdoll(miner, Vector3.ClampMagnitude(push * 1.15f, 7) + Vector3.down * 2, transform.right * UnityEngine.Random.Range(1.2f, 2.2f) + transform.up * UnityEngine.Random.Range(-1.5f, 1.5f)); return true;
+            if (Down || !miner || player.transform.parent || player.locked || player.game.busy) return false; dead = kill; why = text; t = 0; free = rising = after = -1; player.Loosen(); start = player.transform.position; var c = player.cam.transform; eye = c.position; view = c.rotation; look = Vector2.zero; player.locked = Inp.down = true; player.autoJump = false; player.cc.enabled = false; Show(true); lids.Clear();
+            var p = miner.pose; p.rise = p.tuck = p.fall = p.land = p.crouch = 0; rag = new Ragdoll(miner, speed, transform.right * UnityEngine.Random.Range(1.2f, 2.2f) + transform.up * UnityEngine.Random.Range(-1.5f, 1.5f)); return true;
         }
-        /// Ktos inny przeniosl albo odblokowal gracza (omdlenie, powrot do lobby): bez wstawania
+        /// Ktos inny przeniosl albo odblokowal gracza (powrot do lobby): bez wstawania
         bool Taken { get { return !player.locked || player.game.busy || (player.transform.position - start).sqrMagnitude > .01f; } }
-        void Cancel() { if (rag != null) rag.End(); rag = null; rising = -1; miner.Snap(); miner.pose.crouch = 0; Inp.down = false; player.cc.enabled = true; Face(false); if (!player.game.busy) player.locked = false; }
+        void Cancel() { if (rag != null) rag.End(); rag = null; free = rising = after = -1; miner.Snap(); Inp.down = false; player.cc.enabled = true; if (!player.game.busy) player.locked = false; }
+
+        // Czasy: Limp = sama bezwladnosc, Flop = rzucanie sie na lezaco, Rise = powrot sily i wstawanie, Blend = przejscie do zwyklego chodu
+        const float Limp = .8f, Flop = 1.4f, Rise = 2.1f, Blend = .35f;
+        /// To, od czego odbija sie cialo i kamera (bez gracza i drobiazgow)
+        public const int Solid = ~((1 << 2) | (1 << Loose.Small) | (1 << Loose.Man));
+        /// 0 = bezwladny, 1 = pelna sila. Do napisow i testow
+        public float Power { get { return rising < 0 ? 0 : Ease(rising / 1.2f); } }
+        static float Ease(float x) { x = Mathf.Clamp01(x); return x * x * (3 - 2 * x); }
+        /// Kierunek do przodu, nawet gdy ktos lezy na plecach i patrzy w gore
+        static Vector3 Ahead(Quaternion q) { var f = q * Vector3.forward; if (Mathf.Abs(f.y) > .7f) f = q * Vector3.up * (f.y < 0 ? 1 : -1); f.y = 0; return f.sqrMagnitude > 1e-4f ? f.normalized : Vector3.forward; }
+        Vector3 Want() { var m = Vector2.ClampMagnitude(Inp.LieMove + player.auto, 1); if (rising >= 0) return player.Facing * new Vector3(m.x, 0, m.y); var f = Ahead(view); return f * m.y + Vector3.Cross(Vector3.up, f) * m.x; }
+
+        void FixedUpdate() { if (rag != null && rising >= 0 && !dead) rag.Drive(Power, Ease((rising - .8f) / 1.2f), player.Facing, Want() * (2.2f * Power)); }
         void Lie(float dt)
         {
-            if (Taken) { Cancel(); return; } t += dt; Vector3 at, to; View(rag.Hips.position, out at, out to); float k = Mathf.Clamp01(t / .5f); Place(at, to, k * k * (3 - 2 * k));
-            if (dead && t > 2.4f) { Cancel(); player.game.Faint(); return; } if (dead || t < 1.7f || rag.Speed > .4f && t < 4.2f) return;
-            // miejsce do stania: ziemia pod biodrami, o ile gracz sie tam zmiesci
-            var h = rag.Hips.position; int mask = ~((1 << 2) | (1 << Loose.Small) | (1 << Loose.Man)); RaycastHit hit; var p = start; if (Physics.SphereCast(h + Vector3.up * .45f, .2f, Vector3.down, out hit, 4, mask, QueryTriggerInteraction.Ignore)) { var g = new Vector3(h.x, hit.point.y + .06f, h.z); if (!Physics.CheckCapsule(g + Vector3.up * .5f, g + Vector3.up * 1.45f, .3f, mask, QueryTriggerInteraction.Ignore)) p = g; } else if (h.y < start.y - 2) p = h;
-            rag.End(); rag = null; player.Carry(p, 0); start = player.transform.position; rising = 0; var c = player.cam.transform; eye = c.position; eyeTurn = c.rotation;
+            if (Taken) { Cancel(); return; } t += dt; var h = rag.Hips.position; var g = player.game; bool lost = !g.world && g.lobby.Lost(h) || h.y < start.y - 90;
+            if (dead) { lids.Dying(t); Look(dt); if (t > Eyelids.Dead) Die(); return; }
+            if (lost) { dead = true; why = why ?? "That was close. Mind the gap."; t = 1.2f; return; }
+            // w wodzie cialo wyplywa od razu, plywac mozna bez wstawania
+            if (h.y + .3f < g.WaterY) { Vector3 swim = h - Vector3.up * .7f, floor; if (Fits(h, out floor) && floor.y > swim.y) swim = floor; Stand(swim); return; }
+            float y; bool near = rag.Ground(.75f, out y); if (free < 0) { if (t > Limp && near && (rag.Hips.linearVelocity.magnitude < 2.5f || t > 2.6f) || t > 7) free = 0; } else { free += dt; Struggle(dt, near); }
+            if (rising < 0 && free > Flop && (near && rag.Hips.linearVelocity.magnitude < 2.2f || free > 3.2f)) { rising = 0; player.Face(Ahead(rag.HeadTurn)); }
+            if (rising >= 0) { rising += dt; player.Aim(Inp.LieLook); } Look(dt); if (rising > Rise && rag.Upright > .9f && rag.Ground(1.1f, out y) || rising > 4.2f) Stand(Spot());
         }
-        void GetUp(float dt)
+        /// Lezacy gracz przepycha sie klawiszami i podskakuje calym cialem
+        void Struggle(float dt, bool near)
         {
-            if (Taken) { Cancel(); return; } rising += dt; miner.Play("Idle"); float k = Mathf.Clamp01(rising / (Miner.Rise + .1f)), e = k * k * (3 - 2 * k); miner.pose.crouch = Mathf.Sin(k * Mathf.PI) * .9f; var c = player.cam.transform; c.position = Vector3.Lerp(eye, player.transform.position + Vector3.up * 1.62f, e); c.rotation = Quaternion.Slerp(eyeTurn, player.transform.rotation, e); Hide(); if (k < 1) return;
-            rising = -1; miner.pose.crouch = 0; Face(false); Inp.down = false; player.locked = false; player.Settle();
+            wait -= dt; bool hop = Inp.LieJump || player.autoJump; player.autoJump = false; if (!near || wait > 0) return; var d = Want(); var roll = Vector3.Cross(Vector3.up, d) * 2.5f;
+            if (hop) { rag.Throw(Vector3.up * 3.4f + d * 1.5f, roll); wait = .9f; if (rising >= 0) rising = Mathf.Max(0, rising - .7f); } else if (rising < 0 && d.sqrMagnitude > .04f) { rag.Throw(d * 1.5f + Vector3.up * .9f, roll); wait = .5f; }
         }
-        /// Kamera cofa sie za cialo i omija sciany
-        void View(Vector3 body, out Vector3 at, out Vector3 to)
+        void Die() { Cancel(); player.game.Respawn(why); lids.Wake(); }
+
+        /// Miejsce do stania: ziemia pod biodrami, a gdy tam ciasno, najblizsze wolne miejsce obok
+        Vector3 Spot()
         {
-            to = body + Vector3.up * .25f; var d = -transform.forward * 2.7f + Vector3.up * 1.5f + transform.right * .5f; RaycastHit h; float l = d.magnitude; if (Physics.SphereCast(to, .18f, d / l, out h, l, ~((1 << 2) | (1 << Loose.Small) | (1 << Loose.Man)), QueryTriggerInteraction.Ignore)) l = Mathf.Max(.5f, h.distance); at = to + d.normalized * l;
+            var h = rag.Hips.position + player.Facing * new Vector3(0, 0, -Back); Vector3 p; if (Fits(h, out p)) return p; for (int r = 1; r <= 4; r++) for (int i = 0; i < 8; i++) if (Fits(h + Quaternion.Euler(0, i * 45, 0) * Vector3.forward * (r * .35f), out p)) return p; return start;
         }
-        void Place(Vector3 at, Vector3 to, float k) { var c = player.cam.transform; c.position = Vector3.Lerp(eye, at, k); c.rotation = Quaternion.Slerp(eyeTurn, Quaternion.LookRotation(to - c.position), k); Hide(); }
-        void Hide() { Face((player.cam.transform.position - miner.pose.head.position).sqrMagnitude > .55f * .55f); }
+        static bool Fits(Vector3 h, out Vector3 p)
+        {
+            RaycastHit hit; p = h; if (!Physics.SphereCast(h + Vector3.up * .3f, .2f, Vector3.down, out hit, 4, Solid, QueryTriggerInteraction.Ignore)) return false; p.y = hit.point.y + .06f; return !Physics.CheckCapsule(p + Vector3.up * .5f, p + Vector3.up * 1.45f, .3f, Solid, QueryTriggerInteraction.Ignore);
+        }
+        /// Koniec bezwladnosci: gracz znow chodzi, na poczatku wolno, a cialo i kamera w chwile dochodza do zwyklej pozy
+        void Stand(Vector3 p)
+        {
+            if (rising < 0) player.Face(Ahead(rag.HeadTurn)); eye = player.cam.transform.position - p; view = player.cam.transform.rotation; rag.End(); rag = null; free = rising = -1; Inp.down = false; player.Carry(p, 0); player.locked = false; player.Settle(); player.legs = .3f; after = 0; Settle(0);
+        }
+
+        // ---------- oczy lezacego ----------
+        /// Kamera siedzi w glowie bezwladnego ciala i obraca sie razem z nia. Gdy wraca sila, wzrok wraca pod kontrole myszy
+        void Look(float dt)
+        {
+            if (rising < 0) { var l = Inp.LieLook; look = new Vector2(Mathf.Clamp(look.x + l.x, -55, 55), Mathf.Clamp(look.y - l.y, -45, 45)); } else look = Vector2.MoveTowards(look, Vector2.zero, dt * 60);
+            var head = miner.pose.head.position; var turn = rag.HeadTurn; view = Quaternion.Slerp(view, turn * Quaternion.Euler(look.y, look.x, 0), 1 - Mathf.Exp(-dt * (t < .4f ? 9 : 15))); var c = player.cam.transform; c.rotation = Quaternion.Slerp(view, player.Sight, rising < 0 ? 0 : Ease((rising - .6f) / 1.3f));
+            // oko jest przed srodkiem glowy, ale nigdy za sciana ani pod ziemia
+            var mid = head + turn * new Vector3(0, .2f, 0); var at = turn * new Vector3(0, .06f, .13f); float d = at.magnitude; RaycastHit hit; if (Physics.SphereCast(mid, .08f, at / d, out hit, d, Solid, QueryTriggerInteraction.Ignore)) d = hit.distance; c.position = Vector3.Lerp(eye, mid + at.normalized * d, Ease(t / .25f));
+        }
+        void Settle(float dt)
+        {
+            after += dt; float k = Ease(after / Blend); if (after >= Blend || player.locked || player.fly) { after = -1; return; } var c = player.cam.transform; c.position = Vector3.Lerp(player.transform.position + eye, c.position, k); c.rotation = Quaternion.Slerp(view, c.rotation, k);
+        }
     }
 }

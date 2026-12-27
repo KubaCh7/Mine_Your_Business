@@ -14,6 +14,11 @@ namespace CaveTest
         static bool D(Key k) { return !Off && Keyboard.current != null && Keyboard.current[k].wasPressedThisFrame; }
         public static Vector2 Move { get { return new Vector2((H(Key.D) ? 1 : 0) - (H(Key.A) ? 1 : 0), (H(Key.W) ? 1 : 0) - (H(Key.S) ? 1 : 0)); } }
         public static Vector2 Look { get { return Off || Mouse.current == null ? Vector2.zero : Mouse.current.delta.ReadValue() * .09f; } }
+        /// Lezacy gracz: tylko rzucanie sie i rozgladanie, reszta klawiszy nadal nie dziala
+        static bool W(Key k) { return !test && Keyboard.current != null && Keyboard.current[k].isPressed; }
+        public static Vector2 LieMove { get { return new Vector2((W(Key.D) ? 1 : 0) - (W(Key.A) ? 1 : 0), (W(Key.W) ? 1 : 0) - (W(Key.S) ? 1 : 0)); } }
+        public static Vector2 LieLook { get { return test || Mouse.current == null || Cursor.lockState != CursorLockMode.Locked ? Vector2.zero : Mouse.current.delta.ReadValue() * .09f; } }
+        public static bool LieJump { get { return W(Key.Space); } }
         public static bool Run { get { return H(Key.LeftShift); } }
         public static bool Jump { get { return H(Key.Space); } }
         public static bool Use { get { return D(Key.E); } }
@@ -39,6 +44,9 @@ namespace CaveTest
 #else
         public static Vector2 Move { get { return new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")); } }
         public static Vector2 Look { get { return new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")) * 2; } }
+        public static Vector2 LieMove { get { return Move; } }
+        public static Vector2 LieLook { get { return Cursor.lockState != CursorLockMode.Locked ? Vector2.zero : Look; } }
+        public static bool LieJump { get { return Jump; } }
         public static bool Run { get { return Input.GetKey(KeyCode.LeftShift); } }
         public static bool Jump { get { return Input.GetKey(KeyCode.Space); } }
         public static bool Use { get { return Input.GetKeyDown(KeyCode.E); } }
