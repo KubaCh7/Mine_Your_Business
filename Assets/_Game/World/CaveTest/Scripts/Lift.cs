@@ -72,11 +72,11 @@ namespace CaveTest
             if (Time.time > next && (glass.position - pl.cam.transform.position).sqrMagnitude < 400) { next = Time.time + (go ? .05f : .15f); LiftPage.Monitor(crt, Time.time, y / BossRoom.Floor, Moving, -y); crt.Send(); }
         }
         /// Gracz jest dzieckiem platformy, wiec moze chodzic i skakac w czasie jazdy
-        void Ride(bool on) { if (on && !pl.transform.parent && !pl.fly) pl.transform.SetParent(deck, true); else if (!on || pl.fly) Free(); }
-        void Free() { if (pl.transform.parent == deck) pl.transform.SetParent(null, true); }
+        void Ride(bool on) { if (on && !pl.Mount && !pl.fly) pl.Ride(deck); else if (!on || pl.fly) Free(); }
+        void Free() { if (pl.Mount == deck) pl.Ride(null); }
         void Set(float to) { y = to; deck.localPosition = new Vector3(0, y, 0); for (int i = 0; i < weights.Count; i++) weights[i].localPosition = home[i] + Vector3.up * -y * .5f; Physics.SyncTransforms(); }
         void Place(float to) { Free(); go = false; v = 0; wait = -1; page.sent = -1; Set(to); }
-        void OnDisable() { if (!deck || !lobby) return; if (lobby.game && pl && pl.transform.parent == deck) pl.transform.SetParent(null, true); go = false; v = 0; wait = -1; open = false; zoom = full = 0; if (page != null) page.sent = -1; y = 0; deck.localPosition = Vector3.zero; for (int i = 0; i < weights.Count; i++) if (weights[i]) weights[i].localPosition = home[i]; }
+        void OnDisable() { if (!deck || !lobby) return; if (lobby.game && pl && pl.Mount == deck) pl.Ride(null); go = false; v = 0; wait = -1; open = false; zoom = full = 0; if (page != null) page.sent = -1; y = 0; deck.localPosition = Vector3.zero; for (int i = 0; i < weights.Count; i++) if (weights[i]) weights[i].localPosition = home[i]; }
 
         // ---------- ekran ----------
         void LateUpdate()

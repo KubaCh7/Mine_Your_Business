@@ -1,10 +1,13 @@
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 namespace CaveTest
 {
     public class Player : MonoBehaviour
     {
         public CharacterController cc; public Camera cam; public Light lamp, spill; public float health = 100, air = 1, shake; public bool fly, locked, swimming, underwater; public Game game;
         float born, vy, pitch, yaw, bob, stepD, peak; bool soft, ground = true; float crash, hit, hitAt = -9, sway, airT; Vector3 push, vel; public MinerBody body;
+        /// Network mode: this component sits on the networked player's own object. Movement, look and camera belong to the player code; the world keeps the lamp and asks the body for the rest.
+        MineYourBusiness.Core.ILocalBody net; Transform mount; Vector3 mountAt; int layer0; float step0, slope0; public bool Net { get { return net != null; } }
         /// Upadek z wiekszej wysokosci (w metrach) zamienia gracza w bezwladne cialo
         public const float Far = 5;
         public const float Beam = 170;
@@ -16,14 +19,31 @@ namespace CaveTest
             // slaba poswiata wokol gracza, zeby poza snopem swiatla bylo widac zarysy
             var h = new GameObject("Lamp spill"); h.transform.SetParent(c.transform, false); h.transform.localPosition = new Vector3(0, .1f, .2f); p.spill = h.AddComponent<Light>(); p.spill.type = LightType.Point; p.spill.range = 7; p.spill.intensity = 1.3f; p.spill.color = new Color(1, .88f, .72f); p.spill.shadows = LightShadows.None; return p;
         }
-        public void Teleport(Vector3 p, float y) { if (transform.parent) transform.SetParent(null, true); hang = climb = false; swing = null; cout = -1; cc.enabled = false; transform.position = p; cc.enabled = true; peak = p.y; yaw = y; pitch = 0; vy = 0; crash = 0; airT = 0; ground = true; hitAt = -9; push = vel = Vector3.zero; health = 100; air = 1; shake = 0; transform.rotation = Quaternion.Euler(0, y, 0); }
+        /// Network mode. The body already has a controller and a camera, so only the lobby's step height, view distance, layer culling and the two lamps from Create are added.
+        public static Player Attach(Game g, MineYourBusiness.Core.ILocalBody b)
+        {
+            var p = b.Root.gameObject.AddComponent<Player>(); p.game = g; p.net = b; p.born = Time.time; p.cc = b.Controller; p.cam = b.Eyes; p.layer0 = p.gameObject.layer; p.step0 = p.cc.stepOffset; p.slope0 = p.cc.slopeLimit; p.cc.stepOffset = .5f; p.cc.slopeLimit = 55; p.gameObject.AddComponent<Rider>().player = p;
+            var c = p.cam.gameObject; p.cam.farClipPlane = 420; p.cam.clearFlags = CameraClearFlags.SolidColor; var cull = new float[32]; cull[Loose.Small] = 42; cull[28] = 42; cull[29] = 85; p.cam.layerCullDistances = cull;
+            var l = new GameObject("Helmet lamp"); l.transform.SetParent(c.transform, false); l.transform.localPosition = new Vector3(.12f, .16f, .05f); l.transform.localRotation = Quaternion.Euler(3, 0, 0); p.lamp = l.AddComponent<Light>(); p.lamp.type = LightType.Spot; p.lamp.range = 40; p.lamp.spotAngle = 70; p.lamp.innerSpotAngle = 34; p.lamp.intensity = Beam; p.lamp.color = new Color(1, .94f, .85f); p.lamp.shadows = LightShadows.Soft; p.lamp.shadowBias = .05f; p.lamp.shadowNormalBias = .4f; p.lamp.shadowNearPlane = .15f; p.lamp.cookie = Props.cookie;
+            // The lamp is tuned for the world's own shaders, which compress bright light (CaveShade). Standard lit models, like the player models, burn out white in its beam, so the lamp skips everything on the default rendering layer. The world's shaders ignore rendering layers and are lit as before; shadows stay as before too.
+            var d = p.lamp.GetUniversalAdditionalLightData(); d.customShadowLayers = true; d.shadowRenderingLayers = RenderingLayerMask.defaultRenderingLayerMask; d.renderingLayers = (uint)128;
+            // The glow still lights those models, so the body's own arms and players close by are never black in the dark. It hangs higher and a little behind the head, because 30 cm from the arms (as in Create) it burned them out too, and it is stronger so the floor and walls around get about the same light.
+            var h = new GameObject("Lamp spill"); h.transform.SetParent(c.transform, false); h.transform.localPosition = new Vector3(0, .9f, -.25f); p.spill = h.AddComponent<Light>(); p.spill.type = LightType.Point; p.spill.range = 7; p.spill.intensity = 2.4f; p.spill.color = new Color(1, .88f, .72f); p.spill.shadows = LightShadows.None; return p;
+        }
+        /// Network mode: the world is going away, give the body back as it was (without the lamps and without the lock)
+        public void Detach() { if (net == null) return; net.InputLocked = net.UseTaken = false; gameObject.layer = layer0; if (cc) { cc.stepOffset = step0; cc.slopeLimit = slope0; } if (lamp) Destroy(lamp.gameObject); if (spill) Destroy(spill.gameObject); var r = GetComponent<Rider>(); if (r) Destroy(r); Destroy(this); }
+        /// Platform the player rides (lift, train). Solo: the player is its child. Network mode: a networked object must not be re-parented, so Rider moves the body by the platform's movement every frame.
+        public Transform Mount { get { return net != null ? mount : transform.parent; } }
+        public void Ride(Transform t) { if (net == null) transform.SetParent(t, true); else { mount = t; if (t) mountAt = t.position; } }
+        public void Carried() { if (!mount) return; var d = mount.position - mountAt; mountAt = mount.position; if (d.sqrMagnitude < 1e-10f) return; transform.position += d; Physics.SyncTransforms(); }
+        public void Teleport(Vector3 p, float y) { if (net != null) { mount = null; if ((transform.position - p).sqrMagnitude > 1e-4f || Mathf.Abs(Mathf.DeltaAngle(transform.eulerAngles.y, y)) > .5f) net.Teleport(p, y); health = 100; air = 1; shake = 0; return; } if (transform.parent) transform.SetParent(null, true); hang = climb = false; swing = null; cout = -1; cc.enabled = false; transform.position = p; cc.enabled = true; peak = p.y; yaw = y; pitch = 0; vy = 0; crash = 0; airT = 0; ground = true; hitAt = -9; push = vel = Vector3.zero; health = 100; air = 1; shake = 0; transform.rotation = Quaternion.Euler(0, y, 0); }
         public void Settle() { peak = transform.position.y; health = Mathf.Max(health, 20); locked = false; fly = false; }
-        public void Face(Vector3 d) { d.y = 0; if (d.sqrMagnitude > 1e-4f) yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg; pitch = 0; }
+        public void Face(Vector3 d) { d.y = 0; if (net != null) { if (d.sqrMagnitude > 1e-4f) net.LookAt(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, 0); return; } if (d.sqrMagnitude > 1e-4f) yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg; pitch = 0; }
         /// Pochylenie glowy w stopniach (test garderoby)
-        public void Tilt(float p) { pitch = p; }
+        public void Tilt(float p) { if (net != null) { net.LookAt(transform.eulerAngles.y, p); return; } pitch = p; }
         /// Przenosi gracza razem z pociagiem: nowe miejsce i obrot o tyle, o ile obrocil sie wagon
-        public void Carry(Vector3 p, float turn) { cc.enabled = false; transform.position = p; cc.enabled = true; peak = p.y; yaw += turn; vy = 0; vel = push = Vector3.zero; transform.rotation = Quaternion.Euler(0, yaw, 0); }
-        public void Hurt(float d, Vector3 kick) { health -= d; push += kick; shake = Mathf.Max(shake, .5f); if (health <= 0) game.Faint(); }
+        public void Carry(Vector3 p, float turn) { if (net != null) { net.Teleport(p, transform.eulerAngles.y + turn); return; } cc.enabled = false; transform.position = p; cc.enabled = true; peak = p.y; yaw += turn; vy = 0; vel = push = Vector3.zero; transform.rotation = Quaternion.Euler(0, yaw, 0); }
+        public void Hurt(float d, Vector3 kick) { if (net != null) return; health -= d; push += kick; shake = Mathf.Max(shake, .5f); if (health <= 0) game.Faint(); }
         public void Bounce(float v) { vy = v; soft = true; }
         public bool Grounded { get { return cc.isGrounded; } }
         /// Predkosc w pionie, czy gracz jest w powietrzu (male uskoki sie nie licza) i jak gleboko ugina nogi po ladowaniu
@@ -61,15 +81,23 @@ namespace CaveTest
         void Dim(float dt)
         {
             RaycastHit h; float d = Physics.Raycast(cam.transform.position, cam.transform.forward, out h, 12) ? h.distance : 12; float want = Beam * Mathf.Clamp(Mathf.Pow(d / 9, 1.5f), .03f, 1); lamp.intensity = Mathf.Lerp(lamp.intensity, want, dt * 7);
+            // network mode: the body's own arms and pickaxe hang right under the lamp and would throw their shadows into the beam, so the lamp sits just ahead of them (closer when a wall is near)
+            if (net != null) lamp.transform.localPosition = new Vector3(.12f, .16f, Mathf.Clamp(d - .45f, .05f, .8f));
         }
         /// Ciezsze rzeczy (stolki, beczki, skrzynie) przesuwaja sie, gdy gracz na nie wejdzie
         void OnControllerColliderHit(ControllerColliderHit h)
         {
             var r = h.collider.attachedRigidbody; if (!r || r.isKinematic || h.moveDirection.y < -.4f) return; var d = new Vector3(h.moveDirection.x, 0, h.moveDirection.z); if (d.sqrMagnitude < .01f) return; r.WakeUp(); float v = Mathf.Min(3.4f, vel.magnitude) * Mathf.Clamp(9 / r.mass, .22f, .9f); var now = r.linearVelocity; if (Vector3.Dot(now, d) < v) r.AddForceAtPosition(d * (v - Vector3.Dot(now, d)) * r.mass * .5f, h.point, ForceMode.Impulse);
         }
+        /// Network mode, every frame: pass the lock on to the body, keep the lamp key, and copy from the body what the world asks about (speed, being in the air, landing)
+        void Linked(float dt)
+        {
+            net.InputLocked = locked; if (Inp.Lamp && !locked) lamp.enabled = spill.enabled = !lamp.enabled; var v = net.Velocity; vel = new Vector3(v.x, 0, v.z); vy = v.y;
+            bool g = cc.isGrounded; if (g) { if (!ground) { hit = -vy; hitAt = Time.time; } airT = 0; } else airT += dt; ground = g;
+        }
         void Update()
         {
-            float dt = Mathf.Min(Time.deltaTime, .05f); shake = Mathf.MoveTowards(shake, 0, dt * .5f); Dim(dt); Look.Head(lamp); if (locked) return;
+            float dt = Mathf.Min(Time.deltaTime, .05f); shake = Mathf.MoveTowards(shake, 0, dt * .5f); Dim(dt); Look.Head(lamp); if (net != null) { Linked(dt); return; } if (locked) return;
             if (Cursor.lockState == CursorLockMode.Locked) { var l = Inp.Look; if (Time.time - born < .6f || l.sqrMagnitude > 3600) l = Vector2.zero; yaw += l.x; pitch = Mathf.Clamp(pitch - l.y, -88, 88); }
             // twarde ladowanie; liczone klatke pozniej, bo grzyb albo gejzer moze jeszcze odbic gracza
             if (crash > 0) { float d = crash; crash = 0; if (!soft && vy <= 0) { health -= Mathf.Max(0, d - 8) * 6; shake = Mathf.Max(shake, .5f); if (body && body.Crash(vel, health <= 0)) return; if (health <= 0) { game.Faint(); return; } } }
@@ -91,4 +119,7 @@ namespace CaveTest
             float s = shake * shake; cam.transform.localPosition = new Vector3(Mathf.Sin(bob) * .035f, 1.62f + Mathf.Abs(Mathf.Cos(bob)) * .045f - dip * .24f, 0) + new Vector3(Mathf.PerlinNoise(Time.time * 22, 1) - .5f, Mathf.PerlinNoise(2, Time.time * 24) - .5f, 0) * s * .55f; cam.transform.localRotation = Quaternion.Euler(pitch + sway + dip * 7, 0, (Mathf.PerlinNoise(Time.time * 18, 5) - .5f) * s * 9);
         }
     }
+    /// Network mode only. Runs after the lift (-40) and the train (-20) have moved and before the player code (0) moves the body.
+    [DefaultExecutionOrder(-10)]
+    public class Rider : MonoBehaviour { public Player player; void Update() { if (player) player.Carried(); } }
 }

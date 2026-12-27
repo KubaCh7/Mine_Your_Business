@@ -36,6 +36,8 @@ namespace CaveTest
 
         void LateUpdate()
         {
+            // network mode: the local player has no full body to reflect yet (only first-person arms), so the mirrors stay dull
+            if (lobby.game.Net) return;
             var main = lobby.game.player.cam; var eye = main.transform.position; int best = -1; float near = Seen;
             for (int i = 0; i < all.Count; i++) { var p = all[i].InverseTransformPoint(eye); if (p.z > .06f && p.z < near && Mathf.Abs(p.x) < 4 && Mathf.Abs(p.y) < 3) { near = p.z; best = i; } }
             if (best >= 0 && lobby.screens.Full >= 1) best = -1; if (best >= 0) { GeometryUtility.CalculateFrustumPlanes(main, planes); if (!GeometryUtility.TestPlanesAABB(planes, glass[best].bounds)) best = -1; }

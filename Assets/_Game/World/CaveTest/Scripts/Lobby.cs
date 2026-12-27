@@ -19,7 +19,7 @@ namespace CaveTest
             var s = l.spec = CaveSpec.Get(CaveType.RustyVein); s.Skin(1); s.fog = new Color(.004f, .013f, .014f); s.fogDensity = .0042f; s.ambTop = new Color(.105f, .118f, .108f); s.ambLow = new Color(.062f, .048f, .036f); s.ambSide = new Color(.024f, .008f, -.008f);
             // skala: te same scianki i kolory co w jaskiniach
             var stone = Props.Rock(s, false); Props.stone = Props.Rock(s, true); foreach (var m in Props.Stone("lobbyrock")) { var k = new GameObject("Skala"); k.transform.SetParent(t, false); k.AddComponent<MeshFilter>().sharedMesh = m; k.AddComponent<MeshRenderer>().sharedMaterial = stone; k.AddComponent<MeshCollider>().sharedMesh = m; }
-            l.screens = o.AddComponent<Screens>(); l.screens.game = g; l.body = MinerBody.Create(g.player); l.screens.closet = Wardrobe.Create(t); life = LobbyLife.Create(l, g.player); l.life = life; Transform last = null;
+            l.screens = o.AddComponent<Screens>(); l.screens.game = g; if (!g.Net) l.body = MinerBody.Create(g.player); l.screens.closet = Wardrobe.Create(t); life = LobbyLife.Create(l, g.player); l.life = life; Transform last = null;
             // sople pod sklepieniem: ciemniejsze i chlodniejsze niz glazy, zeby nie swiecily na tle stropu
             var tite = Props.Rock(s, true); for (int i = 0; i < 5; i++) { var c = World.Hex(s.rock[i]); tite.SetColor("_C" + i, new Color(c.r * .50f, c.g * .54f, c.b * .66f)); }
             foreach (var i in Props.scene)

@@ -128,8 +128,8 @@ namespace CaveTest
             float x = Local(p.transform.position).x, best = -1e9f; foreach (var d in all) if (d.use && Mathf.Abs(d.x - x) < Mathf.Abs(best - x)) best = d.x; if (best < -1e8f) best = -Step; game.fade = .85f; p.Carry(transform.TransformPoint(new Vector3(best, Deck + .06f, 0)), 0); p.Settle(); Board_(p); game.Note("Too slow. The crew pulled you in.", 3);
         }
         /// Gracz jedzie razem z wagonem
-        void Board_(Player p) { if (p.transform.parent != transform) p.transform.SetParent(transform, true); }
-        void Drop() { var p = game.player; if (p && p.transform.parent == transform) p.transform.SetParent(null, true); }
+        void Board_(Player p) { if (p.Mount != transform) p.Ride(transform); }
+        void Drop() { var p = game.player; if (p && p.Mount == transform) p.Ride(null); }
         /// Przenosi pociag z graczem w srodku na inny tor. Gracz zostaje w tym samym miejscu wagonu.
         public void Move(System.Action place) { var p = game.player; var l = Local(p.transform.position); float a = transform.eulerAngles.y; Drop(); place(); p.Carry(transform.TransformPoint(l), Mathf.DeltaAngle(a, transform.eulerAngles.y)); Board_(p); game.fade = 1; }
         public void Return() { Park(Lobby.Track, Lobby.Dir, false); s = -45; v = 8; stage = Stage.Arriving; hasGoal = false; Show(true); Place(); }
