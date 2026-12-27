@@ -23,7 +23,7 @@ namespace CaveTest
             var v = new GameObject("Post").AddComponent<Volume>(); v.isGlobal = true; v.priority = 50; var p = ScriptableObject.CreateInstance<VolumeProfile>(); v.profile = p;
             bloom = p.Add<Bloom>(true); bloom.intensity.Override(.9f); bloom.threshold.Override(.85f); bloom.scatter.Override(.72f); var tm = p.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.Neutral); vig = p.Add<Vignette>(true); vig.intensity.Override(.42f); vig.smoothness.Override(.45f);
             ca = p.Add<ColorAdjustments>(true); ca.postExposure.Override(.20f); ca.contrast.Override(10); ca.saturation.Override(10); var fg = p.Add<FilmGrain>(true); fg.type.Override(FilmGrainLookup.Medium2); fg.intensity.Override(.12f); fg.response.Override(.75f); p.Add<ChromaticAberration>(true).intensity.Override(.10f); p.Add<MotionBlur>(true).intensity.Override(0); Gfx.Begin(this, p, cd);
-            RenderSettings.skybox = null; RenderSettings.ambientMode = AmbientMode.Flat; RenderSettings.reflectionIntensity = 0; seed = Random.Range(1, 99999); lobby = Lobby.Create(this); train = Train.Create(this); Hub(); Lock(true);
+            RenderSettings.skybox = null; RenderSettings.ambientMode = AmbientMode.Flat; RenderSettings.reflectionIntensity = 0; seed = Random.Range(1, 99999); lobby = Lobby.Create(this); Dust.Create(this); train = Train.Create(this); Hub(); Lock(true);
         }
         public static void Lock(bool on) { Cursor.lockState = on ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !on; }
 

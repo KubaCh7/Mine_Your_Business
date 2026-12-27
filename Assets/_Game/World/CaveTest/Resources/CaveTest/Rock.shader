@@ -31,6 +31,7 @@ Shader "CaveTest/Rock"
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #define _ENVIRONMENTREFLECTIONS_OFF 1
             #include "CaveCommon.hlsl"
+            #include "CaveDust.hlsl"
             CBUFFER_START(UnityPerMaterial) half4 _C0, _C1, _C2, _C3, _C4; float _Loose; CBUFFER_END
             struct VIn { float4 p : POSITION; float3 n : NORMAL; float4 uv : TEXCOORD0; half4 c : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct VOut { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; float4 uv : TEXCOORD2; half4 c : TEXCOORD3; UNITY_VERTEX_INPUT_INSTANCE_ID UNITY_VERTEX_OUTPUT_STEREO };
@@ -70,6 +71,8 @@ Shader "CaveTest/Rock"
                 // wilgoc: kaluze w plaskich miejscach i mokry pas nad woda
                 float line_ = _CaveWater > -900 ? smoothstep(1.1, 0, P.y - _CaveWater) : 0, pud = _Loose > .5 ? 0 : smoothstep(.965, .99, sn.y) * smoothstep(.98 - we * .40, 1.0 - we * .40, SAMPLE_TEXTURE2D(_Tex, sampler_Tex, P.xz * .061 + .2).a); float wet = max(line_, we * .5);
                 c *= lerp(1, .70, line_) * lerp(1, .42, pud); float sm = lerp(lerp(.10, .52, wet), .96, pud); N = normalize(lerp(N + tilt, float3(0, 1, 0), pud * .97));
+                // pyl lezy na plaskiej ziemi; na luznych glazach tylko przyciemnia gore
+                if (_Loose < .5) CaveDustOn(P, sn, (1 - pud) * (1 - line_), dot(i.c.rgb, half3(.30, .59, .11)), ao, c, N, sm); else if (_DustCol.a > 0) c = lerp(c, _DustCol.rgb * lerp(.30, 1.06, ao), smoothstep(.70, .80, sn.y) * .6);
                 return CaveShade(P, i.cs, N, c, 0, sm, lerp(.45, 1, ao) * (1 - gap * .8), 0);
             }
             ENDHLSL

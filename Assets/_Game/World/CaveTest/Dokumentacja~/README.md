@@ -98,6 +98,15 @@ Etapy pociągu (`Train.Stage`): `Away`, `Ordered`, `Coming`, `Open`, `Closing`, 
 
 ![Mapa jaskini](zdjecia/1_mapa0.jpg)
 
+### Pył na ziemi
+
+Skalną ziemię w lobby i jaskiniach przykrywa pył, trochę ciemniejszy od skał danej jaskini. Nie ma go na deskach, w kałużach, przy wodzie i na stromych skałach. Gracz zostawia ślady butów: 40 sekund są wyraźne, przez następne 20 znikają (`Dust.Clear` i `Dust.Fade`).
+
+- `Dust.cs` pilnuje śladów, ziarenek i obłoczków. Ślad innego gracza dodaje `Dust.Print(miejsce, kierunek, siła)`.
+- `CaveDust.hlsl` rysuje pył na skale, `Track.shader` odciska ślady w teksturze wokół gracza, `Dust.shader` rysuje wystające ziarenka z `dustgrains.txt` (modele z Blendera).
+- Jakość bierze z `Gfx.Level`: na niskiej wygląd zostaje, tylko grudki sięgają 3 m zamiast 5, jest ich mniej, a obłoczki są mniejsze.
+- Test: menu **Szyb 09 > Test dust**. Mierzy klatkę z pyłem i bez, wynik w `Logs/CaveTest/dust.txt`. Jeszcze nie był uruchomiony w Unity.
+
 ## Postać gracza
 
 Model to `MinerCharacter.fbx` z paczki modeli, a strój składa `CharacterCustomizer` z `Assets/_Game/World/Scripts`.
