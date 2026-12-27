@@ -104,8 +104,8 @@ namespace MineYourBusiness.Player
             shownKg = target.WeightKg;
             var type = OreCatalog.Main.Get(shownType);
             title.text = TitleOf(type);
-            details.text = shownKg.ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',') + " kg     <b>" + value + " $</b>" +
-                (target.Condition < .995f ? "\n<size=70%><color=#FF8A6A>stan " + Mathf.RoundToInt(target.Condition * 100f) + "%</color></size>" : "");
+            details.text = shownKg.ToString("0.0", CultureInfo.InvariantCulture)+ " kg     <b>$" + value + "</b>" +
+                (target.Condition < .995f ? "\n<size=70%><color=#FF8A6A>condition " + Mathf.RoundToInt(target.Condition * 100f) + "%</color></size>" : "");
         }
 
         internal static string TitleOf(OreType type) =>

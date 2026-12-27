@@ -57,6 +57,7 @@ namespace MineYourBusiness.Player.Fakes
             yield return Pictures();
             yield return Mine();
             yield return Labels();
+            yield return Screens();
             yield return Carry();
             yield return Falls();
             Write("scenario finished");
@@ -107,7 +108,7 @@ namespace MineYourBusiness.Player.Fakes
             foreach (float kg in new[] { 2f, 7f })
             {
                 var deposit = Instantiate(depositPrefab, Place, Quaternion.identity);
-                deposit.ServerSetup(Id("Rubin"), kg, 5);
+                deposit.ServerSetup(Id("Ruby"), kg, 5);
                 deposit.NetworkObject.Spawn(true);
                 yield return null;
                 int rocks = deposit.RocksLeft, hits = 0;
@@ -139,7 +140,7 @@ namespace MineYourBusiness.Player.Fakes
             var low = Drop("Opal", 4, Place + new Vector3(-6, 1.2f, 0));
             var middle = Drop("Opal", 4, Place + new Vector3(-3, 4.2f, 0));
             var high = Drop("Opal", 4, Place + new Vector3(0, 12.2f, 0));
-            var metal = Drop("Platyna", 4, Place + new Vector3(3, 12.2f, 0));
+            var metal = Drop("Platinum", 4, Place + new Vector3(3, 12.2f, 0));
             int full = low.Value;
             Look(Place + new Vector3(-1.5f, 1.5f, -3.4f), Place + new Vector3(-1.5f, .5f, 0));
             yield return new WaitForSeconds(1.05f);
@@ -175,7 +176,7 @@ namespace MineYourBusiness.Player.Fakes
             for (int i = 0; i < 3; i++)
             {
                 deposits[i] = Instantiate(depositPrefab, Place + new Vector3((i - 1) * 2.1f, 0, 12), Quaternion.identity);
-                deposits[i].ServerSetup(Id(i == 0 ? "Złoto" : i == 1 ? "Szmaragd" : "Ametyst"), 7, 20 + i);
+                deposits[i].ServerSetup(Id(i == 0 ? "Gold" : i == 1 ? "Emerald" : "Amethyst"), 7, 20 + i);
                 deposits[i].NetworkObject.Spawn(true);
             }
             yield return null;
@@ -187,7 +188,7 @@ namespace MineYourBusiness.Player.Fakes
                 Look(deposits[i].transform.position + new Vector3(0, 1.15f, -2.2f),
                     ((IOreInfo)deposits[i]).LabelPoint + Vector3.down * .35f);
                 yield return new WaitForSeconds(.5f);
-                CheckHologram(i == 2 ? "Ametyst" : null);
+                CheckHologram(i == 2 ? "Amethyst" : null);
             }
             yield return Snap("ores_hologram");
             CheckTitles();
@@ -200,7 +201,7 @@ namespace MineYourBusiness.Player.Fakes
         private IEnumerator Carry()
         {
             var player = NetworkManager.Singleton.LocalClient.PlayerObject.GetComponent<PlayerCarry>();
-            foreach (var (name, kg) in new[] { ("Meteoryt", 30f), ("Diament", 1f) })
+            foreach (var (name, kg) in new[] { ("Meteorite", 30f), ("Diamond", 1f) })
             {
                 var item = Drop(name, kg, Place + new Vector3(0, .4f, 0));
                 Look(Place + new Vector3(0, 1.6f, -4), Place + new Vector3(0, .6f, 4));
@@ -215,19 +216,88 @@ namespace MineYourBusiness.Player.Fakes
             }
         }
 
-        // The longest name and the Polish letters, on the real panel.
+        // The longest names and a damaged ore, on the real panel.
         private IEnumerator Labels()
         {
-            foreach (string name in new[] { "Czarny diament", "Żelazo" })
+            foreach (string name in new[] { "Black Diamond", "Heart of the Mountain", "Ruby" })
             {
                 var item = Drop(name, 5, Place + new Vector3(0, .4f, 0));
                 yield return new WaitForSeconds(.4f);
+                if (name == "Ruby") Set(item, "condition", .85f);
                 Look(Place + new Vector3(0, 1.3f, -2), item.transform.position);
                 yield return new WaitForSeconds(.4f);
                 CheckHologram(name);
                 yield return Snap("ores_label_" + item.OreTypeId);
                 item.ServerConsume();
                 yield return null;
+            }
+        }
+
+        // The injury sheet and the spectator captions, to look at whether the words fit.
+        private IEnumerator Screens()
+        {
+            var health = NetworkManager.Singleton.LocalClient.PlayerObject.GetComponent<PlayerHealth>();
+            var examining = typeof(PlayerHealth).GetProperty("Examining", Private);
+            Set(health, "wounds", (byte)0b0101010);
+            Set(health, "rolls", (byte)2);
+            yield return Screen("screen_bandages");
+            examining.SetValue(health, true);
+            yield return Screen("screen_injuries");
+            Set(health, "rolls", (byte)0);
+            yield return Screen("screen_injuries_empty");
+            examining.SetValue(health, false);
+            Set(health, "wounds", (byte)0);
+
+            var show = gameObject.AddComponent<Captions>();
+            yield return Screen("screen_spectator");
+            Destroy(show);
+        }
+
+        private const System.Reflection.BindingFlags Private = System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+
+        private static void Set<T>(object target, string field, T value)
+        {
+            System.Reflection.FieldInfo found = null;
+            for (var type = target.GetType(); found == null && type != null; type = type.BaseType) found = type.GetField(field, Private);
+            ((NetworkVariable<T>)found.GetValue(target)).Value = value;
+        }
+
+        // With the parts drawn by OnGUI, which Snap leaves out.
+        private static IEnumerator Screen(string name)
+        {
+            yield return null;
+            yield return new WaitForEndOfFrame();
+            var picture = ScreenCapture.CaptureScreenshotAsTexture();
+            File.WriteAllBytes(Path.Combine(Folder, name + ".png"), picture.EncodeToPNG());
+            Destroy(picture);
+        }
+
+        // All three states of the spectator box, one above another.
+        private sealed class Captions : MonoBehaviour
+        {
+            private readonly SpectatorCamera[] views = new SpectatorCamera[3];
+
+            private void Awake()
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    var eyes = new GameObject("Spectator test").transform;
+                    eyes.SetParent(transform);
+                    views[i] = new SpectatorCamera(eyes);
+                    if (i > 0) views[i].Follow();
+                }
+                typeof(SpectatorCamera).GetField("survivors", Private).SetValue(views[2], 2);
+            }
+
+            private void OnGUI()
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    GUI.matrix = Matrix4x4.Translate(new Vector3(0, -70 * (i + 1), 0));
+                    views[i].Draw();
+                }
+                GUI.matrix = Matrix4x4.identity;
             }
         }
 

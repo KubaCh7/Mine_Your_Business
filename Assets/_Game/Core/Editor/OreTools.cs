@@ -25,6 +25,24 @@ namespace MineYourBusiness.Core.EditorTools
             Debug.Log("OreTools: catalog created");
         }
 
+        // Copies only the names from the defaults in OreCatalog.cs. Tuned prices and looks stay.
+        [MenuItem("Mine Your Business/Ores/Update ore names")]
+        public static void UpdateNames()
+        {
+            var catalog = AssetDatabase.LoadAssetAtPath<OreCatalog>(CatalogPath);
+            var defaults = ScriptableObject.CreateInstance<OreCatalog>();
+            if (!catalog || catalog.types.Length != defaults.types.Length)
+            {
+                Debug.LogError("OreTools: no catalog, or it has other ores than the code");
+                return;
+            }
+            for (int i = 0; i < catalog.types.Length; i++) catalog.types[i].name = defaults.types[i].name;
+            Object.DestroyImmediate(defaults);
+            EditorUtility.SetDirty(catalog);
+            AssetDatabase.SaveAssetIfDirty(catalog);
+            Debug.Log("OreTools: names updated");
+        }
+
         // Starts Test_Antek as a host. Player/Fakes/OreTest sees the flag file, runs its checks and
         // writes Logs/SmokeTest/ores.txt and two pictures.
         [MenuItem("Mine Your Business/Ores/Run ore test")]

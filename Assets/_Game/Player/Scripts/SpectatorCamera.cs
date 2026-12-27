@@ -51,7 +51,7 @@ namespace MineYourBusiness.Player
                     current = (current + step + players.Count) % players.Count;
                     target = players[current];
                 } while (!target.IsAlive || !target.Body);
-                caption = "OBSERWUJESZ   /   GÓRNIK " + (target.ClientId + 1);
+                caption = "SPECTATING   /   MINER " + (target.ClientId + 1);
             }
 
             Transform body = target.Body;
@@ -70,11 +70,11 @@ namespace MineYourBusiness.Player
             float width = Mathf.Min(350, Screen.width - 16);
             float x = (Screen.width - width) * .5f;
             float y = Screen.height - 82;
-            GUI.Box(new Rect(x, y, width, 58), target == null ? "BRAK ŻYWYCH GRACZY" : caption);
+            GUI.Box(new Rect(x, y, width, 58), target == null ? "NO PLAYERS ALIVE" : caption);
             var style = GUI.skin.box;
             GUI.Box(new Rect(x + 5, y + 26, width - 10, 26),
-                survivors > 1 ? "Strzałki w lewo i w prawo  •  Zmień gracza" :
-                target == null ? "Oczekiwanie na odrodzenie" : "Ostatni żywy górnik", style);
+                survivors > 1 ? "Left and right arrows  •  Switch player" :
+                target == null ? "Waiting for respawn" : "Last miner alive", style);
         }
     }
 }
