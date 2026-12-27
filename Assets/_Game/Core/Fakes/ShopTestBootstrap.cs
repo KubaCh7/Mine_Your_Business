@@ -165,12 +165,11 @@ namespace MineYourBusiness.Core.Fakes
             yield return Aim(player, checkout.transform.position + Vector3.up * .8f, "InteractRpc", shop);
             yield return wait;
             Check(beer.IsPaid && shop.Cash == cash - price && shop.Total == 0, "beer paid, cash " + shop.Cash);
-            yield return Use(player, beer.transform.position);
-            yield return wait;
-            Check(((IGoods)beer).IsCarried, "paid beer taken from the counter");
 
             // Two whiskies and a bandage cost more than the crew has left. After a delivery they do not.
-            foreach (int itemId in new[] { 5, 5, 6 }) shop.ServerHandover(Unpaid(itemId));
+            var bandage = Unpaid(6);
+            foreach (var goods in new[] { Unpaid(5), bandage }) shop.ServerHandover(goods);
+            shop.ServerHandover(Unpaid(5));
             int bill = shop.Total, left = shop.Cash;
             Check(bill > left, "the bill is too high: " + bill + " of " + left);
             checkout.ServerInteract(manager.LocalClientId);
@@ -179,10 +178,17 @@ namespace MineYourBusiness.Core.Fakes
             checkout.ServerInteract(manager.LocalClientId);
             Check(shop.Total == 0 && shop.Cash == 0, "bought after a delivery");
 
+            // Full hands cannot reach the pocket, so the bandage goes first.
+            yield return Use(player, bandage.transform.position);
+            yield return wait;
+            Check(health.Bandages == 1, "paid bandage taken from the counter into the pocket");
+            yield return Use(player, beer.transform.position);
+            yield return wait;
+            Check(((IGoods)beer).IsCarried, "paid beer taken from the counter");
+
             // Death on a raid: the beer and a pocketed bandage land on the rack.
             StartRaid();
             yield return wait;
-            health.StoreBandage();
             Check(((IGoods)beer).IsCarried && health.Bandages == 1, "raid starts with a beer and a bandage");
             health.ServerKill(DeathCause.Monster);
             yield return wait;
@@ -192,15 +198,21 @@ namespace MineYourBusiness.Core.Fakes
             EndRaid();
             yield return wait;
             Check(health.IsAlive, "player revived");
+            bandage = FindObjectsByType<NoiseLure>(FindObjectsSortMode.None)
+                .FirstOrDefault(item => item.IsBandage && item.IsPaid && Near(rack, item.transform.position));
+            Check(bandage, "the bandage lies on the rack");
+            if (bandage) yield return Use(player, bandage.transform.position);
+            yield return wait;
+            Check(health.Bandages == 1, "bandage taken back from the rack");
             yield return Use(player, beer.transform.position);
             yield return wait;
             Check(((IGoods)beer).IsCarried, "beer taken back from the rack");
+            Check(OnRack(rack) == 0, "the rack is empty again");
             StartRaid();
             yield return wait;
-            health.StoreBandage();
             EndRaid();
             yield return wait;
-            Check(!((IGoods)beer).IsCarried && health.Bandages == 0 && OnRack(rack) == 3, "after the raid on the rack: " + OnRack(rack));
+            Check(!((IGoods)beer).IsCarried && health.Bandages == 0 && OnRack(rack) == 2, "after the raid on the rack: " + OnRack(rack));
             Check(true, "scenario finished");
         }
 
