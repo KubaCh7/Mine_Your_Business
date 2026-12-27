@@ -1,0 +1,100 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace CaveTest
+{
+    /// Winda na srodku placu. Komputer na platformie otwiera cyfrowy ekran (LiftPage), a platforma zjezdza razem z graczem do pokoju pracodawcy.
+    [DefaultExecutionOrder(-40)]
+    public class Lift : MonoBehaviour
+    {
+        const float Speed = 5.2f, Acc = 1.7f, R = 5.6f; const string N = "L_N9.WINDA_";
+        public BossRoom room; public LiftPage page; public bool open; public float Full { get { return full; } } public bool Busy { get { return open || full > 0 || zoom > 0; } }
+        /// Ile metrow pod lobby jest platforma (liczba ujemna) i w ktora strone jedzie: 1 = w dol, -1 = w gore, 0 = stoi
+        public float Y { get { return y; } } public int Moving { get { return go ? (goal < y ? 1 : -1) : 0; } } public bool Down { get { return !go && y < -1; } }
+        Lobby lobby; Crt crt; Transform deck, glass; float y, v, goal, zoom, full, wait = -1, bars, next; bool go; Vector3 p0; Quaternion q0; Vector2 last; readonly List<Transform> weights = new List<Transform>(); readonly List<Vector3> home = new List<Vector3>(); GameObject cage; Transform beams; Texture2D lines; Rect at; readonly List<UnityEngine.Object> made = new List<UnityEngine.Object>();
+        Player pl { get { return lobby.game.player; } }
+
+        public static Lift Create(Lobby l)
+        {
+            var o = new GameObject("Winda"); o.transform.SetParent(l.transform, false); var x = o.AddComponent<Lift>(); x.lobby = l; if (!x.Build()) { Debug.LogError("CaveTest: brak modelu windy w lobby"); Destroy(o); return null; } x.room = BossRoom.Create(l); return x;
+        }
+        bool Build()
+        {
+            // platforma i jej szklo jezdza razem, przeciwwagi w druga strone
+            Transform body = null, shaft = null, pane = null; foreach (Transform c in lobby.transform) { if (c.name == N + "Platforma") body = c; else if (c.name == N + "Szyb") shaft = c; else if (c.name == N + "Szyb~g") pane = c; else if (c.name == N + "Przeciwwaga") { weights.Add(c); home.Add(c.localPosition); } } if (!body || !shaft) return false;
+            deck = new GameObject("Platforma windy").transform; deck.SetParent(transform, false); deck.gameObject.AddComponent<Rigidbody>().isKinematic = true; body.SetParent(deck, true); foreach (Transform c in lobby.transform) if (c.name == N + "Platforma~g") { c.SetParent(deck, true); break; }
+            Open(shaft); if (pane) Open(pane);
+            // ekran: szyba wklejona w istniejacy monitor na pulpicie
+            var d = new Vector3(1, 0, 1).normalized; var side = new Vector3(1, 0, -1).normalized; glass = new GameObject("Ekran windy", typeof(MeshFilter), typeof(MeshRenderer)).transform; glass.SetParent(deck, false); glass.localPosition = d * 4.447f + side * -.22f + Vector3.up * 1.315f; glass.localRotation = Quaternion.LookRotation(d); crt = new Crt("lift", null); crt.Glass(glass.gameObject, .405f, .285f, .012f); LiftPage.Monitor(crt, 0, 0, 0, 0); crt.Send();
+            page = new LiftPage(new Canvas("Winda", LiftPage.W, LiftPage.H, FilterMode.Point)) { go = k => wait = .95f, exit = () => open = false }; made.Add(page.c.tex); lines = new Texture2D(1, 4, TextureFormat.RGBA32, false) { name = "linie", wrapMode = TextureWrapMode.Repeat }; lines.SetPixels32(new[] { new Color32(0, 0, 0, 55), new Color32(0, 0, 0, 55), new Color32(0, 0, 0, 0), new Color32(0, 0, 0, 0) }); lines.Apply(false); made.Add(lines); Cage(); return true;
+        }
+        /// Wycina dno szybu (posadzke, sprezyny i gruz), zeby platforma mogla jechac dalej
+        void Open(Transform s)
+        {
+            var f = s.GetComponent<MeshFilter>(); var m = Instantiate(f.sharedMesh); m.name = f.sharedMesh.name + " (otwarty)"; made.Add(m); var p = m.vertices; var t = m.triangles; var k = new List<int>(t.Length);
+            for (int i = 0; i < t.Length; i += 3) { bool low = true, mid = true; for (int j = 0; j < 3; j++) { var q = p[t[i + j]]; if (q.y > -33.7f) low = false; if (q.y > -31.4f || q.x * q.x + q.z * q.z > 5.62f * 5.62f) mid = false; } if (low || mid) continue; k.Add(t[i]); k.Add(t[i + 1]); k.Add(t[i + 2]); }
+            m.triangles = k.ToArray(); f.sharedMesh = m; var c = s.GetComponent<MeshCollider>(); if (c) c.sharedMesh = m;
+        }
+        /// Na czas jazdy: niewidzialna obrecz i swietlne szlabany w czterech wejsciach
+        void Cage()
+        {
+            cage = new GameObject("Oslona"); cage.transform.SetParent(deck, false); for (int i = 0; i < 24; i++) { var g = new GameObject("Bok"); g.transform.SetParent(cage.transform, false); var q = Quaternion.Euler(0, i * 15, 0); g.transform.localRotation = q; g.transform.localPosition = q * new Vector3(0, 1.6f, R); g.AddComponent<BoxCollider>().size = new Vector3(1.6f, 3.2f, .2f); } cage.SetActive(false);
+            var s = new Slab(); var lit = new Mt(0xFFA83C, .5f, 0, 2.4f); var post = new Mt(0x2C2E31, .6f, .4f); for (int i = 0; i < 4; i++) { s.At(Vector3.zero, i * 90); for (int j = 0; j < 3; j++) s.Box(new Vector3(0, .35f + j * .33f, 5.42f), new Vector3(3.5f, .035f, .035f), lit); for (int e = -1; e <= 1; e += 2) s.Box(new Vector3(e * 1.77f, .62f, 5.42f), new Vector3(.09f, 1.1f, .09f), post, .015f); }
+            var me = s.Build("Szlabany swietlne"); made.Add(me); var mat = Props.New("Boss", null); mat.SetFloat("_FloorY", BossRoom.Floor); made.Add(mat); beams = new GameObject("Szlabany", typeof(MeshFilter), typeof(MeshRenderer)).transform; beams.SetParent(deck, false); beams.GetComponent<MeshFilter>().sharedMesh = me; var r = beams.GetComponent<MeshRenderer>(); r.sharedMaterial = mat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; beams.gameObject.SetActive(false);
+        }
+        void OnDestroy() { if (crt != null) crt.Free(); foreach (var x in made) if (x) Destroy(x); }
+
+        // ---------- pytania z zewnatrz ----------
+        public bool On(Vector3 p) { return p.x * p.x + p.z * p.z < (R + .15f) * (R + .15f) && p.y - y > -.7f && p.y - y < 4.5f; }
+        /// Gracz jest gleboko, ale nie spadl: jedzie winda albo jest u pracodawcy
+        public bool Keeps(Vector3 p) { return On(p) || BossRoom.Inside(p); }
+        /// Czy gracz stoi przed komputerem windy i na niego patrzy
+        public bool Near() { if (go || open || full > 0 || zoom > 0 || wait >= 0) return false; var f = glass.forward; var d = pl.transform.position - (glass.position - f * 1.15f); float up = d.y; d.y = 0; return d.sqrMagnitude < 1.5f && up < 0 && up > -2.6f && Vector3.Dot(pl.cam.transform.forward, f) > .55f; }
+        public string Hint(out Action act) { act = null; if (!Near()) return null; act = Use; return "[E] Lift controls"; }
+        public void Use() { page.Reset(y < -1 ? 1 : 0); open = true; last = Inp.Point; }
+        /// Rusza platforme: true = na dol
+        public void Send(bool down) { goal = down ? BossRoom.Floor : 0; go = Mathf.Abs(goal - y) > .01f; }
+
+        // ---------- jazda ----------
+        void Update()
+        {
+            float dt = Mathf.Min(Time.deltaTime, .05f); var p = pl.transform.position; bool on = On(p); if (wait >= 0) { wait -= dt; if (wait < 0) open = false; }
+            // rusza dopiero, gdy kamera wroci na miejsce po zamknieciu ekranu
+            if (page.sent >= 0 && !open && full <= 0 && zoom <= 0) { page.sent = -1; Send(page.row > 0); }
+            // nikt nie zostaje bez windy: gracz przeniesiony do lobby wraca na pelny plac, gracz w pokoju dostaje platforme z powrotem
+            if (!on && !go && !open) { if (y < -1 && p.y > -9) Place(0); else if (y > -1 && BossRoom.Inside(p) && p.y < BossRoom.Floor + 6) Send(true); } if (!on && go && goal < 0 && p.y > -9) Place(0);
+            if (go)
+            {
+                float left = Mathf.Abs(goal - y); v = Mathf.Min(Mathf.MoveTowards(v, Speed, Acc * dt), Mathf.Max(.12f, Mathf.Sqrt(2 * Acc * left))); Ride(on); float step = Mathf.Min(left, v * dt); Set(y + Mathf.Sign(goal - y) * step); if (left - step < .001f) { Set(goal); go = false; v = 0; Free(); pl.shake = Mathf.Max(pl.shake, .22f); if (on) lobby.game.Note(goal < 0 ? "Management floor. Wipe your boots." : "Main square.", 3.5f); }
+            }
+            else Free(); bars = Mathf.MoveTowards(bars, go ? 1 : 0, dt * 2.5f); if (cage.activeSelf != go) cage.SetActive(go); if (beams.gameObject.activeSelf != bars > 0) beams.gameObject.SetActive(bars > 0); beams.localScale = new Vector3(1, Mathf.Max(.02f, bars), 1);
+            if (Time.time > next && (glass.position - pl.cam.transform.position).sqrMagnitude < 400) { next = Time.time + (go ? .05f : .15f); LiftPage.Monitor(crt, Time.time, y / BossRoom.Floor, Moving, -y); crt.Send(); }
+        }
+        /// Gracz jest dzieckiem platformy, wiec moze chodzic i skakac w czasie jazdy
+        void Ride(bool on) { if (on && !pl.transform.parent && !pl.fly) pl.transform.SetParent(deck, true); else if (!on || pl.fly) Free(); }
+        void Free() { if (pl.transform.parent == deck) pl.transform.SetParent(null, true); }
+        void Set(float to) { y = to; deck.localPosition = new Vector3(0, y, 0); for (int i = 0; i < weights.Count; i++) weights[i].localPosition = home[i] + Vector3.up * -y * .5f; Physics.SyncTransforms(); }
+        void Place(float to) { Free(); go = false; v = 0; wait = -1; page.sent = -1; Set(to); }
+        void OnDisable() { if (!deck || !lobby) return; if (lobby.game && pl && pl.transform.parent == deck) pl.transform.SetParent(null, true); go = false; v = 0; wait = -1; open = false; zoom = full = 0; if (page != null) page.sent = -1; y = 0; deck.localPosition = Vector3.zero; for (int i = 0; i < weights.Count; i++) if (weights[i]) weights[i].localPosition = home[i]; }
+
+        // ---------- ekran ----------
+        void LateUpdate()
+        {
+            if (lobby.game.busy) { if (zoom > 0 || full > 0) { zoom = full = 0; pl.locked = false; Game.Lock(true); } open = false; return; }
+            if (open && full > .9f) { page.mouse = Pixel(Inp.Point); if (Inp.Esc) open = page.sent >= 0; else { if (Inp.Up) page.Row(-1); if (Inp.Down) page.Row(1); if (Inp.Use || Inp.Enter) page.Press(); if (Inp.Click) page.Click(); } } if (!open && zoom <= 0) return;
+            float was = full; full = Mathf.MoveTowards(full, open && zoom >= 1 ? 1 : 0, Time.deltaTime * (open ? 2.2f : 4)); if (was <= 0 && full > 0) Game.Lock(false); if (was > 0 && full <= 0) Game.Lock(true); var c = pl.cam.transform; if (zoom <= 0) { p0 = c.localPosition; q0 = c.localRotation; } zoom = Mathf.MoveTowards(zoom, open || full > 0 ? 1 : 0, Time.deltaTime * 2.4f); pl.locked = true; float k = zoom * zoom * (3 - 2 * zoom);
+            c.position = Vector3.Lerp(c.parent.TransformPoint(p0), glass.position - glass.forward * .36f, k); c.rotation = Quaternion.Slerp(c.parent.rotation * q0, glass.rotation, k); if (zoom <= 0) { c.localPosition = p0; c.localRotation = q0; pl.locked = false; }
+        }
+        Vector2 Pixel(Vector2 m) { if (at.width < 1) return -Vector2.one; float k = Screen.height / 900f; return new Vector2((m.x / k - at.x) / at.width * LiftPage.W, ((Screen.height - m.y) / k - at.y) / at.height * LiftPage.H); }
+        float drawn;
+        /// Ekran windy na cale okno. true = zaslania gre
+        public bool Gui(float sw, float sh)
+        {
+            if (full <= 0) return false; float t = Time.time, w = Mathf.Min(sw, sh * 16 / 9), h = w * 9 / 16; at = new Rect((sw - w) / 2, (sh - h) / 2, w, h); float ox = Mathf.Clamp01(full * 2.4f), oy = Mathf.Clamp01((full - .38f) / .62f); oy = oy * oy * (3 - 2 * oy); Fill(new Rect(0, 0, sw, sh), new Color(.014f, .017f, .020f, Mathf.Clamp01(full * 3)));
+            var r = new Rect(at.x + w * (1 - ox) / 2, at.y + h * (1 - Mathf.Max(oy, .006f)) / 2, w * ox, h * Mathf.Max(oy, .006f)); if (oy < .02f) { Fill(r, new Color(.88f, .95f, 1)); return true; }
+            if (t > drawn + .04f || t < drawn) { page.Paint(t, Mathf.Min(.1f, t - drawn)); page.c.Send(); drawn = t; } GUI.DrawTexture(r, page.c.tex); GUI.DrawTextureWithTexCoords(r, lines, new Rect(0, 0, 1, 180)); float band = Mathf.Repeat(t * .13f, 1.3f) - .15f; Fill(new Rect(r.x, r.y + r.height * Mathf.Clamp01(band), r.width, r.height * .11f * Mathf.Clamp01((1 - band) * 9)), new Color(1, 1, 1, .02f)); return true;
+        }
+        static void Fill(Rect r, Color c) { GUI.color = c; GUI.DrawTexture(r, Texture2D.whiteTexture); GUI.color = Color.white; }
+    }
+}

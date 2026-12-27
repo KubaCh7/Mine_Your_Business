@@ -1,0 +1,236 @@
+# Szyb 09: dokumentacja prototypu
+
+Grywalny prototyp dla jednego gracza: lobby pod ziemią, pociąg, trzy generowane jaskinie, własna postać górnika i winda do pokoju pracodawcy.
+
+Kod jest w `Assets/_Game/World/CaveTest`, model postaci w `Assets/_Game/World/Models/Characters`. Nazwa tego folderu kończy się na `~`, więc Unity go pomija i nie tworzy dla niego plików `.meta`.
+
+**Stan na 27.12.2026.** Co jest sprawdzone, a co nie, opisuje sekcja [Testy i znane problemy](#testy-i-znane-problemy).
+
+![Plac w lobby](zdjecia/0_lobby_plac.jpg)
+
+## Spis treści
+
+1. [Uruchomienie](#uruchomienie)
+2. [Sterowanie](#sterowanie)
+3. [Przebieg gry](#przebieg-gry)
+4. [Lobby i pociąg](#lobby-i-pociąg)
+5. [Jaskinie](#jaskinie)
+6. [Postać gracza](#postać-gracza)
+7. [Winda i pokój pracodawcy](#winda-i-pokój-pracodawcy)
+8. [Jak zbudowany jest kod](#jak-zbudowany-jest-kod)
+9. [Dane i modele](#dane-i-modele)
+10. [Jak coś zmienić](#jak-coś-zmienić)
+11. [Testy i znane problemy](#testy-i-znane-problemy)
+12. [Czego brakuje do wersji 1](#czego-brakuje-do-wersji-1)
+
+## Uruchomienie
+
+1. Pobierz branch razem z plikami LFS: `git lfs install`, potem `git lfs pull`. Bez nich pliki `.bytes` i `.ttf` są puste i gra się nie zbuduje.
+2. Otwórz projekt w Unity i poczekaj na koniec importu.
+3. Z górnego menu wybierz **Szyb 09 > Cave test (open scene)**. Możesz też otworzyć scenę `CaveTest.unity` z tego folderu.
+4. Wciśnij Play. Scena jest prawie pusta, bo wszystko powstaje w kodzie po starcie.
+5. Kliknij w okno gry, żeby złapać mysz. Esc ją puszcza.
+
+Repo używa Unity **6000.3.31f1**. Prototyp powstał i był testowany w **6000.4.9f1**. Różnice opisuje sekcja [Testy i znane problemy](#testy-i-znane-problemy).
+
+## Sterowanie
+
+| Klawisz | Działanie | Gdzie |
+|---|---|---|
+| WASD, mysz | chodzenie, rozglądanie się | wszędzie |
+| Shift | bieg | wszędzie |
+| Spacja | skok, puszczenie liny | wszędzie |
+| E | użycie, podniesienie i odłożenie rzeczy | wszędzie |
+| Lewy przycisk myszy | rzut trzymaną rzeczą | wszędzie |
+| F | lampa na kasku | wszędzie |
+| V | latanie (do testów) | wszędzie |
+| Esc | zamknięcie ekranu, puszczenie myszy | wszędzie |
+| M | mapa | jaskinia |
+| Q | zmiana piętra na mapie | jaskinia, otwarta mapa |
+| G | podłożenie dynamitu | jaskinia |
+| 1, 2, 3 | wywołanie wydarzenia (do testów) | jaskinia |
+| R | nowa jaskinia tego samego typu (do testów) | jaskinia |
+| H | natychmiastowy powrót do lobby (do testów) | jaskinia |
+
+Na ekranach komputerów: W/S wybiera pozycję, E zatwierdza, Esc wychodzi, działa też mysz. W garderobie A/D zmienia część stroju, a R losuje wygląd.
+
+## Przebieg gry
+
+1. Gracz zaczyna w lobby.
+2. Przy komputerze na peronie wybiera jaskinię i zamawia pociąg. Pociąg przyjeżdża po 15 sekundach.
+3. Gracz wsiada, pociąg rusza do tunelu. Pod ekranem wczytywania świat zmienia się z lobby na jaskinię.
+4. W jaskini zbiera łup, omija przeszkody i otwiera ukryte komory dynamitem. Na wyprawę ma 3 laski, więcej leży w skrzynkach.
+5. Dźwignia w wagonie zabiera go z powrotem do lobby.
+
+Wartość łupu jest mnożona przez mnożnik jaskini. Gdy zdrowie spadnie do zera, gracz mdleje i budzi się w lobby. Pieniądze widać w rogu ekranu, ale nie ma ich jeszcze na co wydać, a po wyłączeniu gry przepadają.
+
+## Lobby i pociąg
+
+Plac z barem, kasynem, ulepszeniami, magazynem, kwaterami i peronem. Większość miejsc to na razie scenografia. Działają:
+
+- komputer na peronie (zamawianie pociągu),
+- 14 komputerów w kwaterach (garderoba) i 14 luster,
+- komputer na windzie pośrodku placu,
+- ruletka, którą można zakręcić, bez obstawiania,
+- 638 przedmiotów z fizyką. Leżą uśpione i ruszają się dopiero po dotknięciu.
+
+![Wybór jaskini na komputerze](zdjecia/0_menu_1.jpg)
+
+Etapy pociągu (`Train.Stage`): `Away`, `Ordered`, `Coming`, `Open`, `Closing`, `Leaving`, `Loading`, `Arriving`.
+
+## Jaskinie
+
+| Typ | Mnożnik | Trudność | Wydarzenia | Własne przeszkody |
+|---|---|---|---|---|
+| Rusty Vein | 1,5 | 2 | zawał, brak prądu, rozpędzony wózek | zerwana kładka z liną, próg z drabiną, przejście do rozbicia wózkiem, para z rury |
+| Fungal Hollow | 1,8 | 3 | chmura zarodników, superskok, zgaśnięcie grzybów | uginające się kapelusze, wyskok z grzyba, purchawki, żywe wrota |
+| Flooded Shaft | 2,2 | 4 | fala wody, zawalenie ściany, zwarcie | tratwa na linie, nurkowanie, brama na zawór |
+
+| Rusty Vein | Fungal Hollow | Flooded Shaft |
+|---|---|---|
+| ![Rusty Vein](zdjecia/1_b_komora2.jpg) | ![Fungal Hollow](zdjecia/2_b_komora2.jpg) | ![Flooded Shaft](zdjecia/3_b_komora0.jpg) |
+
+**Generowanie.** `Cave.Make(typ, seed)` układa komory i przejścia, a potem sprawdza, czy da się dojść wszędzie i wrócić. Jeśli nie, próbuje jeszcze raz, najwyżej 14 razy. Ten sam typ i seed zawsze dają tę samą jaskinię, co przyda się w multiplayerze. Liczenie idzie w tle.
+
+**Przeszkody** stoją na skrótach, więc główna droga do pociągu jest otwarta. **Wydarzenia** odpalają się same co jakiś czas, a ich skutki zostają do końca wyprawy.
+
+**Ukryte komory** są zamknięte w skale. Otwiera je dynamit podłożony przy pękniętej ścianie.
+
+![Mapa jaskini](zdjecia/1_mapa0.jpg)
+
+## Postać gracza
+
+Model to `MinerCharacter.fbx` z paczki modeli, a strój składa `CharacterCustomizer` z `Assets/_Game/World/Scripts`.
+
+![Garderoba](zdjecia/M_2_garderoba.jpg)
+
+- **Garderoba:** części stroju, kolory, budowa ciała, gotowe zestawy i losowanie.
+- **Zapis:** wygląd trafia do `PlayerPrefs` pod kluczem `CaveTest.miner` jako tekst `kod|Część=RRGGBB,...|wielkaGłowa`. Taki sam tekst można kiedyś wysyłać innym graczom.
+- **Skok:** wybicie, lot i lądowanie są liczone w `MinerPose`. Ten sam plik pilnuje, żeby ręce i nogi nie wchodziły w ciało.
+- **Ragdoll:** włącza się po upadku z ponad 5 m (`Player.Far`). Potem postać sama wstaje.
+- **Lustra:** obraz odświeża tylko najbliższe, żeby nie obciążać gry.
+
+## Winda i pokój pracodawcy
+
+Stań przy komputerze na windzie pośrodku placu i wciśnij E. Działają piętra MAIN SQUARE i MANAGEMENT. Trzy środkowe są celowo zapieczętowane. Zjazd na głębokość 52 m trwa około 13 sekund.
+
+| Winda na placu | Ekran windy | Pokój pracodawcy |
+|---|---|---|
+| ![Winda](zdjecia/W_1_winda.jpg) | ![Ekran windy](zdjecia/W_2_ekran_dol.jpg) | ![Pokój pracodawcy](zdjecia/W_5_przed_szefem.jpg) |
+
+Sprzedaży jeszcze nie ma, taca przy ladzie jest zamknięta. Miejsca pod nią są przygotowane: `BossPlan.Mark` (gdzie staje gracz) i `BossPlan.Tray` (gdzie kładzie towar).
+
+Gracz na platformie jest jej dzieckiem w hierarchii. Trzeba to zachować, inaczej `CharacterController` nie pojedzie razem z windą.
+
+## Jak zbudowany jest kod
+
+Namespace to `CaveTest`. Komentarze są po polsku bez polskich znaków, teksty w grze po angielsku.
+
+```
+Game ── Player ── Miner (model, pozy, ragdoll)
+ ├── Lobby ── LobbyLife, Screens (pociąg, garderoba), Lift ── BossRoom
+ ├── Train
+ └── World ◄── Cave.Make(typ, seed)
+```
+
+`Game` tworzy wszystko na starcie, pilnuje przejść między lobby i jaskinią, rysuje HUD i rozdziela klawisz E.
+
+| Pliki w `Scripts/` | Za co odpowiadają |
+|---|---|
+| `Game`, `Inp`, `Player` | start, klawisze, ruch gracza |
+| `Lobby`, `Life`, `Loose` | lobby, ruchome rzeczy, przedmioty z fizyką |
+| `Screens`, `Board`, `Train` | monitory, menu pociągu, pociąg |
+| `CaveCore`, `CaveLayout` | opis jaskini, układ komór, przejść i przeszkód |
+| `CaveField`, `CaveFacets` | siatka skały i jej ścianki |
+| `World`, `Scenery`, `Decor`, `Flora`, `Boards`, `Bridges`, `Junk` | stawianie jaskini w scenie, wystrój, rośliny, belki, mosty, graty |
+| `Machines`, `Obstacles`, `Trials`, `Shatter` | rzeczy do użycia, przeszkody, rozbijane blokady |
+| `Events`, `Dynamite`, `Fun` | wydarzenia, dynamit i ukryte komory, żarty (kaczki) |
+| `MapView`, `Look`, `Props` | mapa, światło i mgła, wczytywanie modeli i materiałów |
+| `Miner`, `MinerModel`, `MinerPose`, `Ragdoll`, `Mirrors` | postać, jej ruch, upadek, lustra |
+| `Wardrobe`, `WardrobePage` | ekran garderoby |
+| `Lift`, `LiftPage` | jazda windy i jej ekran (640 x 360) |
+| `BossRoom`, `BossMesh`, `BossArt` | pokój pracodawcy: materiały i postacie, geometria, napisy na panelach |
+| `AutoTest`, `MinerTest`, `LiftTest` | testy |
+| `Sfx` | puste miejsce na dźwięki |
+
+W `Editor/` są menu „Szyb 09" (`CaveTestSetup`, `MinerSetup`, `LiftSetup`) i `Watch/CaveWatch`, który zapisuje wynik kompilacji do `Logs/CaveTest/compile.txt`.
+
+## Dane i modele
+
+Wszystko leży w `Resources/CaveTest`. Pliki `.bytes` i `.ttf` idą przez Git LFS (reguła w `.gitattributes` prototypu).
+
+| Plik | Zawartość |
+|---|---|
+| `props.bytes` | modele przedmiotów z Blendera |
+| `lobby.bytes`, `lobbyrock.bytes` | lobby i skała wokół niego |
+| `water.bytes`, `icons.bytes`, `cookie.bytes` | tekstury |
+| `shot00` do `shot22` | zdjęcia jaskiń na ekran wyboru |
+| `Miner.prefab` | postać złożona z FBX |
+| `*.shader`, `*.hlsl` | shadery |
+| `MapFont.ttf`, `MapTitle.ttf` | czcionki, licencja w `fonts-license.txt` |
+
+**Plików źródłowych z Blendera i skryptów eksportu nie ma w repo.** Ma je Gabuloza na swoim komputerze: `Zrodla.zip` w kopii gry z 26.12.2026. `props.bytes` tworzy skrypt `cave/models.py`. `lobby.bytes` najpewniej tworzy `train/export_lobby.py`, ale tego nie sprawdzono. Bez tych plików nie da się zmienić modeli lobby.
+
+Drabiny, rusztowania, stemple, mosty, liny, większość roślin i cały pokój pracodawcy powstają w kodzie.
+
+## Jak coś zmienić
+
+| Chcę zmienić | Gdzie |
+|---|---|
+| mnożnik, trudność, kolory i mgłę jaskini | `CaveSpec.Get` w `CaveCore.cs` |
+| czas oczekiwania na pociąg | `Train.Wait` |
+| przeszkody na przejściach | `CaveLayout.cs` (gdzie stoją), `Obstacles.cs` i `Trials.cs` (jak działają) |
+| wydarzenia | `Events.cs` |
+| wysokość, od której działa ragdoll | `Player.Far` |
+| ruch windy, ekran, wygląd pokoju | `Lift.cs`, `LiftPage.cs`, `BossMesh.cs` (klasa `BossPlan`) |
+
+Żeby postawić jaskinię z własnego kodu:
+
+```csharp
+var cave = Cave.Make(CaveType.RustyVein, 1234);
+var world = World.Create(game, cave);
+```
+
+Po podmianie FBX postaci uruchom **Szyb 09 > Build miner prefab**.
+
+## Testy i znane problemy
+
+Testy same grają w grę. Uruchamia się je z menu „Szyb 09", a wyniki i zdjęcia trafiają do `Logs/CaveTest`.
+
+| Menu | Wynik | Ostatni przebieg (Unity 6000.4.9f1) |
+|---|---|---|
+| Run automatic test | `run.txt` | wersja v9, 0 błędów |
+| Test wardrobe | `miner.txt` | wersja m2, 0 błędów |
+| Test lift | `lift.txt` | wersja w1, 0 błędów. Wersja w2 (ciemniejsza tablica przy windzie i nowe kroki testu) jest w repo, ale jeszcze się nie uruchomiła |
+
+Po zmianie numeru `Version` testy ruszają same, ale tylko na komputerze, na którym test jaskiń był już wcześniej uruchomiony.
+
+Klatka w teście trwała około 4,1 ms w lobby i od 2,2 do 2,9 ms w jaskiniach, w 1280 x 720 na RTX 5070. Na słabszych komputerach nikt nie mierzył.
+
+**Niesprawdzone**
+
+- Uruchomienie w Unity 6000.3.31f1. Na branchu jest pod nią poprawiony `Game.cs` (`FindObjectsByType` z dwoma argumentami), a `CaveTestSetup.cs` sam znajduje scenę i nie odpala testów u reszty ekipy.
+- Klikanie myszą na ekranie windy.
+- Bujanie się na linie w obecnej wersji map. W poprzedniej wersji test tego nie przeszedł.
+- Dynamit w Rusty Vein: test pominął ten krok.
+
+**Znane błędy**
+
+- Przy zgaszonej lampie (F) na jednym zdjęciu zniknęły ściany i podłoga pokoju pracodawcy.
+- Test nie dochodzi do koła w kasynie, zatrzymuje się 2,6 m przed celem.
+- W Rusty Vein ozdobna drabina może stanąć przed pękniętą ścianą ukrytej komory.
+- Dwa nieszkodliwe ostrzeżenia o nieużywanych zmiennych (`AutoTest.cs`, `Obstacles.cs`).
+
+## Czego brakuje do wersji 1
+
+Prototyp nie jest podpięty do reszty gry. W porównaniu z `AGENTS.md` i `docs/CONTRACTS.md`:
+
+- nie ma sieci ani głosu, gra jest dla jednej osoby,
+- nie używa `GameEvents`, `GameServices` ani innych typów z `Core/Contracts`,
+- nie ma potwora, kopania rud, normy na 3 dni ani 10-minutowego limitu,
+- ceny i czasy są w kodzie, a mają być w ScriptableObject,
+- teksty w grze są po angielsku, a mają być po polsku,
+- ma własnego gracza i HUD, choć te części należą do Antka i Maksa,
+- bar, kasyno i ulepszenia są w lobby jako scenografia, a w `AGENTS.md` są na liście „na później".
+
+Do ustalenia z Kubą: co z prototypu wchodzi do gry i w jakiej kolejności.

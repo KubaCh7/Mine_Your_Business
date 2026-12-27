@@ -1,0 +1,387 @@
+using Unity.Netcode;
+using UnityEngine;
+using MineYourBusiness.Core;
+using UnityEngine.InputSystem;
+
+namespace MineYourBusiness.Player
+{
+    [RequireComponent(typeof(CharacterController), typeof(PlayerLook))]
+    public sealed class PlayerMovement : NetworkBehaviour
+    {
+        [SerializeField] private PlayerSettings settings;
+        [SerializeField] private InputActionAsset controls;
+        private CharacterController body;
+        private PlayerLook view;
+        private InputActionMap actions;
+        private InputAction move, sprint, crouch, jump, mine, interact;
+        private readonly NetworkVariable<bool> low = new(false, NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Owner);
+        private readonly Collider[] overhead = new Collider[12];
+        private float height, drop, recoverAt, peak, ungrounded;
+        private bool exhausted, onFloor;
+        public float Stamina { get; private set; } = 1;
+        private float MaxStamina => health.LegWound ? .5f : 1f;
+        internal void Scuff() => StepRpc(transform.position, Footing.MaterialKind.Stone, .16f, .72f);
+        public bool Crouching => low.Value;
+        internal Vector3 ServerVelocity { get; private set; }
+        private PlayerHealth health;
+        private readonly AudioSource[] steps = new AudioSource[5];
+        private readonly SoundVariation[] sounds = new SoundVariation[4];
+        private GUIStyle counter;
+        private PlayerInteractor interactor;
+        private PlayerCarry carry;
+        private Pickaxe pickaxe;
+        private Vector3 planarVelocity;
+        private float verticalSpeed, grace, pendingJump;
+
+        private void Awake()
+        {
+            body = GetComponent<CharacterController>();
+            health = GetComponent<PlayerHealth>();
+            height = body.height;
+            view = GetComponent<PlayerLook>();
+            pickaxe = GetComponent<Pickaxe>();
+            interactor = GetComponent<PlayerInteractor>();
+            carry = GetComponent<PlayerCarry>();
+            body.enabled = false;
+        }
+
+        private Vector3 lastStepPosition;
+        private float walked, stepSpeed;
+
+        public override void OnNetworkSpawn()
+        {
+            lastStepPosition = transform.position;
+            walked = stepSpeed = ungrounded = 0;
+            peak = transform.position.y;
+            onFloor = false;
+            Stamina = 1;
+            exhausted = false;
+            SetLocal(IsOwner);
+        }
+
+        // Measure the replicated displacement on the host. Clients never supply a noise radius.
+        private void LateUpdate()
+        {
+            if (!IsSpawned || Time.deltaTime <= 0) return;
+            if (!IsOwner)
+            {
+                drop = Mathf.MoveTowards(drop, low.Value ? settings.crouchDepth : 0, Time.deltaTime * 4f);
+                view.SetRemoteCrouch(drop);
+            }
+            if (!IsServer || (health && (!health.IsAlive || health.Grabbed))) return;
+            var point = transform.position;
+            var delta = point - lastStepPosition;
+            lastStepPosition = point;
+            if (delta.sqrMagnitude > 1.5f * 1.5f)
+            {
+                walked = stepSpeed = ungrounded = 0;
+                ServerVelocity = Vector3.zero;
+                peak = point.y;
+                onFloor = false;
+                return;
+            }
+            delta.y = 0;
+            ServerVelocity = Vector3.Lerp(ServerVelocity, delta / Time.deltaTime, 1 - Mathf.Exp(-11 * Time.deltaTime));
+            if (health && health.Down)
+            {
+                walked = stepSpeed = ungrounded = 0;
+                peak = point.y;
+                onFloor = true;
+                return;
+            }
+            float distance = delta.magnitude;
+            stepSpeed = Mathf.Lerp(stepSpeed, distance / Time.deltaTime, 1 - Mathf.Exp(-10 * Time.deltaTime));
+            if (!Physics.Raycast(point + Vector3.up * .15f, Vector3.down,
+                out var hit, .29f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                hit.normal.y < .5f)
+            {
+                peak = Mathf.Max(peak, point.y);
+                ungrounded += Time.deltaTime;
+                onFloor = false;
+                return;
+            }
+            bool landed = !onFloor && ungrounded > .12f && peak - point.y > .31f;
+            float fall = peak - point.y;
+            peak = point.y;
+            onFloor = true;
+            ungrounded = 0;
+            var surface = hit.collider.TryGetComponent<Footing>(out var ground)
+                ? ground.surface : Footing.MaterialKind.Stone;
+            if (landed)
+            {
+                walked = 0;
+                EmitStep(hit.point, surface, settings.landingNoiseRadius * Mathf.Clamp(Mathf.Sqrt(fall), .75f, 1.5f),
+                    1f, .77f);
+                return;
+            }
+            if (distance < .0001f) return;
+            walked += distance;
+            bool quiet = low.Value && stepSpeed <= settings.crouchSpeed * 1.28f;
+            float stride = settings.stepDistance * (quiet ? .68f : .89f);
+            if (walked < stride) return;
+            walked %= stride;
+            float run = Mathf.InverseLerp(settings.walkSpeed, settings.sprintSpeed, stepSpeed);
+            float radius = quiet ? settings.crouchNoiseRadius :
+                Mathf.Lerp(settings.walkNoiseRadius, settings.sprintNoiseRadius, run);
+            EmitStep(hit.point, surface, radius, quiet ? .14f : Mathf.Lerp(.55f, .83f, run),
+                quiet ? .91f : 1 + .06f * run);
+        }
+
+        private void EmitStep(Vector3 point, Footing.MaterialKind surface, float radius, float gain, float pitch)
+        {
+            float loudness = health.NoiseMultiplier;
+            GameEvents.RaiseNoiseMade(new NoiseInfo { Kind = NoiseKind.Footstep, Position = point,
+                Radius = radius * Footing.Loudness(surface) * loudness,
+                SourceClientId = OwnerClientId });
+            StepRpc(point, surface, Mathf.Min(1, gain * loudness), pitch);
+        }
+
+        [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+        private void StepRpc(Vector3 point, Footing.MaterialKind surface, float gain, float pitch)
+        {
+            LocalSounds.Play(SoundId.Footstep, point);
+            var clip = surface switch
+            {
+                Footing.MaterialKind.Metal => settings.metal,
+                Footing.MaterialKind.Wood => settings.wood,
+                Footing.MaterialKind.Dust => settings.dust,
+                _ => settings.stone
+            };
+            if (!clip) return;
+            for (int i = 0; i < steps.Length; i++)
+            {
+                if (!steps[i])
+                {
+                    var source = steps[i] = new GameObject("Boot").AddComponent<AudioSource>();
+                    source.transform.SetParent(transform, false);
+                    source.dopplerLevel = 0;
+                    source.spatialBlend = IsOwner ? .42f : 1;
+                    source.rolloffMode = AudioRolloffMode.Linear;
+                    source.minDistance = 2;
+                    source.maxDistance = 16;
+                }
+                if (steps[i].isPlaying) continue;
+                steps[i].transform.position = point;
+                sounds[(int)surface].Play(steps[i], clip, pitch, gain, .082f);
+                break;
+            }
+        }
+        public override void OnGainedOwnership() => SetLocal(true);
+        public override void OnLostOwnership() => SetLocal(false);
+        public override void OnNetworkDespawn() => SetLocal(false);
+
+        internal void ResetMotion(Vector3 position)
+        {
+            planarVelocity = ServerVelocity = Vector3.zero;
+            walked = stepSpeed = ungrounded = verticalSpeed = pendingJump = grace = 0;
+            lastStepPosition = position;
+            peak = position.y;
+            if (!IsOwner) return;
+            standBlend = 0;
+            low.Value = false;
+            drop = 0;
+            body.height = height;
+            body.center = Vector3.up * (height * .5f);
+            Stamina = 1;
+            exhausted = false;
+            pickaxe.Stow();
+        }
+
+        private void SetLocal(bool active)
+        {
+            if (active == (actions != null)) return;
+            body.enabled = active;
+            planarVelocity = Vector3.zero;
+            verticalSpeed = grace = pendingJump = 0;
+            if (active)
+            {
+                actions = controls.FindActionMap("Gameplay", true).Clone();
+                move = actions.FindAction("Move", true);
+                sprint = actions.FindAction("Sprint", true);
+                crouch = actions.FindAction("Crouch", true);
+                jump = actions.FindAction("Jump", true);
+                mine = actions.FindAction("Mine", true);
+                interact = actions.FindAction("Interact", true);
+                actions.Enable();
+            }
+            else
+            {
+                actions.Disable();
+                actions.Dispose();
+                actions = null;
+            }
+            view.SetControls(actions);
+        }
+
+        private float standBlend, sweptDistance;
+        private void CrawlBack()
+        {
+            float dt = Mathf.Min(.08f, Time.deltaTime);
+            grace = pendingJump = 0;
+            planarVelocity = Vector3.zero;
+            SetStance(true, dt);
+            var dir = health.FallFacing;
+            if (standBlend == 0) sweptDistance = 0;
+            float age = health.DownAge;
+            float impulse = 1 - Mathf.Pow(1 - Mathf.Clamp01(age / .46f), 3);
+            // Integrate the knockback curve, so a dropped frame cannot add distance.
+            float step = Mathf.Max(0, impulse - sweptDistance);
+            sweptDistance = impulse;
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(dir),
+                1 - Mathf.Exp(-15 * dt));
+            var input = move.ReadValue<Vector2>();
+            float pulse = Mathf.Sin(health.DownAge * 7f);
+            var motion = -dir * (.43f + .43f * Mathf.Max(0, -input.y)) + transform.right * (.6f * input.x);
+            if (body.isGrounded) verticalSpeed = -1;
+            verticalSpeed = Mathf.Max(-settings.terminalSpeed, verticalSpeed - settings.gravity * dt);
+            var knock = (-dir * .79f + transform.right * .13f) * step;
+            body.Move(knock + (motion * health.Mobility * (PlayerHealth.Ease(.48f, .84f, age) * (.88f + .32f * pulse)) + Vector3.up * verticalSpeed) * dt);
+            view.Fallen(health.FloorPose, health.DownAge);
+            standBlend = health.FloorPose;
+            pickaxe.Stow();
+            interactor.TickOwner(false, false, false);
+            if (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame) health.StruggleRpc();
+        }
+
+        private void Update()
+        {
+            if (!IsSpawned || !IsOwner || actions == null || !health.IsAlive) return;
+            if (health.Down || health.Grabbed) health.CloseChart();
+            if (health.Grabbed)
+            {
+                planarVelocity = Vector3.zero;
+                grace = pendingJump = verticalSpeed = 0;
+                health.MoveInGrip(view);
+                return;
+            }
+            if (!body.enabled) return;
+            Stamina = Mathf.Min(Stamina, MaxStamina);
+            if (health.Down) { CrawlBack(); return; }
+            float beer = health.BeerStrength;
+            float shot = health.ShotStrength;
+            float mystery = health.MysteryStrength;
+            float pulse = health.WhiskyPulse;
+            float speedBonus = .25f * beer + .1f * shot + mystery + settings.whiskySpeedBonus * pulse;
+            bool treating = health.WrapInput(view);
+            bool accept = !treating && view.ReadLook(settings, beer);
+            Vector2 input = accept ? move.ReadValue<Vector2>() : Vector2.zero;
+            if (accept && standBlend <= 0 && jump.WasPressedThisFrame()) pendingJump = settings.jumpBuffer + Time.deltaTime;
+            float dt = Mathf.Min(Time.deltaTime, .1f);
+            SetStance(treating ? low.Value : accept && crouch.IsPressed(), dt);
+            if (!accept || carry.Dragging || low.Value) pendingJump = 0;
+            bool running = accept && sprint.IsPressed() && !low.Value && !exhausted && input.sqrMagnitude > .01f;
+            // Bound displacement on slow frames, especially on stairs.
+            Vector3 start = transform.position;
+            int steps = Mathf.CeilToInt(dt * 90f);
+            for (int i = 0; i < steps; i++)
+                Simulate(input, running, dt / steps, beer, speedBonus, mystery);
+            Vector3 moved = transform.position - start;
+            if (running && body.isGrounded && new Vector2(moved.x, moved.z).magnitude > dt * .35f)
+            {
+                Stamina = Mathf.Max(0, Stamina - dt * (1f + .6f * beer) / settings.sprintSeconds);
+                recoverAt = Time.time + settings.recoveryDelay;
+                if (Stamina <= 0) exhausted = true;
+            }
+            else if (Time.time >= recoverAt)
+            {
+                Stamina = Mathf.Min(MaxStamina, Stamina + dt * health.Recovery / settings.recoverySeconds);
+                if (Stamina >= .25f) exhausted = false;
+            }
+            // Controller.velocity describes only the last substep.
+            if (dt > 0f) view.UpdateCamera(settings, moved / dt, body.isGrounded, drop, shot, health.ShotRoll,
+                health.WhiskyActive, pulse);
+            if (standBlend > 0)
+            {
+                standBlend = Mathf.MoveTowards(standBlend, 0, dt * 2.6f);
+                view.Rising(standBlend);
+            }
+            if (health.Drinking || treating)
+            {
+                pickaxe.Stow();
+                interactor.TickOwner(false, false, false);
+                return;
+            }
+            bool use = interact.WasPressedThisFrame();
+            bool usingItem = carry.Lure;
+            interactor.TickOwner(accept, use, mine.WasPressedThisFrame());
+            if (usingItem) return;
+            if (pickaxe) pickaxe.TickOwner(accept, !use && mine.WasPressedThisFrame(), mine.IsPressed());
+        }
+
+        private void SetStance(bool request, float dt)
+        {
+            if (!request && drop > 0)
+            {
+                var top = transform.position + Vector3.up * (height - body.radius);
+                int count = Physics.OverlapCapsuleNonAlloc(top - Vector3.up * drop, top, body.radius - .01f,
+                    overhead, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < count; i++)
+                    if (!overhead[i].transform.IsChildOf(transform)) { request = true; break; }
+            }
+            if (low.Value != request) low.Value = request;
+            float next = Mathf.MoveTowards(drop, request ? settings.crouchDepth : 0f, dt * 4f);
+            if (next == drop) return;
+            drop = next;
+            body.height = height - drop;
+            body.center = Vector3.up * (body.height * .5f);
+        }
+
+        private void OnGUI()
+        {
+            if (!IsSpawned || !IsOwner || (health && (!health.IsAlive || health.Down || health.Grabbed || health.Examining)) || Event.current.type != EventType.Repaint) return;
+            counter ??= new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, fontSize = 13 };
+            var old = GUI.color;
+            float y = Screen.height - 65;
+            GUI.color = new Color(.035f, .06f, .09f, .85f);
+            GUI.DrawTexture(new Rect(22, y, 192, 44), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(32, y + 3, 180, 22),
+                (low.Value ? "SKRADANIE" : exhausted ? "ODPOCZYNEK" : "KONDYCJA") + "   " +
+                Mathf.RoundToInt(Stamina * 100) + "%", counter);
+            GUI.color = new Color(.21f, .25f, .28f);
+            GUI.DrawTexture(new Rect(33, y + 29, 170, 6), Texture2D.whiteTexture);
+            GUI.color = exhausted ? new Color(1,.35f,.2f) : new Color(.26f,.89f,.75f);
+            GUI.DrawTexture(new Rect(33, y + 29, 170 * Stamina, 6), Texture2D.whiteTexture);
+            GUI.color = old;
+        }
+
+        private void Simulate(Vector2 input, bool running, float dt, float beer, float speedBonus, float mystery)
+        {
+            bool grounded = body.isGrounded && verticalSpeed <= 0f;
+            float speed = low.Value ? settings.crouchSpeed : running ? settings.sprintSpeed : settings.walkSpeed;
+            speed *= (1f + speedBonus) * health.Mobility;
+            if (carry.Dragging) speed *= carry.Heavy.DragSpeed;
+            else if (carry.Holding) speed *= settings.oreSpeedMultiplier;
+            input = Vector2.ClampMagnitude(input, 1f);
+            Vector3 desired = (transform.right * input.x + transform.forward * input.y) * speed;
+            float rate = grounded ? (input.sqrMagnitude > 0 ? settings.acceleration : settings.braking)
+                                  : settings.airControl;
+            if (grounded && beer > 0)
+            {
+                float extra = Mathf.Max(0, beer - 1f);
+                float slide = input.sqrMagnitude > 0 ? .39f + .12f * extra : .73f + .035f * extra;
+                rate *= 1f - Mathf.Clamp01(beer) * slide;
+            }
+            planarVelocity = Vector3.MoveTowards(planarVelocity, desired, rate * dt);
+            if (grounded) grace = settings.coyoteTime;
+            if (pendingJump > 0 && (grounded || grace > 0))
+            {
+                float height = settings.jumpHeight * Mathf.Lerp(.72f, 1, health.Mobility) * (1f + .75f * mystery) * (carry.Holding ? settings.oreJumpHeightMultiplier : 1f);
+                verticalSpeed = Mathf.Sqrt(2f * settings.gravity * height);
+                grace = pendingJump = 0;
+                grounded = false;
+            }
+            else if (grounded) verticalSpeed = 0;
+
+            float displacement = verticalSpeed * dt - .5f * settings.gravity * dt * dt;
+            verticalSpeed = Mathf.Max(verticalSpeed - settings.gravity * dt, -settings.terminalSpeed);
+            // Follow downward slopes without applying the snap speed to a fall.
+            if (grounded) displacement = -Mathf.Max(.015f, planarVelocity.magnitude * dt);
+            CollisionFlags flags = body.Move(planarVelocity * dt + Vector3.up * displacement);
+            if ((flags & CollisionFlags.Above) != 0 && verticalSpeed > 0f) verticalSpeed = 0;
+            grace = Mathf.Max(0, grace - dt);
+            pendingJump = Mathf.Max(0, pendingJump - dt);
+        }
+    }
+}
