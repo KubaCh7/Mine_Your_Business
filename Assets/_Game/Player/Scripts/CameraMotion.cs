@@ -9,13 +9,18 @@ namespace MineYourBusiness.Player
     {
         private readonly Transform eyes;
         private readonly Vector3 origin;
+        private readonly Camera view;
+        private readonly ColorAdjustments monochrome;
+        private float normalFov;
         private readonly MotionBlur blur;
+        private readonly DepthOfField focus;
         private float hitAge = HitDuration;
         private const float HitDuration = .17f;
         private float phase, stride, roll, rise, fallSpeed, impact, timeSinceImpact;
 
         public CameraMotion(Camera camera)
         {
+            view = camera;
             eyes = camera.transform;
             origin = eyes.localPosition;
             var data = camera.GetUniversalAdditionalCameraData();
@@ -29,31 +34,62 @@ namespace MineYourBusiness.Player
             var volume = effects.AddComponent<Volume>();
             volume.isGlobal = true;
             volume.priority = 100;
+            monochrome = volume.profile.Add<ColorAdjustments>();
+            monochrome.saturation.Override(-100f);
+            monochrome.active = false;
             blur = volume.profile.Add<MotionBlur>(true);
             blur.mode.value = MotionBlurMode.CameraOnly;
             blur.quality.value = MotionBlurQuality.Medium;
             blur.clamp.value = .032f;
+            focus = volume.profile.Add<DepthOfField>(true);
+            focus.mode.value = DepthOfFieldMode.Gaussian;
+            focus.gaussianStart.value = .65f;
+            focus.gaussianEnd.value = 3.5f;
+            focus.active = false;
         }
 
         public void OnPickaxeImpact() => hitAge = 0f;
 
+        public void SetWhisky(bool active, float zoom)
+        {
+            if (!active && !monochrome.active) return;
+            if (!monochrome.active) normalFov = view.fieldOfView;
+            monochrome.active = active;
+            view.fieldOfView = active ? normalFov * (1f - zoom) : normalFov;
+        }
+
         public void Reset()
         {
+            SetWhisky(false, 0f);
             eyes.localPosition = origin;
             eyes.localRotation = Quaternion.identity;
             phase = stride = roll = rise = fallSpeed = impact = timeSinceImpact = 0f;
             blur.intensity.value = 0f;
+            focus.active = false;
             hitAge = HitDuration;
         }
 
-        public void Apply(PlayerSettings settings, Vector3 velocity, bool grounded, float pitch, Vector2 turn, float crouch)
+        public void Apply(PlayerSettings settings, Vector3 velocity, bool grounded, float pitch, Vector2 turn, float crouch,
+            float beer, float shot, float shotRoll)
         {
             float dt = Mathf.Clamp(Time.deltaTime, .0001f, .1f);
             float strength = settings.cameraMotion;
             float speed = new Vector2(velocity.x, velocity.z).magnitude;
             float blend = 1f - Mathf.Exp(-15f * dt);
             float turnRate = turn.magnitude / dt;
-            blur.intensity.value = settings.turnBlur * Mathf.InverseLerp(45f, 205f, turnRate);
+            float turning = Mathf.InverseLerp(45f, 205f, turnRate);
+            float wave = Mathf.Sin(Time.time * 2.4f);
+            float blurStrength = Mathf.Max(beer, shot);
+            float haze = blurStrength * (.22f + .18f * wave + .35f * turning);
+            blur.intensity.value = Mathf.Clamp01(settings.turnBlur * (turning + 4f * haze));
+
+            // Short pulses go fully clear between waves, even while standing still.
+            float defocus = blurStrength * Mathf.SmoothStep(0, 1, (wave + .15f) / 1.15f);
+            // Keep the horizon readable during a spin while the usual blur pulses in and out.
+            float spin = Mathf.Sin(shotRoll * Mathf.Deg2Rad * .5f);
+            defocus = Mathf.Max(defocus, .72f * spin);
+            focus.active = defocus > .02f && settings.turnBlur > 0;
+            focus.gaussianMaxRadius.value = Mathf.Min(.9f, .56f * defocus);
 
             float pace = Mathf.Clamp01(speed / settings.sprintSpeed);
             stride = Mathf.Lerp(stride, grounded ? pace : 0f, blend);
@@ -86,7 +122,9 @@ namespace MineYourBusiness.Player
             hitAge = Mathf.Min(hitAge + dt, HitDuration);
             eyes.localPosition = origin - Vector3.up * crouch +
                 new Vector3(x + .006f * lateral, y - .012f * kick, -.009f * kick) * strength;
-            eyes.localRotation = Quaternion.Euler(pitch + .38f * kick * strength, 0, (roll + .23f * lateral) * strength);
+            float wobble = beer * (1.8f * Mathf.Sin(Time.time * 1.65f) + .65f * wave);
+            eyes.localRotation = Quaternion.Euler(pitch + (.38f * kick + .8f * beer * wave) * strength,
+                0, shotRoll + (roll + .23f * lateral + wobble) * strength);
         }
     }
 }

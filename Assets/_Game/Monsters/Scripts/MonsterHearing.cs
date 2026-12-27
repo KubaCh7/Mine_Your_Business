@@ -74,6 +74,7 @@ namespace MineYourBusiness.Monsters
             bool direct = AcousticWall.Trace(noise.Position, receiver, faint ?
                 Mathf.Min(48, distance + 6) : range,
                 out var echo, out var secondary);
+            if (listener.LocateScrape(noise, direct, distance)) return;
             float transmission = direct ? 1f : .21f;
             if (!direct && echo.gain > .08f)
             {
@@ -129,6 +130,10 @@ namespace MineYourBusiness.Monsters
             float gain = Mathf.Pow(intensity, 1.15f) * cfg.angerPerHit;
             if (voice && direct && intensity > .76f)
                 gain = Mathf.Max(gain, cfg.moveThreshold + .06f);
+            // A clear nearby stride is enough to interrupt patrol. Crouching stays quiet.
+            if (direct && !sneak && noise.Kind == NoiseKind.Footstep &&
+                (distance < cfg.chargeRange + .8f || noise.Radius >= 9f))
+                gain = Mathf.Max(gain, cfg.moveThreshold + .12f);
             // A heavy landing or a boulder hitting the ground nearby warrants immediate movement.
             if (direct && distance < 4.5f && noise.Radius >= 10 &&
                 (noise.Kind == NoiseKind.ItemDrop || noise.Kind == NoiseKind.Footstep))

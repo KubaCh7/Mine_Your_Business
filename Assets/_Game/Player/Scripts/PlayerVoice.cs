@@ -37,7 +37,7 @@ namespace MineYourBusiness.Player
             {
                 Kind = NoiseKind.Voice, SourceClientId = OwnerClientId,
                 Position = transform.position + Vector3.up * (health.ChestHeight + .45f),
-                Radius = Mathf.Lerp(.15f, settings.voiceNoiseRadius, strength * strength)
+                Radius = Mathf.Lerp(.15f, settings.voiceNoiseRadius, strength * strength) * health.NoiseMultiplier
             });
         }
     }

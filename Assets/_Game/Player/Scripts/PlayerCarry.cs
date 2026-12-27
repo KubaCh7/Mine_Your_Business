@@ -13,6 +13,7 @@ namespace MineYourBusiness.Player
         public OreItem Held { get; private set; }
         public bool Holding => Held != null;
         internal NoiseLure Lure { get; set; }
+        internal bool HasDrink => Lure && Lure.IsDrink;
         internal bool Occupied => Holding || Lure;
         internal float ThrowTime { get; set; } = float.NegativeInfinity;
         internal HeavyCrystal Heavy => Holding ? Held.Heavy : null;
@@ -49,7 +50,7 @@ namespace MineYourBusiness.Player
             }
         }
 
-        private Vector3 ReleasePoint(Vector3 target, float height)
+        private Vector3 ReleasePoint(Vector3 target, float height, float radius = OreRadius)
         {
             // Only retract the grip if it would put the ore through a wall. No floor required.
             Vector3 start = transform.position + Vector3.up * height;
@@ -57,7 +58,7 @@ namespace MineYourBusiness.Player
             float distance = offset.magnitude;
             if (distance < .001f) return start;
             Vector3 forward = offset / distance;
-            int count = Physics.SphereCastNonAlloc(start, OreRadius, forward, obstacles, distance,
+            int count = Physics.SphereCastNonAlloc(start, radius, forward, obstacles, distance,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             if (count == obstacles.Length) return start;
             for (int i = 0; i < count; i++)
@@ -66,6 +67,16 @@ namespace MineYourBusiness.Player
                 distance = Mathf.Min(distance, Mathf.Max(0f, obstacles[i].distance - .01f));
             }
             return start + forward * distance;
+        }
+
+        internal void DropGlass(Transform eyes, Quaternion view)
+        {
+            if (!IsServer || !HasDrink || !Mathf.Approximately(Quaternion.Dot(view, view), 1f)
+                || !((view * Vector3.forward).z >= 0)) return;
+            var rotation = transform.rotation * view;
+            var target = eyes.position + rotation * new Vector3(.21f, -.21f, .8f);
+            var point = ReleasePoint(target, Mathf.Min(eyes.localPosition.y, 1.5f), .16f);
+            Lure.ReleaseGlass(this, point, rotation * GripRotation, true);
         }
 
         internal void ServerDrop(Transform eyes, Quaternion view, Vector3 grip)
