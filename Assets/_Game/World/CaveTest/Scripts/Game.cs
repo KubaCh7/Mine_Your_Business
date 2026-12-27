@@ -68,7 +68,7 @@ namespace CaveTest
             {
                 if (lobby.Lost(p) && !train.Aboard && !player.fly) { player.Teleport(Lobby.Spawn, -90); Note("That was close. Mind the gap.", 3); }
                 bool near = (p - Lobby.Desk).magnitude < 2.9f, ask = train.stage == Train.Stage.Away || train.stage == Train.Stage.Open && !train.hasGoal; if (near && ask) { hint = "[E] Order a train"; act = () => { menu = true; }; if (menu) hint = null; } else { menu = false; if (near) hint = train.Status; }
-                if (act == null && !menu && !lobby.screens.dress && !train.Aboard && !(lobby.lift && lobby.lift.Busy)) { string x = lobby.lift ? lobby.lift.Hint(out act) : null; if (x == null) x = lobby.life.Hint(out act); if (x != null) hint = x; }
+                if (act == null && !menu && !lobby.screens.dress && !train.Aboard && !(lobby.lift && lobby.lift.Busy) && !(lobby.parlor && lobby.parlor.Busy)) { string x = lobby.lift ? lobby.lift.Hint(out act) : null; if (x == null && lobby.parlor && !lobby.life.hand) x = lobby.parlor.Hint(out act); if (x == null) x = lobby.life.Hint(out act); if (x != null) hint = x; }
                 if (menu) { act = null; hint = null; int k = lobby.screens.Keys(); if (k >= 0) { menu = false; train.Order((CaveType)k); } }
                 if (act == null && !menu && train.Aboard) { string y = train.Hint(p, out act) ?? lobby.life.Hint(out act); if (y != null) hint = y; }
             }
@@ -88,6 +88,7 @@ namespace CaveTest
         {
             float k = Screen.height / 900f; GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1)); float W = Screen.width / k, H = 900; var cream = new Color(.96f, .90f, .78f); var dim = new Color(.96f, .90f, .78f, .62f);
             if (title == null) { title = new GUIStyle(GUI.skin.label) { font = big, fontSize = 38, alignment = TextAnchor.MiddleCenter }; mid = new GUIStyle(title) { font = font, fontSize = 23 }; small = new GUIStyle(mid) { fontSize = 18, alignment = TextAnchor.UpperLeft, richText = true }; tiny = new GUIStyle(small) { fontSize = 15 }; }
+            if (!busy && !world && lobby.parlor && lobby.parlor.Gui(W, H)) return;
             if (busy) { Loading(W, H, cream, dim); return; } if (!world && (lobby.screens.Gui(W, H) || lobby.lift && lobby.lift.Gui(W, H))) return; if (fade > .003f) Box(new Rect(0, 0, W, H), new Color(0, 0, 0, fade));
             if (lobby.body && lobby.body.lids.Draw(W, H)) return;
             if (map && view != null) { view.Draw(W, H, font, big); return; }

@@ -8,7 +8,7 @@ namespace CaveTest
     /// Model powstal w Blenderze; tu tylko ustawiamy siatki, kolizje i swiatla.
     public class Lobby : MonoBehaviour
     {
-        public Screens screens; public LobbyLife life; public MinerBody body; public Mirrors mirrors; public Lift lift; public Look look = new Look(); public CaveSpec spec; public Game game; Transform far;
+        public Screens screens; public LobbyLife life; public MinerBody body; public Mirrors mirrors; public Lift lift; public Parlor parlor; public Look look = new Look(); public CaveSpec spec; public Game game; Transform far;
         /// Terminal na peronie, miejsce startu gracza i tor: srodek toru przy peronie, kierunek jazdy, konce tuneli
         public static readonly Vector3 Desk = new Vector3(-35.9f, 0, 3.8f), Spawn = new Vector3(-19, .25f, 0), Track = new Vector3(-40, -.71f, 0), Dir = new Vector3(0, 0, 1); public const float Mouth = 20.5f, Deep = 40;
 
@@ -22,7 +22,7 @@ namespace CaveTest
             l.screens = o.AddComponent<Screens>(); l.screens.game = g; l.body = MinerBody.Create(g.player); l.screens.closet = Wardrobe.Create(t); life = LobbyLife.Create(l, g.player); l.life = life; Transform last = null;
             // sople pod sklepieniem: ciemniejsze i chlodniejsze niz glazy, zeby nie swiecily na tle stropu
             var tite = Props.Rock(s, true); for (int i = 0; i < 5; i++) { var c = World.Hex(s.rock[i]); tite.SetColor("_C" + i, new Color(c.r * .50f, c.g * .54f, c.b * .66f)); }
-            foreach (var i in Props.scene)
+            foreach (var i in Parlor.Clear(Props.scene))
             {
                 if (LobbyNew.Skip(i)) continue; bool gl = i.mesh.EndsWith("~g"); string tag = i.tag; var p = Props.Put(i.mesh, i.p, i.q, i.s, t, !gl); if (gl) p.GetComponent<MeshRenderer>().sharedMaterial = Props.glass; if (i.mesh.StartsWith("tite")) p.GetComponent<MeshRenderer>().sharedMaterial = tite; if ((i.flags & 2) != 0) { Props.Solid(p, false); if (p.layer == 28) p.layer = 29; } else if ((i.flags & 1) != 0) Props.Box(p); if ((i.flags & 4) != 0) l.far = p.transform;
                 // szklana czesc jezdzi razem z reszta przedmiotu
@@ -35,7 +35,7 @@ namespace CaveTest
             l.look.Tunnel(Track, Dir, Mouth, true); // koniec tunelu zaslania mgla
             for (int d = -1; d <= 1; d += 2) { var q = Quaternion.LookRotation(Vector3.Cross(Dir * d, Vector3.up), Vector3.up); Props.Put("kolnierz", Track + Dir * d * Deep, q, Vector3.one, t); Props.Put("zaslepka", Track + Dir * d * (Deep + 72), q, Vector3.one, t); }
             for (int d = -1; d <= 1; d += 2) { var w = new GameObject("Koniec tunelu").AddComponent<BoxCollider>(); w.transform.SetParent(t, false); w.transform.localPosition = Track + Dir * d * (Deep + 72.5f) + Vector3.up * 2; w.size = new Vector3(8, 8, 1); }
-            return l;
+            l.parlor = Parlor.Create(l); return l;
         }
         /// Kawalek tunelu 8 m. dir = w ktora strone biegnie. Uzywany tez w jaskini.
         public static void Tube(Transform t, Vector3 p, Vector3 dir, int k, Look look)

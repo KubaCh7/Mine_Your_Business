@@ -16,12 +16,13 @@ Kod jest w `Assets/_Game/World/CaveTest`, model postaci w `Assets/_Game/World/Mo
 4. [Lobby i pociąg](#lobby-i-pociąg)
 5. [Jaskinie](#jaskinie)
 6. [Postać gracza](#postać-gracza)
-7. [Winda i pokój pracodawcy](#winda-i-pokój-pracodawcy)
-8. [Jak zbudowany jest kod](#jak-zbudowany-jest-kod)
-9. [Dane i modele](#dane-i-modele)
-10. [Jak coś zmienić](#jak-coś-zmienić)
-11. [Testy i znane problemy](#testy-i-znane-problemy)
-12. [Czego brakuje do wersji 1](#czego-brakuje-do-wersji-1)
+7. [Bilard i pianino](#bilard-i-pianino)
+8. [Winda i pokój pracodawcy](#winda-i-pokój-pracodawcy)
+9. [Jak zbudowany jest kod](#jak-zbudowany-jest-kod)
+10. [Dane i modele](#dane-i-modele)
+11. [Jak coś zmienić](#jak-coś-zmienić)
+12. [Testy i znane problemy](#testy-i-znane-problemy)
+13. [Czego brakuje do wersji 1](#czego-brakuje-do-wersji-1)
 
 ## Uruchomienie
 
@@ -52,6 +53,8 @@ Repo używa Unity **6000.3.31f1**. Prototyp powstał i był testowany w **6000.4
 | R | nowa jaskinia tego samego typu (do testów) | jaskinia |
 | H | natychmiastowy powrót do lobby (do testów) | jaskinia |
 
+Przy stole do bilarda i przy pianinie klawisze działają inaczej, opisuje to sekcja [Bilard i pianino](#bilard-i-pianino).
+
 Na ekranach komputerów: W/S wybiera pozycję, E zatwierdza, Esc wychodzi, działa też mysz. W garderobie A/D zmienia część stroju, a R losuje wygląd.
 
 ## Przebieg gry
@@ -69,6 +72,7 @@ Wartość łupu jest mnożona przez mnożnik jaskini. Gdy zdrowie spadnie do zer
 Plac z barem, kasynem, ulepszeniami, magazynem, kwaterami i peronem. Większość miejsc to na razie scenografia. Działają:
 
 - komputer na peronie (zamawianie pociągu),
+- bilard i pianino w barze,
 - 14 komputerów w kwaterach (garderoba) i 14 luster,
 - komputer na windzie pośrodku placu,
 - automaty w kasynie, które można zakręcić, bez obstawiania,
@@ -122,6 +126,28 @@ Model to `MinerCharacter.fbx` z paczki modeli, a strój składa `CharacterCustom
 - **Śmierć:** `MinerBody.Struck(prędkość, tekst)` to śmiertelne potrącenie, np. przez pociąg. Powieki (`Eyelids`) się zamykają, a `Game.Respawn` budzi gracza w lobby.
 - **Lustra:** obraz odświeża tylko najbliższe, żeby nie obciążać gry.
 
+## Bilard i pianino
+
+Oba stoją w barze. Podejdź, spójrz na stół albo pianino i wciśnij E. Esc kończy grę.
+
+**Bilard** to uproszczona ósemka: jedna drużyna gra pełnymi, druga połówkami, na końcu czarna. Nie trzeba zapowiadać łuz. Po faulu przeciwnik stawia białą bilę, gdzie chce. Jedna osoba gra na zmianę za obie strony.
+
+| Klawisz | Działanie |
+|---|---|
+| Mysz | celowanie i kąt kamery, z Shift dokładniej |
+| Lewy przycisk | przytrzymanie ustawia siłę, puszczenie uderza |
+| W/S | rotacja: bila biegnie dalej albo się cofa |
+| Spacja | widok z góry |
+| R | nowa partia |
+
+**Pianino** ma 44 klawisze. Rzędy od Z i od Q grają dwie oktawy, Shift przesuwa o oktawę w górę, a spacja to pedał.
+
+- `Pool.cs` liczy bile i zasady, nie zna sceny. Zderzenia nie używają fizyki Unity i działają tylko wtedy, gdy coś się toczy.
+- `PoolTable.cs` to stół w scenie, `Piano.cs` pianino, a `Parlor.cs` wspólna kamera, podpowiedzi i dźwięki liczone w kodzie.
+- **Multiplayer:** sieci jeszcze nie ma. Klient ma wysyłać hostowi `Pool.Shot`, a host odsyłać stan stołu (`Pool.Pack`, 85 bajtów). Przy pianinie wystarczy wysłać numer klawisza do `Piano.Press` i `Piano.Release`.
+- **Modele** powstały w Blenderze: `Bilard_i_pianino.blend` i `parlor_models.py` (poza repo, u Gabulozy). Skrypt eksportuje je do `parlor.bytes`. Wymiary stołu w skrypcie i w `Pool.cs` muszą być takie same.
+- Stary stół zostaje w `lobby.bytes`, ale `Lobby` go pomija.
+
 ## Winda i pokój pracodawcy
 
 Stań przy komputerze na windzie pośrodku placu i wciśnij E. Działają piętra MAIN SQUARE i MANAGEMENT. Trzy środkowe są celowo zapieczętowane. Zjazd na głębokość 52 m trwa około 13 sekund.
@@ -160,9 +186,10 @@ Game ── Player ── Miner (model, pozy, ragdoll)
 | `MapView`, `Look`, `Props` | mapa, światło i mgła, wczytywanie modeli i materiałów |
 | `Miner`, `MinerModel`, `MinerPose`, `Ragdoll`, `Eyelids`, `Mirrors` | postać, jej ruch, upadek, powieki, lustra |
 | `Wardrobe`, `WardrobePage` | ekran garderoby |
+| `Parlor`, `Pool`, `PoolTable`, `Piano` | bilard i pianino w barze |
 | `Lift`, `LiftPage` | jazda windy i jej ekran (640 x 360) |
 | `BossRoom`, `BossMesh`, `BossArt` | pokój pracodawcy: materiały i postacie, geometria, napisy na panelach |
-| `AutoTest`, `MinerTest`, `LiftTest` | testy |
+| `AutoTest`, `MinerTest`, `LiftTest`, `ParlorTest` | testy |
 | `Sfx` | puste miejsce na dźwięki |
 
 W `Editor/` są menu „Szyb 09" (`CaveTestSetup`, `MinerSetup`, `LiftSetup`) i `Watch/CaveWatch`, który zapisuje wynik kompilacji do `Logs/CaveTest/compile.txt`.
@@ -180,6 +207,7 @@ Wszystko leży w `Resources/CaveTest`. Pliki `.bytes` i `.ttf` idą przez Git LF
 | `shot00` do `shot22` | zdjęcia jaskiń na ekran wyboru |
 | `Miner.prefab` | postać złożona z FBX |
 | `*.shader`, `*.hlsl` | shadery |
+| `parlor.bytes` | stół do bilarda, bile, kij i klawisze pianina |
 | `MapFont.ttf`, `MapTitle.ttf` | czcionki, licencja w `fonts-license.txt` |
 
 **Plików źródłowych z Blendera i skryptów eksportu nie ma w repo.** Ma je Gabuloza na swoim komputerze: `Zrodla.zip` w kopii gry z 26.12.2026. `props.bytes` tworzy skrypt `cave/models.py`. `lobby.bytes` najpewniej tworzy `train/export_lobby.py`, ale tego nie sprawdzono. Bez tych plików nie da się zmienić modeli lobby.
@@ -215,6 +243,7 @@ Testy same grają w grę. Uruchamia się je z menu „Szyb 09", a wyniki i zdję
 | Run automatic test | `run.txt` | wersja v9, 0 błędów |
 | Test wardrobe | `miner.txt` | wersja m2, 0 błędów; m3 (nowy ragdoll, śmierć, dłonie) jeszcze nieuruchomiona |
 | Test lift | `lift.txt` | wersja w1, 0 błędów. Wersja w2 (ciemniejsza tablica przy windzie i nowe kroki testu) jest w repo, ale jeszcze się nie uruchomiła |
+| Test pool and piano | `parlor.txt` | jeszcze nie uruchomiony w Unity |
 
 Po zmianie numeru `Version` testy ruszają same, ale tylko na komputerze, na którym test jaskiń był już wcześniej uruchomiony.
 

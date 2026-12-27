@@ -9,6 +9,8 @@ namespace CaveTest
     {
         /// down = gracz lezy po upadku, test = sterowanie przejal test; w obu przypadkach klawisze i mysz nie dzialaja
         public static bool down, test; static bool Off { get { return down || test; } }
+        /// Klawisze pianina: dolny rzad od Z i gorny od Q, razem dwie oktawy i jeden dzwiek
+        public const int Tones = 25;
 #if ENABLE_INPUT_SYSTEM
         static bool H(Key k) { return !Off && Keyboard.current != null && Keyboard.current[k].isPressed; }
         static bool D(Key k) { return !Off && Keyboard.current != null && Keyboard.current[k].wasPressedThisFrame; }
@@ -41,6 +43,8 @@ namespace CaveTest
         public static int Wheel { get { float y = Off || Mouse.current == null ? 0 : Mouse.current.scroll.ReadValue().y; return y > 0 ? -1 : y < 0 ? 1 : 0; } }
         public static bool Click { get { return !Off && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame; } }
         public static int Num { get { return D(Key.Digit1) || D(Key.Numpad1) ? 1 : D(Key.Digit2) || D(Key.Numpad2) ? 2 : D(Key.Digit3) || D(Key.Numpad3) ? 3 : 0; } }
+        static readonly Key[] tones = { Key.Z, Key.S, Key.X, Key.D, Key.C, Key.V, Key.G, Key.B, Key.H, Key.N, Key.J, Key.M, Key.Q, Key.Digit2, Key.W, Key.Digit3, Key.E, Key.R, Key.Digit5, Key.T, Key.Digit6, Key.Y, Key.Digit7, Key.U, Key.I };
+        public static bool Tone(int i) { return H(tones[i]); }
 #else
         public static Vector2 Move { get { return new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")); } }
         public static Vector2 Look { get { return new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")) * 2; } }
@@ -68,6 +72,8 @@ namespace CaveTest
         public static int Wheel { get { float y = Input.mouseScrollDelta.y; return y > 0 ? -1 : y < 0 ? 1 : 0; } }
         public static bool Click { get { return Input.GetMouseButtonDown(0); } }
         public static int Num { get { return Input.GetKeyDown(KeyCode.Alpha1) ? 1 : Input.GetKeyDown(KeyCode.Alpha2) ? 2 : Input.GetKeyDown(KeyCode.Alpha3) ? 3 : 0; } }
+        static readonly KeyCode[] tones = { KeyCode.Z, KeyCode.S, KeyCode.X, KeyCode.D, KeyCode.C, KeyCode.V, KeyCode.G, KeyCode.B, KeyCode.H, KeyCode.N, KeyCode.J, KeyCode.M, KeyCode.Q, KeyCode.Alpha2, KeyCode.W, KeyCode.Alpha3, KeyCode.E, KeyCode.R, KeyCode.Alpha5, KeyCode.T, KeyCode.Alpha6, KeyCode.Y, KeyCode.Alpha7, KeyCode.U, KeyCode.I };
+        public static bool Tone(int i) { return !Off && Input.GetKey(tones[i]); }
 #endif
     }
 }
