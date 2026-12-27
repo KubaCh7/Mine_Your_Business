@@ -24,11 +24,12 @@ namespace CaveTest
             var tite = Props.Rock(s, true); for (int i = 0; i < 5; i++) { var c = World.Hex(s.rock[i]); tite.SetColor("_C" + i, new Color(c.r * .50f, c.g * .54f, c.b * .66f)); }
             foreach (var i in Props.scene)
             {
-                bool gl = i.mesh.EndsWith("~g"); string tag = i.tag; var p = Props.Put(i.mesh, i.p, i.q, i.s, t, !gl); if (gl) p.GetComponent<MeshRenderer>().sharedMaterial = Props.glass; if (i.mesh.StartsWith("tite")) p.GetComponent<MeshRenderer>().sharedMaterial = tite; if ((i.flags & 2) != 0) { Props.Solid(p, false); if (p.layer == 28) p.layer = 29; } else if ((i.flags & 1) != 0) Props.Box(p); if ((i.flags & 4) != 0) l.far = p.transform;
+                if (LobbyNew.Skip(i)) continue; bool gl = i.mesh.EndsWith("~g"); string tag = i.tag; var p = Props.Put(i.mesh, i.p, i.q, i.s, t, !gl); if (gl) p.GetComponent<MeshRenderer>().sharedMaterial = Props.glass; if (i.mesh.StartsWith("tite")) p.GetComponent<MeshRenderer>().sharedMaterial = tite; if ((i.flags & 2) != 0) { Props.Solid(p, false); if (p.layer == 28) p.layer = 29; } else if ((i.flags & 1) != 0) Props.Box(p); if ((i.flags & 4) != 0) l.far = p.transform;
                 // szklana czesc jezdzi razem z reszta przedmiotu
                 if (tag.StartsWith("+")) { if (last) p.transform.SetParent(last, true); continue; } last = p.transform; if (tag.Length > 0) life.Tag(p, tag);
             }
             l.mirrors = Mirrors.Create(l); foreach (var q in Props.lights) l.Lamp(q); life.Air(); l.lift = Lift.Create(l); l.look.lit = 72;
+            LobbyNew.Build(l);
             // tunele dalej niz w modelu lobby, zeby pociag mial dokad jechac
             for (int d = -1; d <= 1; d += 2) for (int k = 0; k < 9; k++) Tube(t, Track + Dir * d * (Deep + 8 * k), Dir * d, k, l.look);
             l.look.Tunnel(Track, Dir, Mouth, true); // koniec tunelu zaslania mgla

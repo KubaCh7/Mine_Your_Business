@@ -71,7 +71,9 @@ Plac z barem, kasynem, ulepszeniami, magazynem, kwaterami i peronem. Większoś�
 - komputer na peronie (zamawianie pociągu),
 - 14 komputerów w kwaterach (garderoba) i 14 luster,
 - komputer na windzie pośrodku placu,
-- ruletka, którą można zakręcić, bez obstawiania,
+- automaty w kasynie, które można zakręcić, bez obstawiania,
+- dwoje schodów na galerię, przy ścianach od strony peronu,
+- kolejka pod sufitem: wózki jadą z tunelu do tunelu, zawsze w jedną stronę,
 - 638 przedmiotów z fizyką. Leżą uśpione i ruszają się dopiero po dotknięciu.
 
 ![Wybór jaskini na komputerze](zdjecia/0_menu_1.jpg)
@@ -148,7 +150,7 @@ Game ── Player ── Miner (model, pozy, ragdoll)
 | Pliki w `Scripts/` | Za co odpowiadają |
 |---|---|
 | `Game`, `Inp`, `Player` | start, klawisze, ruch gracza |
-| `Lobby`, `Life`, `Loose` | lobby, ruchome rzeczy, przedmioty z fizyką |
+| `Lobby`, `LobbyNew`, `Life`, `Loose` | lobby i jego poprawki, ruchome rzeczy, przedmioty z fizyką |
 | `Screens`, `Board`, `Train` | monitory, menu pociągu, pociąg |
 | `CaveCore`, `CaveLayout` | opis jaskini, układ komór, przejść i przeszkód |
 | `CaveField`, `CaveFacets` | siatka skały i jej ścianki |
@@ -173,6 +175,7 @@ Wszystko leży w `Resources/CaveTest`. Pliki `.bytes` i `.ttf` idą przez Git LF
 |---|---|
 | `props.bytes` | modele przedmiotów z Blendera |
 | `lobby.bytes`, `lobbyrock.bytes` | lobby i skała wokół niego |
+| `lobbynew.bytes` | poprawki lobby: schody, donica, wentylator, wloty kolejki. Stawia je `LobbyNew`, które też pomija stare modele z `lobby.bytes` |
 | `water.bytes`, `icons.bytes`, `cookie.bytes` | tekstury |
 | `shot00` do `shot22` | zdjęcia jaskiń na ekran wyboru |
 | `Miner.prefab` | postać złożona z FBX |
