@@ -39,11 +39,22 @@ namespace CaveTest
         void W(string s) { if (log != null) log.WriteLine(s); }
         void Got(string m, string st, LogType t) { if (t == LogType.Error || t == LogType.Exception || t == LogType.Assert) { errors++; if (errors < 30) W("BLAD " + m + "\n" + st); } }
 
+        /// Szuka 7 m skaly bez desek, schodow i przeszkod
+        bool Strip(Vector3 from, out Vector3 at, out float yaw)
+        {
+            for (float r = 0; r < 40; r += 2) for (int i = 0; i < 12; i++) for (yaw = 0; yaw < 360; yaw += 45)
+                    {
+                        var o = from + Quaternion.Euler(0, i * 30, 0) * Vector3.forward * r; var d = Quaternion.Euler(0, yaw, 0) * Vector3.forward; Vector3 h, last = Vector3.zero; at = Vector3.zero; bool ok = true;
+                        for (int k = 0; k < 8 && ok; k++) { ok = dust.Rocky((k == 0 ? o : last + d), out h) && (k == 0 || Mathf.Abs(h.y - last.y) < .4f) && !Physics.CheckCapsule(h + Vector3.up * .95f, h + Vector3.up * 1.5f, .4f, ~(1 << 2), QueryTriggerInteraction.Ignore); if (k == 0) at = h + Vector3.up * .2f; last = h; }
+                        if (ok) return true;
+                    }
+            at = from; yaw = 0; return false;
+        }
         IEnumerator Place(string place)
         {
             var p = g.player; Vector3 at = Lobby.Spawn; float yaw = 90;
-            // w jaskini: srodek komory przy stacji, bo na peronie sa deski
-            if (g.world) { Vector3 h; var c = g.world.cave; at = c.station.pos; if (c.Ground(at + Vector3.up * 2, out h)) at = h; at += Vector3.up * .2f; }
+            // w jaskini: najblizszy stacji prosty odcinek golej skaly, bo na peronie sa deski
+            if (g.world && !Strip(g.world.cave.station.pos, out at, out yaw)) { W("BLAD brak skaly do chodzenia: " + place); yield break; }
             foreach (var level in new[] { GfxLevel.High, GfxLevel.Medium, GfxLevel.Low })
             {
                 Gfx.Set(level, false); Application.targetFrameRate = -1; p.Teleport(at, yaw); p.locked = false; yield return new WaitForSeconds(.8f); int before = dust.Count;

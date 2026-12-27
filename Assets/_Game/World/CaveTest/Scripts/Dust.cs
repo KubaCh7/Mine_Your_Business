@@ -87,6 +87,8 @@ namespace CaveTest
         {
             if (!Physics.Raycast(from, Vector3.down, out h, deep, Under, QueryTriggerInteraction.Ignore) || h.normal.y < .78f || h.point.y < game.WaterY + Dry) return false; MeshRenderer r; if (!h.collider.TryGetComponent(out r)) return false; var m = r.sharedMaterial; return m && m.shader == rock && m.GetFloat("_Loose") < .5f;
         }
+        /// Czy w tym miejscu lezy pyl (dla testu)
+        public bool Rocky(Vector3 p, out Vector3 at) { RaycastHit h; bool ok = Ground(p + Vector3.up * 2, 6, out h); at = h.point; return ok; }
         void Walk(Vector3 p)
         {
             var pl = game.player; var d = p - was; was = p; d.y = 0; float step = d.magnitude, v = step / Mathf.Max(Time.deltaTime, .001f); if (step > 1.5f || pl.fly || pl.swimming || !pl.Free_ || pl.transform.parent) { air = walked = 0; moving = false; return; }
