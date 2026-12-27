@@ -31,7 +31,7 @@ namespace MineYourBusiness.Economy
             for (int i = 0; i < priceTags.Length; i++)
             {
                 var offer = OfferAt(i);
-                priceTags[i].text = offer.name + "\n" + offer.price + " $";
+                priceTags[i].text = offer.name + "\n$" + offer.price;
             }
             speech.text = "";
             cash.OnValueChanged += Changed;
@@ -61,7 +61,7 @@ namespace MineYourBusiness.Economy
         // Delivered ore counts towards the quota and fills the crew's purse by the same amount.
         private void Earn(OreDeliveredInfo info) => cash.Value += Mathf.Max(0, info.Value);
         private void Changed(int before, int now) =>
-            register.text = "Do zapłaty: " + total.Value + " $\nKasa ekipy: " + cash.Value + " $";
+            register.text = "Total: $" + total.Value + "\nCrew cash: $" + cash.Value;
 
         private static bool Alive(IGoods goods) => goods is NetworkBehaviour item && item && item.IsSpawned;
 
@@ -130,12 +130,12 @@ namespace MineYourBusiness.Economy
 
         // ---------- called by CheckoutSpot ----------
 
-        internal string PayPrompt => total.Value == 0 ? "Zagadaj do kasjera" :
-            total.Value <= cash.Value ? "Kup za " + total.Value + " $" :
-            "Brakuje " + (total.Value - cash.Value) + " $";
+        internal string PayPrompt => total.Value == 0 ? "Talk to the cashier" :
+            total.Value <= cash.Value ? "Buy for $" + total.Value :
+            "$" + (total.Value - cash.Value) + " short";
 
         internal string HandoverPrompt(IGoods goods) => goods.IsPaid ? null :
-            onCounter.Value >= counterSpots.Length ? "Lada pełna" : "Połóż na ladzie";
+            onCounter.Value >= counterSpots.Length ? "Counter is full" : "Put on the counter";
 
         internal void ServerHandover(IGoods goods)
         {
@@ -174,11 +174,11 @@ namespace MineYourBusiness.Economy
         {
             speech.text = line switch
             {
-                Line.Next => "Coś jeszcze?",
-                Line.Thanks => "Dzięki. Reklamacji nie przyjmuję.",
-                Line.TooPoor => "Za mało kasy. Marsz do kopalni.",
-                Line.Thief => "Ej! Najpierw się płaci!",
-                _ => "Weź coś z półki i połóż na ladzie."
+                Line.Next => "Anything else?",
+                Line.Thanks => "Thanks. No refunds.",
+                Line.TooPoor => "Not enough cash. Back to the mine.",
+                Line.Thief => "Hey! Pay first!",
+                _ => "Grab something off the shelf and put it on the counter."
             };
             speechUntil = Time.time + 3.5f;
         }

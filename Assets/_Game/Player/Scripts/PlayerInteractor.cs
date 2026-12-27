@@ -26,8 +26,8 @@ namespace MineYourBusiness.Player
             if (carry.HasDrink)
             {
                 if (carry.Lure.Recalling) return;
-                prompt = (carry.Lure.Empty ? "Rzu\u0107 szk\u0142em" : "Wypij") + "   \u00b7   [E] Upu\u015b\u0107";
-                if (carry.Lure.Cracked) prompt += "   (p\u0119kni\u0119te)";
+                prompt = (carry.Lure.Empty ? "Throw glass" : "Drink") + "   \u00b7   [E] Drop";
+                if (carry.Lure.Cracked) prompt += "   (cracked)";
                 if (pressed) UseDrinkRpc(carry.Lure.NetworkObjectId, true, eyes.localRotation);
                 else if (toss && carry.Lure.Empty) ThrowRpc(carry.Lure.NetworkObjectId, eyes.forward);
                 else if (toss) UseDrinkRpc(carry.Lure.NetworkObjectId, false, eyes.localRotation);
@@ -35,13 +35,13 @@ namespace MineYourBusiness.Player
             }
             if (carry.Lure)
             {
-                prompt = "Rzuć grzechotkę";
+                prompt = "Throw rattle";
                 if (toss) ThrowRpc(carry.Lure.NetworkObjectId, eyes.forward);
                 return;
             }
             if (carry.Holding)
             {
-                prompt = carry.Heavy ? (carry.Dragging ? "Puść  •  1/2" : "Puść  •  2/2") : "Upuść rudę";
+                prompt = carry.Heavy ? (carry.Dragging ? "Let go  •  1/2" : "Let go  •  2/2") : "Drop ore";
                 if (pressed) DropRpc(carry.Held.NetworkObjectId, eyes.localRotation, carry.ViewGrip);
                 return;
             }
@@ -62,18 +62,18 @@ namespace MineYourBusiness.Player
             if (item && item.IsBandage && item.IsPaid)
             {
                 int count = GetComponent<PlayerHealth>().Bandages;
-                prompt = count >= 3 ? "Brak miejsca   3/3" : "Bandaż    " + count + "/3";
+                prompt = count >= 3 ? "No room   3/3" : "Bandage    " + count + "/3";
                 if (pressed && count < 3) InteractRpc(target.NetworkObjectId, eyes.forward);
                 return;
             }
-            prompt = item && item.IsBandage ? "Weź bandaż" :
-                item && item.Empty ? "Podnie\u015b szk\u0142o" :
-                item && item.Spilled ? "Podnie\u015b i pstryknij" :
-                item && item.ItemKind == NoiseLure.Kind.Whisky ? "Podnie\u015b whisky" :
-                item && item.Mix != 0 ? "Podnie\u015b ???" :
-                item && item.IsShot ? "Podnie\u015b w\u00f3dk\u0119" :
-                item && item.IsDrink ? "Podnie\u015b piwo" : item ? "Weź grzechotkę" :
-                join ? "Pomóż nieść" : isOre && ore.Heavy ? "Ciągnij  •  0/2" : isOre ? "Podnieś rudę" : "Użyj";
+            prompt = item && item.IsBandage ? "Take bandage" :
+                item && item.Empty ? "Pick up glass" :
+                item && item.Spilled ? "Pick up and snap" :
+                item && item.ItemKind == NoiseLure.Kind.Whisky ? "Pick up whisky" :
+                item && item.Mix != 0 ? "Pick up ???" :
+                item && item.IsShot ? "Pick up vodka" :
+                item && item.IsDrink ? "Pick up beer" : item ? "Take rattle" :
+                join ? "Help carry" : isOre && ore.Heavy ? "Drag  •  0/2" : isOre ? "Pick up ore" : "Use";
             if (pressed) InteractRpc(target.NetworkObjectId, eyes.forward);
         }
 
@@ -85,7 +85,7 @@ namespace MineYourBusiness.Player
             string offer = (spot as IGoodsReceiver)?.HandoverPrompt(carry.Lure);
             if (offer == null && carry.Lure.IsPaid) return false;
             useKey = true;
-            prompt = offer ?? "Odłóż na półkę   (nieopłacone)";
+            prompt = offer ?? "Put back   (unpaid)";
             if (!pressed) return true;
             if (offer != null) HandoverRpc(carry.Lure.NetworkObjectId, eyes.forward);
             else PutBackRpc(carry.Lure.NetworkObjectId);
@@ -202,7 +202,7 @@ namespace MineYourBusiness.Player
             GUI.DrawTexture(new Rect(x - width / 2 + 6, y + 5, key, 26), Texture2D.whiteTexture);
             GUI.color = Color.white;
             label.normal.textColor = Color.black;
-            GUI.Label(new Rect(x - width / 2 + 6, y + 5, key, 26), mouse ? "LPM" : "E", label);
+            GUI.Label(new Rect(x - width / 2 + 6, y + 5, key, 26), mouse ? "LMB" : "E", label);
             label.normal.textColor = Color.white;
             GUI.Label(new Rect(x - width / 2 + key + 6, y, width - key - 6, 36), prompt, label);
             GUI.color = saved;

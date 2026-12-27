@@ -53,12 +53,12 @@ namespace MineYourBusiness.Core.EditorTools
             settings.goodsPrefab = Load<GameObject>(GoodsPath);
             settings.offers = new[]
             {
-                new ShopSettings.Offer { name = "Piwo", itemId = 2, price = 8 },
-                new ShopSettings.Offer { name = "Wódka", itemId = 3, price = 12 },
+                new ShopSettings.Offer { name = "Beer", itemId = 2, price = 8 },
+                new ShopSettings.Offer { name = "Vodka", itemId = 3, price = 12 },
                 new ShopSettings.Offer { name = "Whisky", itemId = 5, price = 18 },
                 new ShopSettings.Offer { name = "???", itemId = 4, price = 10 },
-                new ShopSettings.Offer { name = "Grzechotka", itemId = 1, price = 15 },
-                new ShopSettings.Offer { name = "Bandaż", itemId = 6, price = 20 }
+                new ShopSettings.Offer { name = "Rattle", itemId = 1, price = 15 },
+                new ShopSettings.Offer { name = "Bandage", itemId = 6, price = 20 }
             };
             AssetDatabase.CreateAsset(settings, path);
             return settings;
@@ -117,7 +117,7 @@ namespace MineYourBusiness.Core.EditorTools
             // Sign over the counter and a wall behind, so the shop reads from across the lobby.
             Cube(root.transform, "Back wall", new Vector3(0, 1.45f, 1.62f), new Vector3(6.3f, 2.9f, .1f), dark);
             Cube(root.transform, "Sign", new Vector3(0, 2.62f, 1.5f), new Vector3(2.4f, .46f, .08f), paint, false);
-            Text(root.transform, "Sign text", new Vector3(0, 2.62f, 1.45f), new Vector2(2.3f, .44f), 3f).text = "SKLEP";
+            Text(root.transform, "Sign text", new Vector3(0, 2.62f, 1.45f), new Vector2(2.3f, .44f), 3f).text = "SHOP";
 
             Set(shop, "settings", settings);
             Set(shop, "shelfSpots", shelfSpots);
@@ -144,7 +144,7 @@ namespace MineYourBusiness.Core.EditorTools
                     spots[row * 8 + i] = Child(root.transform, "Spot", new Vector3(.4f * (i - 3.5f), heights[row], 0));
             }
             Cube(root.transform, "Sign", new Vector3(0, 2.12f, -.05f), new Vector3(1.9f, .34f, .06f), paint, false);
-            Text(root.transform, "Sign text", new Vector3(0, 2.12f, -.09f), new Vector2(1.85f, .32f), 2f).text = "MAGAZYN";
+            Text(root.transform, "Sign text", new Vector3(0, 2.12f, -.09f), new Vector2(1.85f, .32f), 2f).text = "STORAGE";
             Set(rack, "goodsPrefab", goods);
             Set(rack, "spots", spots);
             return Save(root, "StorageRack");
@@ -159,7 +159,7 @@ namespace MineYourBusiness.Core.EditorTools
             var root = new GameObject("Shop test").transform;
             Cube(root, "Lobby floor", new Vector3(3, -.1f, -2), new Vector3(18, .2f, 12), floor);
             Cube(root, "Mine floor", new Vector3(0, -.1f, -40), new Vector3(12, .2f, 12), floor);
-            Text(root, "Mine text", new Vector3(0, 1.6f, -35), new Vector2(8, 1), 6f).text = "RAJD (test)";
+            Text(root, "Mine text", new Vector3(0, 1.6f, -35), new Vector2(8, 1), 6f).text = "RAID (test)";
             var shopPoint = Child(root, "Shop point", Vector3.zero);
             var rackPoint = Child(root, "Rack point", new Vector3(7, 0, 1.2f));
 

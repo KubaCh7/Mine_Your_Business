@@ -123,9 +123,9 @@ namespace MineYourBusiness.Core.Fakes
         private void OnGUI()
         {
             string text = !manager || !manager.IsListening
-                ? "SKLEP I MAGAZYN   (test)\n[H] Host      [C] Klient, drugie okno"
-                : "Faza: " + (Phase == DayPhase.Expedition ? "rajd" : "lobby") + (manager.IsServer
-                    ? "\n[1] Rusz na rajd   [2] Wróć z rajdu\n[3] Zgiń (wróć klawiszem 2 albo 1)   [4] +20 $" : "");
+                ? "SHOP AND STORAGE   (test)\n[H] Host      [C] Client, second window"
+                : "Phase: " + (Phase == DayPhase.Expedition ? "raid" : "lobby") + (manager.IsServer
+                    ? "\n[1] Start raid   [2] Return from raid\n[3] Die (press 2 or 1 to come back)   [4] +$20" : "");
             GUI.Box(new Rect(Screen.width - 352, 14, 338, 66), text);
         }
 

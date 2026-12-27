@@ -136,7 +136,7 @@ namespace MineYourBusiness.Economy
 
         public string InteractPrompt => null;
         public void ServerInteract(ulong clientId) { }
-        public string HandoverPrompt(IGoods goods) => goods.IsPaid && !goods.IsUsedUp ? "Odłóż do magazynu" : null;
+        public string HandoverPrompt(IGoods goods) => goods.IsPaid && !goods.IsUsedUp ? "Put in storage" : null;
 
         public void ServerHandover(ulong clientId, IGoods goods)
         {
