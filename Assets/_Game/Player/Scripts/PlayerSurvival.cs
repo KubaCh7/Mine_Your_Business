@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using MineYourBusiness.Core;
 using Unity.Netcode;
 using UnityEngine;
@@ -5,7 +6,7 @@ using UnityEngine.InputSystem;
 
 namespace MineYourBusiness.Player
 {
-    public sealed partial class PlayerHealth
+    public sealed partial class PlayerHealth : IPockets
     {
         internal const int RiseTaps = 9;
         internal const float EscapeWindow = 3.8f;
@@ -124,6 +125,17 @@ namespace MineYourBusiness.Player
             return true;
         }
 
+        // Death clears the pocket before the storage hears about it, so remember what was inside.
+        private int lostRolls;
+
+        public void ServerEmptyPockets(List<int> itemIds)
+        {
+            if (!IsServer) return;
+            for (int i = rolls.Value + lostRolls; i > 0; i--) itemIds.Add(NoiseLure.IdOf(NoiseLure.Kind.Bandage));
+            rolls.Value = 0;
+            lostRolls = 0;
+        }
+
         internal void CloseChart()
         {
             if (!Examining) return;
@@ -178,6 +190,7 @@ namespace MineYourBusiness.Player
         private void ResetSurvival()
         {
             fall.Value = default;
+            lostRolls = rolls.Value;
             wounds.Value = rolls.Value = 0;
             dressing.Value = Zone.None;
             wrapping.Value = -1;

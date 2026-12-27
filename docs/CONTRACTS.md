@@ -233,6 +233,25 @@ namespace MineYourBusiness.Core
 }
 ```
 
+## Sklep i magazyn
+
+Kod: `Core/Contracts/IGoods.cs` i `IGoodsReceiver.cs`, prefaby `Economy/Prefabs/Shop.prefab` i `StorageRack.prefab`. Oba spawnuje host, przód to lokalne -Z. Prefaby i scenę `Test_Kuba` buduje menu Mine Your Business > Build shop.
+
+- **Zakup:** przedmiot z półki jest nieopłacony (`IGoods.IsPaid` = false). Nie da się go użyć, a po odejściu od sklepu wraca na półkę. Gracz kładzie go na ladzie, płaci kasjerowi i zabiera.
+- **Kasa ekipy:** jedna wspólna, na starcie z `ShopSettings`. Każde `OreDelivered` dodaje do niej `Value`. Zakupy nie zmniejszają normy.
+- **Śmierć:** na `PlayerDied` opłacone przedmioty, które gracz ostatni niósł, i bandaże z kieszeni trafiają na regał. Urobek nie, on zostaje w kopalni.
+- **Koniec rajdu:** gdy faza wyjdzie z `Expedition` albo na pierwsze `DayEnded` po `DayStarted`, na regał trafia wszystko, co ekipa miała. Zakupy zrobione po powrocie zostają u graczy.
+- **`RunStarted`:** kasa wraca do początkowej, regał się opróżnia.
+
+| ItemId | Co to |
+|---|---|
+| 1 | grzechotka |
+| 2 | piwo |
+| 3 | wódka |
+| 4 | ??? |
+| 5 | whisky |
+| 6 | bandaż |
+
 ## Rudy
 
 Player i World znają tylko numer `OreTypeId`. Nazwę i cenę zna Economy (ScriptableObject `OreType`).
