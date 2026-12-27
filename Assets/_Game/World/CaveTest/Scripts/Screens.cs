@@ -66,7 +66,7 @@ namespace CaveTest
         void Update()
         {
             // rysowany jest tylko ekran, ktory gracz ma szanse zobaczyc
-            var eye = game.player.cam.transform.position; float t = Time.time; foreach (var c in all.Values) { if (t < c.next) continue; float d = 1e9f; foreach (var x in c.at) d = Mathf.Min(d, (x.position - eye).sqrMagnitude); if (d > 900) { c.next = t + .5f; continue; } c.next = t + (d < 36 ? .066f : .2f); c.draw(c, t); c.Send(); }
+            var eye = game.player.cam.transform.position; float t = Time.time; foreach (var c in all.Values) { if (t < c.next) continue; float d = 1e9f; bool seen = false; foreach (var x in c.at) { d = Mathf.Min(d, (x.position - eye).sqrMagnitude); seen |= Gfx.Sees(x.position, 1); } if (!seen) continue; if (d > 900) { c.next = t + .5f; continue; } c.next = t + (d < 36 ? .066f : .2f); c.draw(c, t); c.Send(); }
         }
         // ---------- garderoba ----------
         /// Czy gracz stoi przed komputerem w kwaterze i na niego patrzy

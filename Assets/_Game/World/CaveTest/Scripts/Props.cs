@@ -117,7 +117,7 @@ namespace CaveTest
             var g = new GameObject(name); g.transform.SetParent(parent, false); g.transform.localPosition = p; g.transform.localRotation = q; g.transform.localScale = s;
             g.AddComponent<MeshFilter>().sharedMesh = m; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = rocky.Contains(name) && stone ? stone : mat; if (!shadow) r.shadowCastingMode = ShadowCastingMode.Off;
             // drobiazgi znikaja z daleka (odleglosci ustawia Player), mgla i tak je zaslania
-            float size = m.bounds.size.magnitude * Mathf.Max(s.x, s.z); g.layer = size < 1.3f ? 28 : size < 4.5f ? 29 : 0; return g;
+            float size = m.bounds.size.magnitude * Mathf.Max(s.x, s.z); g.layer = size < 1.3f ? 28 : size < 4.5f ? 29 : 0; Gfx.Small(r); return g;
         }
         public static GameObject Box(GameObject g) { var b = g.GetComponent<MeshFilter>().sharedMesh.bounds; var c = g.AddComponent<BoxCollider>(); c.center = b.center; c.size = b.size; return g; }
         public static GameObject Solid(GameObject g, bool convex) { var c = g.AddComponent<MeshCollider>(); c.convex = convex; c.sharedMesh = g.GetComponent<MeshFilter>().sharedMesh; return g; }

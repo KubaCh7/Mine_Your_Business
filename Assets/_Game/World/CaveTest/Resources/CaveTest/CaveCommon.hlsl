@@ -12,6 +12,8 @@ half4 _CaveDust;                // kurz osiadajacy na przedmiotach
 float _CaveWater;               // wysokosc lustra wody
 float _CaveDirt;                // 1 = brudne, zardzewiale przedmioty (jaskinia), 0 = lobby
 float _CaveLampN;
+float _CaveGlowN;               // ile pierwszych lamp ma poswiate widoczna w kadrze
+float _CaveLow;                 // 1 = niska jakosc (Gfx.cs)
 float4 _CaveLampP[LAMPS];       // xyz pozycja, w promien poswiaty
 float4 _CaveLampC[LAMPS];       // rgb kolor * moc, w zasieg swiatla
 float4 _CaveHeadP, _CaveHeadD, _CaveHeadC; // latarka gracza: pozycja, kierunek (w = cos kata), kolor
@@ -19,21 +21,22 @@ float4 _CaveHeadP, _CaveHeadD, _CaveHeadC; // latarka gracza: pozycja, kierunek 
 half3 CaveAmbient(float3 n) { return max(0, lerp(_CaveAmbLow.rgb, _CaveAmbTop.rgb, n.y * .5 + .5) + _CaveAmbSide.rgb * (n.x * .62 + n.z * .78)); }
 
 // Ile swiatla lamp rozprasza sie w kurzu na odcinku od oka do punktu (dokladna calka, bez probkowania)
-float3 CaveGlow(float3 eye, float3 v, float len)
+float3 CaveGlowOf(float3 eye, float3 v, float len, int count)
 {
     float3 c = 0;
     for (int i = 0; i < LAMPS; i++)
     {
-        if (i >= (int)_CaveLampN) break;
+        if (i >= count) break;
         float3 q = eye - _CaveLampP[i].xyz; float b = dot(v, q), h2 = max(dot(q, q) - b * b, .09), R = _CaveLampP[i].w, win = saturate(1 - h2 / (R * R)), h = sqrt(h2);
         if (win > 0) c += _CaveLampC[i].rgb * (win * win * (atan((len + b) / h) - atan(b / h)) / h);
     }
     return c;
 }
+float3 CaveGlow(float3 eye, float3 v, float len) { return CaveGlowOf(eye, v, len, (int)_CaveLampN); }
 float3 CaveAir(float3 col, float3 ws, float glow)
 {
     float3 eye = GetCameraPositionWS(), d = ws - eye; float len = max(length(d), 1e-3), f = 1 - exp(-pow(abs(len * _CaveFog.a), 1.5));
-    return lerp(col, _CaveFog.rgb, f) + CaveGlow(eye, d / len, len) * glow;
+    return lerp(col, _CaveFog.rgb, f) + CaveGlowOf(eye, d / len, len, (int)_CaveGlowN) * glow;
 }
 // Uproszczone swiatlo lamp i latarki w punkcie (dla dymu i pylu)
 float3 CaveLightAt(float3 p)

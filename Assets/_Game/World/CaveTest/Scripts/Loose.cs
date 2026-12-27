@@ -25,7 +25,7 @@ namespace CaveTest
             l.layer = g.layer = l.light ? Small : g.layer; string n = g.name; foreach (var cutoff in new[] { "L_", "N9.", "P_", "Q_" }) if (n.StartsWith(cutoff)) n = n.Substring(cutoff.Length); foreach (var k in Names) if (n.StartsWith(k.Key)) { l.nice = k.Value; break; } r.Sleep(); return l;
         }
         /// Na starcie wszystko spi na swoim miejscu, dopoki ktos tego nie ruszy
-        void FixedUpdate() { if (naps < 2) { naps++; rb.Sleep(); } }
+        void FixedUpdate() { if (naps < 2) { naps++; rb.Sleep(); } else enabled = false; }
         /// Trzymany przedmiot nie moze zahaczac o gracza
         public void Hold(bool on) { held = on; rb.useGravity = !on; gameObject.layer = on ? Small : layer; if (on) rb.WakeUp(); }
         public void Kick(Vector3 v) { rb.WakeUp(); rb.linearVelocity = Vector3.Lerp(rb.linearVelocity, v, .6f); rb.angularVelocity += new Vector3(v.z, 0, -v.x) * 2.2f; }
