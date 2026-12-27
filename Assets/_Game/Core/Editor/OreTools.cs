@@ -44,13 +44,13 @@ namespace MineYourBusiness.Core.EditorTools
         }
 
         // Starts Test_Antek as a host. Player/Fakes/OreTest sees the flag file, runs its checks and
-        // writes Logs/SmokeTest/ores.txt and two pictures.
+        // writes Logs/SmokeTest/ores.txt and pictures. "-oreParts Mine,Rocks" runs only those parts.
         [MenuItem("Mine Your Business/Ores/Run ore test")]
         public static void RunOreTest()
         {
             string folder = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Logs/SmokeTest");
             Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder, "ores.flag"), "");
+            File.WriteAllText(Path.Combine(folder, "ores.flag"), Argument("-oreParts", "all"));
             SmokeTest.RunTestAntek();
         }
 
@@ -61,11 +61,15 @@ namespace MineYourBusiness.Core.EditorTools
         {
             string folder = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Logs/SmokeTest");
             Directory.CreateDirectory(folder);
-            var arguments = System.Environment.GetCommandLineArgs();
-            int index = System.Array.IndexOf(arguments, "-swingName");
-            File.WriteAllText(Path.Combine(folder, "swing.flag"),
-                index >= 0 && index + 1 < arguments.Length ? arguments[index + 1] : "new");
+            File.WriteAllText(Path.Combine(folder, "swing.flag"), Argument("-swingName", "new"));
             SmokeTest.RunTestAntek();
+        }
+
+        private static string Argument(string name, string normal)
+        {
+            var arguments = System.Environment.GetCommandLineArgs();
+            int index = System.Array.IndexOf(arguments, name);
+            return index >= 0 && index + 1 < arguments.Length ? arguments[index + 1] : normal;
         }
     }
 }

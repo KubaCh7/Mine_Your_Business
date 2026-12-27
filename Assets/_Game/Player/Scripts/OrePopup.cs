@@ -1,3 +1,4 @@
+using MineYourBusiness.Core;
 using TMPro;
 using UnityEngine;
 
@@ -12,13 +13,15 @@ namespace MineYourBusiness.Player
         internal static void Show(Vector3 point, string message, Color color, float scale)
         {
             var popup = new GameObject("Ore popup").AddComponent<OrePopup>();
-            popup.transform.position = point + Vector3.up * .15f;
+            // Beside the ore, so it does not cover the hologram above it.
+            var view = Camera.main;
+            popup.transform.position = point + (view ? view.transform.right * .45f : Vector3.zero) - Vector3.up * .1f;
             popup.scale = scale;
             popup.text = popup.gameObject.AddComponent<TextMeshPro>();
             popup.text.rectTransform.sizeDelta = new Vector2(6f, 1f);
             popup.text.alignment = TextAlignmentOptions.Center;
-            popup.text.fontSize = 2.2f;
-            popup.text.fontStyle = FontStyles.Bold;
+            popup.text.fontSize = 2.8f;
+            GameFont.Apply(popup.text);
             popup.text.color = color;
             popup.text.text = message;
             popup.text.sortingOrder = 12;

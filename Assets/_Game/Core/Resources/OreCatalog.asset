@@ -70,8 +70,8 @@ MonoBehaviour:
     pricePerKg: 10
     fragility: 0.15
     shape: 2
-    main: {r: 0.6627451, g: 0.6901961, b: 0.70980394, a: 1}
-    accent: {r: 0.49019608, g: 0.52156866, b: 0.54901963, a: 1}
+    main: {r: 0.4862745, g: 0.5254902, b: 0.5568628, a: 1}
+    accent: {r: 0.3372549, g: 0.37254903, b: 0.4, a: 1}
     metallic: 0.6
     smoothness: 0.5
   - name: Quartz
@@ -114,8 +114,8 @@ MonoBehaviour:
     pricePerKg: 42
     fragility: 0.8
     shape: 1
-    main: {r: 0.9411765, g: 0.6039216, b: 0.11764706, a: 1}
-    accent: {r: 1, g: 0.7607843, b: 0.2901961, a: 1}
+    main: {r: 0.7607843, g: 0.3764706, b: 0.047058824, a: 1}
+    accent: {r: 0.9490196, g: 0.627451, b: 0.1882353, a: 1}
     metallic: 0
     smoothness: 0.8
   - name: Amethyst
@@ -158,8 +158,8 @@ MonoBehaviour:
     pricePerKg: 85
     fragility: 0.8
     shape: 4
-    main: {r: 0.5568628, g: 0.078431375, b: 0.15686275, a: 1}
-    accent: {r: 0.7529412, g: 0.1882353, b: 0.28235295, a: 1}
+    main: {r: 0.36862746, g: 0.05882353, b: 0.11764706, a: 1}
+    accent: {r: 0.5411765, g: 0.16470589, b: 0.16470589, a: 1}
     metallic: 0
     smoothness: 0.85
   - name: Topaz

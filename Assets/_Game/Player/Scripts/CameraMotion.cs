@@ -124,11 +124,11 @@ namespace MineYourBusiness.Player
             float lateral = envelope * envelope * Mathf.Sin(58f * hitAge);
             hitAge = Mathf.Min(hitAge + dt, HitDuration);
             eyes.localPosition = origin - Vector3.up * crouch +
-                new Vector3(x + .007f * lateral, y - .017f * kick, -.020f * kick) * strength;
+                new Vector3(x + .009f * lateral, y - .034f * kick, -.046f * kick) * strength;
             var swing = pickaxe ? pickaxe.CameraSwing : Vector2.zero;
             float wobble = beer * (1.8f * Mathf.Sin(Time.time * 1.65f) + .65f * wave);
-            eyes.localRotation = Quaternion.Euler(pitch + (1.15f * kick + swing.x + .8f * beer * wave) * strength,
-                0, shotRoll + (roll + .55f * lateral + swing.y + wobble) * strength);
+            eyes.localRotation = Quaternion.Euler(pitch + (3.3f * kick + swing.x + .8f * beer * wave) * strength,
+                0, shotRoll + (roll + 1.35f * lateral + swing.y + wobble) * strength);
         }
     }
 }

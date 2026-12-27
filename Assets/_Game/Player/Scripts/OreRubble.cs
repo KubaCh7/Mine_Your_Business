@@ -13,7 +13,7 @@ namespace MineYourBusiness.Player
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset() => stones = null;
 
-        internal static void Burst(Vector3 center, Material material, float size, int count, float speed)
+        internal static void Burst(Vector3 center, Material material, float size, int count, float speed, Vector3 away = default)
         {
             if (stones == null || !stones[0])
             {
@@ -23,6 +23,8 @@ namespace MineYourBusiness.Player
             // One ray for the whole burst is enough: the pieces stay close.
             float floor = Physics.Raycast(center, Vector3.down, out var hit, 6f, Physics.DefaultRaycastLayers,
                 QueryTriggerInteraction.Ignore) ? hit.point.y : center.y - 6f;
+            var view = Camera.main;
+            var toView = view ? (view.transform.position - center).normalized : Vector3.zero;
             for (int i = 0; i < count; i++)
             {
                 var piece = new GameObject("Rubble");
@@ -30,7 +32,11 @@ namespace MineYourBusiness.Player
                 piece.AddComponent<MeshRenderer>().sharedMaterial = material;
                 var rubble = piece.AddComponent<OreRubble>();
                 var way = Random.onUnitSphere;
-                way.y = Mathf.Abs(way.y) * .9f + .25f;
+                way.y = Mathf.Abs(way.y) * .8f + .2f;
+                way += away * .35f;
+                // Never fly into the player's face: turn that part of the push sideways.
+                float close = Vector3.Dot(way, toView);
+                if (close > 0f) way -= toView * (close * 1.25f);
                 piece.transform.SetPositionAndRotation(center + way * size * .5f, Random.rotation);
                 rubble.size = size * Random.Range(.5f, 1f);
                 rubble.velocity = way * speed * Random.Range(.55f, 1.1f);

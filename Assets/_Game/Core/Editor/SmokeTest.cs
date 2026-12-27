@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using Unity.Netcode;
+using Unity.Netcode.Transports.UTP;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -16,9 +17,10 @@ namespace MineYourBusiness.Core.EditorTools
     public static class SmokeTest
     {
         private const string Key = "MineYourBusiness.SmokeTest.";
+        private const string DoneKey = Key + "done";    // a scripted test sets it to end the run early
         private const float EnterTimeout = 180f; // seconds allowed for entering Play mode
         private const float StartDelay = 3f;     // seconds in Play mode before the host starts
-        private const float RunTime = 20f;       // seconds the host keeps running
+        private const float RunTime = 20f;       // seconds the host keeps running, other limit with -smokeSeconds <n>
 
         private static string Dir => Path.Combine(Path.GetDirectoryName(Application.dataPath), "Logs/SmokeTest");
         private static string ResultPath => Path.Combine(Dir, "result.txt");
@@ -47,6 +49,7 @@ namespace MineYourBusiness.Core.EditorTools
             SessionState.SetString(Key + "scene", scenePath);
             SessionState.SetInt(Key + "errors", 0);
             SessionState.SetBool(Key + "asked", false);
+            SessionState.EraseBool(DoneKey);
             Next(0);
             Hook();
 
@@ -87,7 +90,7 @@ namespace MineYourBusiness.Core.EditorTools
                     break;
                 case 2:
                     if (!EditorApplication.isPlaying) Fail("Play mode ended early");
-                    else if (Elapsed() >= RunTime) Report();
+                    else if (Elapsed() >= Argument("-smokeSeconds", RunTime) || SessionState.GetBool(DoneKey, false)) Report();
                     break;
                 default:
                     if (!EditorApplication.isPlayingOrWillChangePlaymode) Finish();
@@ -105,12 +108,17 @@ namespace MineYourBusiness.Core.EditorTools
             }
             if (!manager.IsListening)
             {
+                // Two tests can run at the same time when each has its own -smokePort <n>.
+                float port = Argument("-smokePort", 0f);
+                if (port > 0f && manager.TryGetComponent<UnityTransport>(out var transport))
+                    transport.SetConnectionData("127.0.0.1", (ushort)port, "127.0.0.1");
                 // Test scenes start the host from their own bootstrap (key H in Test_Antek).
                 manager.gameObject.SendMessage("Begin", true, SendMessageOptions.DontRequireReceiver);
                 if (!manager.IsListening) manager.StartHost();
             }
             Write("HOST started, listening " + manager.IsListening);
-            Next(2);
+            if (manager.IsListening) Next(2);
+            else Fail("the host did not start");
         }
 
         private static void Report()
@@ -157,6 +165,13 @@ namespace MineYourBusiness.Core.EditorTools
         {
             SessionState.SetInt(Key + "phase", phase);
             SessionState.SetFloat(Key + "time", (float)EditorApplication.timeSinceStartup);
+        }
+
+        private static float Argument(string name, float normal)
+        {
+            var arguments = Environment.GetCommandLineArgs();
+            int index = Array.IndexOf(arguments, name);
+            return index >= 0 && index + 1 < arguments.Length && float.TryParse(arguments[index + 1], out float value) ? value : normal;
         }
 
         private static float Elapsed() => (float)EditorApplication.timeSinceStartup - SessionState.GetFloat(Key + "time", 0);

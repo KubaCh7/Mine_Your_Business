@@ -5,11 +5,11 @@ namespace MineYourBusiness.Player
     [CreateAssetMenu(menuName = "Mine Your Business/Mining settings")]
     public sealed class MiningSettings : ScriptableObject
     {
-        [Min(.25f)] public float swingSeconds = 1.04f;
+        [Min(.25f)] public float swingSeconds = .66f;
         [Min(.5f)] public float reach = 2.25f;
-        // One hit removes one rock. The ore falls out once this part of the shell is left.
-        [Range(4, 24)] public int minShellRocks = 9, maxShellRocks = 15;
-        [Range(0f, .9f)] public float releaseAt = .34f;
+        // One hit breaks off a piece this big. The ore falls out once this part of the stone around it is left.
+        [Range(.08f, .5f)] public float biteRadius = .21f;
+        [Range(0f, .9f)] public float releaseAt = .25f;
         [Min(0f)] public float noiseRadius = 14f;
         // Shared by the editor and the existing Poligon player build.
         [System.NonSerialized] public float glassCrackSpeed = 4.1f;

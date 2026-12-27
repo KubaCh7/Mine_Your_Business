@@ -5,19 +5,20 @@ using UnityEngine;
 
 namespace MineYourBusiness.Player
 {
-    // Look at an ore, also through a gap in its rock, to see its name, weight and value.
-    // One local panel per machine. It follows the main camera and sends nothing.
+    // Look at an ore to see its name in green digital letters. Weight and value show only once it is dug out.
+    // One local text per machine. It follows the main camera and sends nothing.
     internal sealed class OreHologram : MonoBehaviour
     {
         private const float Reach = 4.5f;
         private static OreHologram instance;
         private readonly RaycastHit[] hits = new RaycastHit[12];
-        private SpriteRenderer panel, bar, beam;
-        private TextMeshPro title, details;
+        private TextMeshPro text;
+        private float typed;
         private IOreInfo target;
         private float open;
         private int shownValue = -1, shownType;
         private float shownKg;
+        private bool shownBuried;
 
         internal static void Ensure()
         {
@@ -26,39 +27,24 @@ namespace MineYourBusiness.Player
 
         private void Awake()
         {
-            var pixel = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), new Vector2(.5f, .5f), 4f);
-            panel = Quad("Panel", pixel, new Vector3(0, 0, .002f), new Vector2(1.5f, .62f), 9);
-            bar = Quad("Bar", pixel, new Vector3(-.725f, 0, .001f), new Vector2(.05f, .62f), 10);
-            beam = Quad("Beam", pixel, new Vector3(0, -.42f, .001f), new Vector2(.012f, .22f), 9);
-            title = Text(new Vector3(.03f, .17f, 0), 1.75f);
-            details = Text(new Vector3(.03f, -.11f, 0), 1.3f);
+            text = Text(Vector3.zero, 2.1f);
             transform.localScale = Vector3.zero;
-        }
-
-        private SpriteRenderer Quad(string name, Sprite sprite, Vector3 position, Vector2 size, int order)
-        {
-            var quad = new GameObject(name).AddComponent<SpriteRenderer>();
-            quad.transform.SetParent(transform, false);
-            quad.transform.localPosition = position;
-            quad.transform.localScale = new Vector3(size.x, size.y, 1f);
-            quad.sprite = sprite;
-            quad.sortingOrder = order;
-            return quad;
         }
 
         private TextMeshPro Text(Vector3 position, float size)
         {
             var text = new GameObject("Text").AddComponent<TextMeshPro>();
             text.transform.SetParent(transform, false);
-            text.rectTransform.sizeDelta = new Vector2(1.36f, .36f);
+            text.rectTransform.sizeDelta = new Vector2(3f, .8f);
             text.rectTransform.localPosition = position;
-            // Long names shrink to stay inside the panel.
-            text.enableAutoSizing = true;
-            text.fontSizeMin = size * .6f;
-            text.fontSizeMax = size;
-            text.alignment = TextAlignmentOptions.Left;
+            text.fontSize = size;
+            text.alignment = TextAlignmentOptions.Bottom;
             text.textWrappingMode = TextWrappingModes.NoWrap;
+            text.lineSpacing = -22f;
             text.sortingOrder = 11;
+            GameFont.Apply(text);
+            // Drawn over the tool in the hand, which would hide half of the words.
+            text.fontMaterial.SetFloat(ShaderUtilities.ShaderTag_ZTestMode, (float)UnityEngine.Rendering.CompareFunction.Always);
             return text;
         }
 
@@ -73,7 +59,7 @@ namespace MineYourBusiness.Player
             open = Mathf.MoveTowards(open, found != null ? 1f : 0f, Time.deltaTime / (found != null ? .14f : .1f));
             if (target == null || !view || open <= 0f)
             {
-                open = 0f;
+                open = typed = 0f;
                 transform.localScale = Vector3.zero;
                 return;
             }
@@ -81,35 +67,36 @@ namespace MineYourBusiness.Player
             var eye = view.transform;
             var point = target.LabelPoint;
             float distance = Vector3.Distance(eye.position, point);
-            float size = Mathf.Clamp(distance * .30f, .32f, 1.1f);
-            transform.SetPositionAndRotation(point + Vector3.up * (.53f * size + .05f) - eye.forward * .05f, eye.rotation);
+            float size = Mathf.Clamp(distance * .42f, .42f, 1.5f);
+            transform.SetPositionAndRotation(point + eye.up * (.42f * size + .05f) - eye.forward * Mathf.Min(.2f, distance * .2f), eye.rotation);
             float ease = 1f - (1f - open) * (1f - open);
             transform.localScale = new Vector3(size * ease, size * Mathf.Lerp(.15f, 1f, ease), size);
-            // Slight flicker of a cheap projector.
-            float glow = ease * (.93f + .07f * Mathf.PerlinNoise(Time.time * 9f, .3f));
-            var color = OreCatalog.ColorOf(OreCatalog.Main.Get(target.OreTypeId).rarity);
-            panel.color = new Color(.02f + color.r * .06f, .05f + color.g * .06f, .08f + color.b * .06f, .80f * glow);
-            bar.color = new Color(color.r, color.g, color.b, glow);
-            beam.color = new Color(color.r, color.g, color.b, .55f * glow);
-            title.color = new Color(color.r, color.g, color.b, glow);
-            details.color = new Color(.92f, .97f, 1f, glow);
+            // The letters are typed in, then flicker slightly like a cheap projector.
+            typed = found != null ? typed + Time.deltaTime * 70f : typed;
+            text.maxVisibleCharacters = Mathf.FloorToInt(typed);
+            var color = GameFont.Green;
+            color.a = ease * (.92f + .08f * Mathf.PerlinNoise(Time.time * 9f, .3f));
+            text.color = color;
         }
 
         private void Fill()
         {
             int value = target.Value;
-            if (value == shownValue && target.OreTypeId == shownType && target.WeightKg == shownKg) return;
+            bool buried = target is OreDeposit;
+            if (buried == shownBuried && value == shownValue && target.OreTypeId == shownType && target.WeightKg == shownKg) return;
+            if (buried != shownBuried || target.OreTypeId != shownType || target.WeightKg != shownKg) typed = 0f;
             shownValue = value;
+            shownBuried = buried;
             shownType = target.OreTypeId;
             shownKg = target.WeightKg;
             var type = OreCatalog.Main.Get(shownType);
-            title.text = TitleOf(type);
-            details.text = shownKg.ToString("0.0", CultureInfo.InvariantCulture)+ " kg     <b>$" + value + "</b>" +
-                (target.Condition < .995f ? "\n<size=70%><color=#FF8A6A>condition " + Mathf.RoundToInt(target.Condition * 100f) + "%</color></size>" : "");
+            // The weight would give the value away, so a buried ore hides both.
+            text.text = buried ? TitleOf(type) : TitleOf(type) + "\n" + shownKg.ToString("0.0", CultureInfo.InvariantCulture) + " KG  $" + value +
+                (target.Condition < .995f ? "\n<size=70%>CONDITION " + Mathf.RoundToInt(target.Condition * 100f) + "%</size>" : "");
         }
 
         internal static string TitleOf(OreType type) =>
-            type.name + "  <size=55%>" + OreCatalog.NameOf(type.rarity) + "</size>";
+            type.name.ToUpperInvariant() + "\n<size=70%>" + OreCatalog.NameOf(type.rarity).ToUpperInvariant() + "</size>";
 
         private IOreInfo Find(Transform eye)
         {
@@ -122,7 +109,7 @@ namespace MineYourBusiness.Player
                 var hit = hits[i].collider;
                 if (hits[i].distance >= nearest || hit.GetComponentInParent<PlayerCarry>()) continue;
                 var ore = hit.GetComponentInParent<IOreInfo>();
-                // A deposit answers only for its core, not for the rocks around it.
+                // A deposit answers only for its core, not for the rock around it.
                 if (ore is OreDeposit deposit && !deposit.IsCore(hit)) ore = null;
                 if (hit.isTrigger && ore == null) continue;
                 nearest = hits[i].distance;
