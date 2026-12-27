@@ -20,6 +20,7 @@ namespace CaveTest
 #endif
             rt = new RenderTexture(Wide, High, 24, RenderTextureFormat.ARGB32); dot = new Texture2D(1, 1, TextureFormat.RGB24, false); Inp.test = true; yield return new WaitForSeconds(2);
             foreach (var yaw in new[] { -90f, 90f }) { g.player.Teleport(Lobby.Spawn, yaw); yield return new WaitForSeconds(1); yield return StartCoroutine(Compare("lobby_" + (yaw < 0 ? "peron" : "plac"))); }
+            yield return StartCoroutine(Walk(GfxLevel.High)); yield return StartCoroutine(Walk(GfxLevel.Low)); Inp.test = true;
             foreach (CaveType t in System.Enum.GetValues(typeof(CaveType)))
             {
                 g.Go(t, 200 + (int)t); yield return null; float limit = Time.realtimeSinceStartup + 90; while ((g.busy || !g.world) && Time.realtimeSinceStartup < limit) yield return null;
@@ -41,6 +42,17 @@ namespace CaveTest
         void W(string s) { if (log != null) log.WriteLine(s); }
         void Got(string m, string st, LogType t) { if (t == LogType.Error || t == LogType.Exception || t == LogType.Assert) { errors++; if (errors < 30) W("BLAD " + m + "\n" + st); } }
 
+        /// Zwykla gra: 30 sekund chodzenia wokol windy z ustawieniami gracza. Wypisuje srednia, najgorsze klatki i co sie w nich dzialo
+        IEnumerator Walk(GfxLevel level)
+        {
+            Gfx.hold = false; Gfx.Set(level, false); Gfx.VSync = Gfx.VSync; var p = g.player; p.Teleport(Lobby.Spawn, 90); p.locked = false; FrameLog.Restart(); float end = Time.time + 33, stuck = 0, turn = 0; var was = p.transform.position;
+            while (Time.time < end)
+            {
+                var a = p.transform.position; float r = new Vector2(a.x, a.z).magnitude; var way = new Vector3(-a.z, 0, a.x).normalized - new Vector3(a.x, 0, a.z).normalized * Mathf.Clamp((r - 12) * .3f, -1, 1);
+                stuck = (a - was).magnitude < Time.deltaTime ? stuck + Time.deltaTime : 0; was = a; if (stuck > .6f) { stuck = 0; turn = 1; p.autoJump = true; } turn = Mathf.MoveTowards(turn, 0, Time.deltaTime); if (!p.locked) p.Face(Quaternion.Euler(0, turn > 0 ? 75 : 0, 0) * way); p.auto = Vector2.up; yield return null;
+            }
+            p.auto = Vector2.zero; W("CHODZENIE lobby " + FrameLog.Summary); foreach (var s in FrameLog.Found) W("  " + s); FrameLog.Restart();
+        }
         IEnumerator Compare(string place)
         {
             // kazdy poziom w pelnej rozdzielczosci i jeszcze raz z najwiekszym oszczedzaniem

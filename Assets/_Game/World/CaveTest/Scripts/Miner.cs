@@ -143,7 +143,7 @@ namespace CaveTest
         {
             Inp.down = false; var m = Miner.Create("Gornik", p.transform); if (!m) return null; var b = p.gameObject.AddComponent<MinerBody>(); b.miner = m; b.player = p; p.body = b; m.transform.localPosition = new Vector3(0, 0, Back);
             // lampa jest na kasku, wiec cien wlasnego ciala zaslanialby caly snop swiatla
-            foreach (var r in m.parts) { r.shadowCastingMode = ShadowCastingMode.Off; r.updateWhenOffscreen = true; r.gameObject.layer = 2; }
+            foreach (var r in m.parts) { r.shadowCastingMode = ShadowCastingMode.Off; r.updateWhenOffscreen = false; r.localBounds = new Bounds(Vector3.zero, Vector3.one * 5); r.gameObject.layer = 2; }
             b.heads = Array.FindAll(m.parts, r => Array.Exists(Head, h => r.name.StartsWith(h, StringComparison.Ordinal))); foreach (var r in b.heads) r.forceRenderingOff = true; return b;
         }
         void OnDestroy() { Inp.down = false; }

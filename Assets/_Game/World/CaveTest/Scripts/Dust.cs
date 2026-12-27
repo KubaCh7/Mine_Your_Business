@@ -70,7 +70,7 @@ namespace CaveTest
             view = new GameObject("Ziarenka"); view.transform.SetParent(transform, false); view.AddComponent<MeshFilter>().sharedMesh = crumbs; var r = view.AddComponent<MeshRenderer>(); r.sharedMaterial = grain; r.shadowCastingMode = ShadowCastingMode.Off; view.SetActive(on); Forget();
             puff = EventRunner.Spray(transform, "Pyl spod nog", Vector3.zero, Color.white, 0, .9f, .30f + .04f * l, .22f, -.01f, Vector3.one * .12f); var m = puff.main; m.maxParticles = l == 0 ? 16 : l == 1 ? 32 : 60;
         }
-        void Forget() { if (spots == null) return; for (int i = 0; i < spots.Length; i++) spots[i] = new Spot { x = int.MinValue }; System.Array.Clear(verts, 0, verts.Length); crumbs.SetVertexBufferData(verts, 0, 0, verts.Length, 0, Quick); scan = true; }
+        void Forget() { if (spots == null) return; for (int i = 0; i < spots.Length; i++) spots[i] = new Spot { x = int.MinValue }; changed.Clear(); System.Array.Clear(verts, 0, verts.Length); crumbs.SetVertexBufferData(verts, 0, 0, verts.Length, 0, Quick); scan = true; }
         const MeshUpdateFlags Quick = MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontNotifyMeshUsers;
 
         void LateUpdate()
@@ -126,10 +126,16 @@ namespace CaveTest
         void Scatter(Vector3 p)
         {
             Shader.SetGlobalVector("_DustNear", new Vector4(p.x, p.y, p.z, reach)); int x = Mathf.FloorToInt(p.x / Cell), z = Mathf.FloorToInt(p.z / Cell); if (x != cx || z != cz) { cx = x; cz = z; scan = true; }
-            int h = side / 2, budget = 40; if (scan) { scan = false; for (int j = z - h; j <= z + h && budget > 0; j++) for (int i = x - h; i <= x + h; i++) { var s = spots[Slot(i, j)]; if (s.x == i && s.z == j && Mathf.Abs(s.eye - p.y) < 1.6f) continue; if (budget-- <= 0) { scan = true; break; } Fill(i, j, p.y); } if (budget <= 0) scan = true; }
+            int h = side / 2, budget = 16; if (scan) { scan = false; for (int j = z - h; j <= z + h && budget > 0; j++) for (int i = x - h; i <= x + h; i++) { var s = spots[Slot(i, j)]; if (s.x == i && s.z == j && Mathf.Abs(s.eye - p.y) < 1.6f) continue; if (budget-- <= 0) { scan = true; break; } Fill(i, j, p.y); } if (budget <= 0) scan = true; }
             // jedna kratka na klatke jest sprawdzana jeszcze raz, bo wybuch mogl zmienic ziemie
-            roll = (roll + 1) % spots.Length; var o = spots[roll]; if (Mathf.Abs(o.x - x) <= h && Mathf.Abs(o.z - z) <= h) Fill(o.x, o.z, p.y);
+            roll = (roll + 1) % spots.Length; var o = spots[roll]; if (Mathf.Abs(o.x - x) <= h && Mathf.Abs(o.z - z) <= h) Fill(o.x, o.z, p.y); Upload();
         }
+        /// Zmienione kratki ida do karty razem, sasiednie jednym kawalkiem
+        void Upload()
+        {
+            if (changed.Count == 0) return; changed.Sort(); int n = per * tris * 3, a = changed[0], b = a; for (int i = 1; i <= changed.Count; i++) { if (i < changed.Count && changed[i] <= b + 3) { b = changed[i]; continue; } crumbs.SetVertexBufferData(verts, a * n, a * n, (b - a + 1) * n, 0, Quick); if (i < changed.Count) a = b = changed[i]; } changed.Clear();
+        }
+        readonly List<int> changed = new List<int>();
         int Slot(int x, int z) { return ((z % side + side) % side) * side + (x % side + side) % side; }
         void Fill(int x, int z, float eye)
         {
@@ -143,7 +149,7 @@ namespace CaveTest
                     for (int i = 0; i < v.Length; i += 3) { Vector3 A = turn * v[i] * s, C = turn * v[i + 1] * s, D = turn * v[i + 2] * s, u = Vector3.Cross(C - A, D - A).normalized; verts[b + i] = new Vert { p = A, n = u, c = c }; verts[b + i + 1] = new Vert { p = C, n = u, c = c }; verts[b + i + 2] = new Vert { p = D, n = u, c = c }; }
                 }
             }
-            crumbs.SetVertexBufferData(verts, a, a, n, 0, Quick);
+            changed.Add(k);
         }
     }
 }

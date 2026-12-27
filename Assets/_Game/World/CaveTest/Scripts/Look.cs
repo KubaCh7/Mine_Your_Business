@@ -51,18 +51,20 @@ namespace CaveTest
         }
         public void Tick(Vector3 eye, bool now = false)
         {
-            if (now || Time.time > sort) { sort = Time.time + .25f; lamps.RemoveAll(a => !a.l); foreach (var a in lamps) a.order = (a.p - eye).magnitude + (indoor ? 0 : a.room); lamps.Sort((a, b) => a.order.CompareTo(b.order)); }
+            if (now || Time.time > sort) { sort = Time.time + .25f; lamps.RemoveAll(a => !a.l); foreach (var a in lamps) a.order = (a.p - eye).magnitude + (indoor ? 0 : a.room) - (a.shade > 0 ? 1.5f : 0); lamps.Sort((a, b) => a.order.CompareTo(b.order)); }
+            // cien ma najwyzej tyle lamp, ile jest miejsc: nowa czeka, az stara zgasnie. Inaczej mapy cieni nie mieszcza sie w atlasie, Unity zmniejsza je w biegu i przycina
+            int held = 0; foreach (var a in lamps) { if (now) a.shade = 0; if (a.shade > 0) held++; }
             int n = 0, off = 0, sh = 0, cap = Gfx.Lamps(lit), halos = Gfx.Halos, casters = Gfx.Shadows; float t = Time.time;
             for (int i = 0; i < lamps.Count; i++)
             {
-                var a = lamps[i]; if (!a.l) continue; float d = (a.p - eye).magnitude; bool on = a.on && a.alive && i < cap && d < a.l.range + 78; if (a.l.enabled != on) a.l.enabled = on; if (!on) continue;
+                var a = lamps[i]; if (!a.l) continue; float d = (a.p - eye).magnitude; bool on = a.on && a.alive && i < cap && d < a.l.range + 78; if (a.l.enabled != on) a.l.enabled = on; if (!on) { if (a.shade > 0) { a.shade = 0; held--; a.l.shadows = LightShadows.None; } continue; }
                 float k = 1;
                 if (a.f == Flick.Fire) k = .78f + .30f * Mathf.PerlinNoise(t * 5.5f, a.phase) + .12f * Mathf.Sin(t * 17 + a.phase);
                 else if (a.f == Flick.Broken) { float q = Mathf.PerlinNoise(t * 1.3f, a.phase); k = q > .60f ? Mathf.PerlinNoise(t * 31, a.phase) > .48f ? .9f : .08f : 1; if (a.r) { var m = k > .3f ? Props.mat : Props.matOff; if (a.r.sharedMaterial != m) a.r.sharedMaterial = m; } }
                 else if (a.f == Flick.Weld) k = Weld * (.55f + .75f * Mathf.PerlinNoise(t * 37, a.phase)); else if (a.f == Flick.Arc) k = Zap * (.4f + .9f * Mathf.PerlinNoise(t * 29, a.phase)); else if (a.f == Flick.Beacon) k = .25f + .95f * Mathf.Pow(Mathf.Max(0, Mathf.Sin(t * 2.6f + a.phase)), 2);
                 a.l.intensity = a.i * k;
                 // cienie tylko od najblizszych lamp, z plynnym wejsciem, zeby nic nie mrugalo
-                bool s = sh < casters && d < 22 && a.l.range > 7; if (s) { sh++; if (a.shade <= 0) Gfx.Soft(a.l); } a.shade = Mathf.MoveTowards(a.shade, s ? 1 : 0, Time.deltaTime * 2.5f); a.l.shadows = a.shade > .01f ? LightShadows.Soft : LightShadows.None; a.l.shadowStrength = a.shade * .92f;
+                bool s = sh < casters && d < 22 && a.l.range > 7; if (s) { sh++; if (a.shade <= 0) { if (held < casters) { held++; Gfx.Soft(a.l); } else s = false; } } a.shade = Mathf.MoveTowards(a.shade, s ? 1 : 0, Time.deltaTime * 2.5f); a.l.shadows = a.shade > .01f ? LightShadows.Soft : LightShadows.None; a.l.shadowStrength = a.shade * .92f;
                 if (n + off < halos && a.glow > 0 && d < 90) { var c = a.l.color.linear; float g = a.i * k * a.glow; float R = a.haze > 0 ? a.haze : Mathf.Clamp(1.4f + a.l.range * .15f, 1.8f, 5); var P = new Vector4(a.p.x, a.p.y, a.p.z, R); var C = new Vector4(c.r * g * .0014f, c.g * g * .0014f, c.b * g * .0014f, a.l.range); if (Gfx.Sees(a.p, R)) { pos[n] = P; col[n++] = C; } else { side[off] = P; tint[off++] = C; } }
             }
             // najpierw poswiaty widoczne w kadrze (mgla liczy tylko te), za nimi reszta (dla dymu i odbic w wodzie)

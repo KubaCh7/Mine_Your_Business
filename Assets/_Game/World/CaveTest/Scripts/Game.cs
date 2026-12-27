@@ -16,7 +16,7 @@ namespace CaveTest
 
         void Awake()
         {
-            Application.runInBackground = true; Props.Load(); font = Resources.Load<Font>("CaveTest/MapFont"); big = Resources.Load<Font>("CaveTest/MapTitle");
+            Application.runInBackground = true; useGUILayout = false; Props.Load(); font = Resources.Load<Font>("CaveTest/MapFont"); big = Resources.Load<Font>("CaveTest/MapTitle");
             foreach (var c in FindObjectsByType<Camera>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) c.gameObject.SetActive(false); foreach (var l in FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) l.gameObject.SetActive(false);
             player = Player.Create(this); var cd = player.cam.gameObject.AddComponent<UniversalAdditionalCameraData>(); cd.renderPostProcessing = true; cd.requiresDepthTexture = true; cd.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             // nasycone kolory, poswiata wokol swiatel, ciemne brzegi kadru
@@ -51,7 +51,7 @@ namespace CaveTest
             busy = true; loadType = t; loadHome = false; loadT = Time.unscaledTime; menu = map = false; player.locked = true; yield return null; var sw = System.Diagnostics.Stopwatch.StartNew(); if (job == null) job = Task.Run(() => Cave.Make(t, s)); while (!job.IsCompleted || ride && Time.unscaledTime - loadT < 2.6f) yield return null;
             if (job.IsFaulted) { Debug.LogError("CaveTest: nie udalo sie zbudowac jaskini " + job.Exception); Hub(); yield break; }
             long gen = sw.ElapsedMilliseconds; Clear(); yield return null; lobby.gameObject.SetActive(false); sw.Restart(); seed = s; runs++; sticks = 3; world = World.Create(this, job.Result); view = new MapView(world); var c = world.cave.spec; tint = c.tint; player.cam.backgroundColor = c.fog;
-            if (ride) train.Move(() => train.Station(world, true)); else { train.Away(); train.Station(world, false); player.Teleport(world.spawn, world.spawnYaw); } Physics.SyncTransforms(); yield return null; Resources.UnloadUnusedAssets(); yield return null; player.locked = false; busy = false; if (!ride) fade = 0; Note(c.title + "   #" + s, 5);
+            if (ride) train.Move(() => train.Station(world, true)); else { train.Away(); train.Station(world, false); player.Teleport(world.spawn, world.spawnYaw); } Physics.SyncTransforms(); yield return null; Resources.UnloadUnusedAssets(); yield return null; yield return Gfx.Warm(player.cam.transform.position); player.locked = false; busy = false; if (!ride) fade = 0; Note(c.title + "   #" + s, 5);
             Debug.Log("CaveTest: " + t + " seed " + s + " skala " + gen + " ms + wystroj " + sw.ElapsedMilliseconds + " ms, komory " + world.cave.rooms.Count + ", tunele " + world.cave.tunnels.Count + ", ukryte " + world.cave.secrets.Count + ", trojkaty skaly " + world.cave.triangles + ", rzeczy " + world.props + ", lampy " + world.look.lamps.Count + ", zadania " + world.uses.Count);
         }
         IEnumerator Back()
@@ -92,7 +92,7 @@ namespace CaveTest
             if (busy) { Loading(W, H, cream, dim); return; } if (!world && (lobby.screens.Gui(W, H) || lobby.lift && lobby.lift.Gui(W, H))) return; if (fade > .003f) Box(new Rect(0, 0, W, H), new Color(0, 0, 0, fade));
             if (lobby.body && lobby.body.lids.Draw(W, H)) return;
             if (map && view != null) { view.Draw(W, H, font, big); return; }
-            Box(new Rect(W / 2 - 1.5f, H / 2 - 1.5f, 3, 3), new Color(1, 1, 1, .6f)); if (hint != null && !menu) { float w = mid.CalcSize(new GUIContent(hint)).x + 44; Box(new Rect(W / 2 - w / 2, H - 214, w, 44), new Color(.05f, .04f, .035f, .78f)); Txt(new Rect(W / 2 - w / 2, H - 214, w, 44), hint, mid, cream); } if (Time.time < noteT) Txt(new Rect(0, H - 290, W, 50), note, mid, cream);
+            Box(new Rect(W / 2 - 1.5f, H / 2 - 1.5f, 3, 3), new Color(1, 1, 1, .6f)); if (hint != null && !menu) { float w = Wide(hint) + 44; Box(new Rect(W / 2 - w / 2, H - 214, w, 44), new Color(.05f, .04f, .035f, .78f)); Txt(new Rect(W / 2 - w / 2, H - 214, w, 44), hint, mid, cream); } if (Time.time < noteT) Txt(new Rect(0, H - 290, W, 50), note, mid, cream);
             string st = train.Status; if (st != null && !menu) Txt(new Rect(0, 58, W, 40), st, mid, new Color(1, .80f, .46f)); if (!world) { Txt(new Rect(26, 22, 700, 90), "<b>SHAFT 09</b>\nWASD walk   Shift run   Space jump   F lamp   E use, pick up", small, dim); return; }
             var ev = world.events; Txt(new Rect(26, 20, 640, 30), "<b>" + world.cave.spec.title + "</b>   #" + seed, small, cream); Txt(new Rect(26, 46, 700, 110), "<b>M</b> map   <b>G</b> dynamite   <b>F</b> lamp   <b>R</b> new cave   <b>H</b> leave   <b>V</b> fly\nTest events:   <b>1</b> " + ev.names[0] + "   <b>2</b> " + ev.names[1] + "   <b>3</b> " + ev.names[2], tiny, dim);
             Box(new Rect(26, H - 46, 224, 14), new Color(0, 0, 0, .55f)); Box(new Rect(28, H - 44, 220 * Mathf.Clamp01(player.health / 100), 10), new Color(.72f, .24f, .17f)); if (player.air < .99f) { Box(new Rect(26, H - 66, 224, 12), new Color(0, 0, 0, .55f)); Box(new Rect(28, H - 64, 220 * player.air, 8), new Color(.4f, .75f, .95f)); }
@@ -115,6 +115,8 @@ namespace CaveTest
             Box(new Rect(x + 466, y - 30, 7, 9), new Color(1, .95f, .8f)); for (int i = 0; i < 9; i++) Box(new Rect(x + 474 + i * 22, y - 32 - i * 2.2f, 22, 13 + i * 4.4f), new Color(1, .84f, .55f, .16f * (1 - i / 9f)));
         }
         void Txt(Rect r, string s, GUIStyle st, Color c) { GUI.color = new Color(0, 0, 0, .75f * c.a); GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), s, st); GUI.color = c; GUI.Label(r, s, st); GUI.color = Color.white; }
+        readonly GUIContent said = new GUIContent(); float saidW;
+        float Wide(string s) { if (said.text != s) { said.text = s; saidW = mid.CalcSize(said).x; } return saidW; }
         void Box(Rect r, Color c) { GUI.color = c; GUI.DrawTexture(r, Texture2D.whiteTexture); GUI.color = Color.white; }
     }
 }

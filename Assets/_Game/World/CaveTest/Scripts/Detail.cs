@@ -58,7 +58,7 @@ namespace CaveTest
             if (m != Props.mat && m != Props.matOff && m != Props.glass || !a.full.isReadable || a.full.subMeshCount != 1 || a.full.GetVertexAttributeDimension(VertexAttribute.TexCoord0) != 2) return null;
             sets[a.full] = s = new Set { near = a.full, far = a.full }; if (a.full.GetIndexCount(0) < Least * 3) { s.ready = true; return s; }
             var raw = new Raw { v = a.full.vertices, n = a.full.normals, uv = a.full.uv, t = a.full.triangles }; if (raw.n.Length != raw.v.Length || raw.uv.Length != raw.v.Length) { s.ready = true; return s; }
-            target = s; source = a.full; job = Task.Run(() => new[] { Simplify(raw, Near), Simplify(raw, Far) }); return s;
+            target = s; source = a.full; job = Task.Run(() => { lock (where) return new[] { Simplify(raw, Near), Simplify(raw, Far) }; }); return s;
         }
         void Finish()
         {
@@ -70,23 +70,24 @@ namespace CaveTest
             var m = new Mesh { name = name + " (daleko)", indexFormat = r.v.Length > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 }; m.vertices = r.v; m.normals = r.n; m.uv = r.uv; m.triangles = r.t; m.RecalculateBounds(); return m;
         }
         /// Punkty z jednego oczka siatki schodza sie w jeden. Kolor i kierunek scianki zostaja osobne, wiec krawedzie i barwy sie nie rozmywaja.
+        // jedno liczenie naraz, wiec robocze listy sa wspolne: nowe za kazdym razem zasmiecaly pamiec i sprzatanie przycinalo gre
+        static readonly Dictionary<long, int> where = new Dictionary<long, int>(), kind = new Dictionary<long, int>(); static readonly List<Vector3> spot = new List<Vector3>(), nor = new List<Vector3>(); static readonly List<Vector2> uv = new List<Vector2>(); static readonly List<int> hits = new List<int>(), home = new List<int>(), sum = new List<int>(), t = new List<int>(); static readonly HashSet<(int, int, int)> done = new HashSet<(int, int, int)>();
         static Raw Simplify(Raw r, float cell)
         {
-            int N = r.v.Length; var where = new Dictionary<long, int>(); var spot = new List<Vector3>(); var hits = new List<int>(); var at = new int[N];
+            int N = r.v.Length; where.Clear(); spot.Clear(); hits.Clear(); kind.Clear(); home.Clear(); nor.Clear(); uv.Clear(); sum.Clear(); t.Clear(); done.Clear(); var at = new int[N];
             for (int i = 0; i < N; i++)
             {
                 var p = r.v[i] / cell; long key = Bits(p.x) | Bits(p.y) << 21 | Bits(p.z) << 42; int c; if (!where.TryGetValue(key, out c)) { where[key] = c = spot.Count; spot.Add(Vector3.zero); hits.Add(0); }
                 at[i] = c; spot[c] += r.v[i]; hits[c]++;
             }
             for (int c = 0; c < spot.Count; c++) spot[c] /= hits[c];
-            var kind = new Dictionary<long, int>(); var home = new List<int>(); var nor = new List<Vector3>(); var uv = new List<Vector2>(); var sum = new List<int>(); var to = new int[N];
+            var to = new int[N];
             for (int i = 0; i < N; i++)
             {
                 var n = r.n[i]; int face = Side(n.x) + 3 * Side(n.y) + 9 * Side(n.z); long key = (long)at[i] << 24 | (long)(int)(r.uv[i].x * 8192) << 5 | (long)face; int k; if (!kind.TryGetValue(key, out k)) { kind[key] = k = home.Count; home.Add(at[i]); nor.Add(Vector3.zero); uv.Add(new Vector2(r.uv[i].x, 0)); sum.Add(0); }
                 to[i] = k; nor[k] += n; uv[k] += new Vector2(0, r.uv[i].y); sum[k]++;
             }
             var v = new Vector3[home.Count]; for (int k = 0; k < v.Length; k++) { v[k] = spot[home[k]]; nor[k] = nor[k].normalized; uv[k] = new Vector2(uv[k].x, uv[k].y / sum[k]); }
-            var t = new List<int>(); var done = new HashSet<(int, int, int)>();
             for (int i = 0; i + 2 < r.t.Length; i += 3)
             {
                 int a = r.t[i], b = r.t[i + 1], c = r.t[i + 2], x = at[a], y = at[b], z = at[c]; if (x == y || y == z || x == z) continue;
