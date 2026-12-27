@@ -1,0 +1,307 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9d894d994c2835749ba9bc8e4837b29b, type: 3}
+  m_Name: OreCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Core.OreCatalog
+  worstMultiplier: 1.5
+  bestMultiplier: 2.2
+  worstPool: 10000
+  worstChances:
+  - 50
+  - 28
+  - 14
+  - 6
+  - 2
+  bestChances:
+  - 32
+  - 30
+  - 21
+  - 12
+  - 5
+  worstSizeBias: 2.2
+  bestSizeBias: 1.6
+  types:
+  - name: "W\u0119giel"
+    rarity: 0
+    minKg: 3
+    maxKg: 20
+    pricePerKg: 5
+    fragility: 0.5
+    shape: 0
+    main: {r: 0.14901961, g: 0.15294118, b: 0.16862746, a: 1}
+    accent: {r: 0.2627451, g: 0.27058825, b: 0.29803923, a: 1}
+    metallic: 0
+    smoothness: 0.35
+  - name: "\u017Belazo"
+    rarity: 0
+    minKg: 4
+    maxKg: 25
+    pricePerKg: 6
+    fragility: 0.1
+    shape: 0
+    main: {r: 0.47843137, g: 0.41568628, b: 0.38431373, a: 1}
+    accent: {r: 0.64705884, g: 0.3137255, b: 0.18039216, a: 1}
+    metallic: 0.5
+    smoothness: 0.3
+  - name: "Mied\u017A"
+    rarity: 0
+    minKg: 3
+    maxKg: 20
+    pricePerKg: 8
+    fragility: 0.1
+    shape: 1
+    main: {r: 0.72156864, g: 0.38431373, b: 0.22745098, a: 1}
+    accent: {r: 0.30980393, g: 0.627451, b: 0.5411765, a: 1}
+    metallic: 0.6
+    smoothness: 0.45
+  - name: Cyna
+    rarity: 0
+    minKg: 2
+    maxKg: 15
+    pricePerKg: 10
+    fragility: 0.15
+    shape: 2
+    main: {r: 0.6627451, g: 0.6901961, b: 0.70980394, a: 1}
+    accent: {r: 0.49019608, g: 0.52156866, b: 0.54901963, a: 1}
+    metallic: 0.6
+    smoothness: 0.5
+  - name: Kwarc
+    rarity: 0
+    minKg: 2
+    maxKg: 14
+    pricePerKg: 12
+    fragility: 0.8
+    shape: 3
+    main: {r: 0.9254902, g: 0.9098039, b: 0.8862745, a: 1}
+    accent: {r: 0.8117647, g: 0.7764706, b: 0.74509805, a: 1}
+    metallic: 0
+    smoothness: 0.75
+  - name: Nikiel
+    rarity: 1
+    minKg: 3
+    maxKg: 20
+    pricePerKg: 16
+    fragility: 0.1
+    shape: 1
+    main: {r: 0.7607843, g: 0.7490196, b: 0.65882355, a: 1}
+    accent: {r: 0.5568628, g: 0.54509807, b: 0.44705883, a: 1}
+    metallic: 0.7
+    smoothness: 0.55
+  - name: Malachit
+    rarity: 1
+    minKg: 2
+    maxKg: 14
+    pricePerKg: 24
+    fragility: 0.6
+    shape: 0
+    main: {r: 0.12156863, g: 0.5411765, b: 0.35686275, a: 1}
+    accent: {r: 0.05882353, g: 0.3529412, b: 0.23921569, a: 1}
+    metallic: 0
+    smoothness: 0.55
+  - name: Bursztyn
+    rarity: 1
+    minKg: 1
+    maxKg: 8
+    pricePerKg: 42
+    fragility: 0.8
+    shape: 1
+    main: {r: 0.9411765, g: 0.6039216, b: 0.11764706, a: 1}
+    accent: {r: 1, g: 0.7607843, b: 0.2901961, a: 1}
+    metallic: 0
+    smoothness: 0.8
+  - name: Ametyst
+    rarity: 1
+    minKg: 1
+    maxKg: 10
+    pricePerKg: 38
+    fragility: 0.9
+    shape: 3
+    main: {r: 0.5411765, g: 0.30980393, b: 0.8156863, a: 1}
+    accent: {r: 0.70980394, g: 0.5411765, b: 0.9411765, a: 1}
+    metallic: 0
+    smoothness: 0.8
+  - name: Srebro
+    rarity: 1
+    minKg: 2
+    maxKg: 12
+    pricePerKg: 30
+    fragility: 0.1
+    shape: 2
+    main: {r: 0.8666667, g: 0.8901961, b: 0.9098039, a: 1}
+    accent: {r: 0.65882355, g: 0.69803923, b: 0.7372549, a: 1}
+    metallic: 0.85
+    smoothness: 0.7
+  - name: Turkus
+    rarity: 2
+    minKg: 1
+    maxKg: 10
+    pricePerKg: 75
+    fragility: 0.7
+    shape: 1
+    main: {r: 0.18431373, g: 0.76862746, b: 0.74509805, a: 1}
+    accent: {r: 0.47843137, g: 0.3529412, b: 0.23529412, a: 1}
+    metallic: 0
+    smoothness: 0.55
+  - name: Granat
+    rarity: 2
+    minKg: 1
+    maxKg: 9
+    pricePerKg: 85
+    fragility: 0.8
+    shape: 4
+    main: {r: 0.5568628, g: 0.078431375, b: 0.15686275, a: 1}
+    accent: {r: 0.7529412, g: 0.1882353, b: 0.28235295, a: 1}
+    metallic: 0
+    smoothness: 0.85
+  - name: Topaz
+    rarity: 2
+    minKg: 1
+    maxKg: 8
+    pricePerKg: 100
+    fragility: 0.9
+    shape: 5
+    main: {r: 0.9607843, g: 0.72156864, b: 0.23529412, a: 1}
+    accent: {r: 1, g: 0.8784314, b: 0.5411765, a: 1}
+    metallic: 0
+    smoothness: 0.88
+  - name: Akwamaryn
+    rarity: 2
+    minKg: 1
+    maxKg: 8
+    pricePerKg: 105
+    fragility: 0.9
+    shape: 5
+    main: {r: 0.4, g: 0.8156863, b: 0.9098039, a: 1}
+    accent: {r: 0.7058824, g: 0.9411765, b: 0.98039216, a: 1}
+    metallic: 0
+    smoothness: 0.88
+  - name: "Z\u0142oto"
+    rarity: 2
+    minKg: 2
+    maxKg: 14
+    pricePerKg: 60
+    fragility: 0.05
+    shape: 1
+    main: {r: 1, g: 0.77254903, b: 0.18039216, a: 1}
+    accent: {r: 0.8784314, g: 0.6039216, b: 0.078431375, a: 1}
+    metallic: 0.9
+    smoothness: 0.7
+  - name: Opal
+    rarity: 3
+    minKg: 1
+    maxKg: 8
+    pricePerKg: 190
+    fragility: 1
+    shape: 1
+    main: {r: 0.9490196, g: 0.9254902, b: 0.95686275, a: 1}
+    accent: {r: 0.47843137, g: 0.84705883, b: 0.8784314, a: 1}
+    metallic: 0
+    smoothness: 0.9
+  - name: Szafir
+    rarity: 3
+    minKg: 1
+    maxKg: 7
+    pricePerKg: 230
+    fragility: 0.85
+    shape: 4
+    main: {r: 0.11372549, g: 0.30980393, b: 0.84705883, a: 1}
+    accent: {r: 0.3529412, g: 0.54901963, b: 1, a: 1}
+    metallic: 0
+    smoothness: 0.92
+  - name: Rubin
+    rarity: 3
+    minKg: 1
+    maxKg: 7
+    pricePerKg: 240
+    fragility: 0.85
+    shape: 4
+    main: {r: 0.84705883, g: 0.078431375, b: 0.23529412, a: 1}
+    accent: {r: 1, g: 0.3529412, b: 0.47058824, a: 1}
+    metallic: 0
+    smoothness: 0.92
+  - name: Szmaragd
+    rarity: 3
+    minKg: 1
+    maxKg: 8
+    pricePerKg: 215
+    fragility: 1
+    shape: 5
+    main: {r: 0.07058824, g: 0.65882355, b: 0.3529412, a: 1}
+    accent: {r: 0.3529412, g: 0.9411765, b: 0.627451, a: 1}
+    metallic: 0
+    smoothness: 0.9
+  - name: Platyna
+    rarity: 3
+    minKg: 2
+    maxKg: 12
+    pricePerKg: 130
+    fragility: 0.05
+    shape: 2
+    main: {r: 0.9019608, g: 0.91764706, b: 0.9411765, a: 1}
+    accent: {r: 0.7529412, g: 0.8, b: 0.84705883, a: 1}
+    metallic: 0.95
+    smoothness: 0.85
+  - name: Uran
+    rarity: 4
+    minKg: 3
+    maxKg: 16
+    pricePerKg: 210
+    fragility: 0.3
+    shape: 3
+    main: {r: 0.35686275, g: 0.8784314, b: 0.22745098, a: 1}
+    accent: {r: 0.17254902, g: 0.22745098, b: 0.15686275, a: 1}
+    metallic: 0.2
+    smoothness: 0.6
+  - name: Meteoryt
+    rarity: 4
+    minKg: 5
+    maxKg: 30
+    pricePerKg: 130
+    fragility: 0.1
+    shape: 0
+    main: {r: 0.22745098, g: 0.20392157, b: 0.21176471, a: 1}
+    accent: {r: 1, g: 0.41568628, b: 0.11764706, a: 1}
+    metallic: 0.6
+    smoothness: 0.5
+  - name: Diament
+    rarity: 4
+    minKg: 1
+    maxKg: 6
+    pricePerKg: 620
+    fragility: 0.75
+    shape: 4
+    main: {r: 0.9098039, g: 0.98039216, b: 1, a: 1}
+    accent: {r: 0.65882355, g: 0.89411765, b: 1, a: 1}
+    metallic: 0.1
+    smoothness: 0.97
+  - name: Czarny diament
+    rarity: 4
+    minKg: 1
+    maxKg: 6
+    pricePerKg: 700
+    fragility: 0.75
+    shape: 4
+    main: {r: 0.08235294, g: 0.08235294, b: 0.10980392, a: 1}
+    accent: {r: 0.2901961, g: 0.22745098, b: 0.41568628, a: 1}
+    metallic: 0.3
+    smoothness: 0.97
+  - name: "Serce g\xF3ry"
+    rarity: 4
+    minKg: 8
+    maxKg: 35
+    pricePerKg: 120
+    fragility: 0.6
+    shape: 3
+    main: {r: 1, g: 0.22745098, b: 0.3529412, a: 1}
+    accent: {r: 1, g: 0.6901961, b: 0.627451, a: 1}
+    metallic: 0
+    smoothness: 0.9
