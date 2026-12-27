@@ -135,7 +135,7 @@ MonoBehaviour:
     maxKg: 12
     pricePerKg: 30
     fragility: 0.1
-    shape: 2
+    shape: 1
     main: {r: 0.8666667, g: 0.8901961, b: 0.9098039, a: 1}
     accent: {r: 0.65882355, g: 0.69803923, b: 0.7372549, a: 1}
     metallic: 0.85
@@ -245,8 +245,8 @@ MonoBehaviour:
     maxKg: 12
     pricePerKg: 130
     fragility: 0.05
-    shape: 2
-    main: {r: 0.9019608, g: 0.91764706, b: 0.9411765, a: 1}
+    shape: 0
+    main: {r: 0.7372549, g: 0.8, b: 0.89411765, a: 1}
     accent: {r: 0.7529412, g: 0.8, b: 0.84705883, a: 1}
     metallic: 0.95
     smoothness: 0.85
