@@ -287,3 +287,40 @@ Puste obiekty o dokładnie takich nazwach. Kuba podpina je w `Main`.
 - Gdy wszyscy zginą, dzień kończy się od razu.
 - Pociąg nie odjeżdża wcześniej niż po 10 minutach.
 - Po wyrobieniu normy `Earned` wraca do 0, nadwyżka przepada.
+
+## Etap 1 integracji: gracz w świecie budowanym w kodzie
+
+Lobby i kopalnia nie są już prefabami `Lobby` i `Mine_01` z sekcji wyżej. Świat buduje się w kodzie (`World/CaveTest`), u każdego gracza osobno, a miejsca startu podaje `IWorldService`.
+
+Player i World dalej nie znają swoich klas. Spotykają się przez dwa nowe typy w `Core/Contracts`:
+
+```csharp
+// Ciało lokalnego gracza widziane przez świat. Implementuje Player, rejestruje je tylko właściciel.
+public interface ILocalBody
+{
+    Transform Root { get; }
+    Camera Eyes { get; }
+    CharacterController Controller { get; }
+    Vector3 Velocity { get; }
+    bool InputLocked { get; set; }   // świat blokuje ruch, patrzenie i akcje (ekrany, wczytywanie)
+    bool UseTaken { get; set; }      // świat ma w tej klatce własną akcję pod E, Player pomija swoje E
+    void Teleport(Vector3 position, float yaw);   // od razu, po stronie właściciela
+    void LookAt(float yaw, float pitch);
+}
+
+// Świat widziany przez Core. Implementuje World, jest w scenie Main od startu sceny.
+public interface IWorldService
+{
+    bool Ready { get; }   // lobby jest zbudowane na tym komputerze
+    void GetLobbySpawn(int slot, out Vector3 position, out float yaw);   // slot 0-3, działa też przed zbudowaniem świata
+}
+```
+
+Nowe pola w `GameServices`: `LocalBody` (ze zdarzeniem `LocalBodyChanged`, które odpala się przy każdej zmianie, także na `null`) i `World`.
+
+| Typ | Implementuje | Używa |
+|---|---|---|
+| `ILocalBody` | `PlayerMovement` (Player). Wpisuje się do `GameServices.LocalBody`, gdy pojawia się lokalny gracz, i wypisuje, gdy ten znika. | `NetWorld` i `CaveTest.Player` (World): budują lobby wokół gracza, blokują mu sterowanie na czas swoich ekranów, przenoszą go. |
+| `IWorldService` | `NetWorld` (World), obiekt `World` w scenie `Main`. | `ConnectionManager` (Core): host bierze stąd miejsce startu dla każdego z 4 graczy. |
+
+Kolejność: host akceptuje gracza i stawia go w `GetLobbySpawn(slot)`. Gdy obiekt gracza pojawi się u właściciela, `PlayerMovement` ustawia `LocalBody`, a `NetWorld` od razu buduje lobby wokół niego. Po wyjściu albo utracie połączenia `LocalBody` wraca do `null` i lobby znika.

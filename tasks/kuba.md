@@ -1,5 +1,7 @@
 # Zadania: kuba
 
+Uwaga (27.12.2026): zadania 1 do 3 powstają teraz w etapach integracji. Etap 1 robi zadanie 1 bez gry przez internet, ta dojdzie w etapie 5.
+
 Rola: sieć, głos, dni, pociąg i składanie wszystkiego w scenie Main. Tylko ty mergujesz PR.
 Foldery: `Assets/_Game/Core`, scena `Main`, `ProjectSettings`, `Packages`, `docs`.
 
