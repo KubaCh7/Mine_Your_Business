@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace CaveTest.EditorTools
 {
-    /// Sklada prefab Miner z pliku MinerCharacter.fbx (model + ubrania + animacje) i raz po nowej wersji sprawdza garderobe.
+    /// Sklada prefab Miner z pliku MinerCharacter.fbx (model + ubrania + animacje). Test garderoby rusza tylko z menu: Szyb 09 > Test wardrobe.
     [InitializeOnLoad]
     public static class MinerSetup
     {
@@ -34,10 +34,6 @@ namespace CaveTest.EditorTools
         static void First()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating) return; EditorApplication.update -= First; if (Missing()) Build();
-            string done = Path.Combine(AutoTest.Dir, "miner_done.txt"); if (Missing() || File.Exists(done) && File.ReadAllText(done) == MinerTest.Version || SessionState.GetString(Key + ".tried", "") == MinerTest.Version) return;
-            // duzy test ma pierwszenstwo, oba naraz przeszkadzalyby sobie
-            string main = Path.Combine(AutoTest.Dir, "done.txt"); if (!File.Exists(main) || File.ReadAllText(main) != AutoTest.Version || EditorSceneManager.GetActiveScene().isDirty) return;
-            SessionState.SetString(Key + ".tried", MinerTest.Version); Test();
         }
         [MenuItem("Szyb 09/Test wardrobe")]
         public static void Test()
