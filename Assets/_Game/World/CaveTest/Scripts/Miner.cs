@@ -40,7 +40,7 @@ namespace CaveTest
         {
             if (!Ready) { Debug.LogError("CaveTest: brak prefabu Miner. Uruchom menu Szyb 09 > Build miner prefab."); return null; }
             var o = Instantiate(prefab, parent, false); o.name = name; var m = o.AddComponent<Miner>();
-            m.look = o.GetComponent<CharacterCustomizer>(); m.parts = o.GetComponentsInChildren<SkinnedMeshRenderer>(true); m.pose = new MinerPose(o.transform, m.parts); m.Paint(); m.Animate(o.GetComponent<MinerModel>().clips); m.Apply(MinerLook.Saved); return m;
+            m.look = o.GetComponent<CharacterCustomizer>(); m.parts = o.GetComponentsInChildren<SkinnedMeshRenderer>(true); foreach (var r in m.parts) if (r.name.StartsWith("Hair_", StringComparison.Ordinal)) r.sharedMesh = HairCap.Close(r.sharedMesh); m.pose = new MinerPose(o.transform, m.parts); m.Paint(); m.Animate(o.GetComponent<MinerModel>().clips); m.Apply(MinerLook.Saved); return m;
         }
         /// Te same kolory co w pliku, ale z naszym shaderem (mgla i swiatlo jaskin). Nazwy materialow musza zostac, bo szuka po nich CharacterCustomizer.
         void Paint()
