@@ -309,7 +309,7 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             yield return Wait(1.5f);
             Check(Rooms && Rooms.Open == 2, "the quarter the host stands in stays open");
-            yield return Shoot("host_3_quarter");
+            yield return Snap("host_3_quarter");
             GameServices.LocalBody.Teleport(Place(0), -90f);
             yield return QuartersOpen(1);
             int before = errors;
@@ -336,7 +336,7 @@ namespace MineYourBusiness.Core
             yield return QuartersOpen(2);
             yield return Duel(1, 0);
             if (failed) yield break;
-            // The host takes its own screenshot of this player first.
+            // The host takes its own screenshot of this player first and walks up to the crew quarters.
             yield return Wait(3f);
 
             Step("the client leaves");
@@ -344,7 +344,8 @@ namespace MineYourBusiness.Core
             yield return Until(InMenu, 15f, "the client is back in the menu after leaving");
             Check(Players == 0, "no players are registered in the menu, players " + Players);
             Check(string.IsNullOrEmpty(connection.Message), "leaving on purpose shows no error, message \"" + connection.Message + "\"");
-            yield return Wait(4f);
+            // Long enough for the host to check that it goes on alone.
+            yield return Wait(10f);
 
             yield return Join("second join");
             if (failed) yield break;

@@ -40,12 +40,15 @@ namespace CaveTest
         public static bool Skip(Props.Bulb b)
         {
             if (Quarters.At(b.p) == Quarters.Never) return true; if (!Hall(b.p)) return false;
-            foreach (var i in Props.scene) if (i.mesh == N9 + "P_pend" && new Vector2(i.p.x - b.p.x, i.p.z - b.p.z).sqrMagnitude < .1f) return false; return true;
+            if (Chandelier(b)) return false; foreach (var i in Props.scene) if (i.mesh == N9 + "P_pend" && new Vector2(i.p.x - b.p.x, i.p.z - b.p.z).sqrMagnitude < .1f) return false; return true;
         }
+
+        /// Dwa mocne swiatla kasyna spod zyrandola i znad ruletki. Zostaja, tylko pod zwykla lampa, bo bez nich sala jest za ciemna.
+        static bool Chandelier(Props.Bulb b) { return b.kind == 0 && b.w > 125 && b.p.y > 2.45f && b.p.z < -17 && b.p.x < 2; }
 
         public static void Build(Lobby l)
         {
-            if (!Load()) return; var t = l.transform; Banners(t);
+            if (!Load()) return; var t = l.transform; Banners(t); foreach (var b in Props.lights) if (Hall(b.p) && Chandelier(b)) Props.Put(N9 + "P_pend", new Vector3(b.p.x, 3.8f, b.p.z), Quaternion.identity, Vector3.one, t);
             // schody przy scianie z kaczka i przy scianie z kartami; kolizja to osobna, gladka rampa
             foreach (var n in new[] { "schody", "schody2" }) { Props.Put(n, Vector3.zero, Quaternion.identity, Vector3.one, t); Hull(n + "_kol", Vector3.zero, Quaternion.identity, 1, t); }
             // trzy rogi galerii po starych schodach: dwa odcinki barierki schodza sie w narozniku
