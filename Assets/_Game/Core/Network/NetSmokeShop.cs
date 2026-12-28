@@ -4,7 +4,6 @@ using System.Linq;
 using System.Reflection;
 using MineYourBusiness.Economy;
 using MineYourBusiness.Player;
-using TMPro;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -34,9 +33,93 @@ namespace MineYourBusiness.Core
         private static List<NoiseLure> AllGoods => FindObjectsByType<NoiseLure>(FindObjectsSortMode.None)
             .Where(g => g.IsSpawned).OrderBy(g => g.NetworkObjectId).ToList();
         private static T Part<T>(object of, string field) => (T)of.GetType().GetField(field, Inside).GetValue(of);
-        private static string Till => Plainly(Part<TMP_Text>(TheShop, "register").text);
-        private static string Bubble => Part<GameObject>(TheShop, "speechBubble").activeInHierarchy ? Plainly(Part<TMP_Text>(TheShop, "speech").text) : "-";
-        private static string Plainly(string text) => System.Text.RegularExpressions.Regex.Replace(text, "<[^>]*>", "").Replace("\n", " / ");
+        // The signs of the shop are painted, so the test reads the letters off the picture that hangs in the world.
+        private static string Till
+        {
+            get
+            {
+                var plate = Part<PixelPlate>(TheShop, "register");
+                return "Total " + Amount(plate, 3, 2) + " / Crew cash " + Amount(plate, 1);
+            }
+        }
+        private static string Bubble
+        {
+            get
+            {
+                if (!Part<GameObject>(TheShop, "speechBubble").activeInHierarchy) return "-";
+                var plate = Part<PixelPlate>(TheShop, "speech");
+                return new[] { ThiefLine, NextLine, ThanksLine, PoorLine, "Grab something off the shelf" }.FirstOrDefault(line => Shows(plate, line, 1)) ?? "(unreadable)";
+            }
+        }
+
+        private static PixelPlate readPlate;
+        private static int readFrame;
+        private static Color32[] readPainting;
+
+        // The picture on the sign as the player sees it, one colour for every pixel of the canvas.
+        private static Color32[] Painting(PixelPlate plate, out int wide, out int high)
+        {
+            wide = plate.C.W;
+            high = plate.C.H;
+            if (readPlate == plate && readFrame == Time.frameCount && readPainting.Length == wide * high) return readPainting;
+            var picture = plate.GetComponent<MeshRenderer>().sharedMaterial.mainTexture as Texture2D;
+            if (!picture || picture.width % wide != 0) return new Color32[wide * high];
+            int dot = picture.width / wide;
+            var all = picture.GetPixels32();
+            var painting = new Color32[wide * high];
+            for (int y = 0; y < high; y++)
+                for (int x = 0; x < wide; x++) painting[x + y * wide] = all[(x * dot + dot / 2) + (y * dot + dot / 2) * picture.width];
+            readPlate = plate;
+            readFrame = Time.frameCount;
+            return readPainting = painting;
+        }
+
+        // Whether a text stands somewhere on the sign: all its pixels in one colour, and nothing of that colour between
+        // them or right behind them, so $1 is not found in $12.
+        private static bool Shows(PixelPlate plate, string text, int size)
+        {
+            var painting = Painting(plate, out int wide, out int high);
+            int w = TermCanvas.Wide(text, size) + 2, h = 7 * size;
+            if (w > wide || h > high) return false;
+            var stencil = new TermCanvas("NetSmoke stencil", w, h);
+            var ink = new Color32(255, 255, 255, 255);
+            stencil.Clear(new Color32(0, 0, 0, 255));
+            stencil.Text(0, 0, text, ink, size);
+            stencil.Send();
+            var mask = stencil.tex.GetPixels32();
+            stencil.Free();
+            int first = System.Array.FindIndex(mask, p => p.r > 128);
+            if (first < 0) return false;
+            for (int y = 0; y <= high - h; y++)
+                for (int x = 0; x <= wide - w; x++)
+                {
+                    var colour = painting[x + first % w + (y + first / w) * wide];
+                    bool same = true;
+                    for (int i = 0; i < mask.Length && same; i++)
+                    {
+                        var p = painting[x + i % w + (y + i / w) * wide];
+                        same = mask[i].r > 128 == (p.r == colour.r && p.g == colour.g && p.b == colour.b);
+                    }
+                    if (same) return true;
+                }
+            return false;
+        }
+
+        private static string Amount(PixelPlate plate, params int[] sizes)
+        {
+            foreach (int size in sizes)
+                for (int n = 0; n < 130; n++)
+                    if (Shows(plate, "$" + n, size)) return "$" + n;
+            return "(unreadable)";
+        }
+
+        // A number that differs as soon as one pixel of the picture differs.
+        private static string Print(PixelPlate plate)
+        {
+            uint sum = 2166136261;
+            foreach (var p in Painting(plate, out _, out _)) sum = ((((sum ^ p.r) * 16777619) ^ p.g) * 16777619 ^ p.b) * 16777619;
+            return sum.ToString("x8");
+        }
         private static int CounterCount => Part<NetworkVariable<int>>(TheShop, "onCounter").Value;
         private static int Rolls => Self ? Self.GetComponent<PlayerHealth>().Bandages : -1;
 
@@ -118,7 +201,8 @@ namespace MineYourBusiness.Core
         }
 
         private static string Picture(string till, string bubble) => till + " | " + bubble + " | " +
-            string.Join(", ", Part<TMP_Text[]>(TheShop, "priceTags").Select(t => Plainly(t.text))) + " | " +
+            "tags " + string.Join(" ", Part<PixelPlate[]>(TheShop, "priceTags").Select(Print)) + " till " + Print(Part<PixelPlate>(TheShop, "register")) +
+            (bubble == "-" ? "" : " bubble " + Print(Part<PixelPlate>(TheShop, "speech"))) + " | " +
             string.Join(";", AllGoods.Select(g => g.NetworkObjectId + " " + g.ItemId + " " + g.IsPaid + " " + g.IsCarried));
 
         // Host: a shelf spot is empty and gets a new bottle within a second.
@@ -432,11 +516,13 @@ namespace MineYourBusiness.Core
             yield return Take(beer, TheShop.transform, "Pick up beer");
             yield return Hand("$8");
             yield return View("beer on the counter", "Total $8 / Crew cash $60", NextLine);
+            yield return Snap("shop_client_counter");
             yield return Take(OnShelf(Bandage), TheShop.transform, "Take bandage");
             yield return Hand("$28");
             yield return View("bandage too", "Total $28 / Crew cash $60", NextLine);
             yield return Pay("Buy for $28");
             yield return View("client paid", "Total $0 / Crew cash $32", ThanksLine);
+            yield return Snap("shop_client_paid");
             if (failed) yield break;
             var roll = OnCounter(Bandage, true);
             Check(roll, "shop: the paid bandage lies on the counter");
@@ -462,7 +548,7 @@ namespace MineYourBusiness.Core
             GameServices.LocalBody.LookAt(Self.eulerAngles.y, 20f);
             yield return Wait(.4f);
             says = Press(true);
-            Check(says.Contains("[E] Drop"), "ride: the hint says \"" + says + "\"");
+            Check(says.Contains("E: Drop"), "ride: the hint says \"" + says + "\"");
             yield return Until(() => !InHand, 3f, "ride: the client let go of its beer");
             Write("PUTDOWN " + beer.NetworkObjectId);
             yield return WatchBeer();
@@ -528,6 +614,10 @@ namespace MineYourBusiness.Core
             Check(blocked == 0, "shop: customers have free floor in front of the whole shop (" + blocked + " of 9 places blocked)");
             Check(!RackGoods.Any(), "shop: the rack is empty");
             CheckBack("open", 12);
+            var offers = new (string name, int price)[] { ("Beer", 8), ("Vodka", 12), ("Whisky", 18), ("???", 10), ("Rattle", 15), ("Bandage", 20) };
+            var tags = Part<PixelPlate[]>(TheShop, "priceTags");
+            var wrong = Enumerable.Range(0, tags.Length).Where(i => !Shows(tags[i], offers[i % offers.Length].name, 1) || !Shows(tags[i], "$" + offers[i % offers.Length].price, 2)).ToList();
+            Check(tags.Length == 12 && wrong.Count == 0, "shop: this machine shows twelve price tags with the right names and prices (wrong: " + string.Join(" ", wrong) + ")");
             yield return View("open", "Total $0 / Crew cash $60", "-");
         }
 
