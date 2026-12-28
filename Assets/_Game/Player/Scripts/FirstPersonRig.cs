@@ -18,7 +18,7 @@ namespace MineYourBusiness.Player
         private Pickaxe pickaxe;
         private PlayerCarry carry;
         private PlayerHealth health;
-        private DrinkGlass mug;
+        private DrinkGlass mug, leftMug;
 
         private Transform roll;
         private Vector3 leftHip, rightHip;
@@ -27,6 +27,7 @@ namespace MineYourBusiness.Player
         private void OnDestroy()
         {
             mug?.Dispose();
+            leftMug?.Dispose();
             if (cloth) Destroy(cloth);
             if (stripe) Destroy(stripe);
         }
@@ -68,9 +69,19 @@ namespace MineYourBusiness.Player
             right.hand.localRotation = Quaternion.Euler(28,-42,-58);
             left.hand.localRotation = Quaternion.Euler(8,29,79);
         }
-        private float pickup, drawn = 1f, bare, wind;
-        private NoiseLure lastLure;
-        private bool twoHanded;     // the last thing in the hands was an ore, held from both sides
+        // How far things have come up, 0-1: what the right hand holds, its pickaxe, and what the left hand holds.
+        private float pickup, drawn, leftUp, wind;
+        private float settle = 1f;      // a pickaxe goes from the stretched arm into its better grip
+        private IHandItem lastRight, lastLeft;
+        private bool twoHanded;         // the last thing in the hands was a big crystal, held from both sides
+        private bool toolWasOut;
+        private Vector3 rightCenter, passedFrom;
+        private bool passed;
+        // Where an empty hand is: below the edge of the picture.
+        private static readonly Vector3 Lowered = new(-.04f, -.46f, -.16f);
+        // The arm in front of the camera is out of sight, so the own body shows one instead.
+        internal bool RightDown { get; private set; }
+        internal bool LeftDown { get; private set; }
         private PlayerInteractor interactor;
         private CharacterController motor;
         private Vector3 localSpeed;
@@ -78,7 +89,7 @@ namespace MineYourBusiness.Player
         private Vector2 sway;
         private float phase, airborne, lift;
         private float fallSpeed, landingAge, compression, strain;
-        private Vector3 lastLeft, lastRight;
+        private Vector3 leftFrom, rightFrom;
         private Quaternion leftGrip, rightGrip;
 
         public void SetView(Transform cameraTransform, CharacterController controller)
@@ -96,7 +107,10 @@ namespace MineYourBusiness.Player
             health = controller.GetComponent<PlayerHealth>();
             interactor = controller.GetComponent<PlayerInteractor>();
             phase = airborne = lift = 0;
-            pickup = fallSpeed = compression = strain = 0;
+            pickup = drawn = leftUp = fallSpeed = compression = strain = 0;
+            settle = 1f;
+            lastRight = lastLeft = null;
+            toolWasOut = passed = false;
             localSpeed = Vector3.zero;
             sway = Vector2.zero;
             previousView = eyes.rotation;
@@ -147,7 +161,7 @@ namespace MineYourBusiness.Player
             // Winding up a throw pulls the hands back. At full strength they tremble a little.
             float pull01 = interactor ? interactor.Wind : 0f;
             wind = Mathf.MoveTowards(wind, pull01, dt * (pull01 > 0f ? 4f : 9f));
-            var back = new Vector3(.05f, .035f, -.13f) * Mathf.SmoothStep(0f, 1f, wind);
+            var back = new Vector3(interactor && interactor.WindsLeft ? -.05f : .05f, .035f, -.13f) * Mathf.SmoothStep(0f, 1f, wind);
             if (wind >= 1f) back += new Vector3(.0025f * Mathf.Sin(Time.time * 47f), .002f * Mathf.Sin(Time.time * 61f), 0f);
             // The hands are a small model close to the camera, so the way they move is scaled like they are.
             handSpace.SetPositionAndRotation(eyes.position + eyes.rotation * (back * handSpace.lossyScale.x), eyes.rotation);
@@ -159,16 +173,38 @@ namespace MineYourBusiness.Player
             Pose(right, 1, direction, stride, run, breath, land);
             var leftElbow = new Vector3(-.59f, -.395f, .12f);
             var rightElbow = new Vector3(.59f, -.395f, .12f);
+            var held = carry ? carry.Right : null;
             bool carrying = carry && carry.Occupied;
-            strain = Mathf.MoveTowards(strain, carrying && carry.Dragging ? 1 : 0, dt * 5);
-            // Another tool comes up from below, also when it replaces one that was in the hand.
-            if (carrying && carry.Lure && carry.Lure != lastLure) pickup = 0f;
-            lastLure = carrying ? carry.Lure : null;
-            if (carrying) pickup = Mathf.MoveTowards(pickup, 1f, dt * (carry.Heavy ? 4f : 5.5f));
-            float rise = Mathf.SmoothStep(0f, 1f, pickup);
             bool drinking = health && health.Drinking;
+            bool toolOut = !carry || carry.PickaxeOut;
+            strain = Mathf.MoveTowards(strain, carrying && carry.Dragging ? 1 : 0, dt * 5);
+            var bob = new Vector3(sway.x + .012f * stride * Mathf.Sin(phase - .3f) - .002f * localSpeed.x,
+                breath + sway.y + .014f * stride * Mathf.Sin(phase * 2f - .5f) - .021f * lift - .05f * land, 0f);
             bool holdingDrink = carrying && carry.HasDrink;
             if (!drinking && !holdingDrink) mug?.Hide();
+            // The pickaxe that was thrown out of its slot leaves the hand like any other thing.
+            if (toolWasOut && !toolOut && !carrying && carry && !carry.HasPickaxe)
+            {
+                pickup = 1f;
+                drawn = 0f;
+                twoHanded = false;
+            }
+            // Another thing comes up from below, also when it replaces one that was in the hand.
+            if (carrying && held != lastRight) pickup = 0f;
+            // The held pickaxe has just got its slot: the same thing, only a better grip.
+            if (toolOut && !carrying && held != null && held == lastRight && !toolWasOut)
+            {
+                pickup = 0f;
+                drawn = 1f;
+                settle = 0f;
+            }
+            if (carrying)
+            {
+                pickup = Mathf.MoveTowards(pickup, 1f, dt * (carry.Heavy ? 4f : 5.5f));
+                drawn = 0f;
+                settle = 1f;
+            }
+            float rise = Mathf.SmoothStep(0f, 1f, pickup);
             if (drinking || holdingDrink)
             {
                 var kind = drinking ? health.SipKind : carry.Lure.ItemKind;
@@ -181,15 +217,6 @@ namespace MineYourBusiness.Player
                 if (drinking) pickup = 1;
                 mug.Pose(drinking ? Mathf.Lerp(.2f, 1f, health.SipProgress) : .2f * rise, right.hand);
                 mug.InHand(carry.Lure, drinking);
-                if (holdingDrink && carry.Lure.Recalling)
-                {
-                    float gesture = carry.Lure.SnapGesture, flick = carry.Lure.Flick;
-                    left.hand.localPosition = Vector3.Lerp(left.hand.localPosition,
-                        new Vector3(-.18f - .04f * flick, -.06f + .068f * flick, .47f), gesture);
-                    left.hand.localRotation = Quaternion.Slerp(left.hand.localRotation,
-                        Quaternion.Euler(-33 + 49 * flick, 48, 47 - 64 * flick), gesture);
-                    leftElbow += new Vector3(.16f, .13f, .03f) * gesture;
-                }
                 rightElbow += new Vector3(-.09f, .11f, .08f);
             }
             else if (carrying && carry.Lure)
@@ -201,6 +228,7 @@ namespace MineYourBusiness.Player
                 jar.localScale = Vector3.one * (.91f * handSpace.lossyScale.x);
                 right.hand.localPosition = grip + new Vector3(.083f, -.06f, -.038f);
                 right.hand.localRotation = Quaternion.Euler(-16f, -23f, -103f);
+                rightCenter = grip;
             }
             else if (carrying && carry.Heavy)
             {
@@ -219,67 +247,57 @@ namespace MineYourBusiness.Player
             }
             else if (carrying)
             {
-                float catchLift = .024f * Mathf.Sin(Mathf.PI * pickup);
-                var center = new Vector3(sway.x + .014f * stride * Mathf.Sin(phase - .3f) - .002f * localSpeed.x,
-                    -.235f + breath + sway.y + .016f * stride * Mathf.Sin(phase * 2f - .5f)
-                    - .021f * lift - .24f * (1f - rise) + catchLift - .058f * land, .605f);
-                // Match the host's validated release envelope even during a landing.
-                center.x = Mathf.Clamp(center.x, -.055f, .055f);
-                center.y = Mathf.Clamp(center.y, -.55f, -.16f);
-                // Undo the view model scale so the full-size ore fills the same spot on screen.
-                const float oreScale = .70f;
-                carry.ViewGrip = center / oreScale;
-                var ore = carry.Held.Visual;
-                ore.SetPositionAndRotation(handSpace.TransformPoint(center),
-                    handSpace.rotation * PlayerCarry.GripRotation);
-                ore.localScale = Vector3.one * (oreScale * handSpace.lossyScale.x);
-                Cradle(left.hand, -1, center);
-                Cradle(right.hand, 1, center);
+                Hold(0, held, right.hand, bob + Vector3.down * (.34f * (1f - rise)), ref rightElbow, out rightCenter, out float scale);
+                // The host lets go of the thing where the player sees it. It checks these limits as well.
+                var grip = rightCenter / scale;
+                carry.ViewGrip = new Vector3(Mathf.Clamp(grip.x, -.78f, .78f), Mathf.Clamp(grip.y, -1.05f, .18f), Mathf.Clamp(grip.z, .52f, 1.48f));
             }
             else
             {
-                bool wanted = !carry || carry.PickaxeSelected;
-                // The old hand goes down before the new one comes up.
-                if (wanted) bare = Mathf.MoveTowards(bare, 0f, dt * 7f);
-                else drawn = Mathf.MoveTowards(drawn, 0f, dt * 7f);
-                if (wanted && bare <= 0f) drawn = Mathf.MoveTowards(drawn, 1f, dt * 6f);
-                else if (!wanted && drawn <= 0f) bare = Mathf.MoveTowards(bare, 1f, dt * 6f);
+                // What was let go or thrown away, then the pickaxe of the slot or nothing.
+                bool letGo = pickup > 0f;
+                pickup = Mathf.MoveTowards(pickup, 0f, dt * 4.5f);
+                if (toolOut && pickup <= .35f) drawn = Mathf.MoveTowards(drawn, 1f, dt * 6f);
+                else if (!toolOut) drawn = Mathf.MoveTowards(drawn, 0f, dt * 7f);
                 if (pickaxe && tool && drawn > 0f)
                     pickaxe.Pose(right.hand, left.hand, tool, ref rightElbow, ref leftElbow);
-                right.hand.localPosition += new Vector3(.05f, -.42f, -.06f) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.Max(drawn, bare)));
-                if (pickup > 0f)
+                right.hand.localPosition += Lowered * (1f - Mathf.SmoothStep(0f, 1f, drawn));
+                if (settle < 1f)
                 {
-                    pickup = Mathf.MoveTowards(pickup, 0f, dt * 4.5f);
-                    float release = 1f - pickup;
-                    float withdraw = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0, .55f, release));
-                    float returnTool = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.45f, 1, release));
-                    var retreat = new Vector3(.095f, -.38f, -.085f) * withdraw;
-                    if (carry && Time.time - carry.ThrowTime < .32f)
-                    {
-                        float toss = Mathf.Sin(Mathf.PI * Mathf.Clamp01(release * 1.65f));
-                        // One arm swings across the body. Two arms push straight ahead and never meet.
-                        retreat = new Vector3(twoHanded ? 0f : -.12f, .20f, .28f) * toss;
-                        rightElbow += new Vector3(-.17f, .09f, .20f) * toss;
-                        if (twoHanded) leftElbow += new Vector3(.17f, .09f, .20f) * toss;
-                    }
-                    right.hand.localPosition = Vector3.Lerp(lastRight + retreat, right.hand.localPosition, returnTool);
-                    left.hand.localPosition = Vector3.Lerp(lastLeft + Vector3.Scale(retreat, new Vector3(-1,.72f,1)),
-                        left.hand.localPosition, returnTool);
-                    right.hand.localRotation = Quaternion.Slerp(rightGrip, right.hand.localRotation, withdraw);
-                    left.hand.localRotation = Quaternion.Slerp(leftGrip, left.hand.localRotation, withdraw);
+                    settle = Mathf.MoveTowards(settle, 1f, dt * 4.5f);
+                    float k = Mathf.SmoothStep(0f, 1f, settle);
+                    right.hand.localPosition = Vector3.Lerp(rightFrom, right.hand.localPosition, k);
+                    right.hand.localRotation = Quaternion.Slerp(rightGrip, right.hand.localRotation, k);
                 }
+                if (letGo) LetGo(1f - pickup, carry && !carry.ThrewLeft, right.hand, rightFrom, rightGrip, 1f, ref rightElbow);
             }
-            if (carrying)
+            if (carrying || drinking)
             {
-                twoHanded = carry.Holding;
-                bool wanted = carry.PickaxeSelected;
-                drawn = wanted ? 1f : 0f;
-                bare = wanted ? 0f : 1f;
-                lastRight = right.hand.localPosition;
-                lastLeft = left.hand.localPosition;
+                rightFrom = right.hand.localPosition;
                 rightGrip = right.hand.localRotation;
-                leftGrip = left.hand.localRotation;
+                twoHanded = carrying && carry.Heavy;
             }
+            else if (toolOut && drawn >= 1f && settle >= 1f)
+            {
+                rightFrom = right.hand.localPosition;
+                rightGrip = right.hand.localRotation;
+            }
+
+            LeftArm(dt, bob, carrying && carry.Heavy, ref leftElbow);
+            if (carrying && carry.Lure && carry.Lure.Recalling && carry.Left == null)
+            {
+                float gesture = carry.Lure.SnapGesture, flick = carry.Lure.Flick;
+                left.hand.localPosition = Vector3.Lerp(left.hand.localPosition,
+                    new Vector3(-.18f - .04f * flick, -.06f + .068f * flick, .47f), gesture);
+                left.hand.localRotation = Quaternion.Slerp(left.hand.localRotation,
+                    Quaternion.Euler(-33 + 49 * flick, 48, 47 - 64 * flick), gesture);
+                leftElbow += new Vector3(.16f, .13f, .03f) * gesture;
+                LeftDown = gesture <= 0f;
+            }
+            RightDown = !carrying && !drinking && pickup <= 0f && drawn <= 0f;
+            if (health.Wrapping || health.Down) RightDown = LeftDown = false;
+            lastRight = held;
+            toolWasOut = toolOut;
             if (health.Wrapping) Bandage();
             else if (roll) roll.gameObject.SetActive(false);
             left.hip.localPosition = leftHip;
@@ -299,7 +317,7 @@ namespace MineYourBusiness.Player
                 left.knee.localRotation = Quaternion.Euler(57 + 15 * effort,0,0);
                 right.knee.localRotation = Quaternion.Euler(57 - 15 * effort,0,0);
             }
-            bool showTool = !health.Busy && !drinking && !carrying && pickup <= .5f && drawn > 0f;
+            bool showTool = !health.Busy && !drinking && !carrying && drawn > 0f && (toolOut || carry.HasPickaxe);
             if (tool && tool.gameObject.activeSelf != showTool) tool.gameObject.SetActive(showTool);
             AlignSleeve(left, leftElbow);
             AlignSleeve(right, rightElbow);
@@ -310,6 +328,7 @@ namespace MineYourBusiness.Player
             float age = health.GripAge;
             bool toss = health.Ending == PlayerHealth.Finish.Toss;
             if (age >= health.BiteAt - .11f) { gameObject.SetActive(false); return; }
+            RightDown = LeftDown = false;
             handSpace.SetPositionAndRotation(eyes.position, eyes.rotation);
             float yank = PlayerHealth.Ease(.43f, .65f, age);
             float launch = toss ? PlayerHealth.Ease(.97f, 1.34f, age) : PlayerHealth.Ease(1.05f, 1.61f, age);
@@ -329,6 +348,123 @@ namespace MineYourBusiness.Player
             right.hand.localRotation = Quaternion.Euler(-29 + 26 * launch, -35, -72 + 28 * launch);
             AlignSleeve(left, new Vector3(-.6f, -.39f, .12f));
             AlignSleeve(right, new Vector3(.6f, -.39f, .12f));
+        }
+
+        // One thing in one hand: the arm stretched forward, a little to the side, the palm under and behind the thing.
+        // center is the middle of the thing and scale how big it is drawn, so it covers what the real one would.
+        private void Hold(int hand, IHandItem item, Transform pivot, Vector3 offset, ref Vector3 elbow, out Vector3 center, out float scale)
+        {
+            float sign = hand == 0 ? 1f : -1f;
+            elbow = new Vector3(.40f * sign, -.46f, .10f) + offset * .5f;
+            if (item is LooseItem { IsPickaxe: true })
+            {
+                // The handle stands in the fist, the head up and turned a little inwards.
+                scale = 1f / LooseItem.ModelScale;
+                var turn = Quaternion.Euler(14f, -34f * sign, -10f * sign);
+                var fist = new Vector3(.245f * sign, -.225f, .64f) + offset;
+                center = fist + turn * item.Middle * scale;
+                Place(item, center, turn, scale);
+                var palm = fist - turn * Vector3.up * .06f;
+                pivot.localRotation = MinerReach.Fist(palm - elbow, turn * Vector3.down);
+                pivot.localPosition = palm - pivot.localRotation * MinerArms.Grip;
+                return;
+            }
+            var size = item.Size;
+            float biggest = Mathf.Max(size.x, size.y, size.z, .02f);
+            scale = .70f * Mathf.Min(1f, .62f / biggest);
+            var half = size * (.5f * scale);
+            float wide = Mathf.Max(half.x, half.z);
+            var rotation = hand == 0 ? PlayerCarry.GripRotation : Quaternion.Euler(12f, 22f, -4f);
+            // Small things come a little closer, big ones make room for the view.
+            center = new Vector3(sign * (.215f + .55f * Mathf.Max(0f, wide - .07f)), -.165f - .25f * Mathf.Max(0f, half.y - .1f),
+                .60f + .8f * Mathf.Max(0f, wide - .08f)) + offset;
+            Place(item, center, rotation, scale);
+            var side = HandItems.PalmSide(hand);
+            var touch = center + side * (HandItems.Surface(item, rotation, side) * scale);
+            pivot.localRotation = MinerReach.Flat(touch - elbow, side);
+            pivot.localPosition = touch - pivot.localRotation * MinerArms.Grip;
+        }
+
+        private void Place(IHandItem item, Vector3 center, Quaternion turn, float scale)
+        {
+            item.Visual.SetPositionAndRotation(handSpace.TransformPoint(center - turn * item.Middle * scale), handSpace.rotation * turn);
+            item.Visual.localScale = Vector3.one * (scale * handSpace.lossyScale.x);
+        }
+
+        // An empty hand after a thing has left it: a toss, or it only opens, and then it sinks out of the picture.
+        private void LetGo(float away, bool mine, Transform hand, Vector3 from, Quaternion grip, float sign, ref Vector3 elbow)
+        {
+            float home = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.35f, 1f, away));
+            var gone = Vector3.zero;
+            if (mine && carry && Time.time - carry.ThrowTime < .4f)
+            {
+                float toss = Mathf.Sin(Mathf.PI * Mathf.Clamp01(away * 1.65f));
+                // One arm swings across the body. Two arms push straight ahead and never meet.
+                gone = new Vector3(twoHanded ? 0f : -.12f * sign, .20f, .28f) * toss;
+                elbow += new Vector3(-.17f * sign, .09f, .20f) * toss;
+            }
+            hand.localPosition = Vector3.Lerp(from + gone, hand.localPosition, home);
+            hand.localRotation = Quaternion.Slerp(grip, hand.localRotation, home);
+        }
+
+        // The left hand holds what F has put there. It needs no button and leaves the right hand to its work.
+        private void LeftArm(float dt, Vector3 bob, bool busy, ref Vector3 elbow)
+        {
+            var item = carry ? carry.Left : null;
+            var glass = item as NoiseLure;
+            if (!glass || !glass.IsDrink)
+            {
+                leftMug?.Hide();
+                glass = null;
+            }
+            if (item != null)
+            {
+                if (item != lastLeft)
+                {
+                    leftUp = 0f;
+                    passed = item == lastRight;
+                    passedFrom = rightCenter;
+                }
+                leftUp = Mathf.MoveTowards(leftUp, 1f, dt * 4.5f);
+                float k = Mathf.SmoothStep(0f, 1f, leftUp);
+                var below = Vector3.down * (.34f * (1f - k));
+                if (glass)
+                {
+                    if (leftMug == null || leftMug.Kind != glass.ItemKind || leftMug.Mix != glass.Mix)
+                    {
+                        leftMug?.Dispose();
+                        leftMug = new DrinkGlass(handSpace, right.hand.GetComponentInChildren<Renderer>(true), glass.ItemKind, glass.Mix);
+                    }
+                    elbow = new Vector3(-.42f, -.44f, .10f);
+                    var place = new Vector3(-.19f, -.135f, .55f) + bob + below;
+                    leftMug.Stand(place, Quaternion.Euler(-5f, 172f, 0f), out var palm, out var stem);
+                    leftMug.InHand(glass, false);
+                    left.hand.localRotation = MinerReach.Fist(palm - elbow, -stem);
+                    left.hand.localPosition = palm - left.hand.localRotation * MinerArms.Grip;
+                }
+                else
+                {
+                    Hold(1, item, left.hand, bob + below, ref elbow, out var center, out float scale);
+                    // It is handed over in front of the body.
+                    if (passed && leftUp < 1f)
+                        Place(item, Vector3.Lerp(passedFrom, center, k) + Vector3.down * (.05f * Mathf.Sin(Mathf.PI * k)),
+                            Quaternion.Slerp(PlayerCarry.GripRotation, Quaternion.Euler(12f, 22f, -4f), k), scale);
+                }
+                leftFrom = left.hand.localPosition;
+                leftGrip = left.hand.localRotation;
+            }
+            else if (!busy)
+            {
+                left.hand.localPosition += Vector3.Scale(Lowered, new Vector3(-1f, 1f, 1f));
+                if (leftUp > 0f)
+                {
+                    leftUp = Mathf.MoveTowards(leftUp, 0f, dt * 4.5f);
+                    LetGo(1f - leftUp, carry && carry.ThrewLeft, left.hand, leftFrom, leftGrip, -1f, ref elbow);
+                }
+            }
+            else leftUp = 0f;
+            LeftDown = item == null && !busy && leftUp <= 0f;
+            lastLeft = item;
         }
 
         private static void Cradle(Transform hand, float sign, Vector3 center)

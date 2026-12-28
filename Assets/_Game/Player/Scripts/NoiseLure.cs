@@ -58,7 +58,7 @@ namespace MineYourBusiness.Player
     }
 
     [RequireComponent(typeof(NetworkObject), typeof(NetworkTransform), typeof(SphereCollider))]
-    public sealed class NoiseLure : NetworkBehaviour, IInteractable, IGoods
+    public sealed class NoiseLure : NetworkBehaviour, IInteractable, IGoods, IHandItem
     {
         private const ulong Ready = ulong.MaxValue, Flying = Ready - 1, Spent = Ready - 2, Falling = Ready - 3;
         [SerializeField] private MiningSettings settings;
@@ -246,14 +246,12 @@ namespace MineYourBusiness.Player
             if (Mix != 0 || ItemKind == Kind.Whisky) shape.radius = .092f;
             home = transform.position;
             state.OnValueChanged += Changed;
-            stowed.OnValueChanged += Tucked;
             Changed(Ready, state.Value);
         }
 
         public override void OnNetworkDespawn()
         {
             state.OnValueChanged -= Changed;
-            stowed.OnValueChanged -= Tucked;
             if (gauze) Destroy(gauze);
             if (ribbon) Destroy(ribbon);
             if (core) Destroy(core);
@@ -264,33 +262,26 @@ namespace MineYourBusiness.Player
 
         private void Detach()
         {
-            if (holder && holder.Lure == this) holder.Lure = null;
-            if (holder && IsServer) holder.ServerForget(this);
+            if (holder) holder.Detach(this);
             holder = null;
         }
 
-        // Carried in a tool slot, but not in the hand right now. Nobody sees it then.
-        private readonly NetworkVariable<bool> stowed = new();
-        private bool Away => stowed.Value && state.Value < Falling;
+        // Carried, and in one of the hands. In a tool slot that is not drawn nobody sees it.
+        private bool inHand;
+        private bool Away => !inHand && state.Value < Falling;
 
-        internal void ServerStow(bool away)
+        // IHandItem
+        Transform IHandItem.Visual => Visual;
+        string IHandItem.ShortName => ShortName;
+        bool IHandItem.IsTool => IsPaid && !IsBandage;
+        bool IHandItem.OneHanded => IsPaid && !Recalling;
+        Vector3 IHandItem.Size => tableGlass != null ? tableGlass.Hull : IsBandage ? new Vector3(.17f, .19f, .17f) : new Vector3(.2f, .27f, .2f);
+        Vector3 IHandItem.Middle => Vector3.zero;
+        void IHandItem.ShowInHand(bool on)
         {
-            if (IsServer && state.Value < Falling && stowed.Value != away) stowed.Value = away;
-        }
-
-        private void Tucked(bool before, bool now)
-        {
-            if (state.Value >= Falling || !holder) return;
-            if (now && holder.Lure == this) holder.Lure = null;
-            // The tool it replaces may be put away a moment later, so it does not wait for an empty hand.
-            else if (!now) TakeInHand();
+            if (inHand == on) return;
+            inHand = on;
             ShowModel();
-        }
-
-        private void TakeInHand()
-        {
-            holder.Lure = this;
-            holder.GetComponent<Pickaxe>().Stow();
         }
 
         private void ShowModel()
@@ -303,7 +294,7 @@ namespace MineYourBusiness.Player
         {
             if (next == Flying && holder) holder.ThrowTime = Time.time;
             Detach();
-            if (IsServer) stowed.Value = false;
+            inHand = false;
             shape.enabled = next == Ready;
             model.localScale = Vector3.one;
             model.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
@@ -321,8 +312,7 @@ namespace MineYourBusiness.Player
         {
             if (state.Value >= Falling || holder ||
                 !NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(state.Value, out var owner)) return;
-            if (!owner.TryGetComponent(out holder)) return;
-            if (!Away) TakeInHand();
+            if (owner.TryGetComponent(out holder)) holder.Attach(this);
         }
 
         public void ServerInteract(ulong clientId)

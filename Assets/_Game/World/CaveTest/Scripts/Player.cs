@@ -1,3 +1,4 @@
+using MineYourBusiness.Core;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 namespace CaveTest
@@ -105,12 +106,12 @@ namespace CaveTest
         /// Ciezsze rzeczy (stolki, beczki, skrzynie) przesuwaja sie, gdy gracz na nie wejdzie
         void OnControllerColliderHit(ControllerColliderHit h)
         {
-            var r = h.collider.attachedRigidbody; if (!r || r.isKinematic || h.moveDirection.y < -.4f) return; var d = new Vector3(h.moveDirection.x, 0, h.moveDirection.z); if (d.sqrMagnitude < .01f) return; r.WakeUp(); float v = Mathf.Min(3.4f, vel.magnitude) * Mathf.Clamp(9 / r.mass, .22f, .9f); var now = r.linearVelocity; if (Vector3.Dot(now, d) < v) r.AddForceAtPosition(d * (v - Vector3.Dot(now, d)) * r.mass * .5f, h.point, ForceMode.Impulse);
+            var r = h.collider.attachedRigidbody; if (!r || h.moveDirection.y < -.4f) return; var d = new Vector3(h.moveDirection.x, 0, h.moveDirection.z); if (d.sqrMagnitude < .01f) return; if (Loose.Push != null && Loose.Push(r, d * (Mathf.Min(3.4f, vel.magnitude) * Mathf.Clamp(9 / r.mass, .22f, .9f)))) return; if (r.isKinematic) return; r.WakeUp(); float v = Mathf.Min(3.4f, vel.magnitude) * Mathf.Clamp(9 / r.mass, .22f, .9f); var now = r.linearVelocity; if (Vector3.Dot(now, d) < v) r.AddForceAtPosition(d * (v - Vector3.Dot(now, d)) * r.mass * .5f, h.point, ForceMode.Impulse);
         }
         /// Network mode, every frame: pass the lock on to the body, keep the lamp key, and copy from the body what the world asks about (speed, being in the air, landing)
         void Linked(float dt)
         {
-            net.InputLocked = locked || Inp.shut; if (Inp.Lamp && !locked) lamp.enabled = spill.enabled = !lamp.enabled; var v = net.Velocity; vel = new Vector3(v.x, 0, v.z); vy = v.y;
+            net.InputLocked = locked || Inp.shut; if (Inp.Lamp && !locked) lamp.enabled = spill.enabled = !lamp.enabled; var own = net as ILamp; if (own != null && own.LampOn != lamp.enabled) own.LampOn = lamp.enabled; var v = net.Velocity; vel = new Vector3(v.x, 0, v.z); vy = v.y;
             bool g = cc.isGrounded; if (g) { if (!ground) { hit = -vy; hitAt = Time.time; } airT = 0; } else airT += dt; ground = g;
         }
         void Update()

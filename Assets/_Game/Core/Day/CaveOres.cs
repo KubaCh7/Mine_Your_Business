@@ -92,7 +92,7 @@ namespace MineYourBusiness.Core
             Remove();
             keeper.LeftInCave(left);
             foreach (var thing in left)
-                if (thing.TryGetComponent<ICargo>(out _)) thing.Despawn();
+                if (thing.TryGetComponent<ICargo>(out _) || thing.TryGetComponent<ILoose>(out _)) thing.Despawn();
             left.Clear();
         }
 

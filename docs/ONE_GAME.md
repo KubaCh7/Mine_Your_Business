@@ -41,7 +41,7 @@ Otwórz scenę `Assets/_Game/Scenes/Main` i wciśnij Play.
 - **Dwóch graczy na jednym komputerze:** w Unity kliknij menu Mine Your Business > Build test player (Windows). Gra trafi do folderu `MYB_builds/test` obok repo. Uruchom tam dwa razy `start-okno.cmd`. W jednym oknie wybierz HOST GAME, w drugim JOIN GAME z adresem `127.0.0.1`.
 - **Krótka zmiana:** `start-okno-krotka-zmiana.cmd` daje hostowi zmianę 3 minut zamiast 10.
 
-Ważne klawisze: prawy przycisk myszy (trzymaj) trzyma rzecz w ręce, puszczenie ją upuszcza, lewy przycisk kopie i pije, Q (przytrzymaj) rzuca, 1/2/3 sloty na narzędzia, E dźwignie, lada i kasjer, B bandaże, F lampa, M mapa w jaskini, Ctrl kucanie, Esc menu. Klawisze i czułość myszy zmienisz w SETTINGS.
+Ważne klawisze: prawy przycisk myszy (trzymaj) trzyma rzecz w ręce, puszczenie ją upuszcza, lewy przycisk kopie i pije, Q (przytrzymaj) rzuca, 1/2/3 sloty na narzędzia, F przekłada rzecz do lewej ręki, F + Q rzuca z lewej, E dźwignie, lada i kasjer, B bandaże, T lampa, M mapa w jaskini, Ctrl kucanie, Esc menu. Klawisze i czułość myszy zmienisz w SETTINGS.
 
 ## Sklep
 

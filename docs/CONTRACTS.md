@@ -567,11 +567,16 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 
 - **Trzymanie.** Rzecz jest w ręce tak długo, jak gracz trzyma prawy przycisk (`Grab`). Po puszczeniu `PlayerInteractor` prosi hosta o upuszczenie i ponawia prośbę co 0,25 s, dopóki rzecz jest w ręce. Nad ladą i regałem puszczenie oddaje towar. Nieopłacony towar wraca na półkę.
 - **Rzut.** Q (`Throw`) ładuje rzut do 1,2 s, siła 0-1 idzie do hosta. Ruda: 3-13 m/s podzielone przez √(1 + kg/9), więc 30 kg leci wolniej niż połowa prędkości lekkiej. Dużego kryształu nie da się rzucić.
-- **Sloty.** Trzy na gracza, trzyma je host w `PlayerCarry` (kilof w pierwszym). Rzecz w ręce i 1/2/3 przypisuje ją do slotu, bez niczego w ręce 1/2/3 wyjmuje narzędzie. Rudy i nieopłacony towar nie wchodzą. Kilofa na razie nie da się odłożyć ani zgubić.
+- **Puste ręce** są poniżej kadru. Prawa podnosi się tylko z rzeczą albo z kilofem ze slotu, lewa tylko z tym, co włożył do niej klawisz F.
+- **Sloty.** Trzy na gracza, trzyma je host w `PlayerCarry`. Na początku są puste. Rzecz w ręce i 1/2/3 przypisuje ją do slotu, bez niczego w ręce 1/2/3 wyjmuje narzędzie. Do slotu wchodzi kilof i opłacony towar. Rudy, zwykłe rzeczy i nieopłacony towar nie wchodzą.
+- **Kilof** to zwykła rzecz (`LooseItem`). Cztery leżą w lobby obok regału, zgubiony wraca tam sam (`LooseKeeper`). Ze slotu wyrzuca go Q. Wbudowany kilof w slocie 1 (`PlayerCarry.BuiltInPickaxe`) mają tylko testy i sceny bez świata.
+- **Lewa ręka.** F przekłada trzymaną rzecz do lewej ręki i nie trzeba już trzymać przycisku. Prawa wraca do kilofa i może kopać. F + Q rzuca z lewej ręki, samo Q z prawej. Duży kryształ potrzebuje obu rąk.
+- **Rzeczy świata.** Kubki, stołki, beczki i graty z jaskini każdy komputer buduje sam jako `CaveTest.Loose`. Gdy ktoś jedną ruszy, host stawia w jej miejsce `LooseItem` i od tej chwili widzą ją wszyscy tak samo. Numerem rzeczy jest jej miejsce na liście, więc lista musi być na każdym komputerze w tej samej kolejności. Im cięższa rzecz, tym wolniej idzie gracz (od 6 kg, przy 30 kg 55% prędkości).
+- **Lampa na kasku** jest pod T. Jej stan zna cała ekipa (`ILamp.LampOn` na graczu).
 - **`IGoods.IsCarried` jest prawdą także dla rzeczy schowanej w slocie.** `PlayerCarry.Loose` = coś trzymane przyciskiem, `Occupied` = cokolwiek poza kilofem widać w ręce, `PickaxeOut` = kilof w ręce.
-- **Klawisze.** Q i 1/2/3 zmienisz w SETTINGS > CONTROLS, podpowiedzi pokazują wybrany klawisz. Otwarta mapa bierze Q na zmianę piętra (`ILocalBody.ThrowTaken`), a rzecz świata w ręce blokuje trzymanie, rzut i sloty (`ClickTaken`). Ekrany lobby blokują wszystko (`InputLocked`).
-- **Śmierć i wyjście z gry** opróżniają wszystkie sloty poza kilofem. Przewrócenie przez potwora otwiera tylko rękę.
-- Test na dwa okna: `-netsmoke host|client -hands`. Testy bez myszy ustawiają `PlayerInteractor.GripLocked`.
+- **Klawisze.** Q, F, T i 1/2/3 zmienisz w SETTINGS > CONTROLS, podpowiedzi pokazują wybrany klawisz. Otwarta mapa bierze Q na zmianę piętra (`ILocalBody.ThrowTaken`), a rzecz świata w ręce blokuje trzymanie, rzut i sloty (`ClickTaken`). Ekrany lobby blokują wszystko (`InputLocked`).
+- **Śmierć i wyjście z gry** opróżniają ręce i wszystkie sloty. Przewrócenie przez potwora otwiera tylko ręce.
+- Testy na dwa okna: `-netsmoke host|client -hands` oraz `-lift` (kilof, rzeczy świata, lewa ręka, lampa). Testy bez myszy ustawiają `PlayerInteractor.GripLocked`.
 
 ## Kłota (norma)
 

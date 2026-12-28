@@ -7,17 +7,25 @@ using UnityEngine.InputSystem;
 namespace MineYourBusiness.Player
 {
     [RequireComponent(typeof(CharacterController), typeof(PlayerLook))]
-    public sealed class PlayerMovement : NetworkBehaviour, ILocalBody
+    public sealed class PlayerMovement : NetworkBehaviour, ILocalBody, ILamp
     {
         [SerializeField] private PlayerSettings settings;
         [SerializeField] private InputActionAsset controls;
         private CharacterController body;
         private PlayerLook view;
         private InputActionMap actions;
-        private InputAction move, sprint, crouch, jump, mine, interact, grab, toss;
+        private InputAction move, sprint, crouch, jump, mine, interact, grab, toss, swap;
         private readonly InputAction[] slots = new InputAction[PlayerCarry.SlotCount];
         private readonly NetworkVariable<bool> low = new(false, NetworkVariableReadPermission.Everyone,
             NetworkVariableWritePermission.Owner);
+        // The helmet lamp. The world of the owner switches it, everybody else sees it.
+        private readonly NetworkVariable<bool> lamp = new(true, NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Owner);
+        public bool LampOn
+        {
+            get => lamp.Value;
+            set { if (IsSpawned && IsOwner) lamp.Value = value; }
+        }
         private readonly Collider[] overhead = new Collider[12];
         private float height, drop, recoverAt, peak, ungrounded;
         private bool exhausted, onFloor;
@@ -311,6 +319,7 @@ namespace MineYourBusiness.Player
                 interact = actions.FindAction("Interact", true);
                 grab = actions.FindAction("Grab", true);
                 toss = actions.FindAction("Throw", true);
+                swap = actions.FindAction("Swap", true);
                 for (int i = 0; i < slots.Length; i++) slots[i] = actions.FindAction("Slot" + (i + 1), true);
                 bindsSeen = -1;
                 Rebind();
@@ -473,7 +482,8 @@ namespace MineYourBusiness.Player
             {
                 Use = use, UseTaken = UseTaken, Click = click, Slot = slot,
                 // The world's own things (lobby toys) use the mouse while they are in the hand.
-                Grab = grab.WasPressedThisFrame() && !ClickTaken, Grip = grab.IsPressed(), Wind = toss.IsPressed(), WindTaken = ClickTaken || ThrowTaken
+                Grab = grab.WasPressedThisFrame() && !ClickTaken, Grip = grab.IsPressed(), Wind = toss.IsPressed(), WindTaken = ClickTaken || ThrowTaken,
+                Other = swap.WasPressedThisFrame() && !ClickTaken, OtherHeld = swap.IsPressed() && !ClickTaken
             });
             if (usingItem) return;
             if (pickaxe) pickaxe.TickOwner(accept, !use && click, mine.IsPressed() && !ClickTaken);
@@ -521,13 +531,23 @@ namespace MineYourBusiness.Player
             staminaBox?.Draw();
         }
 
+        // How much a load slows the player down: an ore as before, a mug not at all, a full barrel almost by half.
+        private float Burden
+        {
+            get
+            {
+                float slow = Mathf.Lerp(1f, .55f, Mathf.InverseLerp(6f, 30f, carry.LoadKg));
+                return carry.Holding || carry.Left is OreItem ? Mathf.Min(slow, settings.oreSpeedMultiplier) : slow;
+            }
+        }
+
         private void Simulate(Vector2 input, bool running, float dt, float beer, float speedBonus, float mystery)
         {
             bool grounded = body.isGrounded && verticalSpeed <= 0f;
             float speed = low.Value ? settings.crouchSpeed : running ? settings.sprintSpeed : settings.walkSpeed;
             speed *= (1f + speedBonus) * health.Mobility * legs;
             if (carry.Dragging) speed *= carry.Heavy.DragSpeed;
-            else if (carry.Holding) speed *= settings.oreSpeedMultiplier;
+            else speed *= Burden;
             input = Vector2.ClampMagnitude(input, 1f);
             Vector3 desired = (transform.right * input.x + transform.forward * input.y) * speed;
             float rate = grounded ? (input.sqrMagnitude > 0 ? settings.acceleration : settings.braking)
@@ -542,7 +562,7 @@ namespace MineYourBusiness.Player
             if (grounded) grace = settings.coyoteTime;
             if (pendingJump > 0 && (grounded || grace > 0))
             {
-                float height = settings.jumpHeight * Mathf.Lerp(.72f, 1, health.Mobility) * (1f + .75f * mystery) * (carry.Holding ? settings.oreJumpHeightMultiplier : 1f);
+                float height = settings.jumpHeight * Mathf.Lerp(.72f, 1, health.Mobility) * (1f + .75f * mystery) * (Burden < .95f ? settings.oreJumpHeightMultiplier : 1f);
                 verticalSpeed = Mathf.Sqrt(2f * settings.gravity * height);
                 grace = pendingJump = 0;
                 grounded = false;

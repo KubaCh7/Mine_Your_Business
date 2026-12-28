@@ -13,12 +13,14 @@ namespace MineYourBusiness.Player
         private static readonly string[] Seen = { "Body_Arms", "Body_Hands", "Top_", "Gloves_" };
 
         // The grip of FirstPersonRig in the space of its hands. The tool and the glass sit there.
-        private static readonly Vector3 Grip = new(0f, -.012f, .056f);
+        internal static readonly Vector3 Grip = new(0f, -.012f, .056f);
 
         private readonly Transform space;
         private readonly Transform[] hands = new Transform[2], sleeves = new Transform[2];
         private readonly float upperLength, lowerLength;
         private readonly Miner miner;
+        private readonly FirstPersonRig rig;
+        private readonly Vector3[] upperScale = new Vector3[2];
 
         public static MinerArms Create(FirstPersonRig rig)
         {
@@ -32,12 +34,13 @@ namespace MineYourBusiness.Player
             }
             // Its own materials, not the ones of the cave: the helmet lamp a hand away would burn those out.
             var miner = Miner.Create("Miner arms", space, false);
-            return miner ? new MinerArms(miner, space, right, left, rightSleeve, leftSleeve) : null;
+            return miner ? new MinerArms(miner, rig, space, right, left, rightSleeve, leftSleeve) : null;
         }
 
-        private MinerArms(Miner miner, Transform space, Transform right, Transform left, Transform rightSleeve, Transform leftSleeve)
+        private MinerArms(Miner miner, FirstPersonRig rig, Transform space, Transform right, Transform left, Transform rightSleeve, Transform leftSleeve)
         {
             this.miner = miner;
+            this.rig = rig;
             this.space = space;
             hands[0] = right;
             hands[1] = left;
@@ -59,6 +62,7 @@ namespace MineYourBusiness.Player
             }
             // A shirt is one mesh with its sleeves. The arms leave the skeleton and the rest shrinks to a point behind the eyes.
             foreach (var arm in pose.ua) arm.SetParent(miner.transform, true);
+            for (int i = 0; i < 2; i++) upperScale[i] = pose.ua[i].localScale;
             pose.hips.position = space.TransformPoint(0f, -.7f, -.5f);
             pose.hips.localScale = Vector3.zero;
         }
@@ -71,6 +75,10 @@ namespace MineYourBusiness.Player
             var pose = miner.pose;
             for (int i = 0; i < 2; i++)
             {
+                // An empty hand hangs at the side, and there it belongs to the own body (PlayerMiner).
+                bool down = i == 0 ? rig.RightDown : rig.LeftDown;
+                pose.ua[i].localScale = down ? Vector3.zero : upperScale[i];
+                if (down) continue;
                 var hand = hands[i].rotation;
                 var wrist = hands[i].TransformPoint(Grip) - hand * MinerReach.Palm * scale;
                 var forearm = sleeves[i].forward;

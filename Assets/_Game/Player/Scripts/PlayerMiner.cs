@@ -303,15 +303,10 @@ namespace MineYourBusiness.Player
                 reflection.Miner.Apply(miner.Code);
             }
             float dt = Mathf.Min(Time.deltaTime, .06f);
-            var thing = carry.Holding && !carry.Heavy ? carry.Held.Visual : carry.Lure ? carry.Lure.Visual : null;
-            Vector3 place = default, size = default;
-            var turn = Quaternion.identity;
-            if (thing)
-            {
-                thing.GetPositionAndRotation(out place, out turn);
-                size = thing.localScale;
-                thing.localScale = Vector3.one;
-            }
+            var thing = carry.Occupied && !carry.Heavy ? carry.Right.Visual : null;
+            var other = carry.Left?.Visual;
+            var before = Taken.Of(thing);
+            var otherBefore = Taken.Of(other);
             reflection.Copy();
             reflection.Miner.transform.SetPositionAndRotation(transform.position + Vector3.up * sole, transform.rotation);
             pickaxe.PoseFigure();
@@ -319,7 +314,7 @@ namespace MineYourBusiness.Player
 
             bool shown = visible;
             Show(false);
-            reflection.Hide(view.Eyes.transform, thing);
+            reflection.Hide(view.Eyes.transform);
             reflection.Show(true);
             model.gameObject.SetActive(true);
             try { draw(); }
@@ -330,11 +325,33 @@ namespace MineYourBusiness.Player
                 reflection.Restore();
                 pickaxe.HideGlass();
                 Show(shown);
-                if (thing)
-                {
-                    thing.SetPositionAndRotation(place, turn);
-                    thing.localScale = size;
-                }
+                before.Restore();
+                otherBefore.Restore();
+            }
+        }
+
+        // Where a carried thing was in front of the camera, while a mirror shows it in the hands of the reflection.
+        private readonly struct Taken
+        {
+            private readonly Transform thing;
+            private readonly Vector3 place, size;
+            private readonly Quaternion turn;
+
+            private Taken(Transform thing)
+            {
+                this.thing = thing;
+                thing.GetPositionAndRotation(out place, out turn);
+                size = thing.localScale;
+                thing.localScale = Vector3.one;
+            }
+
+            internal static Taken Of(Transform thing) => thing ? new Taken(thing) : default;
+
+            internal void Restore()
+            {
+                if (!thing) return;
+                thing.SetPositionAndRotation(place, turn);
+                thing.localScale = size;
             }
         }
 
@@ -526,7 +543,8 @@ namespace MineYourBusiness.Player
             pose.land = Mathf.Clamp01(squash * 1.8f) * (1f - pose.crouch);
         }
 
-        // The own body: seen from the eyes when looking down. The arms are MinerArms, so the ones of the body are folded away.
+        // The own body: seen from the eyes when looking down. A raised arm is one of MinerArms,
+        // so the one of the body is folded away. An empty arm hangs at the side.
         private void Own(float dt)
         {
             lean = Mathf.MoveTowards(lean, health.OnBack ? 1f : 0f, dt * 3.5f);
@@ -536,7 +554,8 @@ namespace MineYourBusiness.Player
             miner.transform.localPosition = Vector3.Lerp(new Vector3(0f, sole, BehindEyes - .2f * miner.pose.crouch),
                 Vector3.up * .14f - stand * Vector3.up * 1.52f, amount);
             miner.transform.localRotation = stand;
-            foreach (var arm in miner.pose.ua) arm.localScale = Vector3.zero;
+            for (int i = 0; i < 2; i++)
+                miner.pose.ua[i].localScale = rig && (i == 0 ? rig.RightDown : rig.LeftDown) ? Vector3.one : Vector3.zero;
         }
 
         // A miner somebody else plays. Pickaxe has just posed the block figure.
@@ -586,33 +605,40 @@ namespace MineYourBusiness.Player
                 var palm = rightGlove.position;
                 // The block arm points at the middle of a dragged crystal. The hand goes to its right side.
                 if (carry.Heavy) MinerReach.Reach(pose, 0, palm + right * .2f, right, false, pole, rightHold);
-                else if (carry.Holding) Cradle(pose, 0, palm, pole, rightHold);
+                else if (carry.Occupied && !carry.HasDrink && !health.Drinking) Carry(pose, 0, carry.Right, palm, pole, rightHold);
                 else
                 {
-                    // A glass or a jar stands in the fist and tips with the sip.
+                    // A glass stands in the fist and tips with the sip.
                     var stem = Quaternion.AngleAxis(-58f * sip, right) * up;
                     MinerReach.Reach(pose, 0, palm, -stem, true, pole, rightHold);
                 }
             }
 
             // ---------- left hand ----------
-            // It is needed for ore and for the gestures with a jar. Otherwise it swings with the walk.
-            float wanted = carry.Holding ? 1f : thing ? Mathf.InverseLerp(.82f, 1.05f, leftGlove.localPosition.y) : 0f;
+            // It is needed for the big crystal, for what F has put there and for the gestures with a glass.
+            // Otherwise it swings with the walk.
+            var second = carry.Left;
+            float wanted = carry.Heavy || second != null ? 1f : thing ? Mathf.InverseLerp(.82f, 1.05f, leftGlove.localPosition.y) : 0f;
             leftHold = Mathf.MoveTowards(leftHold, wanted, dt * 7f);
             if (leftHold > 0f)
             {
                 var palm = leftGlove.position;
                 pole = -right * .6f - up * .8f - ahead * .5f;
-                if (carry.Holding && !carry.Heavy) Cradle(pose, 1, palm, pole, leftHold);
+                if (second is NoiseLure { IsDrink: true }) MinerReach.Reach(pose, 1, palm, -up, true, pole, leftHold);
+                else if (second != null) Carry(pose, 1, second, palm, pole, leftHold);
                 else MinerReach.Reach(pose, 1, palm, -right, false, pole, leftHold);
             }
         }
 
-        // One of two hands around an ore, the palm turned to its middle and a little under it.
-        private void Cradle(MinerPose pose, int side, Vector3 palm, Vector3 pole, float weight)
+        // One hand under and behind a thing, or a fist around the handle of a pickaxe. The arms are short, so the thing
+        // then comes to where the palm really got to.
+        private void Carry(MinerPose pose, int side, IHandItem item, Vector3 palm, Vector3 pole, float weight)
         {
-            var inward = carry.Held.Visual.position - palm;
-            MinerReach.Reach(pose, side, palm + inward.normalized * .03f, -(inward + model.up * .06f).normalized, false, pole, weight);
+            bool fist = item is LooseItem { IsPickaxe: true };
+            var visual = item.Visual;
+            var axis = fist ? -visual.up : model.TransformDirection(HandItems.PalmSide(side));
+            var got = MinerReach.Reach(pose, side, palm, axis, fist, pole, weight);
+            visual.position += (got - palm) * weight;
         }
 
         private float GloveHeight => model.InverseTransformPoint(rightGlove.position).y;

@@ -175,7 +175,8 @@ namespace MineYourBusiness.Player
             return true;
         }
 
-        private bool BusyExceptWrap => !IsAlive || Grabbed || Down || Tumbling || Drinking || GetComponent<PlayerCarry>().Occupied;
+        private bool BusyExceptWrap => !IsAlive || Grabbed || Down || Tumbling || Drinking ||
+            GetComponent<PlayerCarry>() is { } carry && (carry.Occupied || carry.Left != null);
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void WrapRpc(Zone part)

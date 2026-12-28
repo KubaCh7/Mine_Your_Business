@@ -31,7 +31,7 @@ namespace CaveTest
         public static bool Run { get { return H(Key.LeftShift); } }
         public static bool Jump { get { return H(Key.Space); } }
         public static bool Use { get { return D(Key.E); } }
-        public static bool Lamp { get { return D(Key.F); } }
+        public static bool Lamp { get { return D(Key.T); } }
         public static bool Map { get { return D(Key.M); } }
         public static bool Floor { get { return D(Key.Q); } }
         public static bool New { get { return D(Key.R); } }
@@ -62,7 +62,7 @@ namespace CaveTest
         public static bool Run { get { return Input.GetKey(KeyCode.LeftShift); } }
         public static bool Jump { get { return Input.GetKey(KeyCode.Space); } }
         public static bool Use { get { return Input.GetKeyDown(KeyCode.E); } }
-        public static bool Lamp { get { return Input.GetKeyDown(KeyCode.F); } }
+        public static bool Lamp { get { return Input.GetKeyDown(KeyCode.T); } }
         public static bool Map { get { return Input.GetKeyDown(KeyCode.M); } }
         public static bool Floor { get { return Input.GetKeyDown(KeyCode.Q); } }
         public static bool New { get { return Input.GetKeyDown(KeyCode.R); } }

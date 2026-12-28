@@ -59,6 +59,8 @@ namespace MineYourBusiness.Core
     //     -runtimeprefab   with any of the runs above
     //         Takes Core's own network prefab off the list this build was made with and lets ConnectionManager
     //         register it again, the way it does on a machine whose list was made before that prefab existed.
+    //     -netsmoke host|client -lift [-port <n>] [-out <folder>] [-film <folder>] [-shots <folder>]
+    //         Pickaxes from the lobby, loose things of the world, the left hand and the lamp (NetSmokeLift.cs).
     //     -fps <n>   with any of the runs above
     //         Never draws faster than that. A window that nobody sees is not slowed down by the monitor.
     // Each run writes <folder>/<role>.txt. The last line is "END errors <n>".
@@ -131,6 +133,10 @@ namespace MineYourBusiness.Core
             smoke.modelRun = Array.IndexOf(args, "-model") >= 0;
             smoke.oreRun = Array.IndexOf(args, "-ores") >= 0;
             smoke.handsRun = Array.IndexOf(args, "-hands") >= 0;
+            smoke.liftRun = Array.IndexOf(args, "-lift") >= 0;
+            // Every other run is about something else and digs from the first second, so there each player gets a
+            // pickaxe of its own in slot 1. In the game itself, and in this run, they lie in the lobby.
+            MineYourBusiness.Player.PlayerCarry.BuiltInPickaxe = !smoke.liftRun && role != "manual";
             smoke.quotaRun = Array.IndexOf(args, "-quota") >= 0;
             if (!smoke.oreRun && role != "manual") CaveOres.Off = true;
             smoke.billRun = Array.IndexOf(args, "-bill") >= 0;
@@ -196,6 +202,11 @@ namespace MineYourBusiness.Core
                     }
                     if (film != null) yield return Host ? QuotaFilmHost() : QuotaFilmClient();
                     else yield return Host ? QuotaHost() : QuotaClient();
+                    recording = false;
+                }
+                else if (liftRun)
+                {
+                    yield return Host ? LiftHost() : LiftClient();
                     recording = false;
                 }
                 else if (handsRun)

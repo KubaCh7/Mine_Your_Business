@@ -421,6 +421,19 @@ namespace MineYourBusiness.Player
             if (root.gameObject.activeSelf) root.gameObject.SetActive(false);
         }
 
+        // Upright at one place, for the left hand. palm and stem say where a fist goes around the handle.
+        internal void Stand(Vector3 place, Quaternion turn, out Vector3 palm, out Vector3 stem)
+        {
+            if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
+            root.localPosition = place;
+            root.localRotation = turn;
+            palm = place + turn * Handle;
+            stem = turn * Vector3.up;
+        }
+
+        private Vector3 Handle => IsWhisky ? new Vector3(.101f, -.031f, -.012f) :
+            Mix != 0 ? new Vector3(.09f, -.038f, -.018f) : IsShot ? new Vector3(.068f, -.056f, 0) : new Vector3(.153f, 0, -.016f);
+
         public void Pose(float progress, Transform hand = null, Transform shoulder = null)
         {
             if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
@@ -437,9 +450,7 @@ namespace MineYourBusiness.Player
             if ((IsWhisky || Mix != 0) && hand) root.localPosition += new Vector3(.035f, .015f, -.035f);
             if (IsShot && hand) root.localPosition += new Vector3(.045f, .035f, -.072f);
             root.localRotation = Quaternion.Euler(-7 - (IsShot ? 77 : 58) * sip, 8, -5 * sip);
-            Vector3 handle = root.localRotation * (IsWhisky ? new Vector3(.101f, -.031f, -.012f) :
-                Mix != 0 ? new Vector3(.09f, -.038f, -.018f) : IsShot ? new Vector3(.068f, -.056f, 0)
-                : new Vector3(.153f, 0, -.016f));
+            Vector3 handle = root.localRotation * Handle;
             if (shoulder)
             {
                 Vector3 reach = (root.localPosition + handle - shoulder.localPosition).normalized;

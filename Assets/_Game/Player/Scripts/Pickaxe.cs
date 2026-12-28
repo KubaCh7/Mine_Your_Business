@@ -29,7 +29,7 @@ namespace MineYourBusiness.Player
         private MinerStride stride;
 
         private PlayerHealth health;
-        private DrinkGlass mug;
+        private DrinkGlass mug, leftMug;
         private float swingDuration, serverDuration;
         private float SwingDuration => settings.swingSeconds / ((1f + .35f * health.BeerStrength) * health.Dexterity);
 
@@ -62,7 +62,8 @@ namespace MineYourBusiness.Player
         public override void OnNetworkDespawn()
         {
             mug?.Dispose();
-            mug = null;
+            leftMug?.Dispose();
+            mug = leftMug = null;
             aiming = pending = held = repeating = false;
             gripAmount = 0f;
             phase = 1f;
@@ -240,46 +241,33 @@ namespace MineYourBusiness.Player
                 mug.InHand(carry.Lure, drinking);
                 float gesture = carry.HasDrink ? carry.Lure.SnapGesture : 0;
                 float flick = carry.HasDrink ? carry.Lure.Flick : 0;
-                SetLeftArm(Vector3.Lerp(new Vector3(-.34f, .74f, .12f),
+                if (!LeftHolds(swing)) SetLeftArm(Vector3.Lerp(new Vector3(-.34f, .74f, .12f),
                     new Vector3(-.2f - .13f * flick, 1.4f + .17f * flick, .51f), gesture));
                 return;
             }
             mug?.Hide();
-            if (carry.Lure)
+            if (carry.Heavy)
             {
-                shoulder.localRotation = Quaternion.Euler(-62 + swing * 2, 0, -7);
-                mug?.InHand(carry.Lure, drinking);
-                float gesture = carry.HasDrink ? carry.Lure.SnapGesture : 0;
-                float flick = carry.HasDrink ? carry.Lure.Flick : 0;
-                SetLeftArm(Vector3.Lerp(new Vector3(-.34f, .74f, .12f),
-                    new Vector3(-.2f - .13f * flick, 1.4f + .17f * flick, .51f), gesture));
-                carry.Lure.Visual.SetPositionAndRotation(shoulder.parent.TransformPoint(.25f, 1.12f, .56f), transform.rotation);
+                var reach = shoulder.parent.InverseTransformPoint(carry.Held.transform.position);
+                shoulder.localRotation = Quaternion.FromToRotation(Vector3.down,
+                    reach - new Vector3(.10f, 1.31f, 0));
+                var joint = new Vector3(-.335f, 1.31f, 0);
+                SetLeftArm(joint + Vector3.ClampMagnitude(reach - Vector3.right * .25f - joint, .74f));
                 return;
             }
-            if (carry.Holding)
+            if (carry.Occupied)
             {
-                if (carry.Heavy)
-                {
-                    var reach = shoulder.parent.InverseTransformPoint(carry.Held.transform.position);
-                    shoulder.localRotation = Quaternion.FromToRotation(Vector3.down,
-                        reach - new Vector3(.10f, 1.31f, 0));
-                    var joint = new Vector3(-.335f, 1.31f, 0);
-                    SetLeftArm(joint + Vector3.ClampMagnitude(reach - Vector3.right * .25f - joint, .74f));
-                    return;
-                }
-                shoulder.localRotation = Quaternion.Euler(-68 + swing * 2, 0, -9);
-                var gripPoint = new Vector3(0, 1.08f + .012f * swing, .52f);
-                SetLeftArm(gripPoint + new Vector3(-.235f, .01f, 0));
-                var ore = carry.Held.Visual;
-                ore.SetPositionAndRotation(shoulder.parent.TransformPoint(gripPoint), transform.rotation);
-                ore.localScale = Vector3.one;
+                // One thing in one hand. PlayerMiner moves it into the palm of the miner everybody sees.
+                var hand = Hold(0, carry.Right, swing);
+                shoulder.localRotation = Quaternion.FromToRotation(Vector3.down, hand - shoulder.localPosition);
+                if (!LeftHolds(swing)) SetLeftArm(HangingLeft(swing));
                 return;
             }
             if (!carry.PickaxeOut)
             {
                 // Empty hands: both arms hang and swing with the steps.
                 shoulder.localRotation = Quaternion.Euler(18 * swing, 0, -4);
-                SetLeftArm(new Vector3(-.335f, .71f + .035f * Mathf.Abs(swing), .19f * swing));
+                if (!LeftHolds(swing)) SetLeftArm(HangingLeft(swing));
                 return;
             }
             if (!IsOwner)
@@ -302,10 +290,65 @@ namespace MineYourBusiness.Player
             // Only the right hand works. The left arm hangs and counters the blow.
             var palm = new Vector3(-.335f, .71f + .035f * Mathf.Abs(swing) + .05f * raise * (1f - strike),
                 .19f * swing + grip * (.16f * raise * (1f - strike) - .13f * strike * (1f - recover)));
-            SetLeftArm(palm);
+            if (!LeftHolds(swing)) SetLeftArm(palm);
         }
 
-        internal void HideGlass() => mug?.Hide();
+        private static Vector3 HangingLeft(float swing) => new(-.335f, .71f + .035f * Mathf.Abs(swing), .19f * swing);
+
+        // The left hand holds what F has put there, whatever the right one does.
+        private bool LeftHolds(float swing)
+        {
+            var item = carry.Left;
+            if (item is not NoiseLure { IsDrink: true } glass)
+            {
+                leftMug?.Hide();
+                if (item == null) return false;
+                SetLeftArm(Hold(1, item, swing));
+                return true;
+            }
+            if (leftMug == null || leftMug.Kind != glass.ItemKind || leftMug.Mix != glass.Mix)
+            {
+                leftMug?.Dispose();
+                leftMug = new DrinkGlass(shoulder.parent, shoulder.GetComponentInChildren<Renderer>(true), glass.ItemKind, glass.Mix);
+            }
+            leftMug.Stand(new Vector3(-.23f, 1.12f + .012f * swing, .46f), Quaternion.Euler(-4f, 172f, 0f), out var palm, out _);
+            leftMug.InHand(glass, false);
+            SetLeftArm(palm);
+            return true;
+        }
+
+        // Puts a thing in front of one shoulder and returns where the palm goes, in the space of the block figure.
+        private Vector3 Hold(int hand, IHandItem item, float swing)
+        {
+            float sign = hand == 0 ? 1f : -1f;
+            var figure = shoulder.parent;
+            var turn = item is LooseItem { IsPickaxe: true } ? Quaternion.Euler(16f, -20f * sign, -12f * sign) : Quaternion.Euler(6f, -12f * sign, 0f);
+            var size = item.Size;
+            Vector3 palm, middle;
+            if (item is LooseItem { IsPickaxe: true })
+            {
+                palm = new Vector3(.27f * sign, 1.06f + .012f * swing, .50f);
+                middle = palm + turn * (item.Middle + Vector3.up * .08f);
+            }
+            else
+            {
+                // A big thing is held further out and lower, so it is not inside the chest and not in the face.
+                float wide = Mathf.Max(size.x, size.z) * .5f;
+                middle = new Vector3(sign * (.24f + .35f * Mathf.Max(0f, wide - .12f)), 1.13f + .012f * swing - .30f * Mathf.Max(0f, size.y * .5f - .15f),
+                    .50f + .85f * Mathf.Max(0f, wide - .14f));
+                var side = HandItems.PalmSide(hand);
+                palm = middle + side * HandItems.Surface(item, turn, side);
+            }
+            item.Visual.SetPositionAndRotation(figure.TransformPoint(middle - turn * item.Middle), figure.rotation * turn);
+            item.Visual.localScale = Vector3.one;
+            return palm;
+        }
+
+        internal void HideGlass()
+        {
+            mug?.Hide();
+            leftMug?.Hide();
+        }
 
         private void SetLeftArm(Vector3 palm)
         {
