@@ -4,7 +4,7 @@ using UnityEngine;
 namespace CaveTest
 {
     /// Szybki pociag towarowy w lobby. Czeka w mgle: gdy ktos wejdzie na tory, wypada z tunelu i nie hamuje.
-    /// Cialem potraconego gracza zajmuje sie MinerBody.Struck. W grze sieciowej o starcie i trafieniu ma decydowac host.
+    /// Cialem potraconego gracza zajmuje sie MinerBody.Struck. W grze sieciowej o przejezdzie decyduje host (ITrain), a o trafieniu komputer gracza, ktory stoi na torach.
     [DefaultExecutionOrder(-15)]
     public class FreightTrain : MonoBehaviour
     {
@@ -29,11 +29,11 @@ namespace CaveTest
 
         void FixedUpdate()
         {
-            if (!Running) return; if (game.world || !game.lobby.gameObject.activeSelf) { Stop(); return; } s += Speed * Time.fixedDeltaTime; if (s > Lobby.Mouth + Depth + Length) { Stop(); return; } Put(false);
+            if (!Running || game.Net) return; if (game.world || !game.lobby.gameObject.activeSelf) { Stop(); return; } s += Speed * Time.fixedDeltaTime; if (s > Lobby.Mouth + Depth + Length) { Stop(); return; } Put(false);
         }
         void Update()
         {
-            if (game.Net) return; var p = game.player; float at; bool on = OnRails(p, out at);
+            var p = game.player; float at; bool on = OnRails(p, out at); if (game.Net) Shared();
             if (!Running) { rest -= Time.deltaTime; if (on && rest <= 0 && Free) Go(at); return; }
             float x = go * at; // miejsce gracza na torze, liczone w kierunku jazdy
             float near = Mathf.Max(0, Mathf.Max(x - s, s - Length - x)); p.shake = Mathf.Max(p.shake, .55f * Mathf.Clamp01(1 - near / 45) * Mathf.Clamp01(1.4f - (p.transform.position - Lobby.Track - Lobby.Dir * at).magnitude / 14)); head.intensity = Mathf.MoveTowards(head.intensity, 420, Time.deltaTime * 900);
@@ -42,15 +42,26 @@ namespace CaveTest
             // w kierunku jazdy, w gore i w strone peronu, zeby cialo nie spadlo w przepasc
             hit = true; hits++; game.Struck(Lobby.Dir * (go * 14.5f) + Vector3.right * 3.5f + Vector3.up * 5, "Express freight. It does not stop here.");
         }
+        /// Gra sieciowa: miejsce na torze wynika z zegara hosta, wiec u wszystkich pociag jest w tym samym miejscu
+        void Shared()
+        {
+            var l = MineYourBusiness.Core.GameServices.Train; bool on = false; float at = 0; if (l != null && l.FreightWay != 0 && !game.world && !game.busy && game.lobby.gameObject.activeSelf) { float e = (float)(l.Now - l.FreightStart); at = -(Lobby.Mouth + Depth) + Speed * e; on = e >= 0 && at <= Lobby.Mouth + Depth + Length; }
+            if (!on) { if (Running) Stop(); return; } if (!Running) Begin(l.FreightWay); s = at; Put(true);
+        }
         void Go(float at)
         {
             // jedzie z blizszego tunelu; gdy zamowiony pociag juz czeka z tylu, zawsze przed nim, w te sama strone. Kto wszedl w glab tunelu, tego goni z drugiej strony.
-            go = at > 0 ? -1 : 1; if (game.train.stage == Train.Stage.Ordered) go = 1; if (Mathf.Abs(at) > Lobby.Mouth + 6) go = at > 0 ? 1 : -1; s = -(Lobby.Mouth + Depth); hit = false; Running = true; head.intensity = 0; Put(true); body.gameObject.SetActive(true); MineYourBusiness.Core.LocalSounds.Play(MineYourBusiness.Core.SoundId.TrainHorn, transform.position);
+            go = at > 0 ? -1 : 1; if (game.train.stage == Train.Stage.Ordered) go = 1; if (Mathf.Abs(at) > Lobby.Mouth + 6) go = at > 0 ? 1 : -1;
+            if (game.Net) { rest = 1; var l = MineYourBusiness.Core.GameServices.Train; if (l != null) l.CallFreight(go); } else Begin(go);
+        }
+        void Begin(int way)
+        {
+            go = way; s = -(Lobby.Mouth + Depth); hit = false; Running = true; head.intensity = 0; Put(true); body.gameObject.SetActive(true); MineYourBusiness.Core.LocalSounds.Play(MineYourBusiness.Core.SoundId.TrainHorn, transform.position);
         }
         /// s = polozenie przodu na torze w kierunku jazdy
         void Put(bool now)
         {
-            var d = Lobby.Dir * go; var at = Lobby.Track + d * (s - Nose); var q = Quaternion.LookRotation(Vector3.Cross(d, Vector3.up), Vector3.up); var rb = GetComponent<Rigidbody>(); if (now) { transform.SetPositionAndRotation(at, q); rb.interpolation = RigidbodyInterpolation.Interpolate; } else rb.MovePosition(at);
+            var d = Lobby.Dir * go; var at = Lobby.Track + d * (s - Nose); var q = Quaternion.LookRotation(Vector3.Cross(d, Vector3.up), Vector3.up); var rb = GetComponent<Rigidbody>(); if (now) { transform.SetPositionAndRotation(at, q); if (!game.Net) rb.interpolation = RigidbodyInterpolation.Interpolate; } else rb.MovePosition(at);
         }
         void Stop() { Running = false; rest = 1.5f; GetComponent<Rigidbody>().interpolation = RigidbodyInterpolation.None; body.gameObject.SetActive(false); Look.Beam(Vector3.zero, Color.black); }
     }

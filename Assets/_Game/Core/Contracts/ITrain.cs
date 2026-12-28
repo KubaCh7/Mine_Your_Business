@@ -22,5 +22,10 @@ namespace MineYourBusiness.Core
         bool CanOrder(int caveType);  // is that cave open for trips at all
         void Order(int caveType);     // from any machine; the host decides
         void WorldReady(int checksum);    // this machine has built the place the train is heading for (negative = it failed)
+
+        // The fast freight train that rushes through the lobby when somebody stands on the rails. It never stops.
+        double FreightStart { get; }  // server time at which its last pass began
+        int FreightWay { get; }       // 1 = the way the passenger train drives, -1 = the other way, 0 = no pass yet
+        void CallFreight(int way);    // from any machine; the host decides
     }
 }

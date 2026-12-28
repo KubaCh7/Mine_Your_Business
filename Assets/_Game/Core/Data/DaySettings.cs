@@ -16,6 +16,7 @@ namespace MineYourBusiness.Core
         [Min(0f)] public float trainWaitSeconds = 15f;     // from the order until the train stands at the platform
         [Min(1f)] public float boardingSeconds = 10f;      // doors open in the lobby after that; who is late is pulled in
         [Min(1f)] public float loadTimeoutSeconds = 30f;   // how long the train waits for machines still building the cave
+        [Min(5f)] public float freightGapSeconds = 6f;     // from the start of one freight pass (about 4 s long) to the next
         public int[] openCaves = { 0 };                    // the world's numbers of the caves that sell tickets (0 = Rusty Vein)
     }
 }
