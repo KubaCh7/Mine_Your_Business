@@ -108,6 +108,9 @@ namespace CaveTest
         public bool PointerAt(string name, out Vector2 at) { at = Vector2.zero; Lay(); int i = rows.FindIndex(r => r.name == name); if (i < 0) return false; float k = Screen.height / H; var c = rows[i].at.center; at = new Vector2(c.x * k, Screen.height - c.y * k); return true; }
         /// Nazwa wybranego wiersza
         public string Picked { get { return On ? rows[pick].name : ""; } }
+        /// Wszystkie wiersze strony i dol ostatniego jako czesc wysokosci ekranu
+        public string[] Names { get { return rows.ConvertAll(r => r.name).ToArray(); } }
+        public float Bottom { get { Lay(); return rows.Count == 0 ? 0 : rows[rows.Count - 1].at.yMax / H; } }
         /// Menu glowne stoi i przyjmuje polecenia
         public bool Live { get { return title && On && leave < 0; } }
     }

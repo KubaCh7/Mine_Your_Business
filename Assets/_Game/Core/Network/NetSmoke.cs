@@ -711,6 +711,13 @@ namespace MineYourBusiness.Core
             yield return Wait(.3f);
             Check(front.page == CaveTest.MainMenu.Page.Settings && connection.State == ConnectionManager.Phase.Menu, "a click on SETTINGS opens the settings before there is a game");
             yield return Snap("menu_09_settings");
+            // The page with the keys is the longest one: every key of the network game, above the line of help.
+            for (int i = 0; i < 3; i++) yield return Tap(Key.E);
+            yield return Wait(.4f);
+            yield return Snap("menu_09b_controls");
+            var names = front.Names;
+            Check(CaveTest.Binds.Net.All(b => names.Contains(b.Value)), "settings: all " + CaveTest.Binds.Net.Length + " keys are on the page (" + string.Join(", ", names) + ")");
+            Check(front.Bottom <= 1f - 92f / 900f, "settings: the last row ends above the help, at " + front.Bottom.ToString("0.000", Plain) + " of the height");
             yield return Tap(Key.Escape);
             Check(front.page == CaveTest.MainMenu.Page.Title && front.Picked == "SETTINGS", "Esc goes back from the settings, page " + front.page);
             yield return PointAt("EXIT", .5f);

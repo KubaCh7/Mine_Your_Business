@@ -1,5 +1,6 @@
 using System.Collections;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -61,8 +62,10 @@ namespace MineYourBusiness.Core
         // The floor under a point of the lobby, a little above it.
         private static Vector3 Floor(Vector3 at)
         {
-            return Physics.Raycast(new Vector3(at.x, 3f, at.z), Vector3.down, out var hit, 8f, Physics.DefaultRaycastLayers,
-                QueryTriggerInteraction.Ignore) ? hit.point + Vector3.up * .06f : new Vector3(at.x, .1f, at.z);
+            // Not the head of a player who already stands there.
+            var under = Physics.RaycastAll(new Vector3(at.x, 3f, at.z), Vector3.down, 8f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                .Where(h => !h.collider.GetComponentInParent<MineYourBusiness.Player.PlayerMovement>()).OrderBy(h => h.distance).ToArray();
+            return under.Length > 0 ? under[0].point + Vector3.up * .06f : new Vector3(at.x, .1f, at.z);
         }
 
         private static void Stand(Vector3 at, Vector3 lookAt)
