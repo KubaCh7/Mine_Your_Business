@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
@@ -10,7 +11,14 @@ namespace CaveTest
     /// Zeby podpiac jaskinie do gry, wystarczy: var c = Cave.Make(typ, seed); var w = World.Create(game, c);
     public class Game : MonoBehaviour
     {
-        public Player player; public World world; public float haze; public bool menu, map, busy; public int seed = 1, runs, sticks = 3, cash;
+        public Player player; public World world; public float haze; public bool menu, map, busy;
+        /// Menu glowne, ustawienia i menu pod Esc. post = efekty obrazu, z ktorych korzystaja ustawienia
+        public MainMenu front; public VolumeProfile post;
+        /// Trwa menu startowe albo intro: gra nie czyta klawiszy i nie rysuje napisow
+        public bool cut;
+        /// Intro po kliknieciu Play. Dostaje gre i funkcje, ktora ma wywolac raz na koncu. Gdy puste, gra zaczyna sie od razu
+        public static System.Action<Game, System.Action> Intro;
+        public int seed = 1, runs, sticks = 3, cash;
         public Lobby lobby; public Train train; public FreightTrain freight; public float fade; CaveType loadType; bool loadHome; string note = ""; float noteT; Bloom bloom; ColorAdjustments ca; Vignette vig; MapView view; Color tint = Color.white; Font font, big;
         public float WaterY { get { return world ? world.water : -999; } }
 
@@ -20,10 +28,10 @@ namespace CaveTest
             foreach (var c in FindObjectsByType<Camera>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) c.gameObject.SetActive(false); foreach (var l in FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) l.gameObject.SetActive(false);
             player = Player.Create(this); var cd = player.cam.gameObject.AddComponent<UniversalAdditionalCameraData>(); cd.renderPostProcessing = true; cd.requiresDepthTexture = true; cd.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             // nasycone kolory, poswiata wokol swiatel, ciemne brzegi kadru
-            var v = new GameObject("Post").AddComponent<Volume>(); v.isGlobal = true; v.priority = 50; var p = ScriptableObject.CreateInstance<VolumeProfile>(); v.profile = p;
+            var v = new GameObject("Post").AddComponent<Volume>(); v.isGlobal = true; v.priority = 50; var p = ScriptableObject.CreateInstance<VolumeProfile>(); v.profile = post = p;
             bloom = p.Add<Bloom>(true); bloom.intensity.Override(.9f); bloom.threshold.Override(.85f); bloom.scatter.Override(.72f); var tm = p.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.Neutral); vig = p.Add<Vignette>(true); vig.intensity.Override(.42f); vig.smoothness.Override(.45f);
             ca = p.Add<ColorAdjustments>(true); ca.postExposure.Override(.20f); ca.contrast.Override(10); ca.saturation.Override(10); var fg = p.Add<FilmGrain>(true); fg.type.Override(FilmGrainLookup.Medium2); fg.intensity.Override(.12f); fg.response.Override(.75f); p.Add<ChromaticAberration>(true).intensity.Override(.10f); p.Add<MotionBlur>(true).intensity.Override(0); Gfx.Begin(this, p, cd);
-            RenderSettings.skybox = null; RenderSettings.ambientMode = AmbientMode.Flat; RenderSettings.reflectionIntensity = 0; seed = Random.Range(1, 99999); lobby = Lobby.Create(this); Dust.Create(this); train = Train.Create(this); Hub(); Lock(true);
+            RenderSettings.skybox = null; RenderSettings.ambientMode = AmbientMode.Flat; RenderSettings.reflectionIntensity = 0; seed = Random.Range(1, 99999); lobby = Lobby.Create(this); Dust.Create(this); train = Train.Create(this); Hub(); Lock(true); front = MainMenu.Create(this); front.Title();
         }
         public static void Lock(bool on) { Cursor.lockState = on ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !on; }
 
@@ -63,6 +71,7 @@ namespace CaveTest
         System.Action act; string hint;
         void Update()
         {
+            if (cut) return;
             haze = Mathf.MoveTowards(haze, 0, Time.deltaTime * .25f); if (Inp.Esc) { if (menu || map) menu = map = false; else Lock(false); } if (Inp.Click && !menu && !lobby.screens.dress && !(lobby.lift && lobby.lift.Busy) && Cursor.lockState != CursorLockMode.Locked) Lock(true); if (busy) return; if (train.stage != Train.Stage.Leaving) fade = Mathf.MoveTowards(fade, 0, Time.deltaTime * .8f); var p = player.transform.position; act = null; hint = null;
             if (!world)
             {
@@ -86,15 +95,16 @@ namespace CaveTest
         GUIStyle title, mid, small, tiny;
         void OnGUI()
         {
+            if (cut || front.On && !busy) return;
             float k = Screen.height / 900f; GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1)); float W = Screen.width / k, H = 900; var cream = new Color(.96f, .90f, .78f); var dim = new Color(.96f, .90f, .78f, .62f);
             if (title == null) { title = new GUIStyle(GUI.skin.label) { font = big, fontSize = 38, alignment = TextAnchor.MiddleCenter }; mid = new GUIStyle(title) { font = font, fontSize = 23 }; small = new GUIStyle(mid) { fontSize = 18, alignment = TextAnchor.UpperLeft, richText = true }; tiny = new GUIStyle(small) { fontSize = 15 }; }
             if (!busy && !world && lobby.parlor && lobby.parlor.Gui(W, H)) return;
             if (busy) { Loading(W, H, cream, dim); return; } if (!world && (lobby.screens.Gui(W, H) || lobby.lift && lobby.lift.Gui(W, H))) return; if (fade > .003f) Box(new Rect(0, 0, W, H), new Color(0, 0, 0, fade));
             if (lobby.body && lobby.body.lids.Draw(W, H)) return;
             if (map && view != null) { view.Draw(W, H, font, big); return; }
-            Box(new Rect(W / 2 - 1.5f, H / 2 - 1.5f, 3, 3), new Color(1, 1, 1, .6f)); if (hint != null && !menu) { float w = Wide(hint) + 44; Box(new Rect(W / 2 - w / 2, H - 214, w, 44), new Color(.05f, .04f, .035f, .78f)); Txt(new Rect(W / 2 - w / 2, H - 214, w, 44), hint, mid, cream); } if (Time.time < noteT) Txt(new Rect(0, H - 290, W, 50), note, mid, cream);
-            string st = train.Status; if (st != null && !menu) Txt(new Rect(0, 58, W, 40), st, mid, new Color(1, .80f, .46f)); if (!world) { Txt(new Rect(26, 22, 700, 90), "<b>SHAFT 09</b>\nWASD walk   Shift run   Space jump   F lamp   E use, pick up", small, dim); return; }
-            var ev = world.events; Txt(new Rect(26, 20, 640, 30), "<b>" + world.cave.spec.title + "</b>   #" + seed, small, cream); Txt(new Rect(26, 46, 700, 110), "<b>M</b> map   <b>G</b> dynamite   <b>F</b> lamp   <b>R</b> new cave   <b>H</b> leave   <b>V</b> fly\nTest events:   <b>1</b> " + ev.names[0] + "   <b>2</b> " + ev.names[1] + "   <b>3</b> " + ev.names[2], tiny, dim);
+            Box(new Rect(W / 2 - 1.5f, H / 2 - 1.5f, 3, 3), new Color(1, 1, 1, .6f)); if (hint != null && !menu) { hint = Binds.Fix(hint); float w = Wide(hint) + 44; Box(new Rect(W / 2 - w / 2, H - 214, w, 44), new Color(.05f, .04f, .035f, .78f)); Txt(new Rect(W / 2 - w / 2, H - 214, w, 44), hint, mid, cream); } if (Time.time < noteT) Txt(new Rect(0, H - 290, W, 50), note, mid, cream);
+            string st = train.Status; if (st != null && !menu) Txt(new Rect(0, 58, W, 40), st, mid, new Color(1, .80f, .46f)); if (!world) { if (Options.Hints) { Keys(); Txt(new Rect(26, 22, 900, 90), keysHome, small, dim); } return; }
+            var ev = world.events; Txt(new Rect(26, 20, 640, 30), "<b>" + world.cave.spec.title + "</b>   #" + seed, small, cream); if (Options.Hints) { Keys(); Txt(new Rect(26, 46, 900, 110), keysCave + "\nTest events:   <b>1</b> " + ev.names[0] + "   <b>2</b> " + ev.names[1] + "   <b>3</b> " + ev.names[2], tiny, dim); }
             Box(new Rect(26, H - 46, 224, 14), new Color(0, 0, 0, .55f)); Box(new Rect(28, H - 44, 220 * Mathf.Clamp01(player.health / 100), 10), new Color(.72f, .24f, .17f)); if (player.air < .99f) { Box(new Rect(26, H - 66, 224, 12), new Color(0, 0, 0, .55f)); Box(new Rect(28, H - 64, 220 * player.air, 8), new Color(.4f, .75f, .95f)); }
             MapView.Icon("tnt", new Rect(W - 86, H - 104, 48, 48)); Txt(new Rect(W - 132, H - 98, 44, 40), sticks.ToString(), mid, sticks > 0 ? cream : dim); if (cash > 0) Txt(new Rect(W - 330, 20, 304, 30), "$" + cash, new GUIStyle(small) { alignment = TextAnchor.UpperRight }, new Color(1, .82f, .45f));
             if (world.duckTotal > 0) Txt(new Rect(W - 330, H - 44, 304, 26), "Ducks " + world.ducks + "/" + world.duckTotal, new GUIStyle(tiny) { alignment = TextAnchor.UpperRight }, dim);
@@ -113,6 +123,14 @@ namespace CaveTest
                 for (int k = 0; k < 4; k++) Box(new Rect(cx + 12 + k * 24, y - 6, 13, 13), iron);
             }
             Box(new Rect(x + 466, y - 30, 7, 9), new Color(1, .95f, .8f)); for (int i = 0; i < 9; i++) Box(new Rect(x + 474 + i * 22, y - 32 - i * 2.2f, 22, 13 + i * 4.4f), new Color(1, .84f, .55f, .16f * (1 - i / 9f)));
+        }
+        /// Lista klawiszy w rogu ekranu, skladana od nowa tylko po zmianie klawiszy w ustawieniach
+        string keysHome, keysCave; int keysFor = -1;
+        void Keys()
+        {
+            if (keysFor == Binds.Stamp) return; keysFor = Binds.Stamp; string a = Binds.Name(Key.W), b = Binds.Name(Key.A), c = Binds.Name(Key.S), d = Binds.Name(Key.D), gap = (a + b + c + d).Length > 4 ? " " : "";
+            keysHome = "<b>SHAFT 09</b>\n" + a + gap + b + gap + c + gap + d + " walk   " + Binds.Name(Key.LeftShift) + " run   " + Binds.Name(Key.Space) + " jump   " + Binds.Name(Key.F) + " lamp   " + Binds.Name(Key.E) + " use, pick up   ESC menu";
+            keysCave = "<b>" + Binds.Name(Key.M) + "</b> map   <b>" + Binds.Name(Key.G) + "</b> dynamite   <b>" + Binds.Name(Key.F) + "</b> lamp   <b>" + Binds.Name(Key.R) + "</b> new cave   <b>" + Binds.Name(Key.H) + "</b> leave   <b>" + Binds.Name(Key.V) + "</b> fly   <b>ESC</b> menu";
         }
         void Txt(Rect r, string s, GUIStyle st, Color c) { GUI.color = new Color(0, 0, 0, .75f * c.a); GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), s, st); GUI.color = c; GUI.Label(r, s, st); GUI.color = Color.white; }
         readonly GUIContent said = new GUIContent(); float saidW;

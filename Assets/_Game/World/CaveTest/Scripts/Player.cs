@@ -3,7 +3,10 @@ namespace CaveTest
 {
     public class Player : MonoBehaviour
     {
-        public CharacterController cc; public Camera cam; public Light lamp, spill; public float health = 100, air = 1, shake; public bool fly, locked, swimming, underwater; public Game game;
+        public CharacterController cc; public Camera cam; public Light lamp, spill; public float health = 100, air = 1;
+        /// Trzesienie kamery; w ustawieniach mozna je wylaczyc
+        public float shake { get { return Options.Shake ? shook : 0; } set { shook = value; } } float shook;
+        public bool fly, locked, swimming, underwater; public Game game;
         float born, vy, pitch, yaw, bob, stepD, peak; bool soft, ground = true; float crash, hit, hitAt = -9, sway, airT; Vector3 push, vel; public MinerBody body;
         /// Upadek z wiekszej wysokosci (w metrach) zamienia gracza w bezwladne cialo
         public const float Far = 5;
@@ -76,7 +79,7 @@ namespace CaveTest
         void Update()
         {
             float dt = Mathf.Min(Time.deltaTime, .05f); shake = Mathf.MoveTowards(shake, 0, dt * .5f); Dim(dt); Look.Head(lamp); if (locked) return;
-            if (Cursor.lockState == CursorLockMode.Locked) { var l = Inp.Look; if (Time.time - born < .6f || l.sqrMagnitude > 3600) l = Vector2.zero; yaw += l.x; pitch = Mathf.Clamp(pitch - l.y, -88, 88); }
+            if (Cursor.lockState == CursorLockMode.Locked) { var l = Inp.Look; if (Time.time - born < .6f || l.sqrMagnitude > 3600 * Options.Sense * Options.Sense) l = Vector2.zero; yaw += l.x; pitch = Mathf.Clamp(pitch - l.y, -88, 88); }
             // twarde ladowanie; liczone klatke pozniej, bo grzyb albo gejzer moze jeszcze odbic gracza
             if (crash > 0) { float d = crash; crash = 0; if (!soft && vy <= 0) { health -= Mathf.Max(0, d - 8) * 6; shake = Mathf.Max(shake, .5f); if (body && body.Crash(vel, health <= 0)) return; if (health <= 0) { game.Faint(); return; } } }
             legs = Mathf.MoveTowards(legs, 1, dt * .55f); transform.rotation = Quaternion.Euler(0, yaw, 0); if (Inp.Lamp) lamp.enabled = spill.enabled = !lamp.enabled; if (Inp.Fly) { fly = !fly; vy = 0; }

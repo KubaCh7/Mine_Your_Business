@@ -42,7 +42,7 @@ namespace CaveTest
         public void Press(int key, float loud = 1)
         {
             if (key < 0 || key >= Keys) return; down[key] = busy = true; Voice v = null; if (voices.Count < Voices) voices.Add(v = new Voice { a = Synth.Source(transform, 2, 26) }); else foreach (var x in voices) if (v == null || x.key < 0 && v.key >= 0 || (x.key < 0) == (v.key < 0) && x.at < v.at) v = x;
-            foreach (var x in voices) if (x != v && x.key == key) x.key = -1; int s = Mathf.Min(key / Every, notes.Length - 1); v.key = key; v.at = Time.time; v.vol = .75f * loud; v.a.transform.localPosition = new Vector3(31.4f, 1, Across(key)); v.a.clip = Note(s); v.a.pitch = Mathf.Pow(2, (key - s * Every) / 12f); v.a.volume = v.vol; v.a.Play();
+            foreach (var x in voices) if (x != v && x.key == key) x.key = -1; int s = Mathf.Min(key / Every, notes.Length - 1); v.key = key; v.at = Time.time; v.vol = .75f * loud; v.a.transform.localPosition = new Vector3(31.4f, 1, Across(key)); v.a.clip = Note(s); v.a.pitch = Mathf.Pow(2, (key - s * Every) / 12f); v.a.volume = v.vol * Options.Music; v.a.Play();
         }
         public void Release(int key) { if (key >= 0 && key < Keys) { down[key] = false; busy = true; } }
         AudioClip Note(int s) { if (!notes[s]) notes[s] = Synth.Note(440 * Mathf.Pow(2, (Low + s * Every - 69) / 12f)); return notes[s]; }
@@ -51,7 +51,7 @@ namespace CaveTest
             // struny liczone po jednej na klatke, zeby gra nie przyciela
             if (on && ready < notes.Length) Note(ready++); if (!busy) return; float dt = Time.deltaTime; bool move = false, live = false, pedal = on && Inp.Jump;
             for (int i = 0; i < Keys; i++) { float to = down[i] ? 1 : 0; if (down[i]) live = true; if (depth[i] == to) continue; depth[i] = Mathf.MoveTowards(depth[i], to, dt * (down[i] ? 22 : 11)); move = true; for (int k = from[i]; k < from[i + 1]; k++) { var q = rest[k]; q.y -= Dip * depth[i] * Mathf.Clamp01(1 - (q.x - X) / .2f); now[k] = q; } } if (move) keys.vertices = now;
-            foreach (var v in voices) { if (!v.a.isPlaying) { v.key = -1; continue; } live = true; if (v.key >= 0 && (down[v.key] || pedal)) continue; v.vol = Mathf.MoveTowards(v.vol, 0, dt * 3.2f); v.a.volume = v.vol; if (v.vol <= 0) { v.a.Stop(); v.key = -1; } } busy = move || live;
+            foreach (var v in voices) { if (!v.a.isPlaying) { v.key = -1; continue; } live = true; if (v.key >= 0 && (down[v.key] || pedal)) continue; v.vol = Mathf.MoveTowards(v.vol, 0, dt * 3.2f); v.a.volume = v.vol * Options.Music; if (v.vol <= 0) { v.a.Stop(); v.key = -1; } } busy = move || live;
         }
 
         // ---------- gracz ----------

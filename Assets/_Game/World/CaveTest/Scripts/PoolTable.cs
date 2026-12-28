@@ -40,7 +40,7 @@ namespace CaveTest
         void Hear(Pool.Sound s, Vector2 p, float k)
         {
             if (voice == null) { voice = new AudioSource[5]; for (int i = 0; i < voice.Length; i++) voice[i] = Synth.Source(transform, 1.5f, 16); hit = Synth.Knock("Bila", 2300, .012f, .25f); rail = Synth.Knock("Banda", 170, .03f, .45f); drop = Synth.Knock("Luza", 120, .07f, .55f); }
-            var a = voice[turn = (turn + 1) % voice.Length]; a.transform.localPosition = At(p, Felt); a.pitch = Random.Range(.94f, 1.06f); a.volume = s == Pool.Sound.Pocket ? .55f : Mathf.Clamp01(.05f + Mathf.Sqrt(k) * (s == Pool.Sound.Hit ? .8f : .5f)); a.clip = s == Pool.Sound.Hit ? hit : s == Pool.Sound.Rail ? rail : drop; a.Play();
+            var a = voice[turn = (turn + 1) % voice.Length]; a.transform.localPosition = At(p, Felt); a.pitch = Random.Range(.94f, 1.06f); a.volume = Options.Effects * (s == Pool.Sound.Pocket ? .55f : Mathf.Clamp01(.05f + Mathf.Sqrt(k) * (s == Pool.Sound.Hit ? .8f : .5f))); a.clip = s == Pool.Sound.Hit ? hit : s == Pool.Sound.Rail ? rail : drop; a.Play();
         }
 
         // ---------- gracz ----------
@@ -51,7 +51,7 @@ namespace CaveTest
         void Face() { float best = 1e9f; for (int i = 1; i < 16; i++) { var b = game.balls[i]; if (b.sunk || !game.Mine(i, game.turn)) continue; var d = b.p - game.balls[0].p; if (d.sqrMagnitude < best) { best = d.sqrMagnitude; angle = Mathf.Atan2(d.y, d.x); } } spin = 0; }
         public bool Play(float dt)
         {
-            bool mouse = Cursor.lockState == CursorLockMode.Locked || Inp.test; var m = mouse ? Inp.Look : Vector2.zero; bool press = Inp.Hold && mouse; if (press && !mice) up = true; mice = mouse; if (Inp.Esc) { if (held) { held = false; up = true; power = 0; Game.Lock(true); } else return false; } if (!press) up = false;
+            bool mouse = Cursor.lockState == CursorLockMode.Locked || Inp.test; var m = mouse ? Inp.Hand : Vector2.zero; bool press = Inp.Hold && mouse; if (press && !mice) up = true; mice = mouse; if (Inp.Esc) { if (held) { held = false; up = true; power = 0; Game.Lock(true); } else return false; } if (!press) up = false;
             if (game.phase != was) { was = game.phase; shown = Time.time; if (was == Pool.Phase.Aim) Face(); if (was == Pool.Phase.Place) { spot = game.balls[0].p; up = press; } }
             if (Inp.New && game.phase != Pool.Phase.Rolling && strike < 0) { game.Rack(); Place(0); Face(); was = game.phase; held = false; power = 0; }
             top = Inp.Jump || game.phase == Pool.Phase.Place;
