@@ -71,8 +71,8 @@ namespace MineYourBusiness.Economy
             var ice = TermTheme.Ice;
             c.Clear(ice.Back);
             c.Frame(0, 0, c.W, c.H, ice.Mid);
-            c.Mid(3, goods, ice.Ink);
-            c.Mid(11, "$" + price, ice.Warn, 2);
+            c.Mid(4, goods, ice.Ink);
+            c.Mid(14, "$" + price, ice.Warn, 2);
             plate.Show();
         }
 
@@ -85,7 +85,7 @@ namespace MineYourBusiness.Economy
             c.Clear(amber.Back);
             c.Box(0, 0, c.W, 12, amber.Deep);
             c.Text(5, 3, "CHECKOUT", amber.Pale);
-            c.Text(5, 22, tooPoor ? "SHORT" : "TOTAL", tooPoor ? amber.Bad : amber.Ink);
+            c.Text(5, 22, "TOTAL", tooPoor ? amber.Bad : amber.Ink);
             c.Right(c.W - 5, amount.Length > 4 ? 19 : 16, amount, tooPoor ? amber.Bad : amber.Pale, amount.Length > 4 ? 2 : 3);
             c.Box(5, 42, c.W - 10, 1, amber.Mid);
             c.Text(5, 48, "CREW CASH", amber.Ink);
@@ -98,7 +98,7 @@ namespace MineYourBusiness.Economy
         private void PaintSpeech(string line)
         {
             const float pixel = .0095f;
-            var rows = Wrap(line, 26);
+            var rows = Wrap(line, 28);
             int longest = 0;
             foreach (string row in rows) longest = Mathf.Max(longest, TermCanvas.Wide(row));
             speech.Resize(longest + 14, rows.Count * 10 + 9);
@@ -249,7 +249,7 @@ namespace MineYourBusiness.Economy
                 Line.Thanks => "Thanks. No refunds.",
                 Line.TooPoor => "Not enough cash.\nBack to the mine.",
                 Line.Thief => "Hey! Pay first!",
-                _ => "Grab something off the shelf and put it on the counter."
+                _ => "Grab something off the shelf\nand put it on the counter."
             });
             speechUntil = Time.time + 3.5f;
         }

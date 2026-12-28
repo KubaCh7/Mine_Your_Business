@@ -99,7 +99,7 @@ namespace MineYourBusiness.Core.EditorTools
                     // off their plates to the right. A small shift evens that out.
                     float shift = item == 1 || item == 6 ? -.03f : 0;
                     shelfSpots[row * 6 + i] = Child(shelf, "Spot", new Vector3(x + shift, top, edge + Radius(item) + .01f));
-                    tags[row * 6 + i] = Plate(shelf, "Price", new Vector3(x, top - .085f, -.214f), .416f, 72, 28);
+                    tags[row * 6 + i] = Plate(shelf, "Price", new Vector3(x, top - .085f, -.214f), .416f, 80, 31);
                     // Not solid: a collider here would block the aim at the goods behind it.
                     if (i > 0) Cube(shelf, "Divider", new Vector3(x - step / 2, top + .035f, 0), new Vector3(.014f, .07f, .4f), iceFrame, false);
                 }

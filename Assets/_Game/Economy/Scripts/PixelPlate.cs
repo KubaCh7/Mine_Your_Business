@@ -12,7 +12,10 @@ namespace MineYourBusiness.Economy
         [SerializeField] private string sign = "";
         [SerializeField] private int signSize = 2;
 
+        // Every pixel becomes a square of this size in the picture the player sees.
+        private const int Dot = 4;
         private TermCanvas canvas;
+        private Texture2D picture;
         private Material material;
 
         public TermCanvas C => canvas ??= new TermCanvas(name, width, height);
@@ -40,13 +43,30 @@ namespace MineYourBusiness.Economy
         public void Show()
         {
             C.Send();
+            int w = C.W * Dot, h = C.H * Dot;
+            if (!picture || picture.width != w || picture.height != h)
+            {
+                if (picture) Destroy(picture);
+                // The canvas has no smaller copies of itself, so from afar its letters would fall apart.
+                // This one has them, and close up the squares are large enough to keep sharp edges.
+                picture = new Texture2D(w, h, TextureFormat.RGBA32, true)
+                    { name = name, filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, anisoLevel = 8 };
+            }
+            var from = C.tex.GetPixels32();
+            var to = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    to[x + y * w] = from[x / Dot + y / Dot * C.W];
+            picture.SetPixels32(to);
+            picture.Apply(true);
             if (!material) material = GetComponent<MeshRenderer>().material;
-            material.mainTexture = C.tex;
+            material.mainTexture = picture;
         }
 
         private void OnDestroy()
         {
             canvas?.Free();
+            if (picture) Destroy(picture);
             if (material) Destroy(material);
         }
     }
