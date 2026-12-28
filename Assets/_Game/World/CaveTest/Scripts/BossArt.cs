@@ -8,7 +8,7 @@ namespace CaveTest
         static Color32 C(int h, float k = 1) { return new Color32((byte)((h >> 16 & 255) * k), (byte)((h >> 8 & 255) * k), (byte)((h & 255) * k), 255); }
         static readonly Color32 Off = C(0), White = C(0xF2F4F8), Grey = C(0x8C939C), Dim = C(0x3C4147), Gold = C(0xF0B450), GoldD = C(0x7A5420), Red = C(0xFF4A34);
         /// Czy obraz sie rusza (inaczej wystarczy narysowac go raz)
-        public static bool Live(string n) { return n == "wall" || n == "tray"; }
+        public static bool Live(string n) { return n == "wall" || n == "tray" || n == "pipe"; }
 
         public static void Draw(Canvas c, string n, float t)
         {
@@ -17,7 +17,8 @@ namespace CaveTest
             {
                 case "mark": c.Mid(12, "STAND", White, 2); c.Mid(30, "HERE", White, 2); break;
                 case "boots": c.Frame(0, 0, c.W, c.H, Dim); c.Mid(8, "WIPE YOUR", White); c.Mid(18, "BOOTS", White, 2); c.Mid(37, "MANAGEMENT", Grey); break;
-                case "tray": c.Frame(0, 0, c.W, c.H, Dim); c.Text(8, 8, "ORE INTAKE", Grey); c.Text(8, 22, "CLOSED", Red, 2); c.Text(c.W - 8 - Canvas.Wide("WAIT"), 8, "WAIT", blink ? White : Dim); for (int i = 0; i < 3; i++) c.Box(c.W - 26 + i * 7, 26, 4, 4, (int)(t * 2) % 3 == i ? White : Dim); break;
+                case "tray": Tray(c, t, blink); break;
+                case "pipe": Pipe(c, blink); break;
                 case "duck": Label(c, "THE DUCK", "PRICELESS"); break;
                 case "pick": Label(c, "OLD PICKAXE", "OWNER: RETIRED"); break;
                 case "bonus": Label(c, "YOUR BONUS", "COMING SOON"); break;
@@ -26,6 +27,22 @@ namespace CaveTest
                 case "rent": Label(c, "YOUR SHARE", "$0.01"); break;
                 case "wall": Wall(c, t, blink); break;
             }
+        }
+        // ---------- norma: szuflada na urobek i rura z gotowka ----------
+        static void Tray(Canvas c, float t, bool blink)
+        {
+            var q = MineYourBusiness.Core.GameServices.Quota; c.Frame(0, 0, c.W, c.H, Dim); c.Text(8, 6, "ORE INTAKE", Grey);
+            if (q != null && q.Open)
+            {
+                string sum = "$" + q.Earned, goal = "OF $" + q.Target; bool full = q.Earned >= q.Target; c.Text(8, 17, sum, full ? Gold : White, 2); c.Text(c.W - 8 - Canvas.Wide(goal), 24, goal, Grey);
+                c.Frame(8, 35, c.W - 16, 7, Dim); c.Box(10, 37, (int)((c.W - 20) * Mathf.Clamp01(q.Earned / (float)Mathf.Max(1, q.Target))), 3, full ? Gold : White); string say = full ? "[E] PAY" : "DROP IT IN"; c.Text(c.W - 8 - Canvas.Wide(say), 6, say, blink ? full ? Gold : White : Dim); return;
+            }
+            if (q != null && q.Paid) { c.Text(8, 20, "PAID", Gold, 2); c.Text(8, 37, "NEXT $" + q.Target, Grey); return; }
+            c.Text(8, 20, "CLOSED", Red, 2); string wait = q == null ? "WAIT" : q.DaysLeft == 1 ? "1 DAY" : q.DaysLeft + " DAYS"; c.Text(c.W - 8 - Canvas.Wide(wait), 6, wait, blink ? White : Dim); for (int i = 0; i < 3; i++) c.Box(c.W - 26 + i * 7, 26, 4, 4, (int)(t * 2) % 3 == i ? White : Dim);
+        }
+        static void Pipe(Canvas c, bool blink)
+        {
+            var q = MineYourBusiness.Core.GameServices.Quota; int change = q != null ? q.Change : 0; c.Frame(0, 0, c.W, c.H, Dim); c.Mid(6, "YOUR CHANGE", Grey); c.Mid(17, "$" + change, change > 0 ? Gold : Dim, 2); c.Mid(36, change > 0 ? "MIND YOUR HEAD" : "COMES OUT HERE", change > 0 && blink ? White : Grey);
         }
         static void Label(Canvas c, string a, string b) { c.Mid(6, a, White); c.Mid(19, b, Gold); }
 

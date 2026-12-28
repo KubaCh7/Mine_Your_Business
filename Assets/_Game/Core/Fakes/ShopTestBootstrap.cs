@@ -81,15 +81,15 @@ namespace MineYourBusiness.Core.Fakes
                 return;
             }
             if (!manager.IsServer || !playing) return;
-            if (keys.digit1Key.wasPressedThisFrame) StartRaid();
-            if (keys.digit2Key.wasPressedThisFrame) EndRaid();
-            if (keys.digit3Key.wasPressedThisFrame) Local.ServerKill(DeathCause.Other);
-            if (keys.digit4Key.wasPressedThisFrame) Deliver(20);
+            if (keys.digit7Key.wasPressedThisFrame) StartRaid();
+            if (keys.digit8Key.wasPressedThisFrame) EndRaid();
+            if (keys.digit9Key.wasPressedThisFrame) Local.ServerKill(DeathCause.Other);
+            if (keys.digit0Key.wasPressedThisFrame) Deliver(20);
         }
 
         private IPlayer Local => manager.LocalClient.PlayerObject.GetComponent<IPlayer>();
         private DayInfo Info => new() { DayNumber = day, DayInQuota = DayInQuota, IsQuotaDay = DayInQuota == 3 };
-        private static void Deliver(int value) => GameEvents.RaiseOreDelivered(new OreDeliveredInfo { OreTypeId = 1, Value = value });
+        private void Deliver(int value) => shop.ServerEarn(value);
 
         private void StartRaid()
         {
@@ -125,7 +125,7 @@ namespace MineYourBusiness.Core.Fakes
             string text = !manager || !manager.IsListening
                 ? "SHOP AND STORAGE   (test)\n[H] Host      [C] Client, second window"
                 : "Phase: " + (Phase == DayPhase.Expedition ? "raid" : "lobby") + (manager.IsServer
-                    ? "\n[1] Start raid   [2] Return from raid\n[3] Die (press 2 or 1 to come back)   [4] +$20" : "");
+                    ? "\n[7] Start raid   [8] Return from raid\n[9] Die (press 8 or 7 to come back)   [0] +$20" : "");
             GUI.Box(new Rect(Screen.width - 352, 14, 338, 66), text);
         }
 
@@ -143,6 +143,7 @@ namespace MineYourBusiness.Core.Fakes
             var rack = FindFirstObjectByType<StorageRack>();
             var checkout = shop.GetComponentInChildren<CheckoutSpot>();
             int cash = shop.Cash;
+            player.GetComponent<PlayerInteractor>().GripLocked = true;   // no mouse button is held in this test
 
             // Unpaid goods cannot be used and return to the shelf when their thief walks away.
             var beer = Unpaid(2);
@@ -232,7 +233,7 @@ namespace MineYourBusiness.Core.Fakes
             yield return Aim(player, point, "InteractRpc", item);
         }
 
-        // Stands in front of the point (local -Z side) and sends the same request as the E key.
+        // Stands in front of the point (local -Z side) and sends the same request as the key would.
         private IEnumerator Aim(NetworkObject player, Vector3 point, string rpc, NetworkBehaviour target)
         {
             var stand = new Vector3(point.x, .05f, point.z - 1.25f);

@@ -221,12 +221,13 @@ namespace MineYourBusiness.Core
             Write("FILMORE " + ((Unity.Netcode.NetworkBehaviour)ore).NetworkObjectId);
             Mark("film_dug");
             yield return Gaze(() => thing.transform.position, () => Marked("host", "film_carry"), 12f);
+            Self.GetComponent<PlayerInteractor>().GripLocked = true;
             for (int i = 0; i < 6 && !ore.IsCarried; i++)
             {
                 if (i == 3 && Beside(thing.transform.position, out var place)) GameServices.LocalBody.Teleport(place, 0f);
                 LookAt(thing.transform.position);
                 yield return Wait(.3f);
-                yield return Tap(Key.E);
+                yield return RightClick();
                 yield return Wait(.6f);
             }
             Check(ore.IsCarried, "film: the client carries the ore");
@@ -253,13 +254,13 @@ namespace MineYourBusiness.Core
             yield return WalkTo(AtShop(-3.4f, -2.9f));
             var spot = AtShop(-3.9f, -1.6f) + Vector3.up * .4f;
             yield return Gaze(() => spot, () => false, 1f);
-            yield return Tap(Key.E);
-            yield return Wait(.7f);
+            yield return LetGo(.7f);
             Check(!ore.IsCarried, "film: the ore lies in the lobby");
             Mark("film_down");
             yield return Gaze(() => thing.transform.position, () => Marked("host", "film_beer"), 15f);
             var shelf = Parse(Read("host", "SHELF"));
             Stand(shelf + Vector3.back * 1.1f, shelf);
+            Self.GetComponent<PlayerInteractor>().GripLocked = true;
             Mark("film_at_shelf");
             yield return Until(() => Hands(Self).HasDrink, 5f, "film: a beer in the hand");
             Stand(AtShop(-.8f, -4.4f), AtShop(-2.4f, -5.7f));

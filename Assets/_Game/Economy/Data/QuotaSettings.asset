@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 566c0e51b6a34c642a84e996874dbc04, type: 3}
+  m_Name: QuotaSettings
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Economy.QuotaSettings
+  targets: e8030000b80b00007017000010270000
+  growth: 1.5
+  stack: 500
+  secondsPerStack: 0.6
+  reach: 6

@@ -308,7 +308,7 @@ Puste obiekty o dokładnie takich nazwach. Kuba podpina je w `Main`.
 - Kto nie zdąży na pociąg, ginie (`LeftBehind`) i wraca następnego dnia.
 - Gdy wszyscy zginą, dzień kończy się od razu.
 - Pociąg nie odjeżdża wcześniej niż po 10 minutach.
-- Po wyrobieniu normy `Earned` wraca do 0, nadwyżka przepada.
+- Po wyrobieniu normy `Earned` wraca do 0, a nadwyżka wraca do ekipy jako gotówka z rury (sekcja „Kłota").
 
 ## Etap 1 integracji: gracz w świecie budowanym w kodzie
 
@@ -540,3 +540,25 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **Dwa okna na jednym komputerze** mają wspólny zapis wyglądu. Do testów: `-look 0` do `-look 3`.
 - **Testy.** `-netsmoke host|client -model` ustawia obu graczy do zdjęć: zamach, chód, schody, ruda, piwo, upadek, śmierć, winda, pociąg, jaskinia (`NetSmokeModel.cs`). `-model -ores -film <folder>` nagrywa jeden dzień pracy (`NetSmokeModelFilm.cs`).
 - **Zmiany w plikach Gabulozy:** `Miner.cs` (`MinerLook.Changed`, `Default`, `Try`, parametr `cave` w `Create`, `MinerBody.Heads`), `MinerPose.cs` (tablica `arm`), `CrewLamps.cs` (lampa zaczyna się przed kaskiem). Scena solo wygląda jak przedtem.
+
+## Ręka, rzut i sloty
+
+- **Trzymanie.** Rzecz jest w ręce tak długo, jak gracz trzyma prawy przycisk (`Grab`). Po puszczeniu `PlayerInteractor` prosi hosta o upuszczenie i ponawia prośbę co 0,25 s, dopóki rzecz jest w ręce. Nad ladą i regałem puszczenie oddaje towar. Nieopłacony towar wraca na półkę.
+- **Rzut.** Q (`Throw`) ładuje rzut do 1,2 s, siła 0-1 idzie do hosta. Ruda: 3-13 m/s podzielone przez √(1 + kg/9), więc 30 kg leci wolniej niż połowa prędkości lekkiej. Dużego kryształu nie da się rzucić.
+- **Sloty.** Trzy na gracza, trzyma je host w `PlayerCarry` (kilof w pierwszym). Rzecz w ręce i 1/2/3 przypisuje ją do slotu, bez niczego w ręce 1/2/3 wyjmuje narzędzie. Rudy i nieopłacony towar nie wchodzą. Kilofa na razie nie da się odłożyć ani zgubić.
+- **`IGoods.IsCarried` jest prawdą także dla rzeczy schowanej w slocie.** `PlayerCarry.Loose` = coś trzymane przyciskiem, `Occupied` = cokolwiek poza kilofem widać w ręce, `PickaxeOut` = kilof w ręce.
+- **Śmierć i wyjście z gry** opróżniają wszystkie sloty poza kilofem. Przewrócenie przez potwora otwiera tylko rękę.
+- Test na dwa okna: `-netsmoke host|client -hands`. Testy bez myszy ustawiają `PlayerInteractor.GripLocked`.
+
+## Kłota (norma)
+
+- **Zasady.** 1 dzień = 1 wyjazd, spłata po trzecim. Kolejne kwoty: 1000, 3000, 6000, 10 000 $, potem +50 % (`Economy/Data/QuotaSettings.asset`).
+- **`QuotaManager`** (Economy) siedzi na prefabie `DayManager`. Dodaje go Mine Your Business > Build Main scene. Liczy host, wszyscy czytają przez `GameServices.Quota` (`IQuotaState`).
+- **`Stash`** to suma `ICargo.Value` rud w lobby (też niesionych). **`Earned`** to rudy już oddane. Ekran na placu (`QuotaBoard.cs`) pokazuje ich sumę.
+- **Szuflada u szefa** (`IWorldService.Intake`, `InIntake`) bierze upuszczone rudy tylko po trzecim wyjeździe (`Open`). Każda wywołuje `OreDelivered`. E przy szufladzie woła `Settle()`, a host sprawdza kwotę i odległość gracza.
+- **Reszta** wypada z rury (`GetCashPipe`) na windę, gdy platforma stoi na dole: stosy po 500 $ i jeden mniejszy.
+- **Stos gotówki** to `OreItem` z `ICash.Amount` > 0. Nosi się go i rzuca jak rudę, ale `ICargo.Value` = 0 i nic go nie niszczy.
+- **Sklep.** `OreDelivered` nie dodaje już kasy. Stos puszczony nad ladą albo kasjerem (`ICashReceiver`) i stos rzucony na ladę zwiększają kasę ekipy (`Shop.ServerEarn`). Fizyczna reszta u kasjera będzie później.
+- **Koniec gry.** Zamówienie pociągu bez spłaty wywołuje `RunFailed`. Nowa gra usuwa z lobby rudy i gotówkę.
+- Miejsce ekranu: `LobbyPlaces.QuotaBoard` w `Lobby.cs`.
+- Test na dwa okna: `-netsmoke host|client -quota`. W innych testach spłata jest wyłączona (`QuotaManager.Off`, argument `-noquota`).

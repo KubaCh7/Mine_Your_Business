@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Threading.Tasks;
+using MineYourBusiness.Economy;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using UnityEngine;
@@ -70,6 +71,8 @@ namespace MineYourBusiness.Core
             }
             if (dayManager && dayManager.TryGetComponent<CaveMonster>(out var cave)) Register(cave.Prefab);
             if (dayManager && dayManager.TryGetComponent<CaveOres>(out var ores)) Register(ores.Prefab);
+            if (dayManager && dayManager.TryGetComponent<QuotaManager>(out var quota) && quota.CashPrefab)
+                Register(quota.CashPrefab.GetComponent<NetworkObject>());
             manager.ConnectionApprovalCallback = Approve;
             manager.OnClientConnectedCallback += ClientConnected;
             manager.OnClientDisconnectCallback += ClientDisconnected;

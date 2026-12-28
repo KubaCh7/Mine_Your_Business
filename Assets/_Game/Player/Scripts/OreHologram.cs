@@ -81,7 +81,8 @@ namespace MineYourBusiness.Player
 
         private void Fill()
         {
-            int value = target.Value;
+            int cash = target.Cash;
+            int value = cash > 0 ? cash : target.Value;
             bool buried = target is OreDeposit;
             if (buried == shownBuried && value == shownValue && target.OreTypeId == shownType && target.WeightKg == shownKg) return;
             if (buried != shownBuried || target.OreTypeId != shownType || target.WeightKg != shownKg) typed = 0f;
@@ -89,6 +90,11 @@ namespace MineYourBusiness.Player
             shownBuried = buried;
             shownType = target.OreTypeId;
             shownKg = target.WeightKg;
+            if (cash > 0)
+            {
+                text.text = "$" + cash + "\n<size=70%>CASH</size>";
+                return;
+            }
             var type = OreCatalog.Main.Get(shownType);
             // The weight would give the value away, so a buried ore hides both.
             text.text = buried ? TitleOf(type) : TitleOf(type) + "\n" + shownKg.ToString("0.0", CultureInfo.InvariantCulture) + " KG  $" + value +

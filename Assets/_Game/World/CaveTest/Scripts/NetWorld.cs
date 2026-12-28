@@ -51,6 +51,12 @@ namespace CaveTest
             return Lobby.Place(name, out position, out yaw, out size, out front);
         }
 
+        /// The ore intake and the cash pipe: numbers of the boss's room (BossPlan), lifted into the lobby
+        static readonly Vector3 Below = new Vector3(0, BossRoom.Floor, 0);
+        public Vector3 Intake { get { return Below + BossPlan.Tray; } }
+        public bool InIntake(Vector3 position) { return Ready && !game.world && BossPlan.Takes(position - Below); }
+        public void GetCashPipe(out Vector3 mouth, out Vector3 velocity) { mouth = Below + BossPlan.Mouth; velocity = BossPlan.Blow; }
+
         static readonly RaycastHit[] rays = new RaycastHit[64];
 
         public float RockBetween(Vector3 from, Vector3 to)

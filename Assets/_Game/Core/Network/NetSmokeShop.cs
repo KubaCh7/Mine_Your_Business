@@ -236,13 +236,24 @@ namespace MineYourBusiness.Core
             body.LookAt(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, -Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg);
         }
 
-        // One frame of the real interactor: what it offers, and E or the mouse button when asked.
+        // One frame of the real interactor: what it offers, and E, the right button or the left button when asked.
+        // The hand stays closed without a real button, so the two windows do not need the mouse.
         private string Press(bool use, bool click = false)
         {
             Check(!GameServices.LocalBody.UseTaken, "shop: the world does not want E here");
             var interactor = Self.GetComponent<PlayerInteractor>();
-            interactor.TickOwner(true, use, click);
+            interactor.GripLocked = true;
+            interactor.TickOwner(true, new HandInput { Use = use, Grab = use, Grip = true, Click = click });
             return Part<string>(interactor, "prompt") ?? "-";
+        }
+
+        // The right button is let go for one frame.
+        private static void Drop()
+        {
+            var interactor = Self.GetComponent<PlayerInteractor>();
+            interactor.GripLocked = false;
+            interactor.TickOwner(true, default);
+            interactor.GripLocked = true;
         }
 
         private IEnumerator Take(NoiseLure goods, Transform front, string offer)
@@ -358,7 +369,7 @@ namespace MineYourBusiness.Core
             Application.targetFrameRate = rate;
         }
 
-        // Both press E on the same bottle at the same server time. One gets it, and both machines say who.
+        // Both reach for the same bottle at the same server time. One gets it, and both machines say who.
         private IEnumerator SameBottle()
         {
             var beer = OnShelf(Beer);
@@ -548,8 +559,9 @@ namespace MineYourBusiness.Core
             yield return Until(() => Stage(TrainStage.Leaving, true) && Age > 1.5f, 20f, "trip: the train is moving");
             GameServices.LocalBody.LookAt(Self.eulerAngles.y, 20f);
             yield return Wait(.4f);
-            says = Press(true);
-            Check(says.Contains("E: Drop"), "ride: the hint says \"" + says + "\"");
+            says = Press(false);
+            Drop();
+            Check(says.StartsWith("Drink"), "ride: the hint says \"" + says + "\"");
             yield return Until(() => !InHand, 3f, "ride: the client let go of its beer");
             Write("PUTDOWN " + beer.NetworkObjectId);
             yield return WatchBeer();

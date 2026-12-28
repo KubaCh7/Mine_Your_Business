@@ -27,7 +27,7 @@ namespace MineYourBusiness.Player
             return ready;
         }
 
-        private static Material Paint(Material template, Color color, float metallic, float smoothness)
+        internal static Material Paint(Material template, Color color, float metallic, float smoothness)
         {
             var material = new Material(template);
             material.SetColor("_BaseColor", color);

@@ -3,6 +3,7 @@ using System.Collections;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using MineYourBusiness.Economy;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -50,6 +51,9 @@ namespace MineYourBusiness.Core
     //     -netsmoke host|client -model [-look <0 to 3>] [-shift <seconds>]
     //         The wardrobe miner on both players, posed for pictures: see NetSmokeModel.cs. With -ores -film <folder>
     //         one working day is played for the camera: see NetSmokeModelFilm.cs.
+    //     -netsmoke host|client -quota [-shift <seconds>]
+    //         Two quotas with three trips each: see NetSmokeQuota.cs. In all other runs nobody asks for a payment.
+    //         With -film <folder> one quota is paid for the camera: see NetSmokeQuotaFilm.cs.
     //     -runtimeprefab   with any of the runs above
     //         Takes Core's own network prefab off the list this build was made with and lets ConnectionManager
     //         register it again, the way it does on a machine whose list was made before that prefab existed.
@@ -122,7 +126,10 @@ namespace MineYourBusiness.Core
             smoke.monsterRun = Array.IndexOf(args, "-monster") >= 0;
             smoke.modelRun = Array.IndexOf(args, "-model") >= 0;
             smoke.oreRun = Array.IndexOf(args, "-ores") >= 0;
+            smoke.handsRun = Array.IndexOf(args, "-hands") >= 0;
+            smoke.quotaRun = Array.IndexOf(args, "-quota") >= 0;
             if (!smoke.oreRun && role != "manual") CaveOres.Off = true;
+            if (!smoke.quotaRun && role != "manual") QuotaManager.Off = true;
             if (int.TryParse(Arg(args, "-days"), out int days)) smoke.days = days;
             smoke.shots = Arg(args, "-shots");
             if (int.TryParse(Arg(args, "-fps"), out int fps) && fps > 0)
@@ -171,6 +178,22 @@ namespace MineYourBusiness.Core
                     Devices();
                     StartFilm();
                     yield return Host ? ModelFilmHost() : ModelFilmClient();
+                    recording = false;
+                }
+                else if (quotaRun)
+                {
+                    if (film != null)
+                    {
+                        Devices();
+                        StartFilm();
+                    }
+                    if (film != null) yield return Host ? QuotaFilmHost() : QuotaFilmClient();
+                    else yield return Host ? QuotaHost() : QuotaClient();
+                    recording = false;
+                }
+                else if (handsRun)
+                {
+                    yield return Host ? HandsHost() : HandsClient();
                     recording = false;
                 }
                 else if (shopRun && film == null) yield return Host ? ShopHost() : ShopClient();
@@ -633,7 +656,9 @@ namespace MineYourBusiness.Core
                 strip.Send();
             }
             int k = Mathf.Max(1, Mathf.RoundToInt(Mathf.Min(Screen.width / 640f, Screen.height / 360f)));
-            GUI.DrawTexture(new Rect((Screen.width - strip.W * k) / 2f, Screen.height - strip.H * k, strip.W * k, strip.H * k), strip.tex);
+            // In the game the tool slots are at the bottom of the window, so the line stands above them.
+            int lift = GameServices.LocalBody is { InputLocked: false } ? 34 : 0;
+            GUI.DrawTexture(new Rect((Screen.width - strip.W * k) / 2f, Screen.height - (strip.H + lift) * k, strip.W * k, strip.H * k), strip.tex);
             if (mouse == null || Cursor.lockState == CursorLockMode.Locked || !menuShow || !Host) return;
             if (arrow == null)
             {

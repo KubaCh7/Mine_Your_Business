@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using MineYourBusiness.Economy;
 using MineYourBusiness.Player;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
@@ -31,6 +32,8 @@ namespace MineYourBusiness.Core.EditorTools
         private const string MonsterSettingsPath = CoreFolder + "/Data/CaveMonsterSettings.asset";
         private const string OreSettingsPath = CoreFolder + "/Data/CaveOreSettings.asset";
         private const string DepositPath = "Assets/_Game/Player/Prefabs/OreDeposit.prefab";
+        private const string QuotaSettingsPath = "Assets/_Game/Economy/Data/QuotaSettings.asset";
+        private const string OreItemPath = "Assets/_Game/Player/Prefabs/OreItem.prefab";
         // The monster prefab of Monsters, by the id in its .meta file: the reference holds whatever becomes of the
         // prefab's content or name.
         private const string MonsterGuid = "b1b776756dde9504dba533c29b9f4cd4";
@@ -97,6 +100,16 @@ namespace MineYourBusiness.Core.EditorTools
             return settings;
         }
 
+        // The sums the boss asks for. An existing asset is left alone.
+        private static QuotaSettings BuildQuotaSettings()
+        {
+            var settings = AssetDatabase.LoadAssetAtPath<QuotaSettings>(QuotaSettingsPath);
+            if (settings) return settings;
+            settings = ScriptableObject.CreateInstance<QuotaSettings>();
+            AssetDatabase.CreateAsset(settings, QuotaSettingsPath);
+            return settings;
+        }
+
         // The host spawns this one. An existing prefab is edited in place, so its ids and with them its network
         // prefab hash stay the same.
         private static GameObject BuildDayPrefab(DaySettings settings)
@@ -107,6 +120,9 @@ namespace MineYourBusiness.Core.EditorTools
             var oreSettings = BuildOreSettings();
             var deposit = AssetDatabase.LoadAssetAtPath<NetworkObject>(DepositPath);
             if (!deposit) Debug.LogWarning("Build Main scene: missing " + DepositPath + ", the caves hold no ore.");
+            var quotaSettings = BuildQuotaSettings();
+            var cash = AssetDatabase.LoadAssetAtPath<OreItem>(OreItemPath);
+            if (!cash) Debug.LogWarning("Build Main scene: missing " + OreItemPath + ", the pipe gives out no cash.");
             bool exists = AssetDatabase.LoadAssetAtPath<GameObject>(DayPath);
             var root = exists ? PrefabUtility.LoadPrefabContents(DayPath) : new GameObject("DayManager");
             try
@@ -135,6 +151,12 @@ namespace MineYourBusiness.Core.EditorTools
                 veins.FindProperty("prefab").objectReferenceValue = deposit;
                 veins.FindProperty("settings").objectReferenceValue = oreSettings;
                 veins.ApplyModifiedPropertiesWithoutUndo();
+                var quota = root.GetComponent<QuotaManager>();
+                if (!quota) quota = root.AddComponent<QuotaManager>();
+                var bill = new SerializedObject(quota);
+                bill.FindProperty("settings").objectReferenceValue = quotaSettings;
+                bill.FindProperty("cashPrefab").objectReferenceValue = cash;
+                bill.ApplyModifiedPropertiesWithoutUndo();
                 PrefabUtility.SaveAsPrefabAsset(root, DayPath);
             }
             finally
