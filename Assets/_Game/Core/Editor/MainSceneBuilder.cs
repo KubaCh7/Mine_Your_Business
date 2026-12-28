@@ -12,9 +12,9 @@ namespace MineYourBusiness.Core.EditorTools
 {
     // Builds what scene Main needs for network play, so nobody writes prefab or scene files by hand:
     // the NetworkManager prefab and, in the scene, the manager, the world entry point and the menu (crew terminal).
-    // Also the pieces of the working day: the DaySettings, CaveMonsterSettings and CaveOreSettings assets (kept as they are when they
-    // already exist), the DayManager prefab the host spawns with the shop and the storage rack on its list of lobby
-    // fixtures, and the PlatformRider component on the player prefab.
+    // Also the pieces of the working day: the DaySettings, CaveMonsterSettings and CaveOreSettings assets (kept as they
+    // are when they already exist), the DayManager prefab the host spawns with the shop and the storage rack on its list
+    // of lobby fixtures, and the PlatformRider component on the player prefab.
     // Safe to run again: it replaces its own objects and leaves everything else in the scene alone.
     // Menu: Mine Your Business > Build Main scene. Command line:
     // -executeMethod MineYourBusiness.Core.EditorTools.MainSceneBuilder.Build

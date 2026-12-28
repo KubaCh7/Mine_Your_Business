@@ -8,7 +8,8 @@ Tu jest wszystko, co zrobiliśmy do tej pory, w jednej grze. Ten branch jest do 
 - Dzień pracy: zamówienie pociągu, zmiana 10 minut, powrót do lobby.
 - Potwór w jaskini. Słyszy kroki i kopanie.
 - Sklep z kasjerem i regał na rzeczy ekipy w lobby.
-- Nowe rudy, bryły i napisy nad rudą oraz nowy zamach kilofem. W jaskini stoją głazy z rudami za razem około 10 000 $.
+- Rudy w jaskini. Stoją w głazach, na Rusty Vein razem za około $10 000, droższe raczej głębiej. Kilka uderzeń i ruda wypada, a nad nią widać nazwę, wagę i cenę. Póki siedzi w skale, widać tylko nazwę i rzadkość.
+- Nowy zamach kilofem.
 
 ## Jak to pobrać
 
@@ -31,22 +32,30 @@ Otwórz scenę `Assets/_Game/Scenes/Main` i wciśnij Play.
 - **Host:** wybierz HOST GAME i kliknij OPEN THE SHAFT. Gra pokaże adres, który podajesz drugiej osobie.
 - **Drugi gracz:** wybierz JOIN GAME, wpisz adres hosta i kliknij CALL THE HOST. Obaj musicie być w tej samej sieci.
 - **Dwóch graczy na jednym komputerze:** w Unity kliknij menu Mine Your Business > Build test player (Windows). Gra trafi do folderu `MYB_builds/test` obok repo. Uruchom tam dwa razy `start-okno.cmd`. Jedno okno jest hostem, w drugim zostaw adres pusty.
-- **Krótka zmiana:** `start-okno-krotka-zmiana.cmd` daje hostowi zmianę 1 minuty zamiast 10.
+- **Krótka zmiana:** `start-okno-krotka-zmiana.cmd` daje hostowi zmianę 3 minut zamiast 10.
 
 Ważne klawisze: prawy przycisk myszy (trzymaj) trzyma rzecz w ręce, puszczenie ją upuszcza, lewy przycisk kopie i pije, Q (przytrzymaj) rzuca, 1/2/3 sloty na narzędzia, E dźwignie, lada i kasjer, B bandaże, F lampa, M mapa w jaskini, Esc menu.
 
 ## Sklep
 
-1. Weź coś z półki (E) i połóż na ladzie (E).
+1. Weź coś z półki prawym przyciskiem myszy (trzymaj) i puść nad ladą.
 2. Z pustymi rękami zapłać kasjerowi (E) i zabierz swoje.
 3. Bez płacenia nie da się tego użyć. Gdy odejdziesz za daleko, towar wraca na półkę.
 4. Po powrocie z jaskini i po śmierci kupione rzeczy leżą na regale.
 
 Kasa jest wspólna, na start $60.
 
+## Rudy
+
+1. W jaskini szukaj głazów z wystającą rudą i kop (lewy przycisk myszy), aż ruda wypadnie.
+2. Złap ją prawym przyciskiem myszy (trzymaj) i zanieś do pociągu. Możesz ją trzymać albo położyć na podłodze wagonu.
+3. Nie rzucaj z wysoka: mocny upadek obniża cenę, a bardzo mocny niszczy rudę.
+4. Co zostanie w jaskini, przepada. Co przyjedzie pociągiem, leży w lobby także następnego dnia.
+
 ## Czego jeszcze nie ma
 
-- Oddawania rudy i normy, więc kasa sama nie rośnie.
+- Sprzedaży rudy i normy. Rudę można przywieźć do lobby i ona tam zostaje, ale nikt jej jeszcze nie kupuje, więc kasa nie rośnie.
+- Dużego kryształu na 2 osoby w jaskini. Jest tylko na scenie `Test_Antek`.
 - Dwóch pozostałych jaskiń w grze sieciowej.
 - Rozmowy głosowej.
 - Pływania i lin w grze sieciowej.
