@@ -1,3 +1,4 @@
+using MineYourBusiness.Core;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -55,10 +56,30 @@ namespace MineYourBusiness.Player.Fakes
         private int lastPosition;
         private float nextPoll, timeout;
         private string device, error;
-        private GUIStyle label;
+        // Three sizes of the same small panel: the hint, an error, and the open microphone with its meter.
+        private MicPage hint, alert, panel;
+        private TermScreen hintScreen, alertScreen, panelScreen;
 
-        private void Awake() => manager = GetComponent<NetworkManager>();
+        private void Awake()
+        {
+            manager = GetComponent<NetworkManager>();
+            hint = new MicPage(96, 17) { Line = "M - MICROPHONE" };
+            alert = new MicPage(152, 17);
+            panel = new MicPage(152, 40);
+            hintScreen = new TermScreen(hint, TextAnchor.LowerRight, 11);
+            alertScreen = new TermScreen(alert, TextAnchor.LowerRight, 11);
+            panelScreen = new TermScreen(panel, TextAnchor.LowerRight, 11);
+        }
+
         private void OnDisable() => Close();
+
+        private void OnDestroy()
+        {
+            hintScreen?.Free();
+            alertScreen?.Free();
+            panelScreen?.Free();
+        }
+
         private void OnApplicationFocus(bool focused) { if (!focused) Close(); }
         private void OnApplicationPause(bool paused) { if (paused) Close(); }
 
@@ -79,12 +100,12 @@ namespace MineYourBusiness.Player.Fakes
         {
             Close();
             var devices = Microphone.devices;
-            if (devices.Length == 0) { error = "No microphone • M retry"; return; }
+            if (devices.Length == 0) { error = "No microphone - M retry"; return; }
             if (System.Array.IndexOf(devices, device) < 0) device = null;
             Microphone.GetDeviceCaps(device, out int min, out int max);
             int hz = max > 0 ? Mathf.Clamp(24000, min, max) : 24000;
             ring = Microphone.Start(device, true, 1, hz);
-            if (!ring) { error = "Check microphone access • M retry"; return; }
+            if (!ring) { error = "No mic access - M retry"; return; }
             samples = new float[ring.frequency / 20 * ring.channels];
             lastPosition = 0;
             nextPoll = Time.unscaledTime + .06f;
@@ -92,6 +113,12 @@ namespace MineYourBusiness.Player.Fakes
         }
 
         private void Update()
+        {
+            Listen();
+            Show();
+        }
+
+        private void Listen()
         {
             var local = manager.IsListening ? manager.LocalClient?.PlayerObject : null;
             if (!local || !player || player.NetworkObject != local)
@@ -127,13 +154,13 @@ namespace MineYourBusiness.Player.Fakes
             int pos = Microphone.GetPosition(device);
             if (pos < 0 || pos == lastPosition)
             {
-                if (now > timeout) Close("No signal • M retry");
+                if (now > timeout) Close("No signal - M retry");
                 return;
             }
             timeout = now + 1;
             lastPosition = pos;
             int start = (pos + ring.samples - samples.Length / ring.channels) % ring.samples;
-            if (!ring.GetData(samples, start)) { Close("Read error • M retry"); return; }
+            if (!ring.GetData(samples, start)) { Close("Read error - M retry"); return; }
             player.Report(meter.Sample(Decibels(samples), now));
         }
 
@@ -145,29 +172,36 @@ namespace MineYourBusiness.Player.Fakes
             return 10 * Mathf.Log10(Mathf.Max(1e-10f, power / samples.Length - mean * mean));
         }
 
+        // Which of the three panels shows, and what it says.
+        private void Show()
+        {
+            bool on = player && player.CanReport;
+            alert.Line = error ?? "";
+            panel.Line = meter.Calibrating ? "MEASURING. STAY QUIET." : "M MUTE  -/+ GAIN " + meter.Gain + " DB";
+            panel.Second = "N " + DeviceName();
+            panel.Level = meter.Level;
+            panelScreen.Open = on && ring;
+            alertScreen.Open = on && !ring && error != null;
+            hintScreen.Open = on && !ring && error == null;
+            hintScreen.Tick();
+            alertScreen.Tick();
+            panelScreen.Tick();
+        }
+
+        // Short enough for the panel. Windows names look like "Microphone (Some Device)": the part in brackets says more.
+        private string DeviceName()
+        {
+            string name = device ?? "Default microphone";
+            int open = name.IndexOf('('), close = name.LastIndexOf(')');
+            if (name.Length > 21 && open >= 0 && close > open + 1) name = name.Substring(open + 1, close - open - 1);
+            return name.Length > 21 ? name.Substring(0, 21) : name;
+        }
+
         private void OnGUI()
         {
-            if (!player || !player.CanReport || Event.current.type != EventType.Repaint) return;
-            label ??= new GUIStyle(GUI.skin.label) { fontSize = 12, fontStyle = FontStyle.Bold,
-                clipping = TextClipping.Clip };
-            Color old = GUI.color;
-            float w = Mathf.Min(Screen.width - 44, ring || error != null ? 302 : 206);
-            float x = Screen.width - w - 22, y = Screen.height - (ring ? 97 : 55);
-            GUI.color = new Color(.035f, .06f, .09f, .88f);
-            GUI.DrawTexture(new Rect(x, y, w, ring ? 76 : 34), Texture2D.whiteTexture);
-            GUI.color = Color.white;
-            string title = !ring ? error ?? "[M]  Turn on microphone" : meter.Calibrating ?
-                "Measuring background • stay quiet" : "[M]  Mute     [−/+]  Sensitivity " + meter.Gain + " dB";
-            GUI.Label(new Rect(x + 10, y + 6, w - 20, 22), title, label);
-            if (ring)
-            {
-                GUI.Label(new Rect(x + 10, y + 28, w - 20, 22), "[N]  " + (device ?? "Default microphone"), label);
-                GUI.color = new Color(.21f, .25f, .28f);
-                GUI.DrawTexture(new Rect(x + 12, y + 56, w - 24, 7), Texture2D.whiteTexture);
-                GUI.color = Color.Lerp(new Color(.26f,.89f,.75f), new Color(1,.27f,.13f), meter.Level);
-                GUI.DrawTexture(new Rect(x + 12, y + 56, (w - 24) * meter.Level, 7), Texture2D.whiteTexture);
-            }
-            GUI.color = old;
+            hintScreen.Draw();
+            alertScreen.Draw();
+            panelScreen.Draw();
         }
     }
 }

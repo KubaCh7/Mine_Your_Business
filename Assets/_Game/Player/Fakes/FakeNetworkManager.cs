@@ -20,6 +20,8 @@ namespace MineYourBusiness.Player.Fakes
         private SoundVariation strikes, blocks, breaks;
         private NetworkManager manager;
         private readonly FakeMiningTimer miningTimer = new();
+        private ArenaPage page;
+        private TermScreen menu;
 
         // Test_Antek only. The shared game's audio system listens to the same event.
         private void OnEnable()
@@ -81,6 +83,8 @@ namespace MineYourBusiness.Player.Fakes
         private void Start()
         {
             manager = GetComponent<NetworkManager>();
+            page = new ArenaPage { Host = () => Begin(true), Join = () => Begin(false), Cancel = () => manager.Shutdown() };
+            menu = new TermScreen(page);
             gameObject.AddComponent<FakeMicrophone>();
             BuildMugTable();
             BuildAidCase();
@@ -317,6 +321,12 @@ namespace MineYourBusiness.Player.Fakes
             UpdateTestRespawn();
             bool playing = manager.IsListening && manager.LocalClient?.PlayerObject != null;
             if (previewCamera && previewCamera.enabled == playing) previewCamera.enabled = !playing;
+            // The start page takes W, S, E and the mouse; H and C below still start at once.
+            page.Waiting = !playing && (waiting || manager.IsListening);
+            page.Error = error;
+            menu.Open = !playing;
+            menu.Tick();
+            if (!playing) miningTimer.Hide();
             if (playing)
             {
                 waiting = false;
@@ -329,6 +339,7 @@ namespace MineYourBusiness.Player.Fakes
                         Position = caller.Body.position + Vector3.up * 1.45f, SourceClientId = caller.ClientId });
                 if (manager.LocalClient.PlayerObject.TryGetComponent<PlayerHealth>(out var player))
                     miningTimer.Tick(manager.ServerTime.Time, player.TestMiningSeconds);
+                else miningTimer.Hide();
             }
             if (manager.IsListening || manager.ShutdownInProgress) return;
             waiting = false;
@@ -348,33 +359,9 @@ namespace MineYourBusiness.Player.Fakes
 
         private void OnGUI()
         {
-            if (!manager) return;
-            if (manager.IsListening && manager.LocalClient?.PlayerObject != null)
-            {
-                miningTimer.Draw();
-                return;
-            }
-            float w = Mathf.Min(460, Screen.width - 20);
-            GUILayout.BeginArea(new Rect((Screen.width-w)/2, Screen.height*.5f-140, w, 284), GUI.skin.window);
-            GUILayout.Label("TEST ARENA  /  ACOUSTICS", new GUIStyle(GUI.skin.label)
-                { fontSize = 17, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter });
-            if (waiting || manager.IsListening)
-            {
-                GUILayout.Label("Connecting to the local host...");
-                if (GUILayout.Button("Cancel")) manager.Shutdown();
-            }
-            else
-            {
-                GUILayout.Space(6);
-                if (GUILayout.Button("Host   [H]     •     Play alone or start a session", GUILayout.Height(34))) Begin(true);
-                if (GUILayout.Button("Client   [C]     •     Join from a second window", GUILayout.Height(32))) Begin(false);
-                GUILayout.Label(error ?? "WASD   •   Shift  run   •   Ctrl  crouch   •   Space  jump");
-                GUILayout.Label("LMB  •  mine or hold     E  •  pick up / drop ore");
-                GUILayout.Label("M  •  monster microphone    N  •  switch microphone");
-                GUILayout.Label("J  •  noise on both platforms in turn (host)");
-                GUILayout.Label("K  •  simulate a voice at the player (host)");
-            }
-            GUILayout.EndArea();
+            if (!manager || menu == null) return;
+            miningTimer.Draw();
+            menu.Draw();
         }
 
         private void OnDestroy()
@@ -384,6 +371,7 @@ namespace MineYourBusiness.Player.Fakes
             Destroy(enamel);
             Destroy(marking);
             miningTimer.Dispose();
+            menu?.Free();
             if (!manager) return;
             manager.OnClientDisconnectCallback -= Disconnected;
             manager.OnServerStarted -= SpawnTestObjects;
