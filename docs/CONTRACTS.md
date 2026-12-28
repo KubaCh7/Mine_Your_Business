@@ -326,3 +326,113 @@ Nowe pola w `GameServices`: `LocalBody` (ze zdarzeniem `LocalBodyChanged`, któr
 Kolejność: host akceptuje gracza i stawia go w `GetLobbySpawn(slot)`. Gdy obiekt gracza pojawi się u właściciela, `PlayerMovement` ustawia `LocalBody`, a `NetWorld` od razu buduje lobby wokół niego. Po wyjściu albo utracie połączenia `LocalBody` wraca do `null` i lobby znika.
 
 Wygląd menu i ekranów: nowe menu i panele rysuje się wspólnym zestawem terminala z `Assets/_Game/Core/Terminal` (styl komputera windy). Opis i przykład są w `docs/UI_STYLE.md`.
+
+## Etap 2 integracji: pociąg, dzień i winda w sieci
+
+Lobby i jaskinia powstają w tych samych współrzędnych i na jednym komputerze istnieje tylko jedno z nich. Dlatego cała ekipa jeździ razem, także martwi (oglądają żywych), a host trzyma jeden wspólny rozkład jazdy.
+
+`DayManager` (Core, prefab `Core/Prefabs/DayManager.prefab`) nie stoi w scenie. Host tworzy go zaraz po starcie z prefabu wpisanego w `ConnectionManager`. Wpisuje się do `GameServices.Day`, `GameServices.Train` i `GameServices.Lift`. Liczby dnia są w `Core/Data/DaySettings.asset`: zmiana 600 s, 3 dni na normę, 15 s czekania na pociąg, 10 s na wsiadanie, 30 s czekania na wolniejsze komputery, ostrzeżenia 60 s i 10 s przed odjazdem, lista otwartych jaskiń. Do testów host może dostać krótszą zmianę z linii poleceń: `-shift 60`.
+
+### Przebieg dnia w kodzie
+
+1. **Lobby.** Ktoś zamawia pociąg na terminalu przy peronie (`ITrain.Order`, zamówienie idzie do hosta). Sprzedaje się tylko Rusty Vein, pozostałe dwie jaskinie terminal pokazuje jako zamknięte. Pierwsze zamówienie gry zgłasza `RunStarted`.
+2. Pociąg przyjeżdża po 15 s, drzwi są otwarte 10 s. Kto nie wsiadł, tego jego własny komputer wciąga do wagonu (jak w grze solo). Od zamknięcia drzwi do powrotu nikt nie dołączy do gry: host odmawia z powodem „Shift in progress”, a menu to pokazuje.
+3. W tunelu każdy komputer buduje tę samą jaskinię (typ i seed od hosta) i zgłasza gotowość z sumą kontrolną układu. Host czeka na wszystkich najwyżej 30 s. Komputer, który nie zdążył albo ma inną sumę, jest opisany w logu hosta i dostaje napis na ekranie, a gra jedzie dalej.
+4. **Expedition.** Pociąg staje w jaskini, host zgłasza `DayStarted` i rusza zegar zmiany. Dźwignia w pociągu nie działa w grze sieciowej, tylko mówi, kiedy odjazd. 60 s i 10 s przed odjazdem każdy dostaje napis i `LocalSounds.Play(TrainHorn)`, tak samo przy każdym zamknięciu drzwi.
+5. Po czasie drzwi się zamykają. Kto nie stoi w wagonie, ginie (`ServerKill(DeathCause.LeftBehind)`). Gdy nikt nie żyje, zmiana kończy się od razu i pusty pociąg wraca.
+6. **Settlement.** Pociąg stoi w lobby. Następne zamówienie zgłasza `DayEnded`, wskrzesza martwych na ich miejscach w lobby (`ServerRevive`) i zaczyna kolejny dzień. Jedna wyprawa to jeden dzień normy, po trzecim dniu licznik `DayInQuota` wraca do 1.
+7. `RunFailed` (zgłasza Economy, na razie nikt) przełącza fazę na `GameOver`. Następne zamówienie zeruje dni, zgłasza `RunStarted` i zaczyna nową grę.
+
+Odstępstwo od „martwi wracają następnego dnia”: jeżeli po powrocie do lobby nikt nie żyje, host wskrzesza wszystkich od razu, bo inaczej nie miałby kto zamówić następnego pociągu.
+
+### Nowe typy w `Core/Contracts`
+
+```csharp
+// Etapy jednego kursu pociągu, po kolei.
+public enum TrainStage : byte { Away, Coming, Boarding, Closing, Leaving, Loading, Arriving, Waiting }
+
+// Pociąg widziany przez każdy komputer. Implementuje DayManager, zmienia go tylko host.
+public interface ITrain
+{
+    TrainStage Stage { get; }
+    bool ToCave { get; }          // kierunek kursu: true = z lobby do jaskini
+    double StageStart { get; }    // czas serwera, w którym zaczął się etap
+    double Now { get; }           // czas serwera na tym komputerze
+    int CaveType { get; }
+    int Seed { get; }
+    float WaitSeconds { get; }
+    float BoardSeconds { get; }
+    bool CanOrder(int caveType);
+    void Order(int caveType);         // z dowolnego komputera, decyduje host
+    void WorldReady(int checksum);    // ten komputer zbudował miejsce, do którego jedzie pociąg
+}
+
+// Platforma windy widziana przez każdy komputer. Poziomy w metrach od placu: 0 = plac, ujemne = niżej.
+public interface ILift
+{
+    float From { get; }
+    float Goal { get; }
+    double Start { get; }
+    double Now { get; }
+    void Send(float goal);        // prośba gracza, z dowolnego komputera
+    void Force(float goal);       // tylko host: reguły świata, także zawraca jadącą platformę
+}
+
+// Ruchome podłogi (pociąg, platforma windy). Świat rejestruje tu swoje kopie i mówi, na której stoi lokalny gracz.
+public static class Platforms
+{
+    public const int None = 0, Train = 1, Lift = 2;
+    public static int Riding { get; set; }
+    public static Transform Get(int id);
+    public static void Set(int id, Transform floor);
+    public static int Find(Transform floor);
+}
+
+// Wolne miejsce na podłodze jaskini, na rudę i inne rzeczy stawiane przez hosta.
+public struct CaveSpot
+{
+    public Vector3 Position;
+    public Vector3 Normal;
+    public int Room;
+    public float Distance;        // metry marszu od przystanku pociągu
+}
+
+public static class LobbyPlaces
+{
+    public const string Shop = "Shop";                  // 6,3 x 1,9 m, wysokość 2,9 m, wolna podłoga przed stroną -Z
+    public const string StorageRack = "StorageRack";    // 3,46 x 0,45 m, wysokość 2,29 m
+}
+```
+
+`IWorldService` urósł o:
+
+```csharp
+bool CaveReady { get; }                       // jaskinia stoi na tym komputerze i da się po niej chodzić
+float TrainSeconds(TrainStage stage);         // ile trwa Closing, Leaving albo Arriving na torze, na którym stoi pociąg
+float LiftLevel { get; }                      // poziom platformy windy na tym komputerze
+bool InTrain(Vector3 position);               // czy punkt leży w środku wagonów
+bool GetLobbyPlace(string name, out Vector3 position, out float yaw);   // środek podstawy i kierunek, nazwy z LobbyPlaces
+IReadOnlyList<CaveSpot> CaveSpots { get; }    // wszystkie wolne miejsca jaskini, od najbliższego; pusta lista poza jaskinią
+int PickCaveSpots(float nearest, float farthest, int count, float spacing, List<CaveSpot> into);
+```
+
+`ILocalBody` dostał `void Hurt(int amount, bool canKill)`: świat zranił lokalnego gracza (otchłań, pociąg), właściciel prosi hosta o odjęcie zdrowia. Z `canKill = false` zawsze zostaje trochę zdrowia.
+
+W `GameServices` doszły pola `Train` i `Lift`. Oba są `null`, dopóki `DayManager` nie pojawi się na danym komputerze.
+
+| Typ | Implementuje | Używa |
+|---|---|---|
+| `ITrain`, `ILift` | `DayManager` (Core) | `CaveTest.Train`, `CaveTest.Lift`, `CaveTest.Game` (World): grają pociąg i windę z tego stanu, zamawiają kurs, zgłaszają gotowość. |
+| `Platforms` | wpisuje World (pociąg, platforma windy) | `PlatformRider` i `CargoKeeper` (Core). |
+| nowe metody `IWorldService` | `NetWorld` (World) | `DayManager`, `CargoKeeper`, `LobbyFixtures` (Core), a miejsca i punkty jaskini także Economy i Player. |
+
+### Dla osób od rudy, sklepu i potworów
+
+- **Gdzie stawiać rudę.** Host pyta w `DayStarted`: `GameServices.World.PickCaveSpots(od, do, ile, odstęp, lista)`. Punkty leżą w komorach, do których da się dojść pieszo od pociągu (bez lin, drabin, zamkniętych przejść i nurkowania), na płaskiej wolnej podłodze. Ten sam typ jaskini i seed dają tę samą listę. `Distance` to metry marszu od przystanku, więc „głębiej = cenniej” wystarczy oprzeć o ten pas odległości.
+- **Sklep i regał.** `GetLobbyPlace(LobbyPlaces.Shop, ...)` i `GetLobbyPlace(LobbyPlaces.StorageRack, ...)` dają środek podstawy na podłodze i kierunek. Oba stoją po północnej stronie placu, przodem (strona -Z) do windy. Prefab z `NetworkObject` wystarczy dopisać do listy w komponencie `LobbyFixtures` na prefabie `DayManager`: host postawi go przy starcie gry, a `ConnectionManager` sam zarejestruje go u wszystkich.
+- **Rzeczy zostawione.** `CargoKeeper` (Core) pilnuje każdego obiektu sieciowego, który nie jest graczem. Co leży w lobby, gdy ekipa jest w jaskini, jest zamrożone u hosta i schowane u wszystkich, a po powrocie leży tam, gdzie leżało. Co leży w wagonie przy zamknięciu drzwi, jedzie razem z pociągiem. Co zostało w jaskini, zostaje schowane na dobre (ta jaskinia już nie wróci), a usunięcie tych obiektów na `DayEnded` dalej należy do systemu, który je stworzył. Skrypty rudy nie musiały się zmieniać.
+- **Gracz na ruchomej podłodze.** Komponent `PlatformRider` na prefabie gracza wysyła „która podłoga i gdzie na niej”, a pozostałe komputery stawiają ciało na swojej kopii pociągu albo windy. Host z tego samego wie, kto jest w pociągu przy odjeździe.
+- **Czego jeszcze nie ma w sieci.** W jaskini wyłączone są wydarzenia (zawał, brak prądu, wózek), dynamit i klawisze testowe gry solo. Drabina przenosi gracza od razu na drugi koniec (bez wspinania szczebel po szczeblu), lina jest wyłączona i mówi, żeby szukać innej drogi, a pływanie nie działa: to etap 3. Zawory, bramy i skrzynie działają tylko u tego, kto ich użył. Upadek w otchłań odstawia gracza na ostatnie bezpieczne miejsce i zabiera 30 zdrowia przez hosta, ale nie zabija.
+- **Jak głęboko da się dojść pieszo.** W Rusty Vein bez lin i drabin dochodzi się do wszystkich komór poza schowkami za przeszkodą (skarbiec za barykadą, komora za drabiną, czasem komora za liną): w testach 31 z 33 i 32 z 34 komór, najdalsza ponad 320 m marszu od pociągu. Punkty z `CaveSpots` leżą tylko w komorach osiągalnych pieszo.
+
+Panel zmiany w prawym górnym rogu (`ShiftPanel`, zestaw terminala) pokazuje zegar zmiany, dzień normy i co robi pociąg. Znika, gdy świat blokuje sterowanie albo gdy mysz jest wolna.
