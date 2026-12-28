@@ -4,74 +4,137 @@ using UnityEngine;
 
 namespace MineYourBusiness.Player
 {
+    // What the player's hands were asked to do in this frame.
+    internal struct HandInput
+    {
+        public bool Use, UseTaken;      // E, and whether the world has its own use for E right now
+        public bool Click;              // left button, just pressed
+        public bool Grab, Grip;         // right button: just pressed, held down
+        public bool Wind;               // Q held down
+        public int Slot;                // 1-3, or 0
+    }
+
     [RequireComponent(typeof(PlayerCarry))]
     public sealed class PlayerInteractor : NetworkBehaviour
     {
         [SerializeField] private Transform eyes;
         [SerializeField] private MiningSettings settings;
         private PlayerCarry carry;
-        private string prompt;
-        private bool useKey;
+        private PlayerHealth health;
+        private string prompt, key;
         private readonly RaycastHit[] hits = new RaycastHit[8];
         private PromptPlate plate;
+        private SlotBar bar;
+        private TermScreen barScreen;
+        private const float WindSeconds = 1.2f, AskAgain = .25f;
+        private float windStart = -1f, askAt;
+        private bool wound;
+        // For tests: the hand stays closed without the mouse button.
+        internal bool GripLocked { get; set; }
+        // How far a throw is wound up, 0-1.
+        internal float Wind => windStart < 0f ? 0f : Mathf.Clamp01((Time.time - windStart) / WindSeconds);
 
-        private void Awake() => carry = GetComponent<PlayerCarry>();
-
-        // useTaken: E belongs to the world in this frame. Only the hint for the mouse button stays then.
-        public void TickOwner(bool active, bool pressed, bool toss, bool useTaken = false)
+        private void Awake()
         {
-            Tick(active, pressed, toss);
-            if (useTaken && (useKey || !carry.Lure)) prompt = null;
+            carry = GetComponent<PlayerCarry>();
+            health = GetComponent<PlayerHealth>();
         }
 
-        private void Tick(bool active, bool pressed, bool toss)
+        // Right button: hold a thing in the hand, let go and it drops. Left button: use the tool. Q: wind up a throw.
+        // 1, 2, 3: tool slots. E: levers, counters, the cashier.
+        internal void TickOwner(bool active, HandInput input)
+        {
+            Tick(active, input);
+            // E belongs to the world in this frame.
+            if (input.UseTaken && key == "E") prompt = null;
+        }
+
+        private void Tick(bool active, HandInput input)
         {
             prompt = null;
-            useKey = false;
-            if (!IsSpawned || !IsOwner || !active) return;
-            if (carry.Lure && TickGoods(pressed)) return;
-            if (carry.HasDrink)
+            key = "E";
+            if (!IsSpawned || !IsOwner || !active)
             {
-                if (carry.Lure.Recalling) return;
-                prompt = (carry.Lure.Empty ? "Throw glass" : "Drink") + "  /  E: Drop";
-                if (carry.Lure.Cracked) prompt += "  (cracked)";
-                if (pressed) UseDrinkRpc(carry.Lure.NetworkObjectId, true, eyes.localRotation);
-                else if (toss && carry.Lure.Empty) ThrowRpc(carry.Lure.NetworkObjectId, eyes.forward);
-                else if (toss) UseDrinkRpc(carry.Lure.NetworkObjectId, false, eyes.localRotation);
+                windStart = -1f;
                 return;
             }
-            if (carry.Lure)
+            if (input.Slot > 0) SlotRpc(input.Slot - 1);
+            // The host may give a thing into the hand after the button was let go, so this asks until the hand is empty.
+            if (carry.Loose && !input.Grip && !GripLocked)
             {
-                prompt = "Throw rattle";
-                if (toss) ThrowRpc(carry.Lure.NetworkObjectId, eyes.forward);
+                windStart = -1f;
+                if (Time.time >= askAt)
+                {
+                    askAt = Time.time + AskAgain;
+                    ReleaseRpc(CarriedId, eyes.localRotation, carry.ViewGrip, eyes.forward);
+                }
                 return;
             }
-            if (carry.Holding)
-            {
-                prompt = carry.Heavy ? (carry.Dragging ? "Let go  1/2" : "Let go  2/2") : "Drop ore";
-                if (pressed) DropRpc(carry.Held.NetworkObjectId, eyes.localRotation, carry.ViewGrip);
-                return;
-            }
+            TickThrow(input.Wind);
+            if (carry.Lure && carry.Lure.Recalling) return;
 
             var target = Target(eyes.forward, out var spot);
-            if (!target) return;
+            if (carry.Lure && spot is IGoodsReceiver receiver)
+            {
+                string offer = receiver.HandoverPrompt(carry.Lure);
+                if (offer != null)
+                {
+                    prompt = offer;
+                    if (input.Use) HandoverRpc(carry.Lure.NetworkObjectId, eyes.forward);
+                    return;
+                }
+            }
+            if (!carry.Loose && target && Offer(target, spot, input)) return;
+            if (!carry.Occupied) return;
+            if (carry.Holding)
+            {
+                key = carry.Heavy ? "RMB" : "Q";
+                prompt = carry.Heavy ? (carry.Dragging ? "Hold to drag  1/2" : "Hold to carry  2/2") : "Throw";
+                return;
+            }
+            if (!carry.Lure.IsPaid)
+            {
+                prompt = "Put back  (unpaid)";
+                if (input.Use) PutBackRpc(carry.Lure.NetworkObjectId);
+                return;
+            }
+            string keep = !carry.Loose ? "" : carry.HasFreeSlot ? "  /  1-3: Keep" : "  /  No free slot";
+            if (carry.HasDrink && !carry.Lure.Empty)
+            {
+                key = "LMB";
+                prompt = "Drink  /  Q: Throw" + keep;
+                if (input.Click) DrinkRpc(carry.Lure.NetworkObjectId);
+            }
+            else
+            {
+                key = "Q";
+                prompt = (carry.HasDrink ? "Throw glass" : "Throw rattle") + keep;
+            }
+            if (carry.Lure.Cracked) prompt += "  (cracked)";
+        }
+
+        // What the thing under the crosshair offers to a hand that holds nothing. A tool from a slot may stay out.
+        private bool Offer(NetworkObject target, IInteractable spot, HandInput input)
+        {
             if (spot is IInteractPrompt custom)
             {
                 prompt = custom.InteractPrompt;
-                if (pressed && prompt != null) InteractRpc(target.NetworkObjectId, eyes.forward);
-                return;
+                if (input.Use && prompt != null) InteractRpc(target.NetworkObjectId, eyes.forward);
+                return prompt != null;
             }
             bool isOre = target.TryGetComponent<OreItem>(out var ore);
             bool join = isOre && ore.Heavy && ore.IsCarried && !ore.Heavy.Paired;
-            if (isOre && !ore.CanPickUp && !join) return;
+            if (isOre && !ore.CanPickUp && !join) return false;
             var item = target.GetComponent<NoiseLure>();
-            if (item && !item.Available) return;
+            if (item && !item.Available) return false;
+            bool take = isOre || item;
+            key = take ? "RMB" : "E";
             if (item && item.IsBandage && item.IsPaid)
             {
-                int count = GetComponent<PlayerHealth>().Bandages;
+                int count = health.Bandages;
                 prompt = count >= 3 ? "No room  3/3" : "Bandage  " + count + "/3";
-                if (pressed && count < 3) InteractRpc(target.NetworkObjectId, eyes.forward);
-                return;
+                if (input.Grab && count < 3) InteractRpc(target.NetworkObjectId, eyes.forward);
+                return true;
             }
             prompt = item && item.IsBandage ? "Take bandage" :
                 item && item.Empty ? "Pick up glass" :
@@ -81,22 +144,25 @@ namespace MineYourBusiness.Player
                 item && item.IsShot ? "Pick up vodka" :
                 item && item.IsDrink ? "Pick up beer" : item ? "Take rattle" :
                 join ? "Help carry" : isOre && ore.Heavy ? "Drag  0/2" : isOre ? "Pick up ore" : "Use";
-            if (pressed) InteractRpc(target.NetworkObjectId, eyes.forward);
+            if (take ? input.Grab : input.Use) InteractRpc(target.NetworkObjectId, eyes.forward);
+            return true;
         }
 
-        // Goods in hand: hand them over at a counter or a rack. Unpaid ones can only be put back.
-        private bool TickGoods(bool pressed)
+        private ulong CarriedId => carry.Holding ? carry.Held.NetworkObjectId : carry.Lure ? carry.Lure.NetworkObjectId : 0;
+        private bool CanThrow => carry.Holding ? !carry.Heavy : carry.Lure && carry.Lure.IsPaid && !carry.Lure.Recalling;
+
+        private void TickThrow(bool down)
         {
-            if (carry.Lure.Recalling) return false;
-            Target(eyes.forward, out var spot);
-            string offer = (spot as IGoodsReceiver)?.HandoverPrompt(carry.Lure);
-            if (offer == null && carry.Lure.IsPaid) return false;
-            useKey = true;
-            prompt = offer ?? "Put back  (unpaid)";
-            if (!pressed) return true;
-            if (offer != null) HandoverRpc(carry.Lure.NetworkObjectId, eyes.forward);
-            else PutBackRpc(carry.Lure.NetworkObjectId);
-            return true;
+            bool start = down && !wound;
+            wound = down;
+            if (!CanThrow) windStart = -1f;
+            else if (start) windStart = Time.time;
+            else if (!down && windStart >= 0f)
+            {
+                ThrowRpc(CarriedId, eyes.forward, Wind);
+                carry.ThrowTime = Time.time;
+                windStart = -1f;
+            }
         }
 
         private NetworkObject Target(Vector3 direction, out IInteractable spot)
@@ -138,9 +204,8 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void InteractRpc(ulong expectedId, Vector3 direction)
         {
-            var health = GetComponent<PlayerHealth>();
             if (!health.IsAlive || health.Busy || health.Drinking) return;
-            if (carry.Occupied || !Mathf.Approximately(direction.sqrMagnitude, 1f)
+            if (carry.Loose || !Mathf.Approximately(direction.sqrMagnitude, 1f)
                 || Vector3.Dot(direction, transform.forward) < 0f) return;
             var target = Target(direction, out var spot);
             if (target && target.NetworkObjectId == expectedId) spot.ServerInteract(OwnerClientId);
@@ -149,7 +214,6 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void HandoverRpc(ulong expectedId, Vector3 direction)
         {
-            var health = GetComponent<PlayerHealth>();
             if (!carry.Lure || carry.Lure.NetworkObjectId != expectedId || carry.Lure.Recalling ||
                 !health.IsAlive || health.Busy || health.Drinking ||
                 !Mathf.Approximately(direction.sqrMagnitude, 1f) || Vector3.Dot(direction, transform.forward) < 0f) return;
@@ -165,41 +229,92 @@ namespace MineYourBusiness.Player
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
-        private void UseDrinkRpc(ulong expectedId, bool drop, Quaternion view)
+        private void DrinkRpc(ulong expectedId)
         {
-            if (!carry.HasDrink || carry.Lure.NetworkObjectId != expectedId) return;
-            var health = GetComponent<PlayerHealth>();
-            if (!health.IsAlive || health.Busy || health.Drinking || carry.Lure.Recalling) return;
-            if (drop) carry.DropGlass(eyes, view);
-            else carry.Lure.Drink(carry);
+            if (!carry.HasDrink || carry.Lure.NetworkObjectId != expectedId || !HandsFree || carry.Lure.Recalling) return;
+            carry.Lure.Drink(carry);
+        }
+
+        private bool HandsFree => health.IsAlive && !health.Busy && !health.Drinking;
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void SlotRpc(int slot)
+        {
+            if (HandsFree) carry.ServerSlot(slot);
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
-        private void ThrowRpc(ulong expectedId, Vector3 direction)
+        private void ThrowRpc(ulong expectedId, Vector3 direction, float power)
         {
-            if (!carry.Lure || carry.Lure.NetworkObjectId != expectedId || !GetComponent<PlayerHealth>().IsAlive ||
+            if (!carry.Occupied || CarriedId != expectedId || !CanThrow || !HandsFree || float.IsNaN(power) ||
                 !Mathf.Approximately(direction.sqrMagnitude, 1) || Vector3.Dot(transform.forward, direction) < -.05f) return;
-            carry.Lure.Throw(carry, eyes.position, direction);
+            carry.ServerThrow(eyes, direction, power);
         }
 
+        // The button was let go. Over a counter or a rack the thing is handed over, elsewhere it drops.
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
-        private void DropRpc(ulong expectedId, Quaternion view, Vector3 grip)
+        private void ReleaseRpc(ulong expectedId, Quaternion view, Vector3 grip, Vector3 direction)
         {
-            if (carry.Holding && carry.Held.NetworkObjectId == expectedId)
+            if (!carry.Loose || CarriedId != expectedId) return;
+            if (carry.Holding)
+            {
                 carry.ServerDrop(eyes, view, grip);
+                return;
+            }
+            if (carry.Lure.Recalling || health.Drinking) return;
+            if (Mathf.Approximately(direction.sqrMagnitude, 1f) && Vector3.Dot(direction, transform.forward) >= 0f)
+            {
+                Target(direction, out var spot);
+                if (spot is IGoodsReceiver receiver && receiver.HandoverPrompt(carry.Lure) != null)
+                {
+                    receiver.ServerHandover(OwnerClientId, carry.Lure);
+                    return;
+                }
+            }
+            if (!carry.Lure.IsPaid) carry.Lure.ServerPutBack();
+            else carry.DropLure(eyes, view);
+        }
+
+        private void LateUpdate()
+        {
+            bool show = IsSpawned && IsOwner && health.IsAlive && !health.Busy && !health.Examining &&
+                GameServices.LocalBody is { InputLocked: false };
+            if (barScreen == null)
+            {
+                if (!show) return;
+                bar = new SlotBar();
+                barScreen = new TermScreen(bar, TextAnchor.LowerCenter, 0, 10);
+            }
+            if (show)
+                for (int i = 0; i < PlayerCarry.SlotCount; i++)
+                    bar.Names[i] = carry.InSlot(i, out var item) ? "PICKAXE" : item ? item.ShortName : null;
+            bar.Active = carry.ActiveSlot;
+            barScreen.Open = show;
+            barScreen.Tick();
         }
 
         private void OnGUI()
         {
-            if (!IsSpawned || !IsOwner || prompt == null || Event.current.type != EventType.Repaint ||
-                !GetComponent<PlayerHealth>().IsAlive) return;
+            barScreen?.Draw();
+            if (!IsSpawned || !IsOwner || Event.current.type != EventType.Repaint || !health.IsAlive) return;
+            if (prompt == null && windStart < 0f) return;
             plate ??= new PromptPlate();
-            plate.Draw(carry.Lure && !useKey ? "LMB" : "E", prompt, carry.Occupied ? Screen.height - 70f : Screen.height * .63f);
+            float top = Screen.height * .63f;
+            if (windStart >= 0f) plate.Meter(Wind, top);
+            else plate.Draw(key, prompt, top);
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            barScreen?.Free();
+            barScreen = null;
+            windStart = -1f;
         }
 
         public override void OnDestroy()
         {
             plate?.Free();
+            barScreen?.Free();
             base.OnDestroy();
         }
     }

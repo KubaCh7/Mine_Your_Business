@@ -118,6 +118,7 @@ namespace MineYourBusiness.Core
             smoke.runtimePrefab = Array.IndexOf(args, "-runtimeprefab") >= 0;
             smoke.monsterRun = Array.IndexOf(args, "-monster") >= 0;
             smoke.oreRun = Array.IndexOf(args, "-ores") >= 0;
+            smoke.handsRun = Array.IndexOf(args, "-hands") >= 0;
             if (!smoke.oreRun && role != "manual") CaveOres.Off = true;
             if (int.TryParse(Arg(args, "-days"), out int days)) smoke.days = days;
             smoke.shots = Arg(args, "-shots");
@@ -162,6 +163,11 @@ namespace MineYourBusiness.Core
                 else if (mode == "probe") yield return ProbeScript();
                 else if (mode == "world") yield return WorldScript();
                 else if (dayRun && oreRun) yield return Host ? OreHost() : OreClient();
+                else if (handsRun)
+                {
+                    yield return Host ? HandsHost() : HandsClient();
+                    recording = false;
+                }
                 else if (shopRun && film == null) yield return Host ? ShopHost() : ShopClient();
                 else if (shopRun)
                 {

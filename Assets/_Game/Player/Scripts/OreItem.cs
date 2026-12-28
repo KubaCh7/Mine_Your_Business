@@ -194,7 +194,7 @@ namespace MineYourBusiness.Player
             if (!IsServer || !IsSpawned ||
                 !NetworkManager.ConnectedClients.TryGetValue(clientId, out var client) ||
                 !client.PlayerObject || !client.PlayerObject.TryGetComponent<PlayerCarry>(out var player)
-                || player.Occupied) return;
+                || player.Loose) return;
 
             if (Heavy && IsCarried)
             {
@@ -225,6 +225,13 @@ namespace MineYourBusiness.Player
             fresh = true;
             body.linearVelocity = Vector3.up * 2.65f + direction * .66f;
             body.angularVelocity = new Vector3(3.2f, 1.7f, -2.6f);
+        }
+
+        // Host, right after ServerRelease.
+        internal void Throw(Vector3 velocity)
+        {
+            body.linearVelocity = velocity;
+            body.angularVelocity = Vector3.Cross(Vector3.up, velocity) * .5f;
         }
 
         internal void ServerRelease(Vector3 position, Quaternion rotation, bool hover)

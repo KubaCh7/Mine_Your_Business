@@ -238,7 +238,7 @@ namespace MineYourBusiness.Player
             bool held = newGrip.Reach > 0;
             GetComponent<CharacterController>().enabled = !held && IsAlive;
             GetComponent<PlayerLook>().SetHeld(held, IsAlive, newGrip.Kind != Finish.Ceiling);
-            GetComponent<PlayerInteractor>().TickOwner(false, false, false);
+            GetComponent<PlayerInteractor>().TickOwner(false, default);
             GetComponent<Pickaxe>().Stow();
         }
 
@@ -376,7 +376,7 @@ namespace MineYourBusiness.Player
             hp.Value = 0;
             ResetSurvival();
             grip.Value = default;
-            GetComponent<PlayerCarry>().ServerReleaseCargo();
+            GetComponent<PlayerCarry>().ServerReleaseCargo(true);
             DeathRpc(transform.position);
             GameEvents.RaisePlayerDied(new PlayerDiedInfo { ClientId = ClientId, Position = transform.position, Cause = cause });
         }

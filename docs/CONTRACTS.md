@@ -528,3 +528,12 @@ Host rozstawia rudy na każdą zmianę. Robi to `CaveOres` (Core, komponent na p
 - Host uruchomiony z `-noores` zostawia jaskinie bez rud. Testy `NetSmoke` też ich nie stawiają, bo same używają wolnych punktów. Wyjątek to `-ores`.
 - Testy: `-netsmoke host|client -day -ores` (dwa okna, dwa dni) i `-netsmoke world -selftest ores -caves 100` (wiele jaskiń każdego typu: suma i dojście pieszo do każdej rudy).
 - Dużego kryształu na 2 osoby ten system jeszcze nie stawia.
+
+## Ręka, rzut i sloty
+
+- **Trzymanie.** Rzecz jest w ręce tak długo, jak gracz trzyma prawy przycisk (`Grab`). Po puszczeniu `PlayerInteractor` prosi hosta o upuszczenie i ponawia prośbę co 0,25 s, dopóki rzecz jest w ręce. Nad ladą i regałem puszczenie oddaje towar. Nieopłacony towar wraca na półkę.
+- **Rzut.** Q (`Throw`) ładuje rzut do 1,2 s, siła 0-1 idzie do hosta. Ruda: 3-13 m/s podzielone przez √(1 + kg/9), więc 30 kg leci wolniej niż połowa prędkości lekkiej. Dużego kryształu nie da się rzucić.
+- **Sloty.** Trzy na gracza, trzyma je host w `PlayerCarry` (kilof w pierwszym). Rzecz w ręce i 1/2/3 przypisuje ją do slotu, bez niczego w ręce 1/2/3 wyjmuje narzędzie. Rudy i nieopłacony towar nie wchodzą. Kilofa na razie nie da się odłożyć ani zgubić.
+- **`IGoods.IsCarried` jest prawdą także dla rzeczy schowanej w slocie.** `PlayerCarry.Loose` = coś trzymane przyciskiem, `Occupied` = cokolwiek poza kilofem widać w ręce, `PickaxeOut` = kilof w ręce.
+- **Śmierć i wyjście z gry** opróżniają wszystkie sloty poza kilofem. Przewrócenie przez potwora otwiera tylko rękę.
+- Test na dwa okna: `-netsmoke host|client -hands`. Testy bez myszy ustawiają `PlayerInteractor.GripLocked`.

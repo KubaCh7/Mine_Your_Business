@@ -14,7 +14,8 @@ namespace MineYourBusiness.Player
         private CharacterController body;
         private PlayerLook view;
         private InputActionMap actions;
-        private InputAction move, sprint, crouch, jump, mine, interact;
+        private InputAction move, sprint, crouch, jump, mine, interact, grab, toss;
+        private readonly InputAction[] slots = new InputAction[PlayerCarry.SlotCount];
         private readonly NetworkVariable<bool> low = new(false, NetworkVariableReadPermission.Everyone,
             NetworkVariableWritePermission.Owner);
         private readonly Collider[] overhead = new Collider[12];
@@ -263,6 +264,9 @@ namespace MineYourBusiness.Player
                 jump = actions.FindAction("Jump", true);
                 mine = actions.FindAction("Mine", true);
                 interact = actions.FindAction("Interact", true);
+                grab = actions.FindAction("Grab", true);
+                toss = actions.FindAction("Throw", true);
+                for (int i = 0; i < slots.Length; i++) slots[i] = actions.FindAction("Slot" + (i + 1), true);
                 actions.Enable();
             }
             else
@@ -304,7 +308,7 @@ namespace MineYourBusiness.Player
             view.Fallen(health.FloorPose, health.DownAge);
             standBlend = health.FloorPose;
             pickaxe.Stow();
-            interactor.TickOwner(false, false, false);
+            interactor.TickOwner(false, default);
             if (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame) health.StruggleRpc();
         }
 
@@ -364,13 +368,21 @@ namespace MineYourBusiness.Player
             if (health.Drinking || treating)
             {
                 pickaxe.Stow();
-                interactor.TickOwner(false, false, false);
+                interactor.TickOwner(false, default);
                 return;
             }
             bool use = interact.WasPressedThisFrame() && !UseTaken;
-            bool usingItem = carry.Lure;
+            bool usingItem = carry.Occupied;
             bool click = mine.WasPressedThisFrame() && !ClickTaken;
-            interactor.TickOwner(accept, use, click, UseTaken);
+            int slot = 0;
+            for (int i = 0; i < slots.Length; i++)
+                if (slots[i].WasPressedThisFrame()) slot = i + 1;
+            interactor.TickOwner(accept, new HandInput
+            {
+                Use = use, UseTaken = UseTaken, Click = click, Slot = slot,
+                // The world's own things (lobby toys) use the mouse while they are in the hand.
+                Grab = grab.WasPressedThisFrame() && !ClickTaken, Grip = grab.IsPressed(), Wind = toss.IsPressed() && !ClickTaken
+            });
             if (usingItem) return;
             if (pickaxe) pickaxe.TickOwner(accept, !use && click, mine.IsPressed() && !ClickTaken);
         }

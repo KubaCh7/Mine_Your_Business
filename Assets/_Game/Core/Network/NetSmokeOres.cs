@@ -325,7 +325,8 @@ namespace MineYourBusiness.Core
                 }
                 LookAt(thing.transform.position);
                 yield return Wait(.3f);
-                yield return Tap(UnityEngine.InputSystem.Key.E);
+                Self.GetComponent<MineYourBusiness.Player.PlayerInteractor>().GripLocked = true;
+                yield return RightClick();
                 yield return Wait(.6f);
             }
             Check(cargo.IsCarried, "ore " + number + ": the client picked it up");

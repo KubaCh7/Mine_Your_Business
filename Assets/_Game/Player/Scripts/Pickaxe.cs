@@ -71,7 +71,12 @@ namespace MineYourBusiness.Player
         // Called after movement and mouse look so a hit uses this frame's aim.
         public void TickOwner(bool active, bool pressed, bool down)
         {
-            if (!IsSpawned || !IsOwner || carry.Occupied) return;
+            if (!IsSpawned || !IsOwner) return;
+            if (!carry.PickaxeOut)
+            {
+                aiming = false;
+                return;
+            }
             aiming = active && Trace(eyes.position, eyes.forward, out var aim)
                      && aim.collider.GetComponentInParent<OreDeposit>();
             if (!active) struck = true;
@@ -120,7 +125,7 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void StartSwingRpc()
         {
-            if (carry.Occupied || !health.IsAlive || health.Busy || health.Drinking) return;
+            if (!carry.PickaxeOut || !health.IsAlive || health.Busy || health.Drinking) return;
             double now = Time.timeAsDouble;
             if (now - lastStart < serverDuration * .9f) return;
             serverDuration = SwingDuration;
@@ -141,7 +146,7 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void StrikeRpc(Vector3 direction)
         {
-            if (!pending || carry.Occupied || !health.IsAlive || health.Busy || health.Drinking) return;
+            if (!pending || !carry.PickaxeOut || !health.IsAlive || health.Busy || health.Drinking) return;
             pending = false;
             double elapsed = Time.timeAsDouble - lastStart;
             if (elapsed < serverDuration * .18f || elapsed > serverDuration ||
@@ -214,7 +219,7 @@ namespace MineYourBusiness.Player
             }
             else miner.localRotation = Quaternion.identity;
             bool drinking = health.Drinking;
-            bool showTool = !carry.Occupied && !drinking && !health.Busy;
+            bool showTool = carry.PickaxeOut && !drinking && !health.Busy;
             if (worldTool.gameObject.activeSelf != showTool)
                 worldTool.gameObject.SetActive(showTool);
             if (drinking || carry.HasDrink)
@@ -265,6 +270,13 @@ namespace MineYourBusiness.Player
                 ore.localScale = Vector3.one;
                 return;
             }
+            if (!carry.PickaxeOut)
+            {
+                // Empty hands: both arms hang and swing with the steps.
+                shoulder.localRotation = Quaternion.Euler(18 * swing, 0, -4);
+                SetLeftArm(new Vector3(-.335f, .71f + .035f * Mathf.Abs(swing), .19f * swing));
+                return;
+            }
             phase = Mathf.Min(1f, phase + Time.deltaTime / swingDuration);
             UpdateGrip(phase < 1f);
             float grip = Ease(0, 1, gripAmount);
@@ -299,7 +311,7 @@ namespace MineYourBusiness.Player
         {
             get
             {
-                if (phase >= Contact || carry.Occupied) return Vector2.zero;
+                if (phase >= Contact || !carry.PickaxeOut) return Vector2.zero;
                 float lean = Ease(.05f, Top, phase) * (1f - Ease(Blow - .02f, Contact - .02f, phase));
                 return new Vector2(-1.3f, -1f) * lean;
             }

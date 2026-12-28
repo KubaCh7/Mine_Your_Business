@@ -71,7 +71,10 @@ namespace MineYourBusiness.Player
         private float Shape(Vector3 p)
         {
             p -= Center;
-            float inside = Radius - p.magnitude;
+            // Below the middle the rock keeps most of its width, so it sits in the floor and never stands on a tip.
+            float foot = p.y + Radius * .95f;
+            if (p.y < 0f) p.y *= .35f;
+            float inside = Mathf.Min(foot, Radius - p.magnitude);
             for (int i = 0; i < planes.Length; i++) inside = Mathf.Min(inside, heights[i] - Vector3.Dot(p, planes[i]));
             return inside;
         }
