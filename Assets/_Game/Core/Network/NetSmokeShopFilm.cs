@@ -87,7 +87,7 @@ namespace MineYourBusiness.Core
             Check(hosting.Result, "the host started on port " + port);
             if (!hosting.Result) yield break;
             yield return Until(InLobby, 30f, "the host stands in the lobby");
-            yield return Until(() => Players == 2 && Day != null && Line != null && TheShop && TheRack && AllGoods.Count == 12, 90f, "film: two players, the shop and 12 goods");
+            yield return Until(() => Players == 2 && Day != null && Line != null && TheShop && TheRack && AllGoods.Count == ShelfGoods, 90f, "film: two players, the shop and its goods");
             if (failed) yield break;
             menu = FindFirstObjectByType<CaveTest.NetMenu>();
             if (menu) menu.SampleAddress = SampleAddress;
@@ -115,12 +115,14 @@ namespace MineYourBusiness.Core
             Roll();
             Func<Vector3> buyer = () => Other() != null ? (Other().Body.position + Vector3.up * 1.2f + Cashier) * .5f : middle;
             yield return Gaze(buyer, () => Marked("client", "film_counter"), 14f);
+            yield return Gaze(() => Cashier, () => false, 1f);
+            Fund(40);
             yield return Gaze(() => Cashier, () => Marked("client", "film_paid"), 8f);
             yield return Gaze(() => Cashier, () => false, .6f);
             yield return Snap("onegame_02_client_paid");
             yield return Gaze(buyer, () => Marked("client", "film_bought"), 8f);
             Cut();
-            Check(Till == "Total $0 / Crew cash $52", "film: the client paid for its beer, the till says " + Till);
+            Check(Till == "Total $0 / Paid in $0", "film: the client paid for its beer, the till says " + Till);
 
             // ---------- the thief ----------
             var strange = OnShelf(Unknown);
@@ -143,7 +145,8 @@ namespace MineYourBusiness.Core
             yield return PressE();
             yield return StepUp(Cashier, shop);
             yield return PressE(1f);
-            yield return PressE(1f);
+            Fund(60);
+            yield return Wait(1f);
             var paid = OnCounter(Vodka, true);
             if (paid) yield return StepUp(paid.transform.position, shop);
             yield return PressE();
@@ -249,7 +252,7 @@ namespace MineYourBusiness.Core
             yield return Wait(3f);
             yield return Join("join");
             if (failed) yield break;
-            yield return Until(() => InLobby() && Players == 2 && Day != null && Line != null && TheShop && TheRack && AllGoods.Count == 12, 30f, "film: the client sees the shop");
+            yield return Until(() => InLobby() && Players == 2 && Day != null && Line != null && TheShop && TheRack && AllGoods.Count == ShelfGoods, 30f, "film: the client sees the shop");
             if (failed) yield break;
             menu = FindFirstObjectByType<CaveTest.NetMenu>();
             if (menu) menu.SampleAddress = SampleAddress;
@@ -268,7 +271,7 @@ namespace MineYourBusiness.Core
             yield return PressE(1.1f);
             Mark("film_counter");
             yield return Snap("onegame_02b_on_the_counter_client");
-            yield return PressE(.4f);
+            yield return Until(() => beer.IsPaid, 6f, "film: the beer is paid");
             Mark("film_paid");
             var bubble = Part<GameObject>(TheShop, "speechBubble").transform;
             yield return Gaze(() => bubble.position, () => false, 1f);

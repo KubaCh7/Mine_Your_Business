@@ -56,6 +56,8 @@ namespace MineYourBusiness.Core
     //     -netsmoke host|client -quota [-shift <seconds>]
     //         Two quotas with three trips each: see NetSmokeQuota.cs. In all other runs nobody asks for a payment.
     //         With -film <folder> one quota is paid for the camera: see NetSmokeQuotaFilm.cs.
+    //     -netsmoke host|client -cart [-shift <seconds>]
+    //         A cart is pushed, loaded, taken to the cave and left there: see NetSmokeCart.cs.
     //     -runtimeprefab   with any of the runs above
     //         Takes Core's own network prefab off the list this build was made with and lets ConnectionManager
     //         register it again, the way it does on a machine whose list was made before that prefab existed.
@@ -134,7 +136,8 @@ namespace MineYourBusiness.Core
             smoke.quotaRun = Array.IndexOf(args, "-quota") >= 0;
             if (!smoke.oreRun && role != "manual") CaveOres.Off = true;
             smoke.billRun = Array.IndexOf(args, "-bill") >= 0;
-            if (!smoke.quotaRun && !smoke.billRun && role != "manual") QuotaManager.Off = true;
+            smoke.cartRun = Array.IndexOf(args, "-cart") >= 0;
+            if (!smoke.quotaRun && !smoke.billRun && !smoke.cartRun && role != "manual") QuotaManager.Off = true;
             if (int.TryParse(Arg(args, "-days"), out int days)) smoke.days = days;
             smoke.shots = Arg(args, "-shots");
             if (int.TryParse(Arg(args, "-fps"), out int fps) && fps > 0)
@@ -198,6 +201,7 @@ namespace MineYourBusiness.Core
                     else yield return Host ? QuotaHost() : QuotaClient();
                     recording = false;
                 }
+                else if (cartRun) yield return Host ? CartHost() : CartClient();
                 else if (handsRun)
                 {
                     yield return Host ? HandsHost() : HandsClient();

@@ -23,6 +23,7 @@ namespace MineYourBusiness.Core
     public static class Goods
     {
         public const ulong Nobody = ulong.MaxValue;
+        public const int Pickaxe = 7; // ItemId kilofa: po zapłaceniu idzie do slotu, zostawiony w kopalni przepada
     }
 
     // Implementuje Player: przedmioty schowane w kieszeni (bandaże), których nie widać w rękach.

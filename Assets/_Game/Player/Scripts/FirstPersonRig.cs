@@ -202,6 +202,13 @@ namespace MineYourBusiness.Player
                 right.hand.localPosition = grip + new Vector3(.083f, -.06f, -.038f);
                 right.hand.localRotation = Quaternion.Euler(-16f, -23f, -103f);
             }
+            else if (carrying && carry.Cart)
+            {
+                PushCart(left.hand, -1, rise, stride, land);
+                PushCart(right.hand, 1, rise, stride, land);
+                leftElbow += new Vector3(.12f, -.02f, .05f);
+                rightElbow += new Vector3(-.12f, -.02f, .05f);
+            }
             else if (carrying && carry.Heavy)
             {
                 var target = eyes.InverseTransformPoint(carry.Held.transform.position);
@@ -271,7 +278,7 @@ namespace MineYourBusiness.Player
             }
             if (carrying)
             {
-                twoHanded = carry.Holding;
+                twoHanded = carry.Holding || carry.Cart;
                 bool wanted = carry.PickaxeSelected;
                 drawn = wanted ? 1f : 0f;
                 bare = wanted ? 0f : 1f;
@@ -329,6 +336,16 @@ namespace MineYourBusiness.Player
             right.hand.localRotation = Quaternion.Euler(-29 + 26 * launch, -35, -72 + 28 * launch);
             AlignSleeve(left, new Vector3(-.6f, -.39f, .12f));
             AlignSleeve(right, new Vector3(.6f, -.39f, .12f));
+        }
+
+        // A fist on the handle of the cart. The handle is below the picture, so the hands stay at its lower edge.
+        private void PushCart(Transform hand, float sign, float rise, float stride, float land)
+        {
+            var grip = eyes.InverseTransformPoint(carry.Cart.Grip(sign));
+            grip *= .6f / Mathf.Max(.4f, grip.z);
+            hand.localPosition = new Vector3(Mathf.Clamp(grip.x, -.36f, .36f),
+                Mathf.Clamp(grip.y, -.37f, .1f) + .006f * stride * Mathf.Sin(phase * 2f) - .2f * (1f - rise) - .04f * land, .55f);
+            hand.localRotation = Quaternion.Euler(-12f, -sign * 12f, -sign * 20f);
         }
 
         private static void Cradle(Transform hand, float sign, Vector3 center)

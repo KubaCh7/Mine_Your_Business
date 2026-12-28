@@ -429,8 +429,8 @@ namespace MineYourBusiness.Player
             if (accept && standBlend <= 0 && jump.WasPressedThisFrame()) pendingJump = settings.jumpBuffer + Time.deltaTime;
             float dt = Mathf.Min(Time.deltaTime, .1f);
             SetStance(treating ? low.Value : accept && crouch.IsPressed(), dt);
-            if (!accept || carry.Dragging || low.Value) pendingJump = 0;
-            bool running = accept && sprint.IsPressed() && !low.Value && !exhausted && input.sqrMagnitude > .01f;
+            if (!accept || carry.Dragging || carry.Cart || low.Value) pendingJump = 0;
+            bool running = accept && sprint.IsPressed() && !low.Value && !exhausted && !carry.Cart && input.sqrMagnitude > .01f;
             // Bound displacement on slow frames, especially on stairs.
             Vector3 start = transform.position;
             int steps = Mathf.CeilToInt(dt * 90f);
@@ -527,6 +527,7 @@ namespace MineYourBusiness.Player
             float speed = low.Value ? settings.crouchSpeed : running ? settings.sprintSpeed : settings.walkSpeed;
             speed *= (1f + speedBonus) * health.Mobility * legs;
             if (carry.Dragging) speed *= carry.Heavy.DragSpeed;
+            else if (carry.Cart) speed *= carry.Cart.PushSpeed;
             else if (carry.Holding) speed *= settings.oreSpeedMultiplier;
             input = Vector2.ClampMagnitude(input, 1f);
             Vector3 desired = (transform.right * input.x + transform.forward * input.y) * speed;
@@ -553,6 +554,8 @@ namespace MineYourBusiness.Player
             verticalSpeed = Mathf.Max(verticalSpeed - settings.gravity * dt, -settings.terminalSpeed);
             // Follow downward slopes without applying the snap speed to a fall.
             if (grounded) displacement = -Mathf.Max(.015f, planarVelocity.magnitude * dt);
+            // The cart stops at a wall, and so does whoever pushes it.
+            if (carry.Cart) planarVelocity = carry.Cart.Clear(planarVelocity, dt);
             CollisionFlags flags = body.Move(planarVelocity * dt + Vector3.up * displacement + vaultImpact.Advance(dt));
             if ((flags & CollisionFlags.Above) != 0 && verticalSpeed > 0f) verticalSpeed = 0;
             grace = Mathf.Max(0, grace - dt);

@@ -12,7 +12,7 @@ namespace MineYourBusiness.Economy
         public void ServerInteract(ulong clientId) => shop.ServerPay();
         public string HandoverPrompt(IGoods goods) => shop.HandoverPrompt(goods);
         public void ServerHandover(ulong clientId, IGoods goods) => shop.ServerHandover(goods);
-        public string CashPrompt => "Put on the counter";
+        public string CashPrompt => shop.CashPrompt;
         public void ServerTakeCash(ICash stack) => shop.ServerTakeCash(stack);
     }
 }

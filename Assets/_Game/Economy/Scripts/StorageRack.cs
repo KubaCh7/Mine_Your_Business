@@ -6,7 +6,7 @@ using UnityEngine;
 namespace MineYourBusiness.Economy
 {
     // Shared rack in the lobby. A dead player's goods and everything the crew brings back
-    // from a raid end up here. Ore is cargo, not goods, so it never does. The front is local -Z.
+    // from a raid end up here. Ore is cargo, not goods, so it never does, and a pickaxe left in the cave is lost. The front is local -Z.
     public sealed class StorageRack : NetworkBehaviour, IInteractable, IInteractPrompt, IGoodsReceiver
     {
         [SerializeField] private GameObject goodsPrefab;
@@ -57,7 +57,7 @@ namespace MineYourBusiness.Economy
         {
             raid = false;
             foreach (var goods in Owned())
-                if (!InRack(goods)) Store(goods);
+                if (!InRack(goods) && goods.ItemId != Goods.Pickaxe) Store(goods);
             foreach (var player in PlayerRegistry.All)
                 if (player is IPockets pockets) StorePockets(pockets);
         }
@@ -65,7 +65,7 @@ namespace MineYourBusiness.Economy
         private void StoreFrom(PlayerDiedInfo info)
         {
             foreach (var goods in Owned())
-                if (!InRack(goods) && goods.LastCarrierId == info.ClientId) Store(goods);
+                if (!InRack(goods) && goods.ItemId != Goods.Pickaxe && goods.LastCarrierId == info.ClientId) Store(goods);
             foreach (var player in PlayerRegistry.All)
                 if (player.ClientId == info.ClientId && player is IPockets pockets) StorePockets(pockets);
         }

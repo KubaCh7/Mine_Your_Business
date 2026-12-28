@@ -43,7 +43,10 @@ namespace MineYourBusiness.Core.EditorTools
             ("Assets/_Game/Economy/Prefabs/Shop.prefab", LobbyPlaces.Shop),
             ("Assets/_Game/Economy/Prefabs/StorageRack.prefab", LobbyPlaces.StorageRack)
         };
-        private static readonly string[] SpawnedLater = { "Assets/_Game/Player/Prefabs/NoiseLure.prefab" };
+        private static readonly string[] SpawnedLater =
+        {
+            "Assets/_Game/Player/Prefabs/NoiseLure.prefab", "Assets/_Game/Economy/Prefabs/Cart.prefab"
+        };
 
         // The world brings its own camera, lights and post-processing. These template objects would change its look.
         private static readonly string[] Template = { "Main Camera", "Directional Light", "Global Volume" };

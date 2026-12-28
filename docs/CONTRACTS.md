@@ -240,10 +240,14 @@ namespace MineYourBusiness.Core
 Kod: `Core/Contracts/IGoods.cs` i `IGoodsReceiver.cs`, prefaby `Economy/Prefabs/Shop.prefab` i `StorageRack.prefab`. Oba spawnuje host, przód to lokalne -Z. Prefaby i scenę `Test_Kuba` buduje menu Mine Your Business > Build shop.
 
 - **Zakup:** przedmiot z półki jest nieopłacony (`IGoods.IsPaid` = false). Nie da się go użyć, a po odejściu od sklepu wraca na półkę. Gracz kładzie go na ladzie, płaci kasjerowi i zabiera.
-- **Kasa ekipy:** jedna wspólna, na starcie z `ShopSettings`. Każde `OreDelivered` dodaje do niej `Value`. Zakupy nie zmniejszają normy.
+- **Pieniądze** to tylko stosy gotówki (`ICash`), wspólnej kasy nie ma. Kasjer bierze stos z ręki albo z lady, dopóki `PaidIn` < `Total`, a resztę kładzie na ladzie (stosy do 500 $). Za mało: E u kasjera oddaje wpłatę. Zakupy nie zmniejszają normy.
+- **Start:** nowa gra kładzie na ladzie stos z `ShopSettings.startingCash` (200 $).
+- **Wózek** zamawia się małym wózkiem na dolnej półce, po zapłacie (1370 $) staje przed sklepem.
+- **Kilof** ze ściany kosztuje 150 $. Gdy nikt nie ma kilofa ani 150 $, szef kładzie jeden za darmo (`HelpOut`).
+- **Kasjer** (`Economy/Prefabs/Clerk.prefab`, `Clerk.cs`) ma 4 wyglądy, zmienia się co dzień. Prefab da się wstawić w inny sklep.
 - **Śmierć:** na `PlayerDied` opłacone przedmioty, które gracz ostatni niósł, i bandaże z kieszeni trafiają na regał. Urobek nie, on zostaje w kopalni.
 - **Koniec rajdu:** gdy faza wyjdzie z `Expedition` albo na pierwsze `DayEnded` po `DayStarted`, na regał trafia wszystko, co ekipa miała. Zakupy zrobione po powrocie zostają u graczy.
-- **`RunStarted`:** kasa wraca do początkowej, regał się opróżnia. W prawdziwej grze przychodzi raz na starcie i potem dopiero przy zamówieniu po `GameOver`.
+- **`RunStarted`:** wpłata przepada, na ladzie leży nowy stos startowy, regał się opróżnia. W prawdziwej grze przychodzi raz na starcie i potem dopiero przy zamówieniu po `GameOver`.
 
 | ItemId | Co to |
 |---|---|
@@ -253,6 +257,7 @@ Kod: `Core/Contracts/IGoods.cs` i `IGoodsReceiver.cs`, prefaby `Economy/Prefabs/
 | 4 | ??? |
 | 5 | whisky |
 | 6 | bandaż |
+| 7 | kilof |
 
 ## Rudy
 
@@ -567,11 +572,18 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 
 - **Trzymanie.** Rzecz jest w ręce tak długo, jak gracz trzyma prawy przycisk (`Grab`). Po puszczeniu `PlayerInteractor` prosi hosta o upuszczenie i ponawia prośbę co 0,25 s, dopóki rzecz jest w ręce. Nad ladą i regałem puszczenie oddaje towar. Nieopłacony towar wraca na półkę.
 - **Rzut.** Q (`Throw`) ładuje rzut do 1,2 s, siła 0-1 idzie do hosta. Ruda: 3-13 m/s podzielone przez √(1 + kg/9), więc 30 kg leci wolniej niż połowa prędkości lekkiej. Dużego kryształu nie da się rzucić.
-- **Sloty.** Trzy na gracza, trzyma je host w `PlayerCarry` (kilof w pierwszym). Rzecz w ręce i 1/2/3 przypisuje ją do slotu, bez niczego w ręce 1/2/3 wyjmuje narzędzie. Rudy i nieopłacony towar nie wchodzą. Kilofa na razie nie da się odłożyć ani zgubić.
+- **Sloty.** Trzy na gracza, trzyma je host w `PlayerCarry` (kilof w pierwszym). Rzecz w ręce i 1/2/3 przypisuje ją do slotu, bez niczego w ręce 1/2/3 wyjmuje narzędzie. Rudy i nieopłacony towar nie wchodzą. Kilof wyrzuca się przytrzymując Q (co najmniej 0,4 naładowania), wtedy jest zwykłym towarem o `ItemId` 7.
 - **`IGoods.IsCarried` jest prawdą także dla rzeczy schowanej w slocie.** `PlayerCarry.Loose` = coś trzymane przyciskiem, `Occupied` = cokolwiek poza kilofem widać w ręce, `PickaxeOut` = kilof w ręce.
 - **Klawisze.** Q i 1/2/3 zmienisz w SETTINGS > CONTROLS, podpowiedzi pokazują wybrany klawisz. Otwarta mapa bierze Q na zmianę piętra (`ILocalBody.ThrowTaken`), a rzecz świata w ręce blokuje trzymanie, rzut i sloty (`ClickTaken`). Ekrany lobby blokują wszystko (`InputLocked`).
 - **Śmierć i wyjście z gry** opróżniają wszystkie sloty poza kilofem. Przewrócenie przez potwora otwiera tylko rękę.
 - Test na dwa okna: `-netsmoke host|client -hands`. Testy bez myszy ustawiają `PlayerInteractor.GripLocked`.
+
+## Wózek
+
+- `Cart.cs` (prefab `Economy/Prefabs/Cart.prefab`, buduje go Build shop). To `ICargo`, więc jedzie pociągiem i windą, a zostawiony w jaskini znika razem z ładunkiem.
+- **Pchanie:** prawy przycisk na uchwycie. Każdy komputer sam ustawia wózek przed swoją kopią pchającego gracza. Nie da się biec ani skakać.
+- **Ładunek:** do 6 rud albo stosów. W wózku to tylko liczby (`CartLoad`), wyjęcie tworzy nowy `OreItem` o tej samej wadze i stanie. `Value` liczy się do ekranu kłoty, ale szuflada u szefa bierze tylko same rudy, więc trzeba je wyjąć.
+- Test na dwa okna: `-netsmoke host|client -cart`.
 
 ## Kłota (norma)
 
@@ -581,7 +593,7 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **Szuflada u szefa** (`IWorldService.Intake`, `InIntake`) bierze upuszczone rudy tylko po trzecim wyjeździe (`Open`). Każda wywołuje `OreDelivered`. E przy szufladzie woła `Settle()`, a host sprawdza kwotę i odległość gracza.
 - **Reszta** wypada z rury (`GetCashPipe`) na windę, gdy platforma stoi na dole: stosy po 500 $ i jeden mniejszy.
 - **Stos gotówki** to `OreItem` z `ICash.Amount` > 0. Nosi się go i rzuca jak rudę, ale `ICargo.Value` = 0 i nic go nie niszczy.
-- **Sklep.** `OreDelivered` nie dodaje już kasy. Stos puszczony nad ladą albo kasjerem (`ICashReceiver`) i stos rzucony na ladę zwiększają kasę ekipy (`Shop.ServerEarn`). Fizyczna reszta u kasjera będzie później.
+- **Sklep** przyjmuje te same stosy (`ICashReceiver`), zasady są w "Sklep i magazyn".
 - **Koniec gry.** Zamówienie pociągu bez spłaty wywołuje `RunFailed`. Nowa gra usuwa z lobby rudy i gotówkę.
 - Miejsce ekranu: `LobbyPlaces.QuotaBoard` w `Lobby.cs`.
 - Test na dwa okna: `-netsmoke host|client -quota`. W innych testach spłata jest wyłączona (`QuotaManager.Off`, argument `-noquota`).

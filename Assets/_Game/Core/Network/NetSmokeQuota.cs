@@ -104,6 +104,11 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             Check(Purse && Purse.CashPrefab, "quota: the day manager carries the prefab of the cash");
             GameServices.World.GetLobbyPlace(LobbyPlaces.QuotaBoard, out var board, out _);
+            yield return Until(() => Cash.Count == 1 && Cash[0].Amount == 200, 5f, "cash: the crew starts with one stack of $200");
+            yield return Wait(1f);
+            Check(Cash.Count == 1, "cash: and it is only one (" + Cash.Count + ")");
+            // Out of the way of the counting below.
+            foreach (var stack in Cash) stack.ServerConsume();
 
             // ---------- quota 1 ----------
             caption = "The quota board";
@@ -182,10 +187,14 @@ namespace MineYourBusiness.Core
             Write("CASH take " + free.NetworkObjectId);
             Mark("take");
             yield return Until(() => Marked("client", "took"), 30f, "cash: the client carried a stack");
-            int purse = TheShop.Cash;
             var spot = Part<Transform[]>(TheShop, "counterSpots")[1];
-            Cash[1].ServerTeleport(spot.position + Vector3.up * .35f);
-            yield return Until(() => TheShop.Cash == purse + 500 && Cash.Count == 3, 5f, "cash: a stack on the counter adds $500 to the purse of the crew, $" + purse + " before");
+            var spent = Cash[1];
+            spent.ServerTeleport(spot.position + Vector3.up * .35f);
+            yield return Wait(1.5f);
+            Check(spent && spent.IsSpawned && Cash.Count == 4, "cash: with nothing to pay a stack just lies on the counter (" + Cash.Count + ")");
+            var beer = OnShelf(Beer);
+            TheShop.ServerHandover(beer);
+            yield return Until(() => beer.IsPaid && string.Join(" ", Cash.Select(c => c.Amount)) == "500 500 460 230", 5f, "cash: the cashier takes $500 for a beer and gives $460 back");
             GameServices.LocalBody.Teleport(Room + new Vector3(2.2f, .1f, 2.2f), 0f);
             yield return Wait(.6f);
             var riding = Cash.Where(c => GameServices.World.OnLift(c.transform.position)).ToList();
@@ -219,7 +228,7 @@ namespace MineYourBusiness.Core
             int before = runsNow;
             Line.Order(0);
             yield return Wait(1f);
-            Check(runsNow == before + 1 && Day.Phase == DayPhase.Lobby && Day.DayNumber == 1 && Spawned<ICargo>().Count == 0, "new game: day 1, no ore and no cash is left (" + Spawned<ICargo>().Count + ")");
+            Check(runsNow == before + 1 && Day.Phase == DayPhase.Lobby && Day.DayNumber == 1 && Spawned<ICargo>().Count == 1 && Cash.Count == 1 && Cash[0].Amount == 200, "new game: day 1, only the first $200 are there (" + Spawned<ICargo>().Count + " things)");
             yield return SameBill("in the new game", "target 1000 earned 0 stash 0 days 3 open False paid False change 0");
             Step("the host quits now");
         }

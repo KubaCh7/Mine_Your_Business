@@ -1,3 +1,4 @@
+using MineYourBusiness.Core;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -14,7 +15,9 @@ namespace MineYourBusiness.Player
         public bool Holding => Held != null;
         internal NoiseLure Lure { get; set; }
         internal bool HasDrink => Lure && Lure.IsDrink;
-        internal bool Occupied => Holding || Lure;
+        // The cart this player pushes. Both hands are on its handle.
+        internal Cart Cart { get; set; }
+        internal bool Occupied => Holding || Lure || Cart;
 
         // Three tool slots, owned by the host: nothing, the pickaxe, or the network id of a thing this player carries.
         // The tool of the active slot is in the hand by itself. Everything else is only held while the button is down.
@@ -26,7 +29,8 @@ namespace MineYourBusiness.Player
         internal int ActiveSlot => active.Value;
         internal bool PickaxeSelected => Slot(active.Value).Value == PickaxeTool;
         internal bool PickaxeOut => !Occupied && PickaxeSelected;
-        internal bool Loose => Holding || (Lure && SlotOf(Lure) < 0);
+        internal bool Loose => Holding || Cart || (Lure && SlotOf(Lure) < 0);
+        internal bool HasPickaxe => slot1.Value == PickaxeTool || slot2.Value == PickaxeTool || slot3.Value == PickaxeTool;
         internal bool HasFreeSlot => slot1.Value == NoTool || slot2.Value == NoTool || slot3.Value == NoTool;
 
         internal int SlotOf(NoiseLure item)
@@ -49,7 +53,7 @@ namespace MineYourBusiness.Player
         // Host: a number key. With a tool held in the hand it goes into that slot, otherwise the slot is drawn.
         internal void ServerSlot(int i)
         {
-            if (!IsServer || i < 0 || i >= SlotCount || Holding || (Lure && Lure.Recalling)) return;
+            if (!IsServer || i < 0 || i >= SlotCount || Holding || Cart || (Lure && Lure.Recalling)) return;
             if (!Loose)
             {
                 active.Value = (byte)i;
@@ -83,7 +87,28 @@ namespace MineYourBusiness.Player
                 if (!InSlot(i, out var item) && item) item.ServerStow(full || i != active.Value);
         }
 
-        public override void OnNetworkSpawn() => active.OnValueChanged += Drawn;
+        // Host: a pickaxe bought or picked up goes straight into a free slot. One is enough for everybody.
+        internal bool ServerGivePickaxe()
+        {
+            if (!IsServer || HasPickaxe) return false;
+            for (int i = 0; i < SlotCount; i++)
+                if (Slot(i).Value == NoTool)
+                {
+                    Slot(i).Value = PickaxeTool;
+                    return true;
+                }
+            return false;
+        }
+
+        // A new game: whoever lost the pickaxe in the last one gets a new one.
+        private void NewRun() => ServerGivePickaxe();
+
+        public override void OnNetworkSpawn()
+        {
+            active.OnValueChanged += Drawn;
+            if (IsServer) GameEvents.RunStarted += NewRun;
+        }
+
         private void Drawn(byte before, byte now) => GetComponent<Pickaxe>().Stow();
         internal float ThrowTime { get; set; } = float.NegativeInfinity;
         internal HeavyCrystal Heavy => Holding ? Held.Heavy : null;
@@ -105,8 +130,10 @@ namespace MineYourBusiness.Player
         public override void OnNetworkDespawn()
         {
             active.OnValueChanged -= Drawn;
+            GameEvents.RunStarted -= NewRun;
             ServerReleaseCargo(true);
             Held = null;
+            Cart = null;
             Lure = null;
         }
 
@@ -116,6 +143,7 @@ namespace MineYourBusiness.Player
             if (all && IsServer && !NetworkManager.ShutdownInProgress)
                 for (int i = 0; i < SlotCount; i++)
                     if (!InSlot(i, out var item) && item && item != Lure) item.ReturnUnused(this);
+            if (Cart && Cart.IsServer && Cart.IsSpawned && !NetworkManager.ShutdownInProgress) Cart.ServerLetGo();
             if (Lure && Lure.IsServer && Lure.IsSpawned && !NetworkManager.ShutdownInProgress)
                 Lure.ReturnUnused(this);
             if (Holding && Held.IsServer && Held.IsSpawned && !NetworkManager.ShutdownInProgress)
@@ -166,6 +194,21 @@ namespace MineYourBusiness.Player
                 item.Throw(aim * speed + Vector3.up * (speed * .12f));
             }
             else if (Lure) Lure.Throw(this, eyes.position, ReleasePoint(eyes.position + aim * .7f, Mathf.Min(eyes.localPosition.y, 1.5f), .16f), aim, power);
+            else if (PickaxeOut) ThrowPickaxe(eyes, aim, power);
+        }
+
+        // The pickaxe is only a mark in a slot. Thrown away it becomes a thing that lies there for anybody.
+        private void ThrowPickaxe(Transform eyes, Vector3 aim, float power)
+        {
+            var prefab = NoiseLure.PrefabOf(NetworkManager);
+            if (!prefab) return;
+            Slot(active.Value).Value = NoTool;
+            var point = ReleasePoint(eyes.position + aim * .75f, Mathf.Min(eyes.localPosition.y, 1.5f), .2f);
+            var turn = Quaternion.LookRotation(aim) * Quaternion.Euler(-70f, 0f, 0f);
+            var item = Instantiate(prefab, point, turn);
+            item.ServerSetup(NoiseLure.IdOf(NoiseLure.Kind.Pickaxe), true);
+            item.NetworkObject.Spawn(true);
+            item.ServerToss(OwnerClientId, point, turn, aim * Mathf.Lerp(MinThrow, MaxThrow * .8f, power) + Vector3.up);
         }
 
         private const float MinThrow = 3f, MaxThrow = 13f, ThrowKg = 9f;

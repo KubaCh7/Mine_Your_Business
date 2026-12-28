@@ -28,7 +28,7 @@ namespace MineYourBusiness.Player
         private static MiningSettings fallback;
 
         private int setupType, setupSeed;
-        private float setupKg;
+        private float setupKg, setupCondition = 1f;
         private bool fresh;                  // still falling out of the rock, no damage yet
         private float punch, removeAt;
         private Mesh look;
@@ -64,6 +64,19 @@ namespace MineYourBusiness.Player
             if (settings) damageSettings = settings;
         }
 
+        // Host: what a cart keeps of this ore, and the ore made from it again (between Instantiate and Spawn).
+        internal CartLoad Pack() => new()
+        {
+            Kind = kind.Value, Kg = weight.Value, Condition = condition.Value, Seed = shapeSeed.Value, Dollars = amount.Value
+        };
+
+        internal void ServerUnpack(CartLoad load)
+        {
+            setupCash = load.Dollars;
+            setupCondition = load.Condition;
+            ServerSetup(load.Kind, load.Kg, load.Seed);
+        }
+
         private void SpawnGem()
         {
             if (IsServer)
@@ -84,7 +97,7 @@ namespace MineYourBusiness.Player
                 kind.Value = (byte)setupType;
                 weight.Value = setupKg;
                 shapeSeed.Value = setupSeed;
-                condition.Value = 1f;
+                condition.Value = setupCondition;
                 broken.Value = false;
                 removeAt = 0;
             }
@@ -104,6 +117,7 @@ namespace MineYourBusiness.Player
             condition.OnValueChanged -= Damaged;
             broken.OnValueChanged -= Shattered;
             setupType = setupCash = 0;
+            setupCondition = 1f;
             fresh = false;
             punch = 0;
         }

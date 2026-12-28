@@ -1,0 +1,424 @@
+using System;
+using System.Collections.Generic;
+using MineYourBusiness.Core;
+using Unity.Netcode;
+using Unity.Netcode.Components;
+using UnityEngine;
+
+namespace MineYourBusiness.Player
+{
+    // One thing in the cart: an ore or a stack of cash, as numbers.
+    internal struct CartLoad : INetworkSerializeByMemcpy, IEquatable<CartLoad>
+    {
+        public byte Kind;
+        public int Seed, Dollars;
+        public float Kg, Condition;
+
+        public bool Equals(CartLoad other) => Kind == other.Kind && Seed == other.Seed && Dollars == other.Dollars &&
+                                              Kg == other.Kg && Condition == other.Condition;
+    }
+
+    // The mine cart from the shop. Whoever holds the right button on it pushes it, and it carries up to six ores or
+    // stacks of cash. They are only data while they lie in it: every machine draws them itself, and taking one out
+    // makes a new OreItem from the same numbers.
+    //
+    // It is ICargo, so CargoKeeper takes it along in the train and on the lift, a cart left in a cave is gone, and the
+    // ore in it counts for the board. While somebody pushes, every machine places it in front of its own copy of that
+    // player. Let go, it belongs to the host again: no real wheels, it stands where it is and falls when there is no floor.
+    // The pivot is on the floor, the handle is at local -Z.
+    [RequireComponent(typeof(NetworkObject), typeof(Rigidbody), typeof(NetworkTransform))]
+    public sealed class Cart : NetworkBehaviour, ICargo, IInteractable, IOreInfo
+    {
+        public const int Room = 6;
+        private const ulong Free = ulong.MaxValue;
+        private const float Ahead = 1.42f, Closest = .8f;       // metres from the pusher to the middle of the cart
+        private const float Axle = .28f, BoxHeight = .6f;       // of the wheels, and the middle of the box that must fit
+        private const float FloorBelow = .5f, HeaviestKg = 60f;
+        private const float RattleEvery = 1.1f, RattleRadius = 7f;
+        private static readonly Vector3 Box = new(.38f, .2f, .58f);
+        private static readonly RaycastHit[] Hits = new RaycastHit[24];
+
+        [SerializeField] private OreItem itemPrefab;
+        [SerializeField] private Transform basin;               // the bottom of the basin
+        [SerializeField] private Transform leftGrip, rightGrip;
+
+        private readonly NetworkVariable<ulong> pusher = new(Free);
+        private readonly NetworkVariable<ulong> lastPusher = new(Free);
+        private NetworkList<CartLoad> loads;
+        private readonly List<GameObject> drawn = new();
+        private readonly List<Mesh> meshes = new();
+        private Collider[] solids;
+        private Rigidbody body;
+        private PlayerCarry hands;
+        private CharacterController walker;
+        private Vector3 startPosition, rattledAt;
+        private Quaternion startRotation;
+        private float swing = 1f, fall;
+
+        public int Count => loads.Count;
+        public bool IsCarried => pusher.Value != Free;
+        public ulong LastCarrierId => lastPusher.Value;
+        public int OreTypeId => 0;
+        internal string Load => Count + "/" + Room;
+        internal Vector3 Grip(float side) => (side < 0f ? leftGrip : rightGrip).position;
+        internal float PushSpeed => Mathf.Lerp(.85f, .6f, WeightKg / HeaviestKg);
+
+        public float WeightKg
+        {
+            get
+            {
+                float kg = 0f;
+                for (int i = 0; i < loads.Count; i++) kg += loads[i].Kg;
+                return kg;
+            }
+        }
+
+        public int Value
+        {
+            get
+            {
+                int sum = 0;
+                for (int i = 0; i < loads.Count; i++)
+                    if (loads[i].Dollars == 0) sum += OreCatalog.Main.ValueOf(loads[i].Kind, loads[i].Kg, loads[i].Condition);
+                return sum;
+            }
+        }
+
+        public int Dollars
+        {
+            get
+            {
+                int sum = 0;
+                for (int i = 0; i < loads.Count; i++) sum += loads[i].Dollars;
+                return sum;
+            }
+        }
+
+        bool IOreInfo.HasInfo => IsSpawned && Count > 0;
+        float IOreInfo.Condition => 1f;
+        Vector3 IOreInfo.LabelPoint => transform.position + Vector3.up * 1.05f;
+
+        private void Awake()
+        {
+            loads = new NetworkList<CartLoad>();
+            body = GetComponent<Rigidbody>();
+            solids = Array.FindAll(GetComponentsInChildren<Collider>(), c => !c.isTrigger);
+        }
+
+        public override void OnNetworkSpawn()
+        {
+            body.constraints = RigidbodyConstraints.FreezeAll;
+            body.useGravity = false;
+            body.isKinematic = !IsServer;
+            fall = 0f;
+            pusher.OnValueChanged += Changed;
+            loads.OnListChanged += Filled;
+            Changed(Free, pusher.Value);
+            Draw();
+            OreHologram.Ensure();
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            pusher.OnValueChanged -= Changed;
+            loads.OnListChanged -= Filled;
+            Detach();
+            Clean();
+        }
+
+        public override void OnDestroy()
+        {
+            Clean();
+            base.OnDestroy();
+        }
+
+        // ---------- the hands ----------
+
+        // On a full cart the handle pushes and the basin gives something back. An empty one can be pushed anywhere.
+        internal bool TakesOut(IInteractable spot) => Count > 0 && spot is not CartHandle;
+
+        public void ServerInteract(ulong clientId) => ServerUse(clientId, Count > 0);
+
+        internal void ServerUse(ulong clientId, bool takeOut)
+        {
+            if (!IsServer || !IsSpawned || IsCarried || !NetworkManager.ConnectedClients.TryGetValue(clientId, out var client) ||
+                !client.PlayerObject || !client.PlayerObject.TryGetComponent<PlayerCarry>(out var player) || player.Loose) return;
+            if (takeOut)
+            {
+                TakeOut(player);
+                return;
+            }
+            lastPusher.Value = clientId;
+            body.isKinematic = true;
+            fall = 0f;
+            rattledAt = transform.position;
+            pusher.Value = player.NetworkObjectId;
+        }
+
+        internal void ServerLetGo()
+        {
+            if (!IsServer || !IsSpawned || !IsCarried) return;
+            pusher.Value = Free;
+            body.isKinematic = false;
+        }
+
+        internal bool ServerLoad(OreItem item)
+        {
+            if (!IsServer || !IsSpawned || Count >= Room || !item || !item.IsSpawned || item.Heavy || item.Broken) return false;
+            loads.Add(item.Pack());
+            item.ServerConsume();
+            return true;
+        }
+
+        // Ore thrown or dropped into the basin stays in it.
+        private void OnTriggerEnter(Collider other)
+        {
+            if (!IsSpawned || !IsServer) return;
+            var item = other.GetComponentInParent<OreItem>();
+            if (item && !item.IsCarried) ServerLoad(item);
+        }
+
+        private void TakeOut(PlayerCarry player)
+        {
+            if (Count == 0 || !itemPrefab) return;
+            int last = loads.Count - 1;
+            var item = Instantiate(itemPrefab, player.WorldGrip, player.transform.rotation);
+            item.ServerUnpack(loads[last]);
+            item.NetworkObject.Spawn(true);
+            item.SetCarrier(player);
+            loads.RemoveAt(last);
+        }
+
+        private void Changed(ulong before, ulong now)
+        {
+            Detach();
+            if (now == Free) return;
+            startPosition = transform.position;
+            startRotation = transform.rotation;
+            swing = 0f;
+            Resolve();
+        }
+
+        private void Detach()
+        {
+            if (hands && hands.Cart == this) hands.Cart = null;
+            Avoid(false);
+            hands = null;
+            walker = null;
+        }
+
+        // On a late join the cart can arrive before its pusher.
+        private void Resolve()
+        {
+            if (!NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(pusher.Value, out var player) || !player.TryGetComponent(out hands)) return;
+            hands.Cart = this;
+            hands.GetComponent<Pickaxe>().Stow();
+            walker = hands.GetComponent<CharacterController>();
+            Avoid(true);
+        }
+
+        private void Avoid(bool ignore)
+        {
+            if (!walker || !walker.enabled) return;
+            foreach (var solid in solids)
+                if (solid && solid.enabled) Physics.IgnoreCollision(solid, walker, ignore);
+        }
+
+        // ---------- the way ----------
+
+        private void LateUpdate()
+        {
+            if (!IsSpawned || !IsCarried) return;
+            if (!hands) Resolve();
+            if (!hands) return;
+            var feet = hands.transform.position;
+            var ahead = hands.transform.forward;
+            float far = Reach(feet, ahead);
+            Stand(feet + ahead * far, ahead, feet.y, out var position, out var rotation);
+            if (swing < 1f)
+            {
+                // Seized from another side it swings round into place instead of jumping there.
+                swing = Mathf.MoveTowards(swing, 1f, Time.deltaTime / .3f);
+                float t = Mathf.SmoothStep(0f, 1f, swing);
+                position = Vector3.Lerp(startPosition, position, t);
+                rotation = Quaternion.Slerp(startRotation, rotation, t);
+            }
+            transform.SetPositionAndRotation(position, rotation);
+            if (!IsServer || Vector3.ProjectOnPlane(position - rattledAt, Vector3.up).magnitude < RattleEvery) return;
+            rattledAt = position;
+            GameEvents.RaiseNoiseMade(new NoiseInfo
+            {
+                Kind = NoiseKind.CrystalDrag, Position = position, Radius = RattleRadius, SourceClientId = lastPusher.Value
+            });
+        }
+
+        // How far ahead the cart fits: up to a wall, never into it.
+        private float Reach(Vector3 feet, Vector3 ahead)
+        {
+            Stand(feet + ahead * Ahead, ahead, feet.y, out var target, out var rotation);
+            var from = feet + Vector3.up * BoxHeight;
+            var way = target + Vector3.up * BoxHeight - from;
+            if (!Blocked(from, rotation, way, out var hit)) return Ahead;
+            return Mathf.Clamp(hit.distance / way.magnitude * Ahead - .02f, Closest, Ahead);
+        }
+
+        // Takes the part out of a movement that would push the cart into a wall.
+        internal Vector3 Clear(Vector3 velocity, float dt)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                var step = velocity * dt;
+                if (step.sqrMagnitude < 1e-10f) return velocity;
+                var way = step + step.normalized * .04f;
+                if (!Blocked(transform.position + Vector3.up * BoxHeight, transform.rotation, way, out var hit)) return velocity;
+                var wall = Vector3.ProjectOnPlane(hit.normal, Vector3.up).normalized;
+                if (Vector3.Dot(velocity, wall) >= 0f) return velocity;
+                velocity = Vector3.ProjectOnPlane(velocity, wall);
+            }
+            return Vector3.zero;
+        }
+
+        private bool Blocked(Vector3 from, Quaternion rotation, Vector3 way, out RaycastHit nearest)
+        {
+            nearest = default;
+            float length = way.magnitude;
+            if (length < 1e-5f) return false;
+            int count = Physics.BoxCastNonAlloc(from, Box, way / length, Hits, rotation, length, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            bool found = false;
+            for (int i = 0; i < count; i++)
+            {
+                // Distance 0: the box already touches it at the start. A slope is no wall.
+                if (Hits[i].distance <= 0f || Hits[i].normal.y > FloorBelow || !Solid(Hits[i].collider)) continue;
+                if (found && Hits[i].distance >= nearest.distance) continue;
+                nearest = Hits[i];
+                found = true;
+            }
+            return found;
+        }
+
+        // Players and loose ore do not stop a cart.
+        private bool Solid(Collider other) => other is not CharacterController && !other.transform.IsChildOf(transform) &&
+                                              !(other.attachedRigidbody && other.attachedRigidbody.GetComponent<OreItem>());
+
+        // On its wheels on the floor at that place. False when there is no floor below.
+        private bool Stand(Vector3 at, Vector3 ahead, float level, out Vector3 position, out Quaternion rotation)
+        {
+            ahead = Vector3.ProjectOnPlane(ahead, Vector3.up).normalized;
+            if (ahead == Vector3.zero) ahead = Vector3.forward;
+            at.y = level;
+            bool front = Floor(at + ahead * Axle, out float high), back = Floor(at - ahead * Axle, out float low);
+            if (!front) high = back ? low : level;
+            if (!back) low = high;
+            position = new Vector3(at.x, (high + low) * .5f, at.z);
+            float slope = Mathf.Clamp(Mathf.Atan2(high - low, 2f * Axle) * Mathf.Rad2Deg, -38f, 38f);
+            rotation = Quaternion.LookRotation(ahead) * Quaternion.Euler(-slope, 0f, 0f);
+            return front || back;
+        }
+
+        private bool Floor(Vector3 at, out float height)
+        {
+            const float above = .9f;
+            height = float.NegativeInfinity;
+            int count = Physics.RaycastNonAlloc(at + Vector3.up * above, Vector3.down, Hits, above + 1.6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+                if (Hits[i].point.y > height && Solid(Hits[i].collider)) height = Hits[i].point.y;
+            return !float.IsNegativeInfinity(height);
+        }
+
+        // Kinematic means that somebody pushes it or that CargoKeeper holds it still.
+        private void FixedUpdate()
+        {
+            if (!IsSpawned || !IsServer || IsCarried || body.isKinematic) return;
+            var here = transform.position;
+            bool floor = Stand(here, transform.forward, here.y, out var position, out var rotation);
+            if (floor && here.y - position.y < .02f && fall <= 0f)
+            {
+                if ((position - here).sqrMagnitude > .000004f || Quaternion.Angle(rotation, transform.rotation) > .5f)
+                    transform.SetPositionAndRotation(position, Quaternion.RotateTowards(transform.rotation, rotation, 180f * Time.fixedDeltaTime));
+                return;
+            }
+            fall += 9.81f * Time.fixedDeltaTime;
+            float y = here.y - fall * Time.fixedDeltaTime;
+            if (floor && y <= position.y)
+            {
+                y = position.y;
+                if (fall > 1.5f)
+                    GameEvents.RaiseNoiseMade(new NoiseInfo
+                    {
+                        Kind = NoiseKind.ItemDrop, Position = position, Radius = Mathf.Clamp(fall * 2.5f, 5f, 18f), SourceClientId = LastCarrierId
+                    });
+                fall = 0f;
+            }
+            transform.position = new Vector3(here.x, y, here.z);
+            if (y < -200f) NetworkObject.Despawn();
+        }
+
+        public void ServerTeleport(Vector3 position)
+        {
+            if (!IsServer || !IsSpawned) return;
+            ServerLetGo();
+            fall = 0f;
+            GetComponent<NetworkTransform>().Teleport(position, Quaternion.Euler(0f, transform.eulerAngles.y, 0f), transform.localScale);
+        }
+
+        public void ServerConsume()
+        {
+            if (IsServer && IsSpawned) NetworkObject.Despawn();
+        }
+
+        // ---------- what lies in it ----------
+
+        private void Filled(NetworkListEvent<CartLoad> change)
+        {
+            Draw();
+            LocalSounds.Play(SoundId.OrePickup, transform.position + Vector3.up * .7f);
+        }
+
+        private void Draw()
+        {
+            Clean();
+            if (!itemPrefab) return;
+            var template = itemPrefab.Template;
+            for (int i = 0; i < loads.Count; i++)
+            {
+                var load = loads[i];
+                bool cash = load.Dollars > 0;
+                Mesh mesh;
+                Material[] paint;
+                float size;
+                if (cash)
+                {
+                    mesh = CashStack.Build(load.Dollars);
+                    paint = CashStack.Materials(template);
+                    size = .1f;
+                }
+                else
+                {
+                    float radius = OreCatalog.RadiusOf(load.Kg);
+                    mesh = OreShapes.Build(OreCatalog.Main.Get(load.Kind).shape, load.Seed, radius, 1f - load.Condition);
+                    paint = OreShapes.Materials(load.Kind, template);
+                    size = radius;
+                }
+                meshes.Add(mesh);
+                var thing = new GameObject("Load");
+                thing.transform.SetParent(basin, false);
+                // Two rows of three. A big piece is drawn a little smaller, so its neighbours still show.
+                float fit = Mathf.Min(1f, .25f / size);
+                thing.transform.localScale = Vector3.one * fit;
+                thing.transform.localPosition = new Vector3(i % 2 == 0 ? -.15f : .15f, size * fit, (i / 2 - 1) * .33f);
+                thing.transform.localRotation = Quaternion.Euler(0f, cash ? 90f : load.Seed % 360, 0f);
+                thing.AddComponent<MeshFilter>().sharedMesh = mesh;
+                thing.AddComponent<MeshRenderer>().sharedMaterials = paint;
+                drawn.Add(thing);
+            }
+        }
+
+        private void Clean()
+        {
+            foreach (var thing in drawn) if (thing) Destroy(thing);
+            foreach (var mesh in meshes) if (mesh) Destroy(mesh);
+            drawn.Clear();
+            meshes.Clear();
+        }
+    }
+}
