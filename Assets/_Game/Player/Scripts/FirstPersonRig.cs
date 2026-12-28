@@ -362,9 +362,10 @@ namespace MineYourBusiness.Player
             elbow = new Vector3(.40f * sign, -.46f, .10f) + offset * .5f;
             if (item is LooseItem { IsPickaxe: true })
             {
-                // The handle stands in the fist, the head up and turned a little inwards.
+                // The handle stands in the fist, square to the forearm that comes from below, so the wrist is straight.
                 scale = 1f / LooseItem.ModelScale;
-                var turn = Quaternion.Euler(14f, -34f * sign, -10f * sign);
+                elbow = new Vector3(.38f * sign, -.50f, .08f) + offset * .5f;
+                var turn = Quaternion.Euler(-10f, -28f * sign, -8f * sign);
                 var fist = new Vector3(.245f * sign, -.225f, .64f) + offset;
                 center = fist + turn * item.Middle * scale;
                 Place(item, center, turn, scale);

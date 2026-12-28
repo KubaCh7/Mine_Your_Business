@@ -421,26 +421,27 @@ namespace MineYourBusiness.Player
             // The elbow lifts beside the head, then drives forward behind the blow.
             rightElbow += new Vector3(.07f, .16f, -.12f) * Mathf.Max(raised, next)
                         + new Vector3(-.09f, .13f, .10f) * extended;
+            // Between the blows the forearm comes from below and lines up with the fist, so the wrist stays straight.
+            rightElbow += new Vector3(-.15f, -.105f, -.06f) * (1f - Mathf.Clamp01(Mathf.Max(raised, next) + extended));
             // The free hand comes forward for balance and is pulled back by the blow.
             support.localPosition += new Vector3(.03f, .035f, .05f) * raised + new Vector3(-.035f, -.05f, -.10f) * extended;
             support.localRotation *= Quaternion.Euler(8f * raised - 14f * extended, 0, 0);
 
             var palmOffset = new Vector3(0, -.012f, .056f);
-            var rest = hand.localPosition + new Vector3(-.014f, -.014f, .061f);
-            var ready = new Vector3(-5f, -36f, 7f) + .55f * new Vector3(
+            var rest = hand.localPosition + new Vector3(-.056f, .027f, .06f);
+            var ready = new Vector3(-14f, -26f, -3f) + .55f * new Vector3(
                 Mathf.DeltaAngle(-5f, hand.localEulerAngles.x), Mathf.DeltaAngle(-22f, hand.localEulerAngles.y),
                 Mathf.DeltaAngle(-17f, hand.localEulerAngles.z));
             var raisedAngle = new Vector3(-42f, -20f, -12f);
             var contactAngle = new Vector3(31f, -13f, 13f);
-            var carryAngle = Vector3.Lerp(ready, new Vector3(-7f, -24f, 8f), grasp);
+            var carryAngle = Vector3.Lerp(ready, new Vector3(-14f, -24f, -3f), grasp);
             var angle = Vector3.Lerp(carryAngle, raisedAngle, load);
             angle += new Vector3(8f, 2f, 3f) * dip;
             angle = Vector3.Lerp(angle, contactAngle, whip);
             angle += new Vector3(34f, 8f, 10f) * follow + new Vector3(-30f, 15f, -12f) * deflect;
             angle = Vector3.Lerp(angle, Vector3.Lerp(carryAngle, raisedAngle, next), settle) + new Vector3(-17f, 6f, -5f) * pry;
 
-            var idlePivot = rest + Quaternion.Euler(ready) * Quaternion.Euler(0, 0, -90) * palmOffset;
-            var basePivot = Vector3.Lerp(idlePivot, new Vector3(.215f, -.165f, .57f), grasp);
+            var basePivot = Vector3.Lerp(rest, new Vector3(.215f, -.165f, .57f), grasp);
             var raisedPivot = new Vector3(.25f, -.085f, .57f);
             var impact = Vector3.forward * .97f - Quaternion.Euler(contactAngle) * new Vector3(0, .265f, .315f);
             var pivot = Vector3.Lerp(basePivot, raisedPivot, load);
@@ -478,9 +479,8 @@ namespace MineYourBusiness.Player
             var rotation = Quaternion.Euler(angle);
 
             var shaft = rotation * Vector3.up;
-            var lower = pivot - shaft * (.118f * grasp);
-            var restingHand = rotation * Quaternion.Euler(0, 0, -90);
-            hand.localRotation = Quaternion.Slerp(restingHand, GripRotation(lower, rightElbow, -shaft), grasp);
+            var lower = pivot - shaft * Mathf.Lerp(.075f, .118f, grasp);
+            hand.localRotation = GripRotation(lower, rightElbow, -shaft);
             hand.localPosition = lower - hand.localRotation * palmOffset;
             var inverse = Quaternion.Inverse(hand.localRotation);
             tool.localRotation = inverse * rotation;
