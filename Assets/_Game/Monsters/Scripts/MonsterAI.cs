@@ -67,7 +67,9 @@ namespace MineYourBusiness.Monsters
         private float nextArc;
         private int direction;
         private float glance;
-        private float stalkUntil, confidence;
+        private float stalkUntil, confidence, stalkPauseAt;
+        private int flankSide;
+        private bool leading;
         private float startAt, speed, heardAt, nextPounce, nextPlan;
         private bool plan, tracking;
         private bool pendingCrash, heardDuringStrike;
@@ -107,6 +109,7 @@ namespace MineYourBusiness.Monsters
             cueTime.Value = -1000;
             speed = nextPounce = nextPlan = glance = nextLeap = nextScan = 0;
             stalkUntil = 0;
+            leading = false;
             plan = tracking = false;
             heardDuringStrike = pendingCrash = false;
             huntUntil = nextContact = 0;
@@ -130,6 +133,7 @@ namespace MineYourBusiness.Monsters
 
         private void Change(Activity next)
         {
+            if (next != Activity.Crawl) leading = false;
             if (next != Activity.Strike && !(State == Activity.Strike && next == Activity.Recover))
                 thrustZone.Value = PlayerHealth.Zone.None;
             glance = 0;
@@ -197,11 +201,50 @@ namespace MineYourBusiness.Monsters
             {
                 Change(Activity.Listen);
                 startAt = Time.time + settings.stalkDelay;
+                stalkPauseAt = startAt + settings.stalkMemory * .32f;
+                flankSide = Vector3.Dot(transform.right, guess) > 0 ? -1 : 1;
             }
             confidence = Mathf.Clamp01(clarity);
             stalkUntil = Time.time + settings.stalkMemory;
             target = transform.position + Vector3.ClampMagnitude(guess, settings.stalkSpeed * settings.stalkMemory);
             plan = true;
+        }
+
+        // Keep the side stable across repeated hints. Prefer a screened approach on the same floor.
+        private Vector3 StalkPoint()
+        {
+            var delta = Vector3.ProjectOnPlane(target - transform.position, Vector3.up);
+            if (transform.up.y < .9f || delta.magnitude < settings.probeReach) return target;
+            var side = Vector3.Cross(Vector3.up, delta.normalized) * flankSide;
+            var mid = transform.position + delta * .74f;
+            var offset = side * Mathf.Min(settings.stalkOffset, delta.magnitude * .5f);
+            var choice = target;
+            for (int i = 0; i < 2; i++)
+            {
+                var point = mid + (i == 0 ? offset : -offset);
+                if (!Support(point, out var floor)) continue;
+                point = floor.point + floor.normal * .46f;
+                if (!route.ClearStep(transform.position, point)) continue;
+                if (choice == target) choice = point;
+                if (!route.ClearStep(point, transform.position + delta)) return point;
+            }
+            return choice;
+        }
+
+        // Extrapolate a short crossing, never the miner's live position. Discard a guess
+        // that would send the hunter through a wall, over a drop or back past the sound.
+        private Vector3 InterceptPoint()
+        {
+            if (Time.time >= huntUntil || Time.time - stepTime >= settings.strideMemory ||
+                transform.up.y < .85f || stepVelocity.sqrMagnitude < 1) return target;
+            var gap = Vector3.ProjectOnPlane(target - transform.position, Vector3.up);
+            float horizon = Mathf.Min(settings.interceptSeconds, gap.magnitude / settings.jump.chaseSpeed);
+            var offset = Vector3.ClampMagnitude(stepVelocity * horizon, settings.interceptDistance);
+            if (Vector3.Dot(gap, gap + offset) <= 0 || offset.sqrMagnitude < .04f) return target;
+            var start = target + Vector3.up * .46f;
+            if (!FloorBelow(start + offset + Vector3.up * .35f, 1.25f, out var floor)) return target;
+            var goal = floor.point + floor.normal * .46f;
+            return route.ClearStep(start, goal) ? goal : target;
         }
 
         private void Pursue()
@@ -356,14 +399,14 @@ namespace MineYourBusiness.Monsters
                 BeginCreep();
                 return;
             }
-            if (tracking && (route.Done || (lastPlan - point).sqrMagnitude > .16f)) plan = true;
+            if (tracking && (leading || route.Done || (lastPlan - point).sqrMagnitude > .16f)) plan = true;
         }
 
         private bool AimPounce()
         {
             // Lead only footsteps from the same source. Keep a safe landing if the new arc is blocked.
             float lead = settings.jump.pounceFlight + .15f;
-            var prediction = Time.time - stepTime < .55f ?
+            var prediction = Time.time - stepTime < settings.strideMemory ?
                 Vector3.ClampMagnitude(stepVelocity * lead, 2.8f) : Vector3.zero;
             var savedLanding = landing;
             var savedRotation = landingRotation;
@@ -555,7 +598,7 @@ namespace MineYourBusiness.Monsters
         {
             if (Age < settings.strikeWindup)
             {
-                if (victim && victim.IsSpawned && Age < settings.strikeWindup * .77f)
+                if (victim && victim.IsSpawned && Age < settings.strikeWindup * settings.strikeCommit)
                 {
                     var contact = ContactPoint(victim);
                     if ((contact - sweepPoint.Value).sqrMagnitude > .018f && Reachable(victim)) sweepPoint.Value = contact;
@@ -584,10 +627,10 @@ namespace MineYourBusiness.Monsters
                     var from = transform.position + (Thrusting ? Vector3.up * .42f : Vector3.zero);
                     var path = contact - from;
                     // Commit to the last aim before impact so a sidestep or duck can evade the point.
-                    if ((!Thrusting || (contact - SweepPoint).sqrMagnitude <= .48f * .48f) &&
+                    float tolerance = Thrusting ? .48f : 1f;
+                    if ((contact - SweepPoint).sqrMagnitude <= tolerance * tolerance &&
                         FreeSpace(from, path, .085f) >= path.magnitude - .02f)
                     {
-                        sweepPoint.Value = contact;
                         if (!Thrusting && Sweep(victim)) return;
                         if (Thrusting && victim.CanSweep && victim.Pierce(thrustZone.Value))
                         {
@@ -764,12 +807,28 @@ namespace MineYourBusiness.Monsters
                 if ((transform.up.y < -.8f || Time.time >= huntUntil || Mathf.Abs(facing.y) > 1.35f) &&
                     TryLeap()) return;
             }
+            if (cautious && Time.time >= stalkPauseAt && Time.time < stalkPauseAt + settings.stalkPause)
+            {
+                speed = Mathf.MoveTowards(speed, 0, dt * settings.acceleration);
+                return;
+            }
+            if (leading && Time.time - stepTime >= settings.strideMemory)
+            {
+                leading = false;
+                plan = true;
+            }
             if (plan && Time.time >= startAt && Time.time >= nextPlan)
             {
                 plan = false;
                 nextPlan = Time.time + (cautious ? .46f : .12f);
                 lastPlan = target;
-                if (!route.Plan(transform.position, target)) route.Clear();
+                var goal = cautious ? StalkPoint() : InterceptPoint();
+                leading = !cautious && goal != target;
+                if (!route.PlanApproach(transform.position, goal) && goal != target)
+                {
+                    leading = false;
+                    route.Plan(transform.position, target);
+                }
                 if (route.Done) { Stop(cautious ? Activity.Idle : Activity.Probe); return; }
                 Change(cautious ? Activity.Stalk : Activity.Crawl);
             }
@@ -785,7 +844,11 @@ namespace MineYourBusiness.Monsters
                 nextPlan = Time.time + .12f;
             }
             else if (route.Done && cautious) Stop(Activity.Idle);
-            else if (route.Done && Vector3.Distance(transform.position, target) > 2.2f) plan = true;
+            else if (route.Done && (leading || Vector3.Distance(transform.position, target) > 2.2f))
+            {
+                leading = false;
+                plan = true;
+            }
             else if (route.Done) Stop(Activity.Probe);
         }
 

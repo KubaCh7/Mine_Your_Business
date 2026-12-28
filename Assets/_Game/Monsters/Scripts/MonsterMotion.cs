@@ -52,6 +52,8 @@ namespace MineYourBusiness.Monsters
         private PlayerHealth captive;
         private float grasp, bite, reachLow;
         private MonsterAI.Activity lastActivity;
+        private bool returningClaw;
+        private float draw, release, recoil, stealth;
         private float tuck, flight, contactTime;
         private readonly RaycastHit[] contacts = new RaycastHit[12];
 
@@ -127,6 +129,9 @@ namespace MineYourBusiness.Monsters
             if (state != lastActivity && eating) sounds.Bite(jaw.position);
             if (!attacking && (lastActivity == MonsterAI.Activity.Bite ||
                 lastActivity == MonsterAI.Activity.Lift || lastActivity == MonsterAI.Activity.Reach)) placed = false;
+            if (state != lastActivity)
+                returningClaw = lastActivity == MonsterAI.Activity.Strike &&
+                    (state == MonsterAI.Activity.Recover || state == MonsterAI.Activity.ListenDown);
             lastActivity = state;
             grasp = Mathf.MoveTowards(grasp, attacking && !groundMeal ? 1 : 0, dt * 4);
             bite = eating ? Mathf.SmoothStep(0, 1, brain.Age / brain.Settings.jump.biteSeconds) : 0;
@@ -186,18 +191,28 @@ namespace MineYourBusiness.Monsters
             search = Mathf.Lerp(search, probing ? 1 : 0, blend);
             upright = Mathf.Lerp(upright, flying ? 0 : Mathf.InverseLerp(.16f, .94f, transform.up.y) * (1 - .74f * search) * (1 - tuck) * (1 - reachLow), blend);
             brace = Mathf.Lerp(brace, kneeling ? .6f * tuck : striking ? 1 : 0, blend);
-            float thrust = striking ? Mathf.InverseLerp(.56f, 1, brain.Age / brain.Settings.strikeWindup) : 0;
-            lunge = Mathf.Lerp(lunge, pouncing ? .85f * Mathf.Sin(Mathf.PI * flight) : thrust, 1 - Mathf.Exp(-32 * dt));
+            float strike = striking ? Mathf.Clamp01(brain.Age / brain.Settings.strikeWindup) : 0;
+            float commit = brain.Settings.strikeCommit;
+            recoil = returningClaw ? Mathf.Clamp01(brain.Age / Mathf.Min(brain.Settings.clawReturn,
+                brain.Settings.recovery)) : 1;
+            draw = PlayerHealth.Ease(0, commit * .82f, strike);
+            release = striking ? PlayerHealth.Ease(commit, 1, strike) : 1 - PlayerHealth.Ease(.08f, .84f, recoil);
+            stealth = Mathf.Lerp(stealth, state == MonsterAI.Activity.Stalk ? 1 : 0, blend);
+            lunge = Mathf.Lerp(lunge, pouncing ? .85f * Mathf.Sin(Mathf.PI * flight) : release, 1 - Mathf.Exp(-32 * dt));
             blood = Mathf.Lerp(blood, brain.Anger, 1 - Mathf.Exp(-6 * dt));
             float breath = sounds.Breathe(jaw.position, blood, dt) * (1 + .38f * blood);
             swing = Mathf.Sin(phase) * Mathf.Sqrt(pace);
             float roll = Mathf.Cos(phase) * Mathf.Sqrt(pace);
-            float rise = .94f * upright - .22f * search - .27f * brace - .17f * lunge - .18f * tuck;
-            spine.localPosition = rest + new Vector3(.105f * roll + .075f * shift,
+            float coil = draw * (1 - release);
+            float side = brain.Thrusting ? 1 : -1;
+            float rise = .94f * upright - .22f * search - .27f * brace - .17f * lunge - .18f * tuck
+                - .32f * stealth - .13f * coil;
+            spine.localPosition = rest + new Vector3(.105f * roll + .075f * shift + side * (.14f * coil - .09f * release),
                 rise + breath * .033f + .075f * Mathf.Cos(2 * phase) * pace + focus * .09f - .09f * pace,
-                .16f * pace - .18f * brace + .44f * lunge - .22f * tuck);
+                .16f * pace - .18f * brace + .44f * lunge - .22f * tuck - .12f * coil + .14f * stealth);
             spine.localRotation = Quaternion.Euler(-54f * upright + 12 * pace + 13 * search + 17 * lunge + 13 * tuck - 14 * Mathf.Sin(2 * Mathf.PI * flight),
-                twist - 13 * swing - 14 * brace + 22 * lunge, 6 * roll - 7 * turn - 5 * shift);
+                twist - 13 * swing + side * (24 * coil - 29 * release),
+                6 * roll - 7 * turn - 5 * shift - side * (10 * coil - 8 * release));
             head.localRotation = Quaternion.Euler(-66 * grasp - 8 * bite + 52 * upright + 3 * breath - 6 * focus - 9 * pace,
                 11 * swing + 21 * turn, 12 * focus - 12 * turn + 2 * breath + 8 * shift);
             head.localPosition = skullRest;
@@ -433,38 +448,6 @@ namespace MineYourBusiness.Monsters
             Vector3 neutral = transform.TransformPoint(side * Mathf.Lerp(1.05f, row == 2 ? .54f : .38f, gait),
                 0, Mathf.Lerp(z, row == 2 ? .28f : -.39f, gait));
             bool swipe = brain.State == MonsterAI.Activity.Strike;
-            if (i == 1 && brain.Thrusting && (swipe || brain.State == MonsterAI.Activity.Recover && brain.Age < .43f))
-            {
-                float t = swipe ? Mathf.Clamp01(brain.Age / brain.Settings.strikeWindup) : 1;
-                var restPoint = transform.TransformPoint(.9f, .29f, .48f);
-                var cocked = transform.TransformPoint(1.13f, 1.06f, -.34f);
-                var tip = Vector3.Lerp(restPoint, cocked, PlayerHealth.Ease(0, .56f, t));
-                tip = Vector3.Lerp(tip, brain.SweepPoint, PlayerHealth.Ease(.59f, 1, t));
-                if (!swipe) tip = Vector3.Lerp(tip, restPoint, PlayerHealth.Ease(.065f, .43f, brain.Age));
-                limb.stepping = false;
-                PoseLimb(limb, true, socket, brain.ClampArm(tip), side);
-                return;
-            }
-            if (i == 0 && !brain.Thrusting && (swipe || (brain.State == MonsterAI.Activity.ListenDown && brain.Age < .41f &&
-                (brain.SweepPoint - transform.position).sqrMagnitude < 20f)))
-            {
-                float t = swipe ? Mathf.Clamp01(brain.Age / brain.Settings.strikeWindup) : 1;
-                float recover = swipe ? 0 : PlayerHealth.Ease(.09f, .41f, brain.Age);
-                var restPoint = transform.TransformPoint(-.9f, .35f, .47f);
-                var windup = transform.TransformPoint(-1.68f, .63f, -.3f);
-                var tip = Vector3.Lerp(restPoint, windup, PlayerHealth.Ease(0, .45f, t));
-                float swingOut = PlayerHealth.Ease(.4f, 1, t);
-                tip = Vector3.Lerp(tip, brain.SweepPoint, swingOut) +
-                    (transform.up * .39f - transform.right * .68f) * Mathf.Sin(swingOut * Mathf.PI);
-                if (!swipe)
-                {
-                    tip += transform.right * PlayerHealth.Ease(0, .16f, brain.Age);
-                    tip = Vector3.Lerp(tip, restPoint, recover);
-                }
-                limb.stepping = false;
-                PoseLimb(limb, true, socket, brain.ClampArm(tip), side);
-                return;
-            }
             if (arm && captive && captive.FallenBy(brain.NetworkObjectId) && i == 1)
             {
                 bool stab = brain.State == MonsterAI.Activity.Stab;
@@ -547,8 +530,7 @@ namespace MineYourBusiness.Monsters
                 foot = Vector3.Lerp(foot, hand, upright);
                 if (lunge > .01f)
                     foot = Vector3.Lerp(foot, transform.TransformPoint(side * (.26f + row * .28f),
-                        .48f - row * .24f, (brain.State == MonsterAI.Activity.Strike ?
-                            brain.Settings.tentacleReach : 2.32f) - row * .68f), lunge);
+                        .48f - row * .24f, 2.32f - row * .68f), lunge * (airborne ? 1 : .38f));
                 foot = brain.ClampArm(foot);
             }
             if (probe.limb == i && probe.weight > 0)
@@ -558,7 +540,27 @@ namespace MineYourBusiness.Monsters
             }
             else limb.probing = Mathf.MoveTowards(limb.probing, 0, dt * 7);
             foot = Vector3.Lerp(foot, limb.probeTip, limb.probing);
+            if (i == (brain.Thrusting ? 1 : 0) && (swipe || recoil < 1))
+                foot = brain.ClampArm(AttackTip(foot));
             PoseLimb(limb, arm, socket, foot, side);
+        }
+
+        // Pull back from the actual gait pose, then follow through even on a miss.
+        // Both the host hit check and the claw stop tracking at strikeCommit.
+        private Vector3 AttackTip(Vector3 restPoint)
+        {
+            bool thrust = brain.Thrusting;
+            if (recoil < 1)
+            {
+                var through = thrust ? -transform.forward * .18f : transform.right * .82f + transform.up * .14f;
+                var tip = brain.SweepPoint + through * PlayerHealth.Ease(.04f, .4f, recoil);
+                return Vector3.Lerp(tip, restPoint, PlayerHealth.Ease(.18f, 1, recoil));
+            }
+            var ready = thrust ? transform.TransformPoint(1.13f, 1.06f, -.34f)
+                : transform.TransformPoint(-1.68f, .63f, -.3f);
+            var arc = thrust ? transform.up * .12f : transform.up * .39f - transform.right * .68f;
+            return Vector3.Lerp(Vector3.Lerp(restPoint, ready, draw), brain.SweepPoint, release) +
+                arc * Mathf.Sin(release * Mathf.PI);
         }
 
         private void PoseLimb(Limb limb, bool arm, Vector3 socket, Vector3 foot, float side)

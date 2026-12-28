@@ -23,6 +23,12 @@ namespace MineYourBusiness.Monsters
         [Min(.1f)] public float stalkSpeed = 1.05f;
         [Min(.1f)] public float stalkDelay = .72f;
         [Min(.5f)] public float stalkMemory = 3.8f;
+        [Min(0)] public float stalkOffset = 1.65f;
+        [Min(0)] public float stalkPause = .48f;
+        [Header("Footstep prediction")]
+        [Min(.1f)] public float strideMemory = .58f;
+        [Min(0)] public float interceptSeconds = .48f;
+        [Min(0)] public float interceptDistance = 2.45f;
         [Header("Voice")]
         public AudioClip breath, chargeRoar;
         [Range(0, 1)] public float calmVolume = .076f;
@@ -43,6 +49,8 @@ namespace MineYourBusiness.Monsters
         [Min(.1f)] public float earHold = .72f;
         [Min(.1f)] public float earRelax = 1.65f;
         [Min(.1f)] public float strikeWindup = .42f;
+        [Range(.2f, .9f)] public float strikeCommit = .57f;
+        [Min(.05f)] public float clawReturn = .46f;
         [Min(.1f)] public float recovery = 1.05f;
         [Min(.05f)] public float chargeRecovery = .32f;
         [Min(.1f)] public float distractionSeconds = 2.1f;
