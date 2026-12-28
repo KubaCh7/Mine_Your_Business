@@ -17,8 +17,8 @@ namespace MineYourBusiness.Player
         [SerializeField] private LooseItem prefab;
         [SerializeField] private int pickaxes = 4;
         // In a row on the lift platform, at the side the crew comes from. The middle of the platform is the middle of the lobby.
-        [SerializeField] private Vector3 pickaxePlace = new(-3.6f, .12f, 1.2f);
-        [SerializeField] private float pickaxeYaw = 90f, pickaxeStep = .8f;
+        [SerializeField] private Vector3 rowStart = new(-3.6f, .12f, 1.2f);
+        [SerializeField] private float rowYaw = 90f, rowStep = .8f;
 
         private static LooseKeeper current;
         private static Game world;
@@ -102,14 +102,14 @@ namespace MineYourBusiness.Player
                 if (thing.TryGetComponent<LooseItem>(out var item) && item.IsPickaxe) count++;
             // Never into the shaft: the platform has to stand upstairs.
             if (count >= pickaxes || Mathf.Abs(GameServices.World.LiftLevel) > .02f || GameServices.Lift is { } lift && Mathf.Abs(lift.Goal) > .02f) return;
-            var turn = Quaternion.Euler(0f, pickaxeYaw, 0f);
+            var turn = Quaternion.Euler(0f, rowYaw, 0f);
             for (int i = 0; i < pickaxes && count < pickaxes; i++)
             {
-                var at = pickaxePlace + turn * Vector3.right * (pickaxeStep * i);
+                var at = rowStart + turn * Vector3.right * (rowStep * i);
                 bool taken = false;
                 foreach (var thing in NetworkManager.SpawnManager.SpawnedObjectsList)
                     if (thing.TryGetComponent<LooseItem>(out var item) && item.IsPickaxe && !item.IsCarried &&
-                        Vector3.ProjectOnPlane(thing.transform.position - at, Vector3.up).magnitude < pickaxeStep * .6f) taken = true;
+                        Vector3.ProjectOnPlane(thing.transform.position - at, Vector3.up).magnitude < rowStep * .6f) taken = true;
                 if (taken) continue;
                 // Flat on the floor, the handle towards the square.
                 ServerSpawnPickaxe(at, turn * Quaternion.Euler(0f, 0f, 90f) * Quaternion.Euler(90f, 0f, 0f));
