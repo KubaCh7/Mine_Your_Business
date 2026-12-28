@@ -13,7 +13,8 @@ namespace MineYourBusiness.Core.EditorTools
     // Builds what scene Main needs for network play, so nobody writes prefab or scene files by hand:
     // the NetworkManager prefab and, in the scene, the manager, the world entry point and the menu (crew terminal).
     // Also the pieces of the working day: the DaySettings and CaveMonsterSettings assets (kept as they are when they
-    // already exist), the DayManager prefab the host spawns, and the PlatformRider component on the player prefab.
+    // already exist), the DayManager prefab the host spawns with the shop and the storage rack on its list of lobby
+    // fixtures, and the PlatformRider component on the player prefab.
     // Safe to run again: it replaces its own objects and leaves everything else in the scene alone.
     // Menu: Mine Your Business > Build Main scene. Command line:
     // -executeMethod MineYourBusiness.Core.EditorTools.MainSceneBuilder.Build
@@ -30,6 +31,13 @@ namespace MineYourBusiness.Core.EditorTools
         // The monster prefab of Monsters, by the id in its .meta file: the reference holds whatever becomes of the
         // prefab's content or name.
         private const string MonsterGuid = "b1b776756dde9504dba533c29b9f4cd4";
+        // What the host stands in the lobby, and what those things spawn themselves: the goods.
+        private static readonly (string path, string place)[] Fixtures =
+        {
+            ("Assets/_Game/Economy/Prefabs/Shop.prefab", LobbyPlaces.Shop),
+            ("Assets/_Game/Economy/Prefabs/StorageRack.prefab", LobbyPlaces.StorageRack)
+        };
+        private static readonly string[] SpawnedLater = { "Assets/_Game/Player/Prefabs/NoiseLure.prefab" };
 
         // The world brings its own camera, lights and post-processing. These template objects would change its look.
         private static readonly string[] Template = { "Main Camera", "Directional Light", "Global Volume" };
@@ -90,7 +98,9 @@ namespace MineYourBusiness.Core.EditorTools
                 var manager = root.GetComponent<DayManager>();
                 if (!manager) manager = root.AddComponent<DayManager>();
                 if (!root.GetComponent<CargoKeeper>()) root.AddComponent<CargoKeeper>();
-                if (!root.GetComponent<LobbyFixtures>()) root.AddComponent<LobbyFixtures>();
+                var lobby = root.GetComponent<LobbyFixtures>();
+                if (!lobby) lobby = root.AddComponent<LobbyFixtures>();
+                Furnish(lobby);
                 if (!root.GetComponent<ShiftPanel>()) root.AddComponent<ShiftPanel>();
                 var cave = root.GetComponent<CaveMonster>();
                 if (!cave) cave = root.AddComponent<CaveMonster>();
@@ -117,6 +127,71 @@ namespace MineYourBusiness.Core.EditorTools
             EditorUtility.SetDirty(network);
             AssetDatabase.SaveAssetIfDirty(network);
             return AssetDatabase.LoadAssetAtPath<GameObject>(DayPath);
+        }
+
+        private static void Furnish(LobbyFixtures lobby)
+        {
+            var wired = new SerializedObject(lobby);
+            var list = wired.FindProperty("fixtures");
+            list.arraySize = Fixtures.Length;
+            for (int i = 0; i < Fixtures.Length; i++)
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<NetworkObject>(Fixtures[i].path);
+                if (!prefab) throw new InvalidOperationException("Missing " + Fixtures[i].path);
+                var entry = list.GetArrayElementAtIndex(i);
+                entry.FindPropertyRelative("prefab").objectReferenceValue = prefab;
+                entry.FindPropertyRelative("place").stringValue = Fixtures[i].place;
+                entry.FindPropertyRelative("middle").vector3Value = Middle(prefab.gameObject);
+            }
+            var later = wired.FindProperty("spawnedLater");
+            later.arraySize = SpawnedLater.Length;
+            for (int i = 0; i < SpawnedLater.Length; i++)
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<NetworkObject>(SpawnedLater[i]);
+                if (!prefab) throw new InvalidOperationException("Missing " + SpawnedLater[i]);
+                later.GetArrayElementAtIndex(i).objectReferenceValue = prefab;
+            }
+            wired.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // The middle of what a prefab takes up on the floor, from its pivot: everything solid in it.
+        private static Vector3 Middle(GameObject prefab)
+        {
+            var root = PrefabUtility.LoadPrefabContents(AssetDatabase.GetAssetPath(prefab));
+            try
+            {
+                root.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                Physics.SyncTransforms();
+                Bounds? solid = null;
+                foreach (var collider in root.GetComponentsInChildren<Collider>())
+                {
+                    if (collider.isTrigger) continue;
+                    // A prefab stage has no running physics, so the box is worked out from the collider's own numbers.
+                    var bounds = collider is BoxCollider box ? Box(box) : collider.bounds;
+                    if (solid is Bounds sum)
+                    {
+                        sum.Encapsulate(bounds);
+                        solid = sum;
+                    }
+                    else solid = bounds;
+                }
+                if (!(solid is Bounds all)) return Vector3.zero;
+                Debug.Log("Build Main scene: " + prefab.name + " takes up " + all.size.ToString("0.00") + " m, its middle is " + all.center.ToString("0.000") + " from the pivot.");
+                return new Vector3(Mathf.Round(all.center.x * 100f) / 100f, 0f, Mathf.Round(all.center.z * 100f) / 100f);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
+        private static Bounds Box(BoxCollider box)
+        {
+            var bounds = new Bounds(box.transform.TransformPoint(box.center), Vector3.zero);
+            for (int i = 0; i < 8; i++)
+                bounds.Encapsulate(box.transform.TransformPoint(box.center + Vector3.Scale(box.size,
+                    new Vector3((i & 1) - .5f, (i >> 1 & 1) - .5f, (i >> 2) - .5f))));
+            return bounds;
         }
 
         // Players on the train and on the lift are drawn in the right place for the others (PlatformRider).
