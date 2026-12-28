@@ -460,10 +460,10 @@ Używa tego `AcousticWall.Clear` (Player): skała wygenerowanej jaskini nie jest
 
 ### Pomiary w wygenerowanej jaskini (dwa okna, Rusty Vein)
 
-- Legowisko w siedmiu jaskiniach: 64 do 334 m marszu i 53 do 234 m w linii prostej od ekipy, zawsze poza linią wzroku.
+- Legowisko w szesnastu jaskiniach: 64 do 334 m marszu i 39 do 245 m w linii prostej od ekipy, zawsze poza linią wzroku.
 - Dziesięć cichych sekund w pociągu na początku zmiany: potwór ani razu nie podszedł (najbliżej 58 m), złość 0.
 - Chodzi po siatce jaskini: do huku 10 do 15 m dalej w otwartej komorze doszedł na 1,0 do 1,3 m w 18 s. Ani razu nie spadł pod jaskinię i nie stał w miejscu dłużej niż 0,1 s.
-- Do huku w innej komorze (27 do 29 m w linii prostej, 20 m skały) przed zmianą słuchu raz doszedł tunelami (69 m drogi w 24 s, na 1,6 m od celu), a raz nie (55 m drogi, 24 m od celu). To granica szukania drogi w `CrawlRoute`, patrz niżej.
+- Do huku w innej komorze (27 do 29 m w linii prostej, 20 m skały) przed zmianą słuchu raz doszedł tunelami (69 m drogi w 24 s, na 1,6 m od celu), a raz nie (55 m drogi, 24 m od celu). To granica szukania drogi w `CrawlRoute`, patrz niżej. Po zmianie słuchu taki huk za skałą słyszy tylko słabo i już tam nie biegnie.
 - Ten sam potwór na obu komputerach: klient rysuje go najwyżej 0,16 m od miejsca u hosta, gdy potwór przechodzi 60 do 100 m.
 - Kroki i kilof klienta (prawdziwa klawiatura i mysz) dochodzą do hosta jako hałas. Złapany klient ginie z przyczyną `Monster`, ogląda żywych i wraca następnego dnia. Następnego dnia jest nowy potwór w innym miejscu.
 - Klatka u hosta z potworem: średnio 3,8 do 4,7 ms, najgorsza 18 do 29 ms (trzy okna gry naraz na jednym komputerze).
