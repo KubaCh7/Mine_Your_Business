@@ -48,7 +48,7 @@ namespace CaveTest
         void Draw(Transform m, Camera main)
         {
             var e = m.InverseTransformPoint(main.transform.position); float d = e.z, n = d + .012f, k = n / d, far = 22; cam.transform.SetPositionAndRotation(m.TransformPoint(new Vector3(e.x, e.y, -d)), m.rotation); cam.nearClipPlane = n; cam.farClipPlane = n + far; cam.aspect = W / H; cam.backgroundColor = main.backgroundColor;
-            cam.projectionMatrix = Matrix4x4.Frustum((-W / 2 - e.x) * k, (W / 2 - e.x) * k, (-H / 2 - e.y) * k, (H / 2 - e.y) * k, n, n + far); var body = lobby.body; if (body) body.Whole(true); cam.Render(); if (body) body.Whole(false); drawn++;
+            cam.projectionMatrix = Matrix4x4.Frustum((-W / 2 - e.x) * k, (W / 2 - e.x) * k, (-H / 2 - e.y) * k, (H / 2 - e.y) * k, n, n + far); var body = lobby.body; if (body) body.Whole(true); float glow = Shader.GetGlobalFloat("_CaveGlowN"); Shader.SetGlobalFloat("_CaveGlowN", Shader.GetGlobalFloat("_CaveLampN")); cam.Render(); Shader.SetGlobalFloat("_CaveGlowN", glow); if (body) body.Whole(false); drawn++;
         }
     }
 }

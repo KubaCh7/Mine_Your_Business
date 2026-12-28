@@ -25,13 +25,13 @@ namespace CaveTest
             l.layer = g.layer = l.light ? Small : g.layer; string n = g.name; foreach (var cutoff in new[] { "L_", "N9.", "P_", "Q_" }) if (n.StartsWith(cutoff)) n = n.Substring(cutoff.Length); foreach (var k in Names) if (n.StartsWith(k.Key)) { l.nice = k.Value; break; } r.Sleep(); return l;
         }
         /// Na starcie wszystko spi na swoim miejscu, dopoki ktos tego nie ruszy
-        void FixedUpdate() { if (naps < 2) { naps++; rb.Sleep(); } }
+        void FixedUpdate() { if (naps < 2) { naps++; rb.Sleep(); } else enabled = false; }
         /// Trzymany przedmiot nie moze zahaczac o gracza
         public void Hold(bool on) { held = on; rb.useGravity = !on; gameObject.layer = on ? Small : layer; if (on) rb.WakeUp(); }
-        public void Kick(Vector3 v) { rb.WakeUp(); rb.linearVelocity = Vector3.Lerp(rb.linearVelocity, v, .6f); rb.angularVelocity += new Vector3(v.z, 0, -v.x) * 2.2f; }
+        public void Kick(Vector3 v) { if (rb.isKinematic) return; rb.WakeUp(); rb.linearVelocity = Vector3.Lerp(rb.linearVelocity, v, .6f); rb.angularVelocity += new Vector3(v.z, 0, -v.x) * 2.2f; }
         public void Home() { if (rb.isKinematic) return; gameObject.SetActive(true); transform.localPosition = home; transform.localRotation = turn; rb.linearVelocity = rb.angularVelocity = Vector3.zero; rb.Sleep(); view.enabled = true; col.enabled = true; back = -1; Hold(false); rb.Sleep(); }
         public bool Moved { get { return (transform.localPosition - home).sqrMagnitude > .01f; } }
-        public bool Gone { get { return back > 0; } }
+        public bool Gone { get { return back > 0 || rb.isKinematic; } } // kinematyczne = przypiete w jadacym pociagu
         void OnCollisionEnter(Collision c) { if (glass && !held && !Gone && c.relativeVelocity.magnitude > 4.6f) Smash(); }
         public void Smash() { back = Time.time + 40; view.enabled = false; col.enabled = false; rb.linearVelocity = Vector3.zero; rb.Sleep(); foreach (Transform t in transform) t.gameObject.SetActive(false); life.Shards(transform.position); if (life.hand == this) life.hand = null; held = false; rb.useGravity = true; gameObject.layer = layer; }
         /// Rozbite szklo i rzeczy, ktore wpadly w przepasc, wracaja na miejsce

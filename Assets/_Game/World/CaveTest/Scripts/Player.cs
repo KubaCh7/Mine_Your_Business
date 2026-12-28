@@ -4,7 +4,10 @@ namespace CaveTest
 {
     public class Player : MonoBehaviour
     {
-        public CharacterController cc; public Camera cam; public Light lamp, spill; public float health = 100, air = 1, shake; public bool fly, locked, swimming, underwater; public Game game;
+        public CharacterController cc; public Camera cam; public Light lamp, spill; public float health = 100, air = 1;
+        /// Trzesienie kamery; w ustawieniach mozna je wylaczyc
+        public float shake { get { return Options.Shake ? shook : 0; } set { shook = value; } } float shook;
+        public bool fly, locked, swimming, underwater; public Game game;
         float born, vy, pitch, yaw, bob, stepD, peak; bool soft, ground = true; float crash, hit, hitAt = -9, sway, airT; Vector3 push, vel; public MinerBody body;
         /// Network mode: this component sits on the networked player's own object. Movement, look and camera belong to the player code; the world keeps the lamp and asks the body for the rest.
         MineYourBusiness.Core.ILocalBody net; Transform mount; Vector3 mountAt; int layer0; float step0, slope0; public bool Net { get { return net != null; } } public bool HandsFull { get { return net != null && net.HandsFull; } }
@@ -40,9 +43,15 @@ namespace CaveTest
         /// Network mode: the world hurt the player. The host takes the health away; it never kills.
         public void Wound(int amount) { if (net != null) net.Hurt(amount, false); }
         public void Carried() { if (!mount) return; var d = mount.position - mountAt; mountAt = mount.position; if (d.sqrMagnitude < 1e-10f) return; transform.position += d; Physics.SyncTransforms(); }
-        public void Teleport(Vector3 p, float y) { if (net != null) { Seat(null); if ((transform.position - p).sqrMagnitude > 1e-4f || Mathf.Abs(Mathf.DeltaAngle(transform.eulerAngles.y, y)) > .5f) net.Teleport(p, y); health = 100; air = 1; shake = 0; return; } if (transform.parent) transform.SetParent(null, true); hang = climb = false; swing = null; cout = -1; cc.enabled = false; transform.position = p; cc.enabled = true; peak = p.y; yaw = y; pitch = 0; vy = 0; crash = 0; airT = 0; ground = true; hitAt = -9; push = vel = Vector3.zero; health = 100; air = 1; shake = 0; transform.rotation = Quaternion.Euler(0, y, 0); }
+        public void Teleport(Vector3 p, float y) { if (net != null) { Seat(null); if ((transform.position - p).sqrMagnitude > 1e-4f || Mathf.Abs(Mathf.DeltaAngle(transform.eulerAngles.y, y)) > .5f) net.Teleport(p, y); health = 100; air = 1; shake = 0; return; } if (transform.parent) transform.SetParent(null, true); hang = climb = false; swing = null; cout = -1; cc.enabled = false; transform.position = p; cc.enabled = true; peak = p.y; yaw = y; pitch = 0; vy = 0; crash = 0; airT = 0; ground = true; hitAt = -9; legs = 1; push = vel = Vector3.zero; health = 100; air = 1; shake = 0; transform.rotation = Quaternion.Euler(0, y, 0); }
         public void Settle() { peak = transform.position.y; health = Mathf.Max(health, 20); locked = false; fly = false; }
         public void Face(Vector3 d) { d.y = 0; if (net != null) { if (d.sqrMagnitude > 1e-4f) net.LookAt(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, 0); return; } if (d.sqrMagnitude > 1e-4f) yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg; pitch = 0; }
+        /// Sila nog po upadku: 1 = zwykly chod. Rosnie sama
+        public float legs = 1; float gait;
+        /// Rozgladanie sie, gdy cialo wstaje, i kierunek, w ktory gracz patrzy
+        public void Aim(Vector2 l) { yaw += l.x; pitch = Mathf.Clamp(pitch - l.y, -88, 88); } public Quaternion Facing { get { return Quaternion.Euler(0, yaw, 0); } } public Quaternion Sight { get { return Quaternion.Euler(pitch, yaw, 0); } }
+        /// Puszcza line i drabine
+        public void Loosen() { hang = climb = false; swing = null; cout = -1; vel = push = Vector3.zero; vy = 0; }
         /// Pochylenie glowy w stopniach (test garderoby)
         public void Tilt(float p) { if (net != null) { net.LookAt(transform.eulerAngles.y, p); return; } pitch = p; }
         /// Przenosi gracza razem z pociagiem: nowe miejsce i obrot o tyle, o ile obrocil sie wagon
@@ -102,25 +111,28 @@ namespace CaveTest
         void Update()
         {
             float dt = Mathf.Min(Time.deltaTime, .05f); shake = Mathf.MoveTowards(shake, 0, dt * .5f); Dim(dt); Look.Head(lamp); if (net != null) { Linked(dt); return; } if (locked) return;
-            if (Cursor.lockState == CursorLockMode.Locked) { var l = Inp.Look; if (Time.time - born < .6f || l.sqrMagnitude > 3600) l = Vector2.zero; yaw += l.x; pitch = Mathf.Clamp(pitch - l.y, -88, 88); }
+            if (Cursor.lockState == CursorLockMode.Locked) { var l = Inp.Look; if (Time.time - born < .6f || l.sqrMagnitude > 3600 * Options.Sense * Options.Sense) l = Vector2.zero; yaw += l.x; pitch = Mathf.Clamp(pitch - l.y, -88, 88); }
             // twarde ladowanie; liczone klatke pozniej, bo grzyb albo gejzer moze jeszcze odbic gracza
             if (crash > 0) { float d = crash; crash = 0; if (!soft && vy <= 0) { health -= Mathf.Max(0, d - 8) * 6; shake = Mathf.Max(shake, .5f); if (body && body.Crash(vel, health <= 0)) return; if (health <= 0) { game.Faint(); return; } } }
-            transform.rotation = Quaternion.Euler(0, yaw, 0); if (Inp.Lamp) lamp.enabled = spill.enabled = !lamp.enabled; if (Inp.Fly) { fly = !fly; vy = 0; }
-            var mv = Inp.Move + auto; bool jump = Inp.Jump || autoJump; autoJump = false; var dir = transform.right * mv.x + transform.forward * mv.y; if (dir.sqrMagnitude > 1) dir.Normalize(); float sp = Inp.Run ? 7.2f : 4.3f;
+            legs = Mathf.MoveTowards(legs, 1, dt * .55f); transform.rotation = Quaternion.Euler(0, yaw, 0); if (Inp.Lamp) lamp.enabled = spill.enabled = !lamp.enabled; if (Inp.Fly) { fly = !fly; vy = 0; }
+            var mv = Inp.Move + auto; bool jump = Inp.Jump || autoJump; autoJump = false; var dir = transform.right * mv.x + transform.forward * mv.y; if (dir.sqrMagnitude > 1) dir.Normalize(); float sp = (Inp.Run ? 7.2f : 4.3f) * legs;
             float w = game.WaterY; swimming = transform.position.y + 1.05f < w; underwater = transform.position.y + 1.55f < w;
             if (hang) Swinging(dir, dt, jump); else if (climb) Climbs(mv.y, dt, jump); else if (fly) { cc.enabled = false; transform.position += (cam.transform.forward * mv.y + transform.right * mv.x + Vector3.up * (Inp.Jump ? 1 : 0)) * (Inp.Run ? 40 : 16) * dt; cc.enabled = true; }
             else if (swimming) { peak = transform.position.y; vy = Mathf.MoveTowards(vy, Inp.Jump ? 2.6f : pitch > 30 && mv.y > 0 ? -2.2f : Mathf.Clamp((w - 1.35f - transform.position.y) * 1.4f, -1, 1.2f), dt * 9); vel = Vector3.Lerp(vel, dir * (Inp.Run ? 3.6f : 2.6f), dt * 4); cc.Move((vel + Vector3.up * vy) * dt); }
             else
             {
-                if (cc.isGrounded && vy < 0) vy = -3; if (cc.isGrounded && jump && vy <= 0) vy = 7f; vy -= 18 * dt; if (transform.position.y + .5f < w) sp *= .6f; vel = Vector3.Lerp(vel, dir * sp, dt * (cc.isGrounded ? 12 : 3)); push = Vector3.Lerp(push, Vector3.zero, dt * 4); var f = cc.Move((vel + push + Vector3.up * vy) * dt); if ((f & CollisionFlags.Above) != 0 && vy > 0) vy = 0;
+                if (cc.isGrounded && vy < 0) vy = -3; if (cc.isGrounded && jump && vy <= 0) vy = 7f * Mathf.Lerp(.6f, 1, legs); vy -= 18 * dt; if (transform.position.y + .5f < w) sp *= .6f; vel = Vector3.Lerp(vel, dir * sp, dt * (cc.isGrounded ? 9 : 3)); push = Vector3.Lerp(push, Vector3.zero, dt * 4); var f = cc.Move((vel + push + Vector3.up * vy) * dt); if ((f & CollisionFlags.Above) != 0 && vy > 0) vy = 0;
                 float y = transform.position.y; if (!cc.isGrounded) { peak = Mathf.Max(peak, y); airT += dt; } else { if (peak - y > Far && !soft && Time.time - born > 2) crash = peak - y; if (!ground) { hit = -vy; hitAt = Time.time; } peak = y; airT = 0; if (vy <= 0) soft = false; } ground = cc.isGrounded;
-                if (cc.isGrounded) { float v = new Vector3(cc.velocity.x, 0, cc.velocity.z).magnitude; bob += v * dt * 1.75f; stepD += v * dt; }
+                if (cc.isGrounded) { float v = new Vector3(cc.velocity.x, 0, cc.velocity.z).magnitude; stepD += v * dt; }
             }
             if (underwater && !fly) { air -= dt / 22; if (air <= 0) { air = 0; health -= dt * 14; if (health <= 0) game.Faint(); } } else { air = Mathf.MoveTowards(air, 1, dt * .4f); health = Mathf.MoveTowards(health, 100, dt * 1.5f); }
             if (hang || climb || fly || swimming) { airT = 0; ground = true; }
             // glowa opada przy ladowaniu, a w locie lekko pochyla sie w strone ruchu
             sway = Mathf.Lerp(sway, Airborne ? Mathf.Clamp(-vy * .32f, -2.2f, 4) : 0, dt * 6); float dip = Squash;
-            float s = shake * shake; cam.transform.localPosition = new Vector3(Mathf.Sin(bob) * .035f, 1.62f + Mathf.Abs(Mathf.Cos(bob)) * .045f - dip * .24f, 0) + new Vector3(Mathf.PerlinNoise(Time.time * 22, 1) - .5f, Mathf.PerlinNoise(2, Time.time * 24) - .5f, 0) * s * .55f; cam.transform.localRotation = Quaternion.Euler(pitch + sway + dip * 7, 0, (Mathf.PerlinNoise(Time.time * 18, 5) - .5f) * s * 9);
+            // glowa kolysze sie w rytmie krokow ciala, wiec dlonie nie plywaja w obrazie: najwyzej, gdy stopy sie mijaja
+            float step = 0, going = new Vector2(cc.velocity.x, cc.velocity.z).magnitude; bool land = !climb && !hang && !fly && !swimming && !Airborne; if (!climb && body && body.miner && body.miner.Step(out step)) bob += Mathf.DeltaAngle(bob * Mathf.Rad2Deg, (step - body.miner.pose.walk.Top) * 360) * Mathf.Deg2Rad * (1 - Mathf.Exp(-dt * 18)); else if (land) bob += going * dt * 1.75f;
+            gait = Mathf.MoveTowards(gait, climb || land && going > .4f ? 1 : 0, dt * 5);
+            float s = shake * shake; cam.transform.localPosition = new Vector3(-Mathf.Cos(bob) * .026f * gait, 1.62f + Mathf.Abs(Mathf.Cos(bob)) * .034f * gait - dip * .24f + (body && body.miner ? body.miner.pose.walk.Sag : 0), 0) + new Vector3(Mathf.PerlinNoise(Time.time * 22, 1) - .5f, Mathf.PerlinNoise(2, Time.time * 24) - .5f, 0) * s * .55f; cam.transform.localRotation = Quaternion.Euler(pitch + sway + dip * 7, 0, (Mathf.PerlinNoise(Time.time * 18, 5) - .5f) * s * 9);
         }
     }
     /// Network mode only. Runs after the lift (-40) and the train (-20) have moved and before the player code (0) moves the body.

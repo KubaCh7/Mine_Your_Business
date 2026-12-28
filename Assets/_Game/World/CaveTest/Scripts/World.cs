@@ -50,6 +50,7 @@ namespace CaveTest
         void Station()
         {
             var c = cave; var root = deco; Vector3 F = c.railF, D = c.railD, U = Vector3.up, P = c.railP + U * .36f, g; TrainStop = P + F * (c.railB - Buffer); var along = Quaternion.LookRotation(Vector3.Cross(F, U), U);
+            look.Tunnel(P - F * (c.railA + .3f), -F, 0, false);
             for (float x = -c.railA - 1; x < c.railB - .5f; x += 4) Put("tor4", P + F * Mathf.Min(x, c.railB - 4), along, Vector3.one); Props.Solid(Put("portal", P - F * (c.railA + .3f), along, Vector3.one), false); Props.Box(Put("odboj", P + F * (c.railB - .75f), along, Vector3.one));
             for (int k = 0; k < 9; k++) Lobby.Tube(root, P - F * (c.railA + .9f + 8 * k), -F, k, look); Put("zaslepka", P - F * (c.railA + 72.8f), along, Vector3.one); var end = new GameObject("Koniec tunelu").AddComponent<BoxCollider>(); end.transform.SetParent(root, false); end.transform.position = P - F * (c.railA + 73) + U * 2; end.transform.rotation = along; end.size = new Vector3(1, 8, 8);
             // peron: prawa strona modelu to -z

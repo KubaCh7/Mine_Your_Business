@@ -45,15 +45,16 @@ Shader "CaveTest/Prop"
                 float rough = mg.a * .8, met = mg.r * .6;
                 if (_CaveDirt > .5 && mg.b > .1)
                 {
-                    float3 q = i.os + own * 7; float big = Nz(q * 2.3), mid = Nz(q * 7.1 + 3.7), run = Nz(float3(q.x * 13, q.y * 1.3, q.z * 13)); float pat = big * .6 + mid * .4;
+                    float3 q = i.os + own * 7; float away = length(i.ws - GetCameraPositionWS()); float big = Nz(q * 2.3), mid = Nz(q * 7.1 + 3.7), run = Nz(float3(q.x * 13, q.y * 1.3, q.z * 13)); float pat = big * .6 + mid * .4;
                     if (mg.b < .45) // metal i farba: rdza w plamach, zacieki w dol, starta farba, tlusty brud
                     {
-                        float fine = Nz(q * 29); float ru = smoothstep(.47, .70, pat + (run - .5) * .26 + (fine - .5) * .22 + (1 - ao) * .3), core = smoothstep(.58, .74, pat + (fine - .5) * .2); half3 rc = lerp(half3(.150, .058, .026), half3(.062, .028, .018), core);
+                        float fine = .5; [branch] if (_CaveLow < .5 || away < 25) fine = Nz(q * 29); // dalej ziarno jest mniejsze niz piksel
+                        float ru = smoothstep(.47, .70, pat + (run - .5) * .26 + (fine - .5) * .22 + (1 - ao) * .3), core = smoothstep(.58, .74, pat + (fine - .5) * .2); half3 rc = lerp(half3(.150, .058, .026), half3(.062, .028, .018), core);
                         c = lerp(c * lerp(.72, 1.08, run), rc * lerp(.6, 1.05, ao), ru * .92); c *= lerp(1, .5, smoothstep(.60, .78, run) * (1 - ru)); rough = lerp(rough, .08, ru); met *= 1 - ru;
                     }
                     else if (mg.b < .8) // drewno: sloje, ciemne plamy wilgoci, sadza
                     {
-                        float gr = Nz(q * 21); c *= lerp(.62, .92, gr) * lerp(.40, 1, smoothstep(.34, .62, pat)); c = lerp(c, dot(c, half3(.3, .5, .2)) * half3(1.02, .98, .92), smoothstep(.45, .8, mid) * .45); rough *= .5;
+                        float gr = .5; [branch] if (_CaveLow < .5 || away < 35) gr = Nz(q * 21); c *= lerp(.62, .92, gr) * lerp(.40, 1, smoothstep(.34, .62, pat)); c = lerp(c, dot(c, half3(.3, .5, .2)) * half3(1.02, .98, .92), smoothstep(.45, .8, mid) * .45); rough *= .5;
                     }
                     else c *= lerp(.62, 1.08, pat * .7 + mid * .3); // liny, liscie, kapelusze: lekkie przybrudzenie
                 }

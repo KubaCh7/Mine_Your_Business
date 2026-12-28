@@ -12,11 +12,15 @@ namespace CaveTest
         public float rise, tuck, fall, land, crouch, phase; public bool flip;
         /// Ile poprawiac rece. 0 dla animacji, w ktorych rece maja byc przy ciele albo na narzedziu
         public float keep = 1;
+        /// Numer granej animacji. Po zmianie ruchu rece szybciej wracaja blizej ciala
+        public int gait;
+        /// Nogi stawiane na ziemi. Ma je tylko cialo gracza, model w garderobie zostaje przy animacji
+        public MinerWalk walk;
 
         public readonly Transform root, hips, spine, chest, neck, head; public readonly Transform[] ua = new Transform[2], la = new Transform[2], ha = new Transform[2], th = new Transform[2], sh = new Transform[2], ft = new Transform[2], toe = new Transform[2];
         /// Obrot kosci reki (strona 0 = prawa; 0 ramie, 1 przedramie, 2 dlon) wzgledem ukladu: z = do palcow, y = grzbiet dloni. Mierzony w pozie, w ktorej siatka zostala podpieta do kosci: z rekami na boki
         public readonly Quaternion[,] arm = new Quaternion[2, 3];
-        readonly SkinnedMeshRenderer[] parts; readonly float[][] sizes; readonly int[] fat; readonly Vector3[] tip = new Vector3[2]; readonly float[] armOut = new float[2], foreOut = new float[2]; readonly float[] g = new float[10];
+        readonly SkinnedMeshRenderer[] parts; readonly float[][] sizes; readonly int[] fat; readonly Vector3[] tip = new Vector3[2]; readonly float[] armOut = new float[2], spread = new float[2]; const float Widest = 34; float loosen; int lastGait; readonly float[] g = new float[10];
 
         struct Pose { public float lean; public bool plant; public Vector2 foot; public Vector3[] d; }
         // kolejno: ramie P, L, przedramie P, L, udo P, L, lydka P, L
@@ -68,7 +72,7 @@ namespace CaveTest
         public void Apply(float dt)
         {
             float w = rise + tuck + fall + land + crouch; if (w > .001f) { Flail(); Jump(w); }
-            Measure(); Arms(dt); Legs();
+            if (walk != null) walk.Apply(land * .10f + crouch * .24f, dt); Measure(); Arms(dt); if (walk == null || walk.On < 1) Legs();
         }
         void Jump(float sum)
         {
@@ -94,15 +98,19 @@ namespace CaveTest
         static Vector3 Out(Vector3 v, float deg) { float a = deg * Mathf.Deg2Rad, c = Mathf.Cos(a), s = Mathf.Sin(a); return new Vector3(v.x * c - v.y * s, v.x * s + v.y * c, v.z); }
         void Arms(float dt)
         {
-            hp = P(hips); cp = P(chest); float ease = 1 - Mathf.Exp(-dt * 14);
+            hp = P(hips); cp = P(chest); float ease = 1 - Mathf.Exp(-dt * 14); if (gait != lastGait) { lastGait = gait; loosen = .6f; } loosen -= dt; float drop = dt * (loosen > 0 ? 25 : 2);
             for (int i = 0; i < 2; i++)
             {
-                int k = i == 0 ? 1 : -1; Vector3 s = P(ua[i]), e = P(la[i]), h = P(ha[i]), f = root.InverseTransformPoint(ha[i].TransformPoint(tip[i])), u = e - s, l = h - e, o = f - h; int a = 0, b = 0;
-                while (a < 44 && Mathf.Min(Gap(s + Out(u, a * k), g[6] * .5f), Gap(s + Out(u, a * k) * .75f, g[6] * .3f)) < 1) a += 2; armOut[i] = Mathf.Lerp(armOut[i], a * keep, ease); var elbow = s + Out(u, armOut[i] * k);
-                while (b < 44) { var x = Out(l, b * k); var y = Out(o, b * k); if (Mathf.Min(Mathf.Min(Gap(elbow + x * .5f, g[7] * .9f), Gap(elbow + x, g[7] + .01f)), Mathf.Min(Gap(elbow + x + y * .6f, g[8] + .01f), Gap(elbow + x + y * 1.2f, g[8] + .01f))) >= 1) break; b += 2; }
-                foreOut[i] = Mathf.Lerp(foreOut[i], b * keep, ease); if (armOut[i] < .1f && foreOut[i] < .1f) continue;
-                Aim(ua[i], la[i].position, Out(u, armOut[i] * k), 1); Aim(la[i], ha[i].position, Out(l, foreOut[i] * k), 1); if (tip[i] != Vector3.zero) Aim(ha[i], ha[i].TransformPoint(tip[i]), Out(o, foreOut[i] * .6f * k), 1);
+                int k = i == 0 ? 1 : -1; Vector3 s = P(ua[i]), e = P(la[i]), h = P(ha[i]), f = root.InverseTransformPoint(ha[i].TransformPoint(tip[i])), u = e - s, l = h - e, o = f - h;
+                // reka odsuwa sie tylko tyle, ile trzeba w najciasniejszym miejscu kroku, i tak zostaje. Liczenie kata od nowa w kazdej klatce szarpalo dlonia.
+                float a = Mathf.Max(0, spread[i] - drop); while (a < Widest && !Clear(s, u, l, o, a * k)) a++; spread[i] = a; armOut[i] = Mathf.Lerp(armOut[i], a * keep, ease); if (armOut[i] < .1f) continue;
+                // przedramie i dlon zachowuja kierunek z animacji
+                Aim(ua[i], la[i].position, Out(u, armOut[i] * k), 1); Aim(la[i], ha[i].position, l, 1); if (tip[i] != Vector3.zero) Aim(ha[i], ha[i].TransformPoint(tip[i]), o, 1);
             }
+        }
+        bool Clear(Vector3 s, Vector3 u, Vector3 l, Vector3 o, float deg)
+        {
+            u = Out(u, deg); var e = s + u; return Gap(s + u, g[6] * .5f) >= 1 && Gap(s + u * .75f, g[6] * .3f) >= 1 && Gap(e + l * .5f, g[7] * .9f) >= 1 && Gap(e + l, g[7] + .01f) >= 1 && Gap(e + l + o * .6f, g[8] + .01f) >= 1 && Gap(e + l + o * 1.2f, g[8] + .01f) >= 1;
         }
         /// Gdy stopy sie mijaja, nogi rozchodza sie na szerokosc butow
         void Legs()
