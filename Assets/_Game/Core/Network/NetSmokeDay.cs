@@ -232,6 +232,9 @@ namespace MineYourBusiness.Core
                 "day 3: both stand on their lobby places, host " + Text(Self.position) + ", client " + Text(OtherPosition()));
             Check(Day.Phase == DayPhase.Settlement, "day 3: settlement:" + DayText);
 
+            if (billRun) yield return PayTheBill();
+            if (failed) yield break;
+
             // ---------- day 4: the client quits in the tunnel ----------
             Line.Order(0);
             yield return Until(() => Stage(TrainStage.Boarding, true), 3f, "day 4: the host ordered the next train");
@@ -261,8 +264,25 @@ namespace MineYourBusiness.Core
             yield return Until(() => Stage(TrainStage.Boarding, true), 3f, "game over: the next order starts a new game");
             Check(Day.Phase == DayPhase.Lobby && Day.DayNumber == 1 && Day.DayInQuota == 1 && runs == 2 && ended == 4,
                 "game over: day 1/1 again, RunStarted raised a second time (" + runs + "), no DayEnded for it (" + ended + ")");
+            if (billRun) Check(Bill.Target == 1000 && Bill.Earned == 0 && Bill.Stash == 0 && Bill.DaysLeft == 3, "bill: the new game asks for the first quota again (" + BillText + ")");
             yield return Wait(2f);
             Step("the host quits now");
+        }
+
+        // Day 3 was the last day of the quota: ore into the intake, and the host pays beside it.
+        private IEnumerator PayTheBill()
+        {
+            Check(Bill.Open && !Bill.Paid && Bill.DaysLeft == 0 && Bill.Target == 1000, "bill: due after day 3 (" + BillText + ")");
+            PutOre(GoldType, 20f, GameServices.World.Intake + Vector3.up * .5f);
+            yield return Until(() => Bill.Earned >= Bill.Target, 6f, "bill: the intake took the ore");
+            if (failed) yield break;
+            Below(new Vector3(-1f, 0f, 26.6f), new Vector3(0f, .8f, 28.5f));
+            yield return Wait(.6f);
+            GameServices.Quota.Settle();
+            yield return Until(() => Bill.Paid && Bill.Target == 3000, 5f, "bill: paid, the next one is up");
+            Step("bill after paying: " + BillText);
+            GameServices.LocalBody.Teleport(Place(0), 0f);
+            yield return Wait(1f);
         }
 
         // ---------- the client ----------

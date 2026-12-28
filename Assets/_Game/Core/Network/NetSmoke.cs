@@ -37,7 +37,8 @@ namespace MineYourBusiness.Core
     //     -netsmoke world -selftest <name> [-out <folder>]
     //         One instance hosts alone and lets the world run one of its own self-tests: places, screens, lift or ores.
     //     -netsmoke host|client -day [-shift <seconds>] [-days 1]   and   -netsmoke probe -day
-    //         Whole working days with the train: see NetSmokeDay.cs.
+    //         Whole working days with the train: see NetSmokeDay.cs. With -bill the quota counts too: the host pays it
+    //         after day 3, as a crew has to.
     //     -netsmoke host|client -day -film <folder> [-shots <folder>] [-shift <seconds>]
     //         One working day played for the camera, cut down to a short film: see NetSmokeDayFilm.cs.
     //     -netsmoke host|client -day -monster [-shift <seconds>]
@@ -132,7 +133,8 @@ namespace MineYourBusiness.Core
             smoke.handsRun = Array.IndexOf(args, "-hands") >= 0;
             smoke.quotaRun = Array.IndexOf(args, "-quota") >= 0;
             if (!smoke.oreRun && role != "manual") CaveOres.Off = true;
-            if (!smoke.quotaRun && role != "manual") QuotaManager.Off = true;
+            smoke.billRun = Array.IndexOf(args, "-bill") >= 0;
+            if (!smoke.quotaRun && !smoke.billRun && role != "manual") QuotaManager.Off = true;
             if (int.TryParse(Arg(args, "-days"), out int days)) smoke.days = days;
             smoke.shots = Arg(args, "-shots");
             if (int.TryParse(Arg(args, "-fps"), out int fps) && fps > 0)

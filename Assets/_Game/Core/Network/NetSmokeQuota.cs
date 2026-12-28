@@ -20,7 +20,7 @@ namespace MineYourBusiness.Core
     {
         private const int GoldType = 15, DiamondType = 23;
         private static readonly Vector3 Room = new Vector3(0f, LiftBottom, 0f);
-        private bool quotaRun;
+        private bool quotaRun, billRun;
         private int quotaSteps;
 
         private static IQuotaState Bill => GameServices.Quota;
