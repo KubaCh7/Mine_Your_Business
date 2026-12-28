@@ -296,6 +296,8 @@ namespace MineYourBusiness.Player
         }
 
         private float hurtUntil;
+        private StatPage healthPage;
+        private TermScreen healthBox;
         public ulong ClientId => OwnerClientId;
         public Transform Body => transform;
         public bool IsAlive => hp.Value > 0;
@@ -337,6 +339,8 @@ namespace MineYourBusiness.Player
             chart = null;
             vision?.Dispose();
             vision = null;
+            healthBox?.Free();
+            healthBox = null;
             grip.OnValueChanged -= GripChanged;
             hp.OnValueChanged -= Changed;
             PlayerRegistry.Unregister(this);
@@ -407,8 +411,25 @@ namespace MineYourBusiness.Player
             controller.enabled = IsAlive;
         }
 
+        // The health box: a small panel of the terminal kit above the stamina box. Only the owner has one.
+        // It is away while the world has locked the input, so it does not hang over a screen of the world.
+        private void ShowHealth()
+        {
+            bool show = IsSpawned && IsOwner && IsAlive && !Grabbed && !Down && !Examining && !movement.InputLocked;
+            if (healthBox == null)
+            {
+                if (!show) return;
+                healthPage = new StatPage("Health box", 13);
+                healthBox = new TermScreen(healthPage, TextAnchor.LowerLeft, StatPage.Left, 34);
+            }
+            healthPage.Text = "HEALTH " + Health + "/" + MaxHealth;
+            healthBox.Open = show;
+            healthBox.Tick();
+        }
+
         private void LateUpdate()
         {
+            ShowHealth();
             if (!IsSpawned || !IsOwner || MysteryStrength <= 0) return;
             vision ??= new MysteryVision();
             vision.Tick(activeMix.Value, MysteryAge, WhiskyActive);
@@ -439,9 +460,8 @@ namespace MineYourBusiness.Player
                 GUI.color = WhiskyActive ? new Color(.16f, .16f, .16f, opacity) : new Color(.52f, .01f, .012f, opacity);
                 GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
             }
-            GUI.color = Color.white;
-            GUI.Box(new Rect(22, Screen.height - 94, 192, 26), "HEALTH   " + Health + " / " + MaxHealth);
             GUI.color = color;
+            healthBox?.Draw();
         }
     }
 }

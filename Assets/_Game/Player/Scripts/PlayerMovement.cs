@@ -28,7 +28,8 @@ namespace MineYourBusiness.Player
         private PlayerHealth health;
         private readonly AudioSource[] steps = new AudioSource[5];
         private readonly SoundVariation[] sounds = new SoundVariation[4];
-        private GUIStyle counter;
+        private StatPage staminaPage;
+        private TermScreen staminaBox;
         private PlayerInteractor interactor;
         private PlayerCarry carry;
         private Pickaxe pickaxe;
@@ -88,6 +89,7 @@ namespace MineYourBusiness.Player
         // Measure the replicated displacement on the host. Clients never supply a noise radius.
         private void LateUpdate()
         {
+            ShowStamina();
             if (!IsSpawned || Time.deltaTime <= 0) return;
             if (!IsOwner)
             {
@@ -238,6 +240,8 @@ namespace MineYourBusiness.Player
                 actions.Disable();
                 actions.Dispose();
                 actions = null;
+                staminaBox?.Free();
+                staminaBox = null;
             }
             view.SetControls(actions);
             // Registered last: the world builds itself around a body that is already complete.
@@ -358,23 +362,28 @@ namespace MineYourBusiness.Player
             body.center = Vector3.up * (body.height * .5f);
         }
 
+        // The stamina box: a small panel of the terminal kit in the bottom left corner. Only the owner has one.
+        // It is away while the world has locked the input, so it does not hang over a screen of the world.
+        private void ShowStamina()
+        {
+            bool show = IsSpawned && IsOwner && !InputLocked &&
+                !(health && (!health.IsAlive || health.Down || health.Grabbed || health.Examining));
+            if (staminaBox == null)
+            {
+                if (!show) return;
+                staminaPage = new StatPage("Stamina box", 22);
+                staminaBox = new TermScreen(staminaPage, TextAnchor.LowerLeft, StatPage.Left, 10);
+            }
+            staminaPage.Text = (low.Value ? "SNEAKING" : exhausted ? "RESTING" : "STAMINA") + " " + Mathf.RoundToInt(Stamina * 100) + "%";
+            staminaPage.Level = Stamina;
+            staminaPage.BarTone = exhausted ? TermTone.Bad : TermTone.Normal;
+            staminaBox.Open = show;
+            staminaBox.Tick();
+        }
+
         private void OnGUI()
         {
-            if (!IsSpawned || !IsOwner || (health && (!health.IsAlive || health.Down || health.Grabbed || health.Examining)) || Event.current.type != EventType.Repaint) return;
-            counter ??= new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, fontSize = 13 };
-            var old = GUI.color;
-            float y = Screen.height - 65;
-            GUI.color = new Color(.035f, .06f, .09f, .85f);
-            GUI.DrawTexture(new Rect(22, y, 192, 44), Texture2D.whiteTexture);
-            GUI.color = Color.white;
-            GUI.Label(new Rect(32, y + 3, 180, 22),
-                (low.Value ? "SNEAKING" : exhausted ? "RESTING" : "STAMINA") + "   " +
-                Mathf.RoundToInt(Stamina * 100) + "%", counter);
-            GUI.color = new Color(.21f, .25f, .28f);
-            GUI.DrawTexture(new Rect(33, y + 29, 170, 6), Texture2D.whiteTexture);
-            GUI.color = exhausted ? new Color(1,.35f,.2f) : new Color(.26f,.89f,.75f);
-            GUI.DrawTexture(new Rect(33, y + 29, 170 * Stamina, 6), Texture2D.whiteTexture);
-            GUI.color = old;
+            staminaBox?.Draw();
         }
 
         private void Simulate(Vector2 input, bool running, float dt, float beer, float speedBonus, float mystery)
