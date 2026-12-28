@@ -21,7 +21,7 @@ Foldery: `Assets/_Game/Economy`, `Assets/_Game/UI`, `Assets/_Game/Audio`, scena 
   - Branch: `maks/main-menu`
   - Cel: przyciski „Hostuj", „Dołącz" i „Wyjdź" oraz pole na kod.
   - Pliki: `UI/Scripts/MainMenuView.cs`, `UI/Prefabs/MainMenu.prefab`
-  - Gotowe, gdy: menu używa `GameServices.Connection`, host widzi kod do skopiowania, a zły kod pokazuje błąd po polsku zamiast zawieszać grę.
+  - Gotowe, gdy: menu używa `GameServices.Connection`, host widzi kod do skopiowania, a zły kod pokazuje błąd po angielsku zamiast zawieszać grę.
   - Sprawdź w Unity: najpierw z atrapą połączenia w `Test_Maks`. Gdy Kuba skończy zadanie 1, w dwóch instancjach (Window > Play Mode > Scenarios): jedna hostuje, druga wpisuje kod.
 
 - [ ] **4. Dźwięki**

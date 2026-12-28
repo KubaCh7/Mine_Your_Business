@@ -54,7 +54,8 @@ Ludzkość żyje pod ziemią. Górnicy jadą pociągiem do kopalni, kopią rudy 
 - Duży kryształ niosą 2 osoby, solo da się go wolno ciągnąć.
 
 **Wersja 1:** małe lobby, pociąg, 1 kopalnia, 2 rudy, 1 potwór, norma, głos.
-**Na później, NIE robić teraz:** bar, kasyno, sklep, ulepszenia, bilety.
+**Sklep i magazyn** (decyzja Kuby z 27.12): bierzesz towar z półki, kładziesz na ladzie i płacisz kasjerowi. Po śmierci i po rajdzie przedmioty trafiają do wspólnego magazynu w lobby.
+**Na później, NIE robić teraz:** bar, kasyno, ulepszenia, bilety.
 
 **Wersja Unity:** 6000.3.31f1 (źródło: `ProjectSettings/ProjectVersion.txt`). Wszyscy mają identyczną. Nigdy nie aktualizuj Unity ani pakietów bez zgody Kuby.
 
@@ -77,7 +78,7 @@ Każdy zmienia też pliki `.meta` swoich plików oraz folder obok swojej sceny (
 - Obiekty jako prefaby. Każdy testuje w swojej scenie `Test_`. Scenę `Main` edytuje tylko Kuba.
 - Ceny, czasy i normy w ScriptableObject, nie w kodzie.
 - Brakuje czegoś od innej osoby: zrób prostą atrapę według `docs/CONTRACTS.md` (sekcja „Atrapy") i powiedz o tym.
-- Kod po angielsku, teksty w grze po polsku.
+- Kod i wszystkie teksty w grze po angielsku (decyzja Kuby z 27.12).
 - Namespace = folder, np. `MineYourBusiness.Player`. Sterowanie przez Input System, nie przez stare `UnityEngine.Input`.
 - Rozmówca może nie znać Unity. Tłumacz prosto, krok po kroku: jakie menu, jaki przycisk, co ma zobaczyć.
 - Nie pisz „działa", jeśli tego nie sprawdziłeś. Na końcu podaj zmienione pliki, sposób sprawdzenia i co jest niesprawdzone.

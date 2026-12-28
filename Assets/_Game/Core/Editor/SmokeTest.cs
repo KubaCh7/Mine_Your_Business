@@ -18,7 +18,7 @@ namespace MineYourBusiness.Core.EditorTools
         private const string Key = "MineYourBusiness.SmokeTest.";
         private const float EnterTimeout = 180f; // seconds allowed for entering Play mode
         private const float StartDelay = 3f;     // seconds in Play mode before the host starts
-        private const float RunTime = 20f;       // seconds the host keeps running
+        private const float RunTime = 28f;       // seconds the host keeps running
 
         private static string Dir => Path.Combine(Path.GetDirectoryName(Application.dataPath), "Logs/SmokeTest");
         private static string ResultPath => Path.Combine(Dir, "result.txt");
@@ -32,6 +32,9 @@ namespace MineYourBusiness.Core.EditorTools
 
         [MenuItem("Mine Your Business/Smoke test/Test_Antek (host)")]
         public static void RunTestAntek() => Run("Assets/_Game/Scenes/Test_Antek.unity");
+
+        [MenuItem("Mine Your Business/Smoke test/Test_Kuba (shop and storage)")]
+        public static void RunTestKuba() => Run("Assets/_Game/Scenes/Test_Kuba.unity");
 
         public static void Run(string scenePath)
         {
@@ -110,6 +113,8 @@ namespace MineYourBusiness.Core.EditorTools
                 if (!manager.IsListening) manager.StartHost();
             }
             Write("HOST started, listening " + manager.IsListening);
+            // Scenes with a scripted check run it here and report failures with Debug.LogError.
+            if (manager.IsListening) manager.gameObject.SendMessage("SmokeScenario", SendMessageOptions.DontRequireReceiver);
             Next(2);
         }
 
