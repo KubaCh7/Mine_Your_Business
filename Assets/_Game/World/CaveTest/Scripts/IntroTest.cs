@@ -7,7 +7,7 @@ namespace CaveTest
     /// Sprawdza intro sam: oglada cale, potem pomija je w mieszkaniu i na windzie. Zdjecia i log w Logs/CaveTest (I_*.jpg, intro.txt).
     public class IntroTest : MonoBehaviour
     {
-        public const string Version = "i1"; Game g; StreamWriter log; int errors, calls; RenderTexture rt;
+        public const string Version = "i2"; Game g; StreamWriter log; int errors, calls; RenderTexture rt;
 
         IEnumerator Start()
         {

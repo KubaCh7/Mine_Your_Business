@@ -22,7 +22,7 @@ namespace CaveTest
         public static bool InOffice(Shot s) { return s > Shot.Dark && s <= Shot.Order; }
 
         /// Krzeslo Janusza, drzwi i sterta listow w mieszkaniu (te same liczby sa w intro_modele.py)
-        public static readonly Vector3 Seat = new Vector3(.60f, 0, .70f), Slot = new Vector3(2.03f, .98f, -.55f), Pile = new Vector3(1.70f, .098f, -.53f), Glass = new Vector3(.71f, .664f, .12f);
+        public static readonly Vector3 Seat = new Vector3(.60f, 0, .70f), Slot = new Vector3(2.03f, .98f, -.55f), Pile = new Vector3(1.70f, .095f, -.55f), Glass = new Vector3(.71f, .664f, .12f);
 
         public static float Ease(float x) { x = Mathf.Clamp01(x); return x * x * (3 - 2 * x); }
         static float Go(float t, float from, float to) { return Ease((t - from) / (to - from)); }
@@ -45,8 +45,8 @@ namespace CaveTest
                 case Shot.Boss: return Move(V(-1.25f, 3.55f, 29.2f), V(-1.0f, 3.65f, 29.7f), V(.05f, 4.45f, 33.9f), V(.05f, 4.5f, 33.9f), 40, 38, Ease(k));
                 case Shot.Nod: case Shot.Contract: return Move(V(1.95f, 5.0f, 32.6f), V(1.7f, 4.8f, 31.8f), V(0, .95f, 24), V(0, 1.0f, 24), 34, 30, Ease(k));
                 case Shot.Order: return Move(V(.9f, 3.0f, 28.0f), V(.8f, 3.1f, 28.4f), V(.1f, 4.35f, 33.9f), V(.1f, 4.5f, 33.9f), 42, 42, Ease(k));
-                // zuraw: kamera wznosi sie obok platformy, troche wolniej od niej
-                case Shot.Leave: return new View { p = V(-2.3f, 1.75f + up * .87f, 8.6f), at = V(0, 1.15f + up * .97f, 0), fov = 36 };
+                // zuraw: kamera wznosi sie obok platformy, troche wolniej od niej, ale zawsze patrzy ponad barierka
+                case Shot.Leave: return new View { p = V(-2.3f, 2.6f + up * .92f, 8.6f), at = V(0, 1.15f + up * .97f, 0), fov = 36 };
                 case Shot.Ride: { float a = Mathf.Lerp(-150, -62, k) * Mathf.Deg2Rad; return new View { p = V(Mathf.Cos(a) * 2.7f, Mathf.Lerp(1.0f, 1.75f, k), Mathf.Sin(a) * 2.7f), at = V(0, 1.25f, 0), fov = 50 }; }
                 default: return new View { p = V(0, 1.62f, 0), at = V(-1, 1.62f, 0), fov = 75 };
             }
@@ -84,7 +84,7 @@ namespace CaveTest
             var o = new Pose { sit = true, hips = V(0, .475f, .02f + Mathf.Sin(t * 1.7f) * .002f), lean = 12 + Mathf.Sin(t * 1.7f) * .8f, arms = 1 };
             if (s <= Shot.Door)
             {
-                var g = ToSeat(Tea(s, t).p); float sip = Mathf.Clamp01((g.y - Glass.y) / .4f), look = s == Shot.Door ? 1 : 0; o.left = g + V(-.075f, .035f, -.075f); o.palmL = V(.55f, .05f, .8f); o.right = V(.235f, 1.015f, .30f); o.palmR = V(-.25f, .95f, -.1f); o.lean += 5; o.pitch = 14 - 20 * sip; o.yaw = -6 + 60 * look; return o;
+                var g = ToSeat(Tea(s, t).p); float sip = Mathf.Clamp01((g.y - Glass.y) / .4f), look = s == Shot.Door ? 1 : 0; o.left = g + V(-.075f - .12f * (1 - sip), .035f - .02f * (1 - sip), -.075f); o.palmL = V(.55f, .05f, .8f); o.right = V(.235f, 1.015f, .30f); o.palmR = V(-.25f, .95f, -.1f); o.lean += 5; o.pitch = 14 - 20 * sip; o.yaw = -6 + 60 * look; return o;
             }
             var l = List(s, t); var c = ToSeat(l.p); var up = V(-l.ahead.x, l.ahead.y, -l.ahead.z); float shake = s == Shot.Dark ? Mathf.Sin((t - 2.6f) * 5.2f) * 13 * Go(t, 2.5f, 2.9f) * (1 - Go(t, 3.9f, 4.4f)) : 0, gaze = s == Shot.Dark ? Go(t, 1.4f, 2.2f) : 0;
             o.right = c + up * .10f + V(.155f, -.015f, -.045f); o.left = c + up * .10f + V(-.155f, -.015f, -.045f); o.palmR = V(-.45f, .35f, .8f); o.palmL = V(.45f, .35f, .8f); o.pitch = Mathf.Lerp(20, s == Shot.Dark ? Mathf.Lerp(26, -16, gaze) + Go(t, 2.3f, 2.8f) * 24 : 20, 1); o.yaw = (s == Shot.Dark ? 0 : Mathf.Sin(t * 2.3f) * 5) + shake; return o;
