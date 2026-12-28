@@ -70,6 +70,10 @@ namespace MineYourBusiness.Core
             Check(HasInHand(thing), "hands: it stays in the hand while the button is down");
         }
 
+        // A thing with a body to be seen. The shards it breaks into are always there, but draw nothing until then.
+        private static bool Visible(NetworkObject thing) =>
+            thing && thing.GetComponentsInChildren<Renderer>().Any(r => r.enabled && r is not ParticleSystemRenderer);
+
         private static bool HasInHand(NetworkObject thing)
         {
             var carry = Hands(Self);
@@ -255,7 +259,7 @@ namespace MineYourBusiness.Core
             Check(HasInHand(beer) && carry.SlotOf(drink) == 1 && carry.ActiveSlot == 1, "slots: the beer is in slot 2 and stays out without the button");
             yield return SameHands("beer in slot 2");
             yield return Number(Key.Digit1);
-            Check(carry.PickaxeOut && drink.IsCarried && !Shown(beer), "slots: 1 draws the pickaxe, the beer is put away and out of sight");
+            Check(carry.PickaxeOut && drink.IsCarried && !Visible(beer), "slots: 1 draws the pickaxe, the beer is put away and out of sight");
             yield return SameHands("pickaxe drawn");
             yield return Seize(rattle, "Take rattle");
             yield return Number(Key.Digit3, true);
@@ -263,8 +267,11 @@ namespace MineYourBusiness.Core
             yield return Wait(.6f);
             yield return SameHands("rattle in slot 3");
             Check(!carry.HasFreeSlot, "slots: all three are full");
+            Check(Visible(rattle), "slots: the rattle in the hand is to be seen");
             yield return Number(Key.Digit2);
             Check(HasInHand(beer), "slots: 2 draws the beer again");
+            Check(!Visible(rattle), "slots: the rattle is put away and out of sight");
+            yield return SameHands("beer drawn again");
             caption = "Both hands free the slot tool while they carry";
             yield return Seize(light, "Pick up ore");
             Check(!carry.Lure, "slots: the beer makes room for the ore");

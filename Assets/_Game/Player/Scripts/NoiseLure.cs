@@ -282,7 +282,8 @@ namespace MineYourBusiness.Player
         {
             if (state.Value >= Falling || !holder) return;
             if (now && holder.Lure == this) holder.Lure = null;
-            else if (!now && !holder.Lure) TakeInHand();
+            // The tool it replaces may be put away a moment later, so it does not wait for an empty hand.
+            else if (!now) TakeInHand();
             ShowModel();
         }
 
