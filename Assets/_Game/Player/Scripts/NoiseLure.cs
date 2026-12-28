@@ -77,7 +77,7 @@ namespace MineYourBusiness.Player
         private Rigidbody glassBody;
         private BoxCollider solid;
         private double fallAt, lastSupport, nextImpact;
-        private bool snapped;
+        private bool snapped, hovering;
         internal bool Available => state.Value == Ready;
         internal bool Empty => empty.Value;
         internal bool Cracked => cracked.Value;
@@ -367,6 +367,7 @@ namespace MineYourBusiness.Player
                     Physics.IgnoreCollision(solid, cc);
             lastSupport = double.NegativeInfinity;
             nextImpact = 0;
+            hovering = true;
             fallAt = Time.timeAsDouble + (hover ? OreItem.HoverSeconds : 0);
         }
 
@@ -375,7 +376,9 @@ namespace MineYourBusiness.Player
             double now = Time.fixedTimeAsDouble;
             if (glassBody.isKinematic)
             {
-                if (now < fallAt) return;
+                // Let go once after the short hover. Held still at any other time, it stays so (CargoKeeper).
+                if (!hovering || now < fallAt) return;
+                hovering = false;
                 glassBody.isKinematic = false;
                 glassBody.linearVelocity = glassBody.angularVelocity = Vector3.zero;
                 glassBody.WakeUp();

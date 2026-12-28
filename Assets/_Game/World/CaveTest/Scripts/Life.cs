@@ -174,7 +174,7 @@ namespace CaveTest
         {
             act = null; if (hand) { act = () => Drop(Vector3.zero); return "[E] Put down   [LMB] Throw"; }
             if (lobby.screens.Near()) { act = lobby.screens.Dress; return "[E] Change your look"; }
-            var c = player.cam.transform; RaycastHit h; if (Physics.SphereCast(c.position, .10f, c.forward, out h, 2.5f)) { var l = h.rigidbody ? h.rigidbody.GetComponent<Loose>() : null; if (l && !l.Gone && l.rb.mass < 21) { act = () => { hand = l; l.Hold(true); }; return "[E] Pick up " + l.nice; } }
+            var c = player.cam.transform; RaycastHit h; if (Physics.SphereCast(c.position, .10f, c.forward, out h, 2.5f)) { var l = h.rigidbody ? h.rigidbody.GetComponent<Loose>() : null; if (l && !l.Gone && l.rb.mass < 21 && !player.HandsFull) { act = () => { hand = l; l.Hold(true); }; return "[E] Pick up " + l.nice; } }
             foreach (var s in slots.Values) if (s.box && (s.box.position + s.box.forward * -.7f + Vector3.up * .9f - player.transform.position - Vector3.up * .9f).sqrMagnitude < 1.1f && Vector3.Dot(c.forward, s.box.position + Vector3.up * 1.2f - c.position) > .2f && Time.time - s.start > 4.4f) { var x = s; act = () => { x.next = Time.time + 60; Spin(x, Time.time, true); }; return "[E] Spin"; }
             return null;
         }

@@ -124,8 +124,8 @@ namespace MineYourBusiness.Economy
             int sum = 0, count = 0;
             for (int i = 0; i < counter.Length; i++)
             {
-                // Picked up again or gone.
-                if (counter[i] != null && (!Alive(counter[i]) || !counter[i].IsStored)) counter[i] = null;
+                // Picked up again, gone, or put away by the storage rack, which takes forgotten goods after a raid.
+                if (counter[i] != null && (!Alive(counter[i]) || !counter[i].IsStored || Moved(counter[i], counterSpots[i]))) counter[i] = null;
                 if (counter[i] == null) continue;
                 count++;
                 if (!counter[i].IsPaid) sum += settings.PriceOf(counter[i].ItemId);
@@ -133,6 +133,9 @@ namespace MineYourBusiness.Economy
             if (total.Value != sum) total.Value = sum;
             if (onCounter.Value != count) onCounter.Value = count;
         }
+
+        private static bool Moved(IGoods goods, Transform spot) =>
+            Vector3.Distance(((NetworkBehaviour)goods).transform.position, spot.position) > 1f;
 
         // ---------- called by CheckoutSpot ----------
 

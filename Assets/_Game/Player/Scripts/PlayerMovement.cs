@@ -45,6 +45,8 @@ namespace MineYourBusiness.Player
         public Vector3 Velocity { get; private set; }
         public bool InputLocked { get; set; }
         public bool UseTaken { get; set; }
+        public bool ClickTaken { get; set; }
+        public bool HandsFull => carry && carry.Occupied;
 
         // Owner side. Same steps as PlayerHealth.PlaceRpc, plus the view direction.
         public void Teleport(Vector3 position, float yaw)
@@ -248,7 +250,7 @@ namespace MineYourBusiness.Player
             if (active == (actions != null)) return;
             // The world lets go of this body before its camera and controls are switched off.
             if (!active && ReferenceEquals(GameServices.LocalBody, this)) GameServices.LocalBody = null;
-            InputLocked = UseTaken = false;
+            InputLocked = UseTaken = ClickTaken = false;
             body.enabled = active;
             planarVelocity = Vector3.zero;
             verticalSpeed = grace = pendingJump = 0;
@@ -367,9 +369,10 @@ namespace MineYourBusiness.Player
             }
             bool use = interact.WasPressedThisFrame() && !UseTaken;
             bool usingItem = carry.Lure;
-            interactor.TickOwner(accept, use, mine.WasPressedThisFrame());
+            bool click = mine.WasPressedThisFrame() && !ClickTaken;
+            interactor.TickOwner(accept, use, click, UseTaken);
             if (usingItem) return;
-            if (pickaxe) pickaxe.TickOwner(accept, !use && mine.WasPressedThisFrame(), mine.IsPressed());
+            if (pickaxe) pickaxe.TickOwner(accept, !use && click, mine.IsPressed() && !ClickTaken);
         }
 
         private void SetStance(bool request, float dt)

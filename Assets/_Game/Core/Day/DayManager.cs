@@ -157,6 +157,9 @@ namespace MineYourBusiness.Core
         private void Update()
         {
             if (!IsSpawned || !IsServer) return;
+            // The first game starts as soon as everything in the lobby stands, so what the crew buys before its first
+            // train is not wiped by the start of the game. The next one starts with the order after a GameOver.
+            if (!running) StartRun();
             var r = rail.Value;
             float age = (float)(Now - r.Start);
             var world = GameServices.World;
@@ -191,6 +194,12 @@ namespace MineYourBusiness.Core
             }
         }
 
+        private void StartRun()
+        {
+            running = true;
+            GameEvents.RaiseRunStarted();
+        }
+
         private static float Seconds(IWorldService world, TrainStage stage) => world != null ? world.TrainSeconds(stage) : 0f;
 
         private void Go(TrainStage stage, double lead = 0d)
@@ -222,8 +231,9 @@ namespace MineYourBusiness.Core
             if (d.Phase == DayPhase.GameOver)
             {
                 // The quota was missed. This order starts a new game from zero.
-                running = lost = false;
+                lost = false;
                 day.Value = new Day { Phase = DayPhase.Lobby, Number = 1, InQuota = 1 };
+                StartRun();
             }
             else if (d.Phase == DayPhase.Settlement)
             {
@@ -231,12 +241,6 @@ namespace MineYourBusiness.Core
                 // RunFailed came back: this order only ended the day, the next one starts the new game.
                 if (day.Value.Phase == DayPhase.GameOver) return;
             }
-            if (!running)
-            {
-                running = true;
-                GameEvents.RaiseRunStarted();
-            }
-
             r.Cave = caveType;
             r.Seed = UnityEngine.Random.Range(1, 99999);
             r.ToCave = true;

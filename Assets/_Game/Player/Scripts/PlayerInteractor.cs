@@ -17,7 +17,14 @@ namespace MineYourBusiness.Player
 
         private void Awake() => carry = GetComponent<PlayerCarry>();
 
-        public void TickOwner(bool active, bool pressed, bool toss)
+        // useTaken: E belongs to the world in this frame. Only the hint for the mouse button stays then.
+        public void TickOwner(bool active, bool pressed, bool toss, bool useTaken = false)
+        {
+            Tick(active, pressed, toss);
+            if (useTaken && (useKey || !carry.Lure)) prompt = null;
+        }
+
+        private void Tick(bool active, bool pressed, bool toss)
         {
             prompt = null;
             useKey = false;

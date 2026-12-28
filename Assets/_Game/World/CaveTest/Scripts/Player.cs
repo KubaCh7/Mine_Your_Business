@@ -7,7 +7,7 @@ namespace CaveTest
         public CharacterController cc; public Camera cam; public Light lamp, spill; public float health = 100, air = 1, shake; public bool fly, locked, swimming, underwater; public Game game;
         float born, vy, pitch, yaw, bob, stepD, peak; bool soft, ground = true; float crash, hit, hitAt = -9, sway, airT; Vector3 push, vel; public MinerBody body;
         /// Network mode: this component sits on the networked player's own object. Movement, look and camera belong to the player code; the world keeps the lamp and asks the body for the rest.
-        MineYourBusiness.Core.ILocalBody net; Transform mount; Vector3 mountAt; int layer0; float step0, slope0; public bool Net { get { return net != null; } }
+        MineYourBusiness.Core.ILocalBody net; Transform mount; Vector3 mountAt; int layer0; float step0, slope0; public bool Net { get { return net != null; } } public bool HandsFull { get { return net != null && net.HandsFull; } }
         /// Upadek z wiekszej wysokosci (w metrach) zamienia gracza w bezwladne cialo
         public const float Far = 5;
         public const float Beam = 170;
@@ -31,7 +31,7 @@ namespace CaveTest
             var h = new GameObject("Lamp spill"); h.transform.SetParent(c.transform, false); h.transform.localPosition = new Vector3(0, .9f, -.25f); p.spill = h.AddComponent<Light>(); p.spill.type = LightType.Point; p.spill.range = 7; p.spill.intensity = 2.4f; p.spill.color = new Color(1, .88f, .72f); p.spill.shadows = LightShadows.None; return p;
         }
         /// Network mode: the world is going away, give the body back as it was (without the lamps and without the lock)
-        public void Detach() { if (net == null) return; Seat(null); net.InputLocked = net.UseTaken = false; gameObject.layer = layer0; if (cc) { cc.stepOffset = step0; cc.slopeLimit = slope0; } if (lamp) Destroy(lamp.gameObject); if (spill) Destroy(spill.gameObject); var r = GetComponent<Rider>(); if (r) Destroy(r); Destroy(this); }
+        public void Detach() { if (net == null) return; Seat(null); net.InputLocked = net.UseTaken = net.ClickTaken = false; gameObject.layer = layer0; if (cc) { cc.stepOffset = step0; cc.slopeLimit = slope0; } if (lamp) Destroy(lamp.gameObject); if (spill) Destroy(spill.gameObject); var r = GetComponent<Rider>(); if (r) Destroy(r); Destroy(this); }
         /// Platform the player rides (lift, train). Solo: the player is its child. Network mode: a networked object must not be re-parented, so Rider moves the body by the platform's movement every frame.
         public Transform Mount { get { return net != null ? mount : transform.parent; } }
         public void Ride(Transform t) { if (net == null) transform.SetParent(t, true); else { Seat(t); if (t) mountAt = t.position; } }

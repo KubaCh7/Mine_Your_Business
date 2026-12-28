@@ -125,7 +125,7 @@ namespace CaveTest
                 if (Inp.Map) { map = !map; if (map) view.Auto(); } if (map && Inp.Floor) view.Switch();
             }
             if (!live) { act = null; hint = null; menu = map = false; }
-            if (net != null) net.UseTaken = act != null; if (Inp.Use && act != null) act(); if (world) Mist(); ca.colorFilter.Override(tint); vig.intensity.Override(.42f + .30f * (1 - player.health / 100));
+            if (net != null) { net.UseTaken = act != null; net.ClickTaken = world ? world.hand : lobby.life.hand; } if (Inp.Use && act != null) act(); if (world) Mist(); ca.colorFilter.Override(tint); vig.intensity.Override(.42f + .30f * (1 - player.health / 100));
         }
         /// Zarodniki i woda zmieniaja powietrze
         void Mist()
@@ -143,7 +143,7 @@ namespace CaveTest
             if (busy) { Loading(W, H, cream, dim); return; } if (!world && (lobby.screens.Gui(W, H) || lobby.lift && lobby.lift.Gui(W, H))) return; if (fade > .003f) Box(new Rect(0, 0, W, H), new Color(0, 0, 0, fade));
             if (map && view != null) { view.Draw(W, H, font, big); return; } if (net != null && !Alive) return;
             Box(new Rect(W / 2 - 1.5f, H / 2 - 1.5f, 3, 3), new Color(1, 1, 1, .6f)); if (hint != null && !menu) { float w = mid.CalcSize(new GUIContent(hint)).x + 44; Box(new Rect(W / 2 - w / 2, H - 214, w, 44), new Color(.05f, .04f, .035f, .78f)); Txt(new Rect(W / 2 - w / 2, H - 214, w, 44), hint, mid, cream); } if (Time.time < noteT) Txt(new Rect(0, H - 290, W, 50), note, mid, cream);
-            string st = train.Status; if (st != null && !menu) Txt(new Rect(0, 58, W, 40), st, mid, new Color(1, .80f, .46f)); if (!world) { Txt(new Rect(26, 22, 900, 90), net != null ? "<b>SHAFT 09</b>\nWASD walk   Shift run   Ctrl crouch   Space jump   F lamp   E use   Esc mouse" : "<b>SHAFT 09</b>\nWASD walk   Shift run   Space jump   F lamp   E use, pick up", small, dim); return; }
+            string st = net == null ? train.Status : null; if (st != null && !menu) Txt(new Rect(0, 58, W, 40), st, mid, new Color(1, .80f, .46f)); if (!world) { Txt(new Rect(26, 22, 900, 90), net != null ? "<b>SHAFT 09</b>\nWASD walk   Shift run   Ctrl crouch   Space jump   F lamp   E use   Esc mouse" : "<b>SHAFT 09</b>\nWASD walk   Shift run   Space jump   F lamp   E use, pick up", small, dim); return; }
             var ev = world.events; Txt(new Rect(26, 20, 640, 30), "<b>" + world.cave.spec.title + "</b>   #" + seed, small, cream);
             // network mode: health, dynamite and cash belong to other systems there, so the solo bars and counters stay away
             if (net != null) Txt(new Rect(26, 46, 700, 40), "<b>M</b> map   <b>F</b> lamp", tiny, dim);
