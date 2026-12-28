@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace MineYourBusiness.Core
 {
@@ -186,6 +188,7 @@ namespace MineYourBusiness.Core
             yield return Until(() => Marked("host", "sorted"), 30f, "day 1: the host has put the first ore into the train");
             // The last ore goes home in the hands.
             yield return Hold(Digs - 1);
+            yield return MapKeepsTheOre(Digs - 1);
             Seat(ClientSeat);
             yield return Until(() => Stage(TrainStage.Waiting, false) && InLobby() && !GameServices.World.CaveReady, Day.SecondsLeft + 120f, "day 1: home again");
             if (failed) yield break;
@@ -330,6 +333,26 @@ namespace MineYourBusiness.Core
                 yield return Wait(.6f);
             }
             Check(cargo.IsCarried, "ore " + number + ": the client picked it up");
+        }
+
+        // With the map open Q changes its floor, so it must not throw what the player holds, also not once the map is closed.
+        private IEnumerator MapKeepsTheOre(int number)
+        {
+            var thing = Thing(Read("client", "DUG " + number));
+            if (!thing) yield break;
+            var cargo = thing.GetComponent<ICargo>();
+            var body = GameServices.LocalBody;
+            yield return Tap(Key.M);
+            yield return Wait(.3f);
+            Check(body.ThrowTaken, "map: M opens it");
+            InputSystem.QueueStateEvent(keys, new KeyboardState(Key.Q));
+            yield return Wait(.7f);
+            InputSystem.QueueStateEvent(keys, new KeyboardState());
+            yield return Wait(.6f);
+            Check(cargo.IsCarried, "map: Q does not throw the ore while the map is open");
+            yield return Tap(Key.M);
+            yield return Wait(.6f);
+            Check(!body.ThrowTaken && cargo.IsCarried, "map: closed again, the ore is still in the hands");
         }
 
         // Whether the ore itself lets a player take it. Core does not know the ore class, so it asks by name.

@@ -13,6 +13,8 @@ namespace MineYourBusiness.Core
     // The client picks ore up with the right button and lets go, throws a light and a heavy piece with a short and a
     // long Q, puts a beer and a rattle into its slots and draws them again, drinks, throws both away and dies with a
     // full slot. After every step the host has to see the same things in the client's hands and slots.
+    // Then the same hands meet the rest of the game: other keys chosen in the settings, a seat at the piano, and a
+    // hard hit that throws the player over with a thing in the hand.
     public sealed partial class NetSmoke
     {
         private const float LightKg = 2f, HeavyKg = 30f;
@@ -301,9 +303,100 @@ namespace MineYourBusiness.Core
             yield return Wait(.6f);
             yield return SameHands("second beer");
             caption = "";
+            yield return OtherKeys(second);
+            yield return AtThePiano();
+            yield return KnockedOver(light, second);
             Mark("handsdone");
             yield return Until(() => Marked("host", "killed"), 15f, "death: the client died");
             Check(!carry.Occupied && carry.HasFreeSlot, "death: nothing is left in the hand");
+        }
+
+        // Keys chosen in the settings work for the slots and the throw, the old ones do not. Nothing is saved.
+        private IEnumerator OtherKeys(NetworkObject tool)
+        {
+            var carry = Hands(Self);
+            var actions = new[] { Key.Digit1, Key.Digit2, Key.Q };
+            var back = actions.Select(CaveTest.Binds.Of).ToArray();
+            CaveTest.Binds.Set(Key.Digit1, Key.J);
+            CaveTest.Binds.Set(Key.Digit2, Key.K);
+            CaveTest.Binds.Set(Key.Q, Key.L);
+            yield return Wait(.3f);
+            yield return Number(Key.Digit1);
+            Check(carry.ActiveSlot == 1, "keys: the old slot key does nothing any more");
+            yield return Number(Key.J);
+            Check(carry.PickaxeOut, "keys: the chosen key draws slot 1");
+            yield return Number(Key.K);
+            Check(HasInHand(tool), "keys: the chosen key draws slot 2");
+            Buttons(false, false, Key.Q);
+            yield return Wait(.7f);
+            Buttons(false);
+            yield return Wait(.6f);
+            Check(HasInHand(tool), "keys: the old throw key does nothing any more");
+
+            // What RESET THIS PAGE does to the keys, without saving it.
+            CaveTest.Binds.Reset();
+            yield return Wait(.3f);
+            yield return Number(Key.Digit1);
+            Check(carry.PickaxeOut, "keys: after the reset 1 draws slot 1 again");
+            yield return Number(Key.Digit2);
+            Check(HasInHand(tool), "keys: after the reset 2 draws slot 2 again");
+            for (int i = 0; i < actions.Length; i++) CaveTest.Binds.Set(actions[i], back[i]);
+            yield return Wait(.3f);
+            yield return SameHands("other keys");
+        }
+
+        // At the piano the keys belong to the piano: nothing is thrown, dropped or drawn, also not on standing up.
+        private IEnumerator AtThePiano()
+        {
+            var parlor = FindFirstObjectByType<CaveTest.Parlor>();
+            Check(parlor && parlor.piano, "piano: it stands in the lobby");
+            if (!parlor || !parlor.piano) yield break;
+            string before = HandsOf(Hands(Self));
+            GameServices.LocalBody.Teleport(new Vector3(29.9f, .1f, 2.95f), 0f);
+            yield return Wait(.4f);
+            LookAt(new Vector3(31.2f, .9f, 3.4f));
+            yield return Wait(.4f);
+            yield return Tap(Key.E);
+            yield return Until(() => parlor.Busy, 2f, "piano: E sits the player down");
+            yield return Wait(.8f);
+            yield return Number(Key.Digit1);
+            Buttons(true, false, Key.Q);
+            yield return Wait(.6f);
+            Buttons(false);
+            yield return Wait(.5f);
+            Check(HandsOf(Hands(Self)) == before, "piano: the hands hold the same things (" + HandsOf(Hands(Self)) + ")");
+            Buttons(false, false, Key.Q);
+            yield return Wait(.2f);
+            parlor.Leave();
+            yield return Until(() => !parlor.Busy, 3f, "piano: the player stands up");
+            yield return Wait(.4f);
+            Buttons(false);
+            yield return Wait(.6f);
+            Check(HandsOf(Hands(Self)) == before, "piano: a key still held on standing up throws nothing");
+            yield return SameHands("after the piano");
+        }
+
+        // A hard hit: the ore falls out of the hand, the tool stays in its slot, and the player gets up again.
+        private IEnumerator KnockedOver(NetworkObject ore, NetworkObject tool)
+        {
+            var carry = Hands(Self);
+            var cargo = ore.GetComponent<ICargo>();
+            yield return Seize(ore, "Pick up ore");
+            GameServices.LocalBody.Struck(throwWay * 4f + Vector3.up * 3f, null);
+            yield return Until(() => GameServices.LocalBody.Down, 2f, "fall: the hit throws the client over");
+            yield return Wait(.5f);
+            Check(!cargo.IsCarried && !carry.Holding, "fall: the ore fell out of the hand");
+            yield return Until(() => !GameServices.LocalBody.Down, 15f, "fall: the client stands up again");
+            Check(SelfAlive, "fall: the client is alive");
+            Check(!cargo.IsCarried, "fall: a button still held does not take the ore back");
+            Buttons(false);
+            yield return Wait(1f);
+            Check(carry.SlotOf(tool.GetComponent<NoiseLure>()) == 1, "fall: the tool is still in slot 2");
+            yield return SameHands("after the fall");
+            yield return Number(Key.Digit1);
+            yield return Number(Key.Digit2);
+            Check(HasInHand(tool) && Visible(tool), "fall: 2 draws the tool again");
+            yield return SameHands("tool after the fall");
         }
 
         private IEnumerator ThrowTool(NetworkObject thing)
