@@ -398,6 +398,7 @@ namespace MineYourBusiness.Player.Fakes
         private IEnumerator Carry()
         {
             var player = NetworkManager.Singleton.LocalClient.PlayerObject.GetComponent<PlayerCarry>();
+            player.GetComponent<PlayerInteractor>().GripLocked = true;   // no mouse button is held in this test
             foreach (var (name, kg) in new[] { ("Meteorite", 30f), ("Diamond", 1f) })
             {
                 var item = Drop(name, kg, Place + new Vector3(0, .4f, 0));

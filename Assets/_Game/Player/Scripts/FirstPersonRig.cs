@@ -68,7 +68,9 @@ namespace MineYourBusiness.Player
             right.hand.localRotation = Quaternion.Euler(28,-42,-58);
             left.hand.localRotation = Quaternion.Euler(8,29,79);
         }
-        private float pickup;
+        private float pickup, drawn = 1f, bare, wind;
+        private NoiseLure lastLure;
+        private PlayerInteractor interactor;
         private CharacterController motor;
         private Vector3 localSpeed;
         private Quaternion previousView;
@@ -91,6 +93,7 @@ namespace MineYourBusiness.Player
             pickaxe = controller.GetComponent<Pickaxe>();
             carry = controller.GetComponent<PlayerCarry>();
             health = controller.GetComponent<PlayerHealth>();
+            interactor = controller.GetComponent<PlayerInteractor>();
             phase = airborne = lift = 0;
             pickup = fallSpeed = compression = strain = 0;
             localSpeed = Vector3.zero;
@@ -140,7 +143,12 @@ namespace MineYourBusiness.Player
             Vector3 angles = delta.eulerAngles;
             sway = Vector2.ClampMagnitude(sway * Mathf.Exp(-12f * dt) +
                 new Vector2(-Mathf.DeltaAngle(0f, angles.y), Mathf.DeltaAngle(0f, angles.x)) * .0014f, .022f);
-            handSpace.SetPositionAndRotation(eyes.position, eyes.rotation);
+            // Winding up a throw pulls the hands back. At full strength they tremble a little.
+            float pull01 = interactor ? interactor.Wind : 0f;
+            wind = Mathf.MoveTowards(wind, pull01, dt * (pull01 > 0f ? 4f : 9f));
+            var back = new Vector3(.05f, .035f, -.13f) * Mathf.SmoothStep(0f, 1f, wind);
+            if (wind >= 1f) back += new Vector3(.0025f * Mathf.Sin(Time.time * 47f), .002f * Mathf.Sin(Time.time * 61f), 0f);
+            handSpace.SetPositionAndRotation(eyes.position + eyes.rotation * back, eyes.rotation);
             float stride = amount * (1f - airborne);
             float breath = (.004f * Mathf.Sin(Time.time * 2.3f) + .001f * Mathf.Sin(Time.time * 4.6f - .8f))
                 * (1f - amount) * (1f - airborne);
@@ -151,6 +159,9 @@ namespace MineYourBusiness.Player
             var rightElbow = new Vector3(.59f, -.395f, .12f);
             bool carrying = carry && carry.Occupied;
             strain = Mathf.MoveTowards(strain, carrying && carry.Dragging ? 1 : 0, dt * 5);
+            // Another tool comes up from below, also when it replaces one that was in the hand.
+            if (carrying && carry.Lure && carry.Lure != lastLure) pickup = 0f;
+            lastLure = carrying ? carry.Lure : null;
             if (carrying) pickup = Mathf.MoveTowards(pickup, 1f, dt * (carry.Heavy ? 4f : 5.5f));
             float rise = Mathf.SmoothStep(0f, 1f, pickup);
             bool drinking = health && health.Drinking;
@@ -225,8 +236,15 @@ namespace MineYourBusiness.Player
             }
             else
             {
-                if (pickaxe && tool)
+                bool wanted = !carry || carry.PickaxeSelected;
+                // The old hand goes down before the new one comes up.
+                if (wanted) bare = Mathf.MoveTowards(bare, 0f, dt * 7f);
+                else drawn = Mathf.MoveTowards(drawn, 0f, dt * 7f);
+                if (wanted && bare <= 0f) drawn = Mathf.MoveTowards(drawn, 1f, dt * 6f);
+                else if (!wanted && drawn <= 0f) bare = Mathf.MoveTowards(bare, 1f, dt * 6f);
+                if (pickaxe && tool && drawn > 0f)
                     pickaxe.Pose(right.hand, left.hand, tool, ref rightElbow, ref leftElbow);
+                right.hand.localPosition += new Vector3(.05f, -.42f, -.06f) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.Max(drawn, bare)));
                 if (pickup > 0f)
                 {
                     pickup = Mathf.MoveTowards(pickup, 0f, dt * 4.5f);
@@ -249,6 +267,9 @@ namespace MineYourBusiness.Player
             }
             if (carrying)
             {
+                bool wanted = carry.PickaxeSelected;
+                drawn = wanted ? 1f : 0f;
+                bare = wanted ? 0f : 1f;
                 lastRight = right.hand.localPosition;
                 lastLeft = left.hand.localPosition;
                 rightGrip = right.hand.localRotation;
@@ -273,7 +294,7 @@ namespace MineYourBusiness.Player
                 left.knee.localRotation = Quaternion.Euler(57 + 15 * effort,0,0);
                 right.knee.localRotation = Quaternion.Euler(57 - 15 * effort,0,0);
             }
-            bool showTool = !health.Busy && !drinking && !carrying && pickup <= .5f;
+            bool showTool = !health.Busy && !drinking && !carrying && pickup <= .5f && drawn > 0f;
             if (tool && tool.gameObject.activeSelf != showTool) tool.gameObject.SetActive(showTool);
             AlignSleeve(left, leftElbow);
             AlignSleeve(right, rightElbow);

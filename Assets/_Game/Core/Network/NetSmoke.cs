@@ -122,6 +122,7 @@ namespace MineYourBusiness.Core
             smoke.monsterRun = Array.IndexOf(args, "-monster") >= 0;
             smoke.modelRun = Array.IndexOf(args, "-model") >= 0;
             smoke.oreRun = Array.IndexOf(args, "-ores") >= 0;
+            smoke.handsRun = Array.IndexOf(args, "-hands") >= 0;
             if (!smoke.oreRun && role != "manual") CaveOres.Off = true;
             if (int.TryParse(Arg(args, "-days"), out int days)) smoke.days = days;
             smoke.shots = Arg(args, "-shots");
@@ -171,6 +172,11 @@ namespace MineYourBusiness.Core
                     Devices();
                     StartFilm();
                     yield return Host ? ModelFilmHost() : ModelFilmClient();
+                    recording = false;
+                }
+                else if (handsRun)
+                {
+                    yield return Host ? HandsHost() : HandsClient();
                     recording = false;
                 }
                 else if (shopRun && film == null) yield return Host ? ShopHost() : ShopClient();

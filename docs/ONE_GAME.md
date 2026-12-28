@@ -35,7 +35,7 @@ Otwórz scenę `Assets/_Game/Scenes/Main` i wciśnij Play.
 - **Dwóch graczy na jednym komputerze:** w Unity kliknij menu Mine Your Business > Build test player (Windows). Gra trafi do folderu `MYB_builds/test` obok repo. Uruchom tam dwa razy `start-okno.cmd`. Jedno okno jest hostem, w drugim zostaw adres pusty.
 - **Krótka zmiana:** `start-okno-krotka-zmiana.cmd` daje hostowi zmianę 3 minut zamiast 10.
 
-Ważne klawisze: E użyj, podnieś albo upuść, lewy przycisk myszy kopie, pije i rzuca, B bandaże, F lampa, M mapa w jaskini, Esc menu.
+Ważne klawisze: prawy przycisk myszy (trzymaj) trzyma rzecz w ręce, puszczenie ją upuszcza, lewy przycisk kopie i pije, Q (przytrzymaj) rzuca, 1/2/3 sloty na narzędzia, E dźwignie, lada i kasjer, B bandaże, F lampa, M mapa w jaskini, Esc menu.
 
 ## Sklep
 
@@ -49,7 +49,7 @@ Kasa jest wspólna, na start $60.
 ## Rudy
 
 1. W jaskini szukaj głazów z wystającą rudą i kop (lewy przycisk myszy), aż ruda wypadnie.
-2. Podnieś ją (E) i zanieś do pociągu. Możesz ją trzymać albo położyć na podłodze wagonu.
+2. Chwyć ją (trzymaj prawy przycisk myszy) i zanieś do pociągu. Puszczenie przycisku ją upuszcza.
 3. Nie rzucaj z wysoka: mocny upadek obniża cenę, a bardzo mocny niszczy rudę.
 4. Co zostanie w jaskini, przepada. Co przyjedzie pociągiem, leży w lobby także następnego dnia.
 

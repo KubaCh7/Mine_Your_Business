@@ -33,6 +33,25 @@ namespace MineYourBusiness.Player
             GUI.matrix = matrix;
         }
 
+        // The strength of a throw while it is wound up, at the place of the hint.
+        internal void Meter(float level, float top)
+        {
+            int k = Mathf.Max(1, Mathf.FloorToInt(Mathf.Min(Screen.width / (float)TermPage.FullW, Screen.height / (float)TermPage.FullH) + .6f));
+            const int width = 84, height = 8;
+            var theme = TermTheme.Ice;
+            float x = Mathf.Round((Screen.width - width * k) / 2f), y = Mathf.Round(top);
+            var colour = GUI.color;
+            void Fill(int left, int up, float w, int h, Color c)
+            {
+                GUI.color = c;
+                GUI.DrawTexture(new Rect(x + left * k, y + up * k, w * k, h * k), Texture2D.whiteTexture);
+            }
+            Fill(0, 0, width, height, theme.Mid);
+            Fill(1, 1, width - 2, height - 2, theme.Back);
+            Fill(2, 2, (width - 4) * Mathf.Clamp01(level), height - 4, level >= 1f ? theme.Warn : theme.Ink);
+            GUI.color = colour;
+        }
+
         internal void Free() => canvas.Free();
 
         private void Paint(string key, string text)

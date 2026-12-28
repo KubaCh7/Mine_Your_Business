@@ -6,6 +6,7 @@ using MineYourBusiness.Player;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace MineYourBusiness.Core
 {
@@ -28,13 +29,34 @@ namespace MineYourBusiness.Core
             yield return Gaze(() => point, () => false, seconds);
         }
 
-        // Presses E as soon as the game offers something, and writes down what it offered.
+        // Presses the button of the hint as soon as the game offers something, and writes down what it offered. A thing
+        // taken with the right button stays in the hand until LetGo.
         private IEnumerator PressE(float after = .7f)
         {
             var interactor = Self.GetComponent<PlayerInteractor>();
             for (float end = Time.realtimeSinceStartup + 2f; Time.realtimeSinceStartup < end && Part<string>(interactor, "prompt") == null;) yield return null;
-            Step("film: E on \"" + (Part<string>(interactor, "prompt") ?? "nothing") + "\"" + (GameServices.LocalBody.UseTaken ? ", the world wants E here" : ""));
-            yield return Tap(Key.E);
+            interactor.GripLocked = true;
+            string button = Part<string>(interactor, "key");
+            Step("film: " + button + " on \"" + (Part<string>(interactor, "prompt") ?? "nothing") + "\"" + (GameServices.LocalBody.UseTaken ? ", the world wants E here" : ""));
+            if (button == "RMB") yield return RightClick();
+            else yield return Tap(Key.E);
+            yield return Wait(after);
+        }
+
+        private IEnumerator RightClick()
+        {
+            Pressed("RMB");
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer }.WithButton(MouseButton.Right));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer });
+            yield return null;
+            yield return null;
+        }
+
+        private IEnumerator LetGo(float after)
+        {
+            Self.GetComponent<PlayerInteractor>().GripLocked = false;
             yield return Wait(after);
         }
 
@@ -266,7 +288,7 @@ namespace MineYourBusiness.Core
             yield return Until(() => Marked("host", "film_putdown"), 40f, "film: the train is moving");
             Func<Vector3> ground = () => Self.position + car.right * 1.8f + Vector3.up * .5f;
             yield return Gaze(ground, () => false, .9f);
-            yield return PressE(.3f);
+            yield return LetGo(.3f);
             yield return Gaze(() => beer.transform.position, () => Stage(TrainStage.Waiting, true) && Age > 1f, 60f);
             yield return Until(() => beer.Available, 5f, "film: the beer can be taken again");
             // Every gaze starts level, and the beer stands close to the feet.
