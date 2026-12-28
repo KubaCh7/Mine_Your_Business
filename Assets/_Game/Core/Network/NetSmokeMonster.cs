@@ -769,6 +769,29 @@ namespace MineYourBusiness.Core
             return best < float.MaxValue;
         }
 
+        // The best place to watch a point from: near and with a free line first, then farther, then any spot near it.
+        private bool Watchpoint(Vector3 target, List<Vector3> taken, out Vector3 place)
+        {
+            if (Lookout(target, 9f, 16f, taken, out place) || Lookout(target, 6f, 24f, taken, out place) || Lookout(target, 5f, 34f, taken, out place)) return true;
+            float best = float.MaxValue;
+            foreach (var spot in GameServices.World.CaveSpots)
+            {
+                float away = Vector3.Distance(spot.Position, target);
+                if (away < 7f || away >= best) continue;
+                best = away;
+                place = spot.Position;
+            }
+            return false;
+        }
+
+        // Floor a step to the side of a place, seen from there towards a point: for a second player at the same lookout.
+        private static Vector3 NextTo(Vector3 place, Vector3 lookAt)
+        {
+            var side = Vector3.Cross(Vector3.up, Vector3.ProjectOnPlane(lookAt - place, Vector3.up).normalized) * 1.7f;
+            return Physics.Raycast(place + side + Vector3.up * 1.5f, Vector3.down, out var hit, 4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                ? hit.point : place;
+        }
+
         private void StandAt(Vector3 place, Vector3 lookAt)
         {
             Vector3 d = lookAt - place;
@@ -813,9 +836,9 @@ namespace MineYourBusiness.Core
             Func<Vector3> beast = () => monster ? monster.transform.position + Vector3.up * .2f : Vector3.zero;
 
             // ---------- it waits ----------
-            Check(Lookout(beast(), 9f, 16f, taken, out var mine), "film: found a place for the host to watch the monster from");
+            if (!Watchpoint(beast(), taken, out var mine)) Step("film: no place with a free line to the monster, the host stands at the nearest spot");
             taken.Add(mine);
-            Check(Lookout(beast(), 9f, 18f, taken, out var theirs), "film: found a place for the client to watch the monster from");
+            if (!Lookout(beast(), 9f, 18f, taken, out var theirs) && !Lookout(beast(), 6f, 26f, taken, out theirs)) theirs = NextTo(mine, beast());
             taken.Add(theirs);
             StandAt(mine, beast());
             Write("LOOKOUT 1 " + Numbers(theirs));
@@ -866,14 +889,14 @@ namespace MineYourBusiness.Core
                 var at = spot.Position + Vector3.up;
                 float away = Vector3.Distance(at, beast());
                 if (away < 6.5f || Mathf.Abs(spot.Position.y - beast().y) > 3f || Vector3.Distance(spot.Position, mine) < 7f) continue;
-                float price = away + (Rock(beast(), at, out _) ? 10f : 0f);
+                float price = away + (Rock(beast(), at, out _) ? 30f : 0f);
                 if (price >= cost) continue;
                 cost = price;
                 bait = spot.Position;
             }
             Check(cost < float.MaxValue, "film: found a place near the monster for the client");
             Write("BAIT " + Numbers(bait));
-            yield return Say("The client swings its pickaxe and walks. The host hears every step, and so does the monster");
+            yield return Say("The client swings its pickaxe and walks. The monster hears every step");
             yield return Wait(.8f);
             Roll();
             int before = deaths.Count;
@@ -881,7 +904,7 @@ namespace MineYourBusiness.Core
             Func<Vector3> scene = () => other != null && other.Body && other.IsAlive ? (other.Body.position + beast()) * .5f + Vector3.up * .5f : beast();
             float nextCrash = 4f;
             bool shot = false;
-            for (float began = Time.realtimeSinceStartup, t = 0f; t < 26f && deaths.Count == before && Day.SecondsLeft > 24f; t = Time.realtimeSinceStartup - began)
+            for (float began = Time.realtimeSinceStartup, t = 0f; t < 30f && deaths.Count == before && Day.SecondsLeft > 22f; t = Time.realtimeSinceStartup - began)
             {
                 yield return Gaze(scene, () => true, .05f);
                 if (!shot && t > 7f)
@@ -935,9 +958,9 @@ namespace MineYourBusiness.Core
             {
                 Func<Vector3> next = () => second ? second.transform.position + Vector3.up * .2f : Vector3.zero;
                 taken.Clear();
-                Check(Lookout(next(), 8f, 16f, taken, out mine), "film: found a place to watch the second monster from");
+                if (!Watchpoint(next(), taken, out mine)) Step("film: no place with a free line to the second monster, the host stands at the nearest spot");
                 taken.Add(mine);
-                Lookout(next(), 8f, 20f, taken, out theirs);
+                if (!Lookout(next(), 8f, 20f, taken, out theirs) && !Lookout(next(), 6f, 28f, taken, out theirs)) theirs = NextTo(mine, next());
                 StandAt(mine, next());
                 Write("LOOKOUT 2 " + Numbers(theirs));
                 yield return Wait(1.2f);
@@ -979,10 +1002,16 @@ namespace MineYourBusiness.Core
             yield return Gaze(beast, () => false, 6f);
             yield return Snap("etap3_02b_it_waits_client");
             yield return Gaze(beast, () => Read("host", "BAIT") != null, 60f);
-            yield return BeBait(monster, 30f, false);
+            yield return BeBait(monster, 34f, false);
             Walk(false);
             yield return Wait(1.2f);
-            if (!SelfAlive) yield return Snap("etap3_05b_spectating");
+            if (!SelfAlive)
+            {
+                // The picture waits for the host's caption about it.
+                for (float end = Time.realtimeSinceStartup + 8f; Time.realtimeSinceStartup < end && !caption.StartsWith("Caught");) yield return null;
+                yield return Wait(1.4f);
+                yield return Snap("etap3_05b_spectating");
+            }
             else
             {
                 // Not caught: back into the train before it leaves.
