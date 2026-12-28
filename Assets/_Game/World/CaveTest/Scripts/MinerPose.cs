@@ -14,6 +14,8 @@ namespace CaveTest
         public float keep = 1;
 
         public readonly Transform root, hips, spine, chest, neck, head; public readonly Transform[] ua = new Transform[2], la = new Transform[2], ha = new Transform[2], th = new Transform[2], sh = new Transform[2], ft = new Transform[2], toe = new Transform[2];
+        /// Obrot kosci reki (strona 0 = prawa; 0 ramie, 1 przedramie, 2 dlon) wzgledem ukladu: z = do palcow, y = grzbiet dloni. Mierzony w pozie, w ktorej siatka zostala podpieta do kosci: z rekami na boki
+        public readonly Quaternion[,] arm = new Quaternion[2, 3];
         readonly SkinnedMeshRenderer[] parts; readonly float[][] sizes; readonly int[] fat; readonly Vector3[] tip = new Vector3[2]; readonly float[] armOut = new float[2], foreOut = new float[2]; readonly float[] g = new float[10];
 
         struct Pose { public float lean; public bool plant; public Vector2 foot; public Vector3[] d; }
@@ -38,7 +40,7 @@ namespace CaveTest
         public MinerPose(Transform model, SkinnedMeshRenderer[] skins)
         {
             root = model; parts = skins; var b = new Dictionary<string, Transform>(); foreach (var t in model.GetComponentsInChildren<Transform>(true)) b[t.name] = t;
-            hips = b["Hips"]; spine = b["Spine"]; chest = b["Chest"]; neck = b["Neck"]; head = b["Head"]; for (int i = 0; i < 2; i++) { string s = i == 0 ? ".R" : ".L"; ua[i] = b["UpperArm" + s]; la[i] = b["LowerArm" + s]; ha[i] = b["Hand" + s]; th[i] = b["UpperLeg" + s]; sh[i] = b["LowerLeg" + s]; ft[i] = b["Foot" + s]; toe[i] = b["Toes" + s]; tip[i] = Tip(i); }
+            hips = b["Hips"]; spine = b["Spine"]; chest = b["Chest"]; neck = b["Neck"]; head = b["Head"]; for (int i = 0; i < 2; i++) { string s = i == 0 ? ".R" : ".L"; ua[i] = b["UpperArm" + s]; la[i] = b["LowerArm" + s]; ha[i] = b["Hand" + s]; th[i] = b["UpperLeg" + s]; sh[i] = b["LowerLeg" + s]; ft[i] = b["Foot" + s]; toe[i] = b["Toes" + s]; tip[i] = Tip(i); var rest = Quaternion.Inverse(Quaternion.LookRotation(i == 0 ? Vector3.right : Vector3.left, Vector3.up)); arm[i, 0] = rest * Bind(ua[i]); arm[i, 1] = rest * Bind(la[i]); arm[i, 2] = rest * Bind(ha[i]); }
             var size = new Dictionary<string, float[]>(); foreach (var row in Girth.Split(';')) { var f = row.Split(' '); var v = size[f[0]] = new float[20]; for (int i = 0; i < 20; i++) v[i] = int.Parse(f[i + 1]) * .01f; }
             sizes = new float[skins.Length][]; fat = new int[skins.Length]; for (int i = 0; i < skins.Length; i++) { size.TryGetValue(skins[i].name, out sizes[i]); fat[i] = skins[i].sharedMesh.blendShapeCount > 0 ? skins[i].sharedMesh.GetBlendShapeIndex("Fat") : -1; }
         }
@@ -47,6 +49,13 @@ namespace CaveTest
         {
             foreach (var p in parts) { int h = Array.IndexOf(p.bones, ha[i]), l = Array.IndexOf(p.bones, la[i]); if (h < 0 || l < 0) continue; var m = p.sharedMesh.bindposes; Vector3 a = m[h].inverse.GetColumn(3), c = m[l].inverse.GetColumn(3); return m[h].MultiplyPoint3x4(a + (a - c) * .494f); }
             return Vector3.zero;
+        }
+
+        /// Obrot kosci w ukladzie postaci w pozie, w ktorej siatka zostala podpieta. Sam prefab stoi w pozie z animacji, wiec nie mozna go mierzyc
+        Quaternion Bind(Transform bone)
+        {
+            foreach (var p in parts) { int i = Array.IndexOf(p.bones, bone); if (i >= 0) return (root.worldToLocalMatrix * p.transform.localToWorldMatrix * p.sharedMesh.bindposes[i].inverse).rotation; }
+            Debug.LogError("CaveTest: zadna czesc gornika nie uzywa kosci " + bone.name); return Quaternion.identity;
         }
 
         Vector3 P(Transform t) { return root.InverseTransformPoint(t.position); }

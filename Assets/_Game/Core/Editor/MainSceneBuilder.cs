@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using MineYourBusiness.Player;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
 using UnityEditor;
@@ -14,7 +15,7 @@ namespace MineYourBusiness.Core.EditorTools
     // the NetworkManager prefab and, in the scene, the manager, the world entry point and the menu (crew terminal).
     // Also the pieces of the working day: the DaySettings, CaveMonsterSettings and CaveOreSettings assets (kept as they
     // are when they already exist), the DayManager prefab the host spawns with the shop and the storage rack on its list
-    // of lobby fixtures, and the PlatformRider component on the player prefab.
+    // of lobby fixtures, and the PlatformRider and PlayerMiner components on the player prefab.
     // Safe to run again: it replaces its own objects and leaves everything else in the scene alone.
     // Menu: Mine Your Business > Build Main scene. Command line:
     // -executeMethod MineYourBusiness.Core.EditorTools.MainSceneBuilder.Build
@@ -56,7 +57,7 @@ namespace MineYourBusiness.Core.EditorTools
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             if (!AssetDatabase.IsValidFolder(CoreFolder + "/Prefabs")) AssetDatabase.CreateFolder(CoreFolder, "Prefabs");
             var day = BuildDayPrefab(BuildSettings());
-            AddRider();
+            CompletePlayer();
             var prefab = BuildManagerPrefab(day);
             BuildScene(prefab);
             AssetDatabase.SaveAssets();
@@ -217,14 +218,17 @@ namespace MineYourBusiness.Core.EditorTools
             return bounds;
         }
 
-        // Players on the train and on the lift are drawn in the right place for the others (PlatformRider).
-        private static void AddRider()
+        // Players on the train and on the lift are drawn in the right place for the others (PlatformRider),
+        // and everybody looks like the miner they dressed in the wardrobe (PlayerMiner).
+        private static void CompletePlayer()
         {
             var root = PrefabUtility.LoadPrefabContents(PlayerPath);
             try
             {
-                if (root.GetComponent<PlatformRider>()) return;
-                root.AddComponent<PlatformRider>();
+                bool ready = root.GetComponent<PlatformRider>() && root.GetComponent<PlayerMiner>();
+                if (ready) return;
+                if (!root.GetComponent<PlatformRider>()) root.AddComponent<PlatformRider>();
+                if (!root.GetComponent<PlayerMiner>()) root.AddComponent<PlayerMiner>();
                 PrefabUtility.SaveAsPrefabAsset(root, PlayerPath);
             }
             finally

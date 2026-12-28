@@ -24,7 +24,8 @@ namespace CaveTest
         }
         static GameObject Make(Transform body)
         {
-            var g = new GameObject("Helmet lamp (crew)"); g.transform.SetParent(body, false); g.transform.localPosition = new Vector3(0, 1.72f, .22f); g.transform.localRotation = Quaternion.Euler(7, 0, 0);
+            var g = new GameObject("Helmet lamp (crew)"); g.transform.SetParent(body, false); g.transform.localPosition = new Vector3(0, 1.7f, .36f); g.transform.localRotation = Quaternion.Euler(7, 0, 0);
+            // it starts in front of the helmet of the miner, otherwise it would burn out the face and the brim
             // the beam: tuned like the local lamp for the world's own shaders, and kept off the standard models, which it would burn out
             var l = g.AddComponent<Light>(); l.type = LightType.Spot; l.range = 30; l.spotAngle = 66; l.innerSpotAngle = 30; l.intensity = Player.Beam * .55f; l.color = new Color(1, .94f, .85f); l.shadows = LightShadows.None; l.cookie = Props.cookie; l.GetUniversalAdditionalLightData().renderingLayers = (uint)128;
             // the glow: lights the miner and the floor around, so the others see who is there

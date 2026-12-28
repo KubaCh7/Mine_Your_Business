@@ -10,15 +10,24 @@ using UnityEngine.Rendering;
 namespace CaveTest
 {
     /// Wyglad gornika jako tekst: "kod ubran|kolory czesci|wielka glowa". Zapisany na komputerze gracza;
-    /// ten sam tekst mozna kiedys wyslac innym graczom.
+    /// ten sam tekst idzie w grze sieciowej do innych graczy (PlayerMiner).
     public static class MinerLook
     {
-        const string Key = "CaveTest.miner";
+        const string Key = "CaveTest.miner"; static string trial;
+        /// Zapisano nowy wyglad
+        public static event Action Changed;
+        /// Wyglad kogos, kto jeszcze nic nie wybral. Gra sieciowa daje kazdemu graczowi inny
+        public static string Default = Preset(1);
+        public static string Preset(int i) { return CharacterCustomizer.Presets[(int)Mathf.Repeat(i, CharacterCustomizer.Presets.Length)] + "||0"; }
         public static string Saved
         {
-            get { return PlayerPrefs.GetString(Key, CharacterCustomizer.Presets[1] + "||0"); }
-            set { PlayerPrefs.SetString(Key, value); PlayerPrefs.Save(); }
+            get { return trial ?? PlayerPrefs.GetString(Key, Default); }
+            set { trial = null; PlayerPrefs.SetString(Key, value); PlayerPrefs.Save(); if (Changed != null) Changed(); }
         }
+        /// Wyglad tylko na to uruchomienie, bez zapisu: dwa okna testu na jednym komputerze maja wspolny zapis
+        public static void Try(string code) { trial = code; if (Changed != null) Changed(); }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Reset() { trial = null; Changed = null; Default = Preset(1); }
     }
 
     /// Jedna postac gornika: ubrania (CharacterCustomizer), kolory i animacje.
@@ -36,11 +45,12 @@ namespace CaveTest
         public bool BigHead { get; private set; }
         public static bool Ready { get { if (!prefab) prefab = Resources.Load<GameObject>("CaveTest/Miner"); return prefab; } }
 
-        public static Miner Create(string name, Transform parent)
+        /// cave = false zostawia materialy z pliku modelu: dla rak przed kamera i dla scen bez swiatla jaskin
+        public static Miner Create(string name, Transform parent, bool cave = true)
         {
             if (!Ready) { Debug.LogError("CaveTest: brak prefabu Miner. Uruchom menu Szyb 09 > Build miner prefab."); return null; }
             var o = Instantiate(prefab, parent, false); o.name = name; var m = o.AddComponent<Miner>();
-            m.look = o.GetComponent<CharacterCustomizer>(); m.parts = o.GetComponentsInChildren<SkinnedMeshRenderer>(true); m.pose = new MinerPose(o.transform, m.parts); m.Paint(); m.Animate(o.GetComponent<MinerModel>().clips); m.Apply(MinerLook.Saved); return m;
+            m.look = o.GetComponent<CharacterCustomizer>(); m.parts = o.GetComponentsInChildren<SkinnedMeshRenderer>(true); m.pose = new MinerPose(o.transform, m.parts); if (cave) m.Paint(); m.Animate(o.GetComponent<MinerModel>().clips); m.Apply(MinerLook.Saved); return m;
         }
         /// Te same kolory co w pliku, ale z naszym shaderem (mgla i swiatlo jaskin). Nazwy materialow musza zostac, bo szuka po nich CharacterCustomizer.
         void Paint()
@@ -103,7 +113,7 @@ namespace CaveTest
         }
         void Update()
         {
-            if (current < 0) return; if (once && clips[current].GetTime() >= clips[current].GetAnimationClip().length - .2f) { once = false; Play("Idle"); }
+            if (current < 0) return; if (clips[current].GetSpeed() < 0 && clips[current].GetTime() < 0) clips[current].SetTime(clips[current].GetTime() + clips[current].GetAnimationClip().length); if (once && clips[current].GetTime() >= clips[current].GetAnimationClip().length - .2f) { once = false; Play("Idle"); }
             float sum = 0; for (int i = 0; i < weight.Length; i++) { weight[i] = Mathf.MoveTowards(weight[i], i == current ? 1 : 0, Time.deltaTime * Fade); sum += weight[i]; }
             for (int i = 0; i < weight.Length; i++) mixer.SetInputWeight(i, sum > 0 ? weight[i] / sum : 0);
         }
@@ -140,11 +150,13 @@ namespace CaveTest
             Inp.down = false; var m = Miner.Create("Gornik", p.transform); if (!m) return null; var b = p.gameObject.AddComponent<MinerBody>(); b.miner = m; b.player = p; p.body = b; m.transform.localPosition = new Vector3(0, 0, Back);
             // lampa jest na kasku, wiec cien wlasnego ciala zaslanialby caly snop swiatla
             foreach (var r in m.parts) { r.shadowCastingMode = ShadowCastingMode.Off; r.updateWhenOffscreen = true; r.gameObject.layer = 2; }
-            b.heads = Array.FindAll(m.parts, r => Array.Exists(Head, h => r.name.StartsWith(h, StringComparison.Ordinal))); foreach (var r in b.heads) r.forceRenderingOff = true; return b;
+            b.heads = Heads(m); foreach (var r in b.heads) r.forceRenderingOff = true; return b;
         }
         void OnDestroy() { Inp.down = false; }
         void Show(bool on) { if (on == shown) return; shown = on; foreach (var r in miner.parts) r.enabled = on; }
         void Face(bool on) { if (on == face) return; face = on; foreach (var r in heads) r.forceRenderingOff = !on; }
+        /// Czesci, ktore zaslanialyby kamere siedzaca w glowie
+        public static SkinnedMeshRenderer[] Heads(Miner m) { return Array.FindAll(m.parts, r => Array.Exists(Head, h => r.name.StartsWith(h, StringComparison.Ordinal))); }
         /// Lustro prosi o cala postac, a zaraz potem oddaje ukryte czesci
         public void Whole(bool on) { foreach (var r in miner.parts) r.enabled = on || shown; foreach (var r in heads) r.forceRenderingOff = !on && !face; }
 

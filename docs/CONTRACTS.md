@@ -528,3 +528,14 @@ Host rozstawia rudy na każdą zmianę. Robi to `CaveOres` (Core, komponent na p
 - Host uruchomiony z `-noores` zostawia jaskinie bez rud. Testy `NetSmoke` też ich nie stawiają, bo same używają wolnych punktów. Wyjątek to `-ores`.
 - Testy: `-netsmoke host|client -day -ores` (dwa okna, dwa dni) i `-netsmoke world -selftest ores -caves 100` (wiele jaskiń każdego typu: suma i dojście pieszo do każdej rudy).
 - Dużego kryształu na 2 osoby ten system jeszcze nie stawia.
+
+## Postać gracza: górnik z garderoby
+
+Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. Mechanika Antka (podnoszenie, kilof, picie, upadek) działa po staremu.
+
+- **`Player/Scripts/PlayerMiner.cs`** siedzi na prefabie gracza. Dodaje go Mine Your Business > Build Main scene.
+- **Klockowa postać „Miner" w `Player.prefab` zostaje, ale jest niewidoczna.** `Pickaxe`, `MinerStride` i kufel dalej ustawiają jej ręce. Górnik z garderoby kładzie dłonie tam, gdzie ona ma rękawice, a kilof przesuwa się do jego dłoni. Nie zmieniaj nazw `Shoulder_R`, `Glove`, `Head`, `Pickaxe`, `Leg`, `Boot`, `Sleeve`, `Helmet`, `Brim`.
+- **Wygląd po sieci.** Właściciel wysyła tekst `MinerLook.Saved` (`NetworkVariable`, pisze właściciel). Zmiana w garderobie idzie do wszystkich od razu. Kto nic nie wybrał, dostaje jeden z 4 gotowych strojów według numeru gracza.
+- **Własne ręce** (`MinerArms.cs`) to rękawy i dłonie tego samego górnika, ustawiane na punktach `Hand_*` i `Sleeve_*` z `FirstPersonRig.prefab`. Ruch rąk dalej liczy `FirstPersonRig.cs`. Patrząc w dół widać własny tułów i nogi, tak jak w scenie solo.
+- **Dwa okna na jednym komputerze** mają wspólny zapis wyglądu. Do testów: `-look 0` do `-look 3`.
+- **Zmiany w plikach Gabulozy:** `Miner.cs` (`MinerLook.Changed`, `Default`, `Try`, parametr `cave` w `Create`, `MinerBody.Heads`), `MinerPose.cs` (tablica `arm`), `CrewLamps.cs` (lampa zaczyna się przed kaskiem). Scena solo wygląda jak przedtem.

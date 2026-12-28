@@ -6,6 +6,7 @@ Tu jest wszystko, co zrobiliśmy do tej pory, w jednej grze. Ten branch jest do 
 
 - Lobby, pociąg, winda i jaskinia Rusty Vein dla 2 do 4 graczy.
 - Dzień pracy: zamówienie pociągu, zmiana 10 minut, powrót do lobby.
+- Postać z garderoby: inni widzą Twoje ubranie, a Ty swoje rękawy i dłonie.
 - Potwór w jaskini. Słyszy kroki i kopanie.
 - Sklep z kasjerem i regał na rzeczy ekipy w lobby.
 - Rudy w jaskini. Stoją w głazach, na Rusty Vein razem za około $10 000, droższe raczej głębiej. Kilka uderzeń i ruda wypada, a nad nią widać nazwę, wagę i cenę.
