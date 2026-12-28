@@ -151,7 +151,7 @@ namespace CaveTest
 
         public static MinerBody Create(Player p)
         {
-            Inp.down = false; var m = Miner.Create("Gornik", p.transform); if (!m) return null; var b = p.gameObject.AddComponent<MinerBody>(); b.miner = m; m.pose.walk = new MinerWalk(m.pose); b.player = p; p.body = b; m.transform.localPosition = new Vector3(0, 0, Back);
+            Inp.down = false; var m = Miner.Create("Gornik", p.transform); if (!m) return null; var b = p.gameObject.AddComponent<MinerBody>(); b.miner = m; m.pose.walk = new MinerWalk(m.pose); b.player = p; p.body = b; /* kapsula gracza unosi sie nad ziemia o skinWidth, a cialo ma na niej stac */ m.transform.localPosition = new Vector3(0, -p.cc.skinWidth, Back);
             // lampa jest na kasku, wiec cien wlasnego ciala zaslanialby caly snop swiatla
             foreach (var r in m.parts) { r.shadowCastingMode = ShadowCastingMode.Off; r.updateWhenOffscreen = false; r.localBounds = new Bounds(Vector3.zero, Vector3.one * (5 / Mathf.Max(1e-4f, Mathf.Abs((r.rootBone ? r.rootBone : r.transform).lossyScale.x)))); r.gameObject.layer = 2; }
             b.heads = Array.FindAll(m.parts, r => Array.Exists(Head, h => r.name.StartsWith(h, StringComparison.Ordinal))); foreach (var r in b.heads) r.forceRenderingOff = true; return b;

@@ -8,7 +8,7 @@ namespace CaveTest
     /// Sprawdza garderobe sam: podchodzi do kazdego komputera, otwiera ekran, przebiera gornika, zapisuje i robi zdjecia do Logs/CaveTest (M_*.jpg).
     public class MinerTest : MonoBehaviour
     {
-        public const string Version = "m6"; Game g; StreamWriter log; int errors; string before;
+        public const string Version = "m7"; Game g; StreamWriter log; int errors; string before;
 
         IEnumerator Start()
         {
@@ -74,13 +74,13 @@ namespace CaveTest
             // nogi: w kazda strone ta krawedz podeszwy, na ktorej stoi but, ma zostac w miejscu i nie wchodzic w ziemie
             p.Teleport(Lobby.Spawn, 0); yield return new WaitForSeconds(.6f); W("DOMYSLNY STROJ " + MinerLook.Default); int way = 0; var walk = miner.pose.walk; foreach (var go in new[] { new Vector2(0, 1), new Vector2(1, 0), new Vector2(0, -1), new Vector2(-1, 1) })
             {
-                p.Teleport(Lobby.Spawn, 0); p.auto = go; yield return new WaitForSeconds(.5f); var last = new Vector3[4]; var held = new bool[2]; float slip = 0, time = 0, deep = 0, worst = 0; int steps = walk.Steps; var at0 = p.transform.position; t0 = Time.time;
+                p.Teleport(Lobby.Spawn, 0); p.auto = go; yield return new WaitForSeconds(.5f); var last = new Vector3[4]; var held = new bool[2]; float slip = 0, time = 0, deep = 0, high = 0, worst = 0; RaycastHit floor; int steps = walk.Steps; var at0 = p.transform.position; t0 = Time.time;
                 while (Time.time - t0 < 1)
                 {
                     yield return new WaitForEndOfFrame(); worst = Mathf.Max(worst, Time.deltaTime);
-                    for (int i = 0; i < 2; i++) { Vector3 tip = walk.Sole(i, true), heel = walk.Sole(i, false); bool on = walk.On > .99f && walk.Planted(i); if (on && held[i]) { var d = tip.y < heel.y ? tip - last[i] : heel - last[i + 2]; d.y = 0; slip += d.magnitude; time += Time.deltaTime; } if (on) deep = Mathf.Max(deep, p.transform.position.y - Mathf.Min(tip.y, heel.y)); held[i] = on; last[i] = tip; last[i + 2] = heel; }
+                    for (int i = 0; i < 2; i++) { Vector3 tip = walk.Sole(i, true), heel = walk.Sole(i, false); bool on = walk.On > .99f && walk.Planted(i); if (on && held[i]) { var d = tip.y < heel.y ? tip - last[i] : heel - last[i + 2]; d.y = 0; slip += d.magnitude; time += Time.deltaTime; } var low = tip.y < heel.y ? tip : heel; if (on && Physics.Raycast(low + Vector3.up * .4f, Vector3.down, out floor, 1, MinerBody.Solid, QueryTriggerInteraction.Ignore)) { deep = Mathf.Max(deep, floor.point.y - low.y); high = Mathf.Max(high, low.y - floor.point.y); } held[i] = on; last[i] = tip; last[i + 2] = heel; }
                 }
-                float gone = (p.transform.position - at0).magnitude; W("NOGI " + go + " droga " + gone.ToString("0.0") + " m, kroki " + (walk.Steps - steps) + ", poslizg podeszwy " + (slip / Mathf.Max(.01f, time)).ToString("0.00") + " m/s, pod ziemia " + (deep * 100).ToString("0.0") + " cm, najdluzsza klatka " + (worst * 1000).ToString("0") + " ms"); yield return StartCoroutine(Side("G_nogi" + way++, side)); p.auto = Vector2.zero; t0 = Time.time; yield return new WaitForSeconds(.35f); while (Time.time - t0 < 2 && !(walk.Planted(0) && walk.Planted(1))) yield return null; W("STOI po " + (Time.time - t0).ToString("0.00") + " s, obie stopy na ziemi " + (walk.Planted(0) && walk.Planted(1)));
+                float gone = (p.transform.position - at0).magnitude; W("NOGI " + go + " droga " + gone.ToString("0.0") + " m, kroki " + (walk.Steps - steps) + ", poslizg podeszwy " + (slip / Mathf.Max(.01f, time)).ToString("0.00") + " m/s, pod ziemia " + (deep * 100).ToString("0.0") + " cm, nad ziemia " + (high * 100).ToString("0.0") + " cm, cialo wzgledem gracza " + (miner.transform.localPosition.y * 100).ToString("0.0") + " cm, najdluzsza klatka " + (worst * 1000).ToString("0") + " ms"); yield return StartCoroutine(Side("G_nogi" + way++, side)); p.auto = Vector2.zero; t0 = Time.time; yield return new WaitForSeconds(.35f); while (Time.time - t0 < 2 && !(walk.Planted(0) && walk.Planted(1))) yield return null; W("STOI po " + (Time.time - t0).ToString("0.00") + " s, obie stopy na ziemi " + (walk.Planted(0) && walk.Planted(1)));
             }
             yield return new WaitForSeconds(.6f); yield return StartCoroutine(Side("G_stoi", side));
             // skret dodany po animacji ma zniknac w nastepnej klatce, inaczej glowa kreci sie w kolko
