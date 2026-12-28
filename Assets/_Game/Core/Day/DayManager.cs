@@ -25,6 +25,7 @@ namespace MineYourBusiness.Core
         // The train rolls into the next place a moment after the host says so, so all machines see it start together.
         private const double Lead = .3;
         private const byte SlowLoad = 1, OtherCave = 2;
+        private const int MaxRefusalLines = 5;   // log lines about lift requests that were not taken, per game
 
         [SerializeField] private DaySettings settings;
 
@@ -56,6 +57,7 @@ namespace MineYourBusiness.Core
 
         // Host only: what each machine reported after building the place the train is heading for.
         private readonly Dictionary<ulong, int> ready = new();
+        private int refused;
         private float shift;
         private int warned;
         private bool running, lost;
@@ -471,12 +473,35 @@ namespace MineYourBusiness.Core
         }
 
         [Rpc(SendTo.Server)]
-        private void SendRpc(float goal) => ServerSend(goal, false);
+        private void SendRpc(float goal, RpcParams rpc = default)
+        {
+            float asked = goal;
+            if (Stop(GameServices.World, ref goal)) ServerSend(goal, false);
+            else if (refused++ < MaxRefusalLines)
+                Debug.LogWarning("DayManager: player " + rpc.Receive.SenderClientId + " asked the lift for level " +
+                                 asked.ToString(System.Globalization.CultureInfo.InvariantCulture) + ", which is not a stop of the shaft. Ignored.");
+        }
+
+        // Any machine may ask for a ride, so the number can be anything. Only a level the world's shaft really stops at
+        // is taken, and it is taken as the world's own number.
+        private static bool Stop(IWorldService world, ref float goal)
+        {
+            if (world == null || float.IsNaN(goal) || float.IsInfinity(goal)) return false;
+            var stops = world.LiftStops;
+            for (int i = 0; i < stops.Count; i++)
+                if (Mathf.Abs(stops[i] - goal) < .01f)
+                {
+                    goal = stops[i];
+                    return true;
+                }
+            return false;
+        }
 
         private void ServerSend(float goal, bool force)
         {
             var s = shaft.Value;
             var world = GameServices.World;
+            if (!Stop(world, ref goal)) return;
             float level = world != null ? world.LiftLevel : s.Goal;
             bool moving = Mathf.Abs(level - s.Goal) > .01f;
             if (moving && !force || Mathf.Abs(goal - level) < .01f && !moving) return;

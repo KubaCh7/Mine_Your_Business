@@ -12,7 +12,8 @@ namespace MineYourBusiness.Core
     // The host remembers, for every network object that is not a player, the place it lies in. While the crew is in
     // the other place the thing is stowed: frozen on the host, hidden on every machine, and it comes back exactly
     // where it was. A thing that lies inside the train when the doors close rides along: every machine pins it to
-    // its own copy of the train, the way PlatformRider does with players.
+    // its own copy of the train, the way PlatformRider does with players. The same holds for a thing that lies on
+    // the lift platform when it starts to move, until the platform stops. A thing somebody carries is never touched.
     //
     // It works on any NetworkObject from the outside; the ore scripts know nothing about it. What is left in a cave
     // stays stowed for good (that cave never comes back); removing it at DayEnded is the job of its own system.
@@ -20,15 +21,17 @@ namespace MineYourBusiness.Core
     [RequireComponent(typeof(DayManager))]
     public sealed class CargoKeeper : NetworkBehaviour
     {
-        private const byte InLobby = 1, InCave = 2, InTrain = 3;
+        private const byte InLobby = 1, InCave = 2, InTrain = 3, OnLift = 4;
         private const float LookEvery = .25f;   // seconds between the host's looks for new things
+        private const float LiftAtRest = .01f;  // metres between the platform and its goal that still count as standing
+        private const float LiftHold = .5f;     // seconds a thing stays pinned after the host's platform has stopped
 
         private struct Entry : INetworkSerializeByMemcpy, IEquatable<Entry>
         {
             public ulong Id;
             public byte Place;
             public int Day;               // InCave: the day of that cave
-            public Vector3 Position;      // InTrain: in the train's own space
+            public Vector3 Position;      // InTrain and OnLift: in the train's or the platform's own space
             public Quaternion Rotation;
 
             public bool Equals(Entry other) => Id == other.Id && Place == other.Place && Day == other.Day &&
@@ -44,6 +47,7 @@ namespace MineYourBusiness.Core
             public byte Place;
             public int Day;
             public bool Frozen, WasKinematic;
+            public bool Lifted;           // frozen because it rides the lift platform right now
         }
 
         // On every machine: what this machine switched off to hide a thing.
@@ -62,6 +66,9 @@ namespace MineYourBusiness.Core
         private readonly List<ulong> gone = new();
         private TrainStage seen;
         private float lookAt;
+        private int liftFrames;
+        private bool liftRide;
+        private float liftStood = -1f;
 
         // How many things are stowed or riding right now, and how many of them this machine hides. For tests.
         public int Stowed => stowed != null ? stowed.Count : 0;
@@ -77,6 +84,9 @@ namespace MineYourBusiness.Core
         {
             seen = day.Stage;
             lookAt = 0f;
+            liftFrames = 0;
+            liftRide = false;
+            liftStood = -1f;
         }
 
         public override void OnNetworkDespawn()
@@ -100,6 +110,7 @@ namespace MineYourBusiness.Core
                 lookAt = Time.unscaledTime + LookEvery;
                 Look(here);
             }
+            LiftRide(here);
             if (stage != seen)
             {
                 // The doors are shut and the train starts to move: what lies in it rides along, the rest stays.
@@ -148,6 +159,55 @@ namespace MineYourBusiness.Core
 
         private static bool Carried(Item item) => item.Cargo != null && item.Cargo.IsCarried;
 
+        // The lift platform starts to move: what lies on it is frozen and rides along, pinned to every machine's own
+        // platform. The platform stands again: those things are let go where they are.
+        private void LiftRide(byte here)
+        {
+            var world = GameServices.World;
+            var deck = Platforms.Get(Platforms.Lift);
+            // The platform only runs on a machine that shows the lobby.
+            bool moving = here == InLobby && deck && world != null && world.Ready && !world.CaveReady &&
+                          Mathf.Abs(world.LiftLevel - day.Goal) > LiftAtRest;
+            // A single frame is no ride: the platform of a lobby that was just put back has not been set to its level yet.
+            liftFrames = moving ? liftFrames + 1 : 0;
+            if (moving) liftStood = -1f;
+            if (liftFrames >= 2 && !liftRide)
+            {
+                liftRide = true;
+                foreach (var pair in items)
+                {
+                    var item = pair.Value;
+                    if (!item.Thing || !item.Thing.IsSpawned || item.Frozen || Carried(item) || item.Place != InLobby) continue;
+                    var at = item.Thing.transform;
+                    if (!world.OnLift(at.position)) continue;
+                    Freeze(item);
+                    item.Lifted = true;
+                    stowed.Add(new Entry
+                    {
+                        Id = pair.Key, Place = OnLift, Position = deck.InverseTransformPoint(at.position),
+                        Rotation = Quaternion.Inverse(deck.rotation) * at.rotation
+                    });
+                }
+            }
+            else if (!moving && liftRide)
+            {
+                // The other machines play the same ride a moment behind the host. Their platforms are still on the
+                // last centimetres, so the things stay pinned a little longer.
+                if (liftStood < 0f) liftStood = Time.unscaledTime;
+                if (Time.unscaledTime - liftStood < LiftHold) return;
+                liftRide = false;
+                liftStood = -1f;
+                foreach (var pair in items)
+                {
+                    var item = pair.Value;
+                    if (!item.Lifted) continue;
+                    item.Lifted = false;
+                    Forget(pair.Key);
+                    Thaw(item);
+                }
+            }
+        }
+
         private void Depart()
         {
             var world = GameServices.World;
@@ -155,8 +215,17 @@ namespace MineYourBusiness.Core
             foreach (var pair in items)
             {
                 var item = pair.Value;
-                if (!item.Thing || !item.Thing.IsSpawned || item.Frozen || Carried(item)) continue;
+                if (!item.Thing || !item.Thing.IsSpawned || Carried(item)) continue;
                 var at = item.Thing.transform;
+                // Caught on the moving lift: it stays in the lobby like everything else there, where it is now.
+                if (item.Lifted)
+                {
+                    item.Lifted = false;
+                    Forget(pair.Key);
+                    stowed.Add(new Entry { Id = pair.Key, Place = item.Place, Day = item.Day, Position = at.position, Rotation = at.rotation });
+                    continue;
+                }
+                if (item.Frozen) continue;
                 bool rides = train && world != null && world.InTrain(at.position);
                 Freeze(item);
                 if (rides)
@@ -222,6 +291,7 @@ namespace MineYourBusiness.Core
             var world = GameServices.World;
             bool cave = world != null && world.CaveReady;
             var train = Platforms.Get(Platforms.Train);
+            var deck = Platforms.Get(Platforms.Lift);
             var spawned = NetworkManager.SpawnManager.SpawnedObjects;
 
             gone.Clear();
@@ -235,7 +305,12 @@ namespace MineYourBusiness.Core
                     if (train) thing.transform.SetPositionAndRotation(train.TransformPoint(entry.Position), train.rotation * entry.Rotation);
                     continue;
                 }
-                bool shown = entry.Place == InLobby ? !cave : cave && entry.Day == day.DayNumber;
+                if (entry.Place == OnLift && !cave)
+                {
+                    if (deck) thing.transform.SetPositionAndRotation(deck.TransformPoint(entry.Position), deck.rotation * entry.Rotation);
+                    continue;
+                }
+                bool shown = entry.Place == InLobby || entry.Place == OnLift ? !cave : cave && entry.Day == day.DayNumber;
                 if (shown) continue;
                 gone.Remove(entry.Id);
                 if (!covers.ContainsKey(entry.Id)) covers[entry.Id] = Hide(thing);

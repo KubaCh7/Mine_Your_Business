@@ -37,6 +37,12 @@ namespace CaveTest
 
         public float LiftLevel { get { return game && game.lobby && game.lobby.lift ? game.lobby.lift.Y : 0; } }
 
+        static readonly float[] Stops = { 0, BossRoom.Floor };
+
+        public IReadOnlyList<float> LiftStops { get { return Stops; } }
+
+        public bool OnLift(Vector3 position) { return game && game.lobby && game.lobby.lift && game.lobby.lift.On(position); }
+
         public bool InTrain(Vector3 position) { return game && game.train && game.train.Inside(position); }
 
         public bool GetLobbyPlace(string name, out Vector3 position, out float yaw)

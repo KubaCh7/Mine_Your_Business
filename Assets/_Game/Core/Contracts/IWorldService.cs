@@ -34,6 +34,12 @@ namespace MineYourBusiness.Core
         // Level of this machine's lift platform right now: 0 = the square, negative = below.
         float LiftLevel { get; }
 
+        // The levels the lift platform stops at, the square (0) first. Valid before the world is built.
+        IReadOnlyList<float> LiftStops { get; }
+
+        // Is that point on this machine's lift platform (where a rider or a thing travels along).
+        bool OnLift(Vector3 position);
+
         // Is that point inside the cars of this machine's train (where a rider or a thing travels along).
         bool InTrain(Vector3 position);
 
