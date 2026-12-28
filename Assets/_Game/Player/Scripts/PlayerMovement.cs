@@ -50,6 +50,7 @@ namespace MineYourBusiness.Player
         public bool InputLocked { get; set; }
         public bool UseTaken { get; set; }
         public bool ClickTaken { get; set; }
+        public bool ThrowTaken { get; set; }
         public bool HandsFull => carry && carry.Occupied;
 
         // Owner side. Same steps as PlayerHealth.PlaceRpc, plus the view direction.
@@ -294,7 +295,7 @@ namespace MineYourBusiness.Player
             if (active == (actions != null)) return;
             // The world lets go of this body before its camera and controls are switched off.
             if (!active && ReferenceEquals(GameServices.LocalBody, this)) GameServices.LocalBody = null;
-            InputLocked = UseTaken = ClickTaken = false;
+            InputLocked = UseTaken = ClickTaken = ThrowTaken = false;
             vaultImpact = default;
             body.enabled = active;
             planarVelocity = Vector3.zero;
@@ -467,12 +468,12 @@ namespace MineYourBusiness.Player
             bool click = mine.WasPressedThisFrame() && !ClickTaken;
             int slot = 0;
             for (int i = 0; i < slots.Length; i++)
-                if (slots[i].WasPressedThisFrame()) slot = i + 1;
+                if (slots[i].WasPressedThisFrame() && !ClickTaken) slot = i + 1;
             interactor.TickOwner(accept, new HandInput
             {
                 Use = use, UseTaken = UseTaken, Click = click, Slot = slot,
                 // The world's own things (lobby toys) use the mouse while they are in the hand.
-                Grab = grab.WasPressedThisFrame() && !ClickTaken, Grip = grab.IsPressed(), Wind = toss.IsPressed() && !ClickTaken
+                Grab = grab.WasPressedThisFrame() && !ClickTaken, Grip = grab.IsPressed(), Wind = toss.IsPressed(), WindTaken = ClickTaken || ThrowTaken
             });
             if (usingItem) return;
             if (pickaxe) pickaxe.TickOwner(accept, !use && click, mine.IsPressed() && !ClickTaken);

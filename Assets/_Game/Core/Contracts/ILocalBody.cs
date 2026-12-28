@@ -12,6 +12,7 @@ namespace MineYourBusiness.Core
         bool InputLocked { get; set; }   // world blocks movement, look and actions (screens, loading)
         bool UseTaken { get; set; }      // world has its own action on E this frame, Player skips its E
         bool ClickTaken { get; set; }    // the same for the left mouse button: the hand holds a thing of the world
+        bool ThrowTaken { get; set; }    // the same for the throw key: the map is open and Q changes its floor
         bool HandsFull { get; }          // the player carries goods or ore, so the world offers nothing to pick up
         void Teleport(Vector3 position, float yaw);   // immediate, owner side
         void LookAt(float yaw, float pitch);

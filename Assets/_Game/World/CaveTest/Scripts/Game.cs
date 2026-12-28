@@ -132,7 +132,7 @@ namespace CaveTest
             {
                 if (live && lobby.Lost(p) && !train.Aboard && !player.fly) { player.Teleport(home, homeYaw); Note("That was close. Mind the gap.", 3); }
                 // network mode: the order goes to the host, and until its timetable has arrived on this machine the desk stays quiet
-                bool near = live && (p - Lobby.Desk).magnitude < 2.9f, ask = (train.stage == Train.Stage.Away || train.stage == Train.Stage.Open && !train.hasGoal) && (net == null || GameServices.Train != null); if (near && ask) { var bill = GameServices.Quota; hint = bill != null && bill.Open ? "[E] Order a train  (QUOTA NOT PAID: GAME OVER)" : "[E] Order a train"; act = () => { menu = true; }; if (menu) hint = null; } else { menu = false; if (near) hint = train.Status; }
+                bool near = live && (p - Lobby.Desk).magnitude < 2.9f, ask = (train.stage == Train.Stage.Away || train.stage == Train.Stage.Open && !train.hasGoal) && (net == null || GameServices.Train != null); if (near && ask) { var bill = GameServices.Quota; hint = over ? "[E] Order a train  (STARTS A NEW GAME)" : bill != null && bill.Open ? "[E] Order a train  (QUOTA NOT PAID: GAME OVER)" : "[E] Order a train"; act = () => { menu = true; }; if (menu) hint = null; } else { menu = false; if (near) hint = train.Status; }
                 if (act == null && !menu && !lobby.screens.dress && !train.Aboard && !(lobby.lift && lobby.lift.Busy) && !(lobby.parlor && lobby.parlor.Busy)) { string x = lobby.lift ? lobby.lift.Hint(out act) : null; if (x == null && lobby.parlor && !lobby.life.hand) x = lobby.parlor.Hint(out act); if (x == null && lobby.lift) x = lobby.lift.room.Hint(out act); if (x == null) x = lobby.life.Hint(out act); if (x != null) hint = x; }
                 if (menu) { act = null; hint = null; int k = lobby.screens.Keys(); if (k >= 0 && train.CanOrder((CaveType)k)) { menu = false; train.Order((CaveType)k); } }
                 if (act == null && !menu && train.Aboard) { string y = train.Hint(p, out act) ?? lobby.life.Hint(out act); if (y != null) hint = y; }
@@ -145,8 +145,11 @@ namespace CaveTest
                 if (Inp.Map) { map = !map; if (map) view.Auto(); } if (map && Inp.Floor) view.Switch();
             }
             if (!live) { act = null; hint = null; menu = map = false; }
-            if (net != null) { net.UseTaken = act != null; net.ClickTaken = world ? world.hand : lobby.life.hand; } if (Inp.Use && act != null) act(); if (world) Mist(); ca.colorFilter.Override(tint); vig.intensity.Override(.42f + .30f * (1 - player.health / 100));
+            if (net != null) { net.UseTaken = act != null; net.ClickTaken = world ? world.hand : lobby.life.hand; net.ThrowTaken = map; Missed(); } if (Inp.Use && act != null) act(); if (world) Mist(); ca.colorFilter.Override(tint); vig.intensity.Override(.42f + .30f * (1 - player.health / 100));
         }
+        /// Network mode: the crew has not paid the quota. Said once, and the train desk then offers a new game.
+        bool over;
+        void Missed() { var d = GameServices.Day; bool now = d != null && d.Phase == DayPhase.GameOver; if (now && !over) Note("GAME OVER. The quota was not paid. Order a train to start again.", 8); over = now; }
         /// Zarodniki i woda zmieniaja powietrze
         void Mist()
         {
@@ -199,7 +202,7 @@ namespace CaveTest
         void Keys()
         {
             if (keysFor == Binds.Stamp) return; keysFor = Binds.Stamp; string a = Binds.Name(Key.W), b = Binds.Name(Key.A), c = Binds.Name(Key.S), d = Binds.Name(Key.D), gap = (a + b + c + d).Length > 4 ? " " : "";
-            keysHome = "<b>SHAFT 09</b>\n" + a + gap + b + gap + c + gap + d + " walk   " + Binds.Name(Key.LeftShift) + " run   " + Binds.Name(Key.Space) + " jump   " + Binds.Name(Key.F) + " lamp   " + Binds.Name(Key.E) + " use, pick up   ESC menu"; if (Net) { keysHome = keysHome.Replace(" run   ", " run   " + Binds.Name(Key.LeftCtrl) + " crouch   "); keysCave = "<b>" + Binds.Name(Key.M) + "</b> map   <b>" + Binds.Name(Key.F) + "</b> lamp   <b>ESC</b> menu"; return; }
+            keysHome = "<b>SHAFT 09</b>\n" + a + gap + b + gap + c + gap + d + " walk   " + Binds.Name(Key.LeftShift) + " run   " + Binds.Name(Key.Space) + " jump   " + Binds.Name(Key.F) + " lamp   " + Binds.Name(Key.E) + " use, pick up   ESC menu"; if (Net) { string hands = "RMB hold   " + Binds.Name(Key.Q) + " throw   " + Binds.Name(Key.Digit1) + " " + Binds.Name(Key.Digit2) + " " + Binds.Name(Key.Digit3) + " tools"; keysHome = keysHome.Replace(" run   ", " run   " + Binds.Name(Key.LeftCtrl) + " crouch   ").Replace(" use, pick up   ", " use   " + hands + "   "); keysCave = "<b>" + Binds.Name(Key.M) + "</b> map   <b>" + Binds.Name(Key.F) + "</b> lamp   <b>RMB</b> hold   <b>" + Binds.Name(Key.Q) + "</b> throw   <b>ESC</b> menu"; return; }
             keysCave = "<b>" + Binds.Name(Key.M) + "</b> map   <b>" + Binds.Name(Key.G) + "</b> dynamite   <b>" + Binds.Name(Key.F) + "</b> lamp   <b>" + Binds.Name(Key.R) + "</b> new cave   <b>" + Binds.Name(Key.H) + "</b> leave   <b>" + Binds.Name(Key.V) + "</b> fly   <b>ESC</b> menu";
         }
         void Txt(Rect r, string s, GUIStyle st, Color c) { GUI.color = new Color(0, 0, 0, .75f * c.a); GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), s, st); GUI.color = c; GUI.Label(r, s, st); GUI.color = Color.white; }

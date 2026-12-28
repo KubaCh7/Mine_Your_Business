@@ -10,7 +10,7 @@ namespace MineYourBusiness.Player
         public bool Use, UseTaken;      // E, and whether the world has its own use for E right now
         public bool Click;              // left button, just pressed
         public bool Grab, Grip;         // right button: just pressed, held down
-        public bool Wind;               // Q held down
+        public bool Wind, WindTaken;    // Q held down, and whether the world has its own use for Q right now
         public int Slot;                // 1-3, or 0
     }
 
@@ -56,6 +56,7 @@ namespace MineYourBusiness.Player
             if (!IsSpawned || !IsOwner || !active)
             {
                 windStart = -1f;
+                wound = true;   // a key still held from a screen of the world does not start a throw
                 return;
             }
             if (input.Slot > 0) SlotRpc(input.Slot - 1);
@@ -70,7 +71,7 @@ namespace MineYourBusiness.Player
                 }
                 return;
             }
-            TickThrow(input.Wind);
+            TickThrow(input.Wind, input.WindTaken);
             if (carry.Lure && carry.Lure.Recalling) return;
 
             var target = Target(eyes.forward, out var spot);
@@ -157,8 +158,15 @@ namespace MineYourBusiness.Player
         private ulong CarriedId => carry.Holding ? carry.Held.NetworkObjectId : carry.Lure ? carry.Lure.NetworkObjectId : 0;
         private bool CanThrow => carry.Holding ? !carry.Heavy : carry.Lure && carry.Lure.IsPaid && !carry.Lure.Recalling;
 
-        private void TickThrow(bool down)
+        private void TickThrow(bool down, bool taken)
         {
+            if (taken)
+            {
+                // Whatever was wound up is called off, and the key has to be pressed again.
+                windStart = -1f;
+                wound = true;
+                return;
+            }
             bool start = down && !wound;
             wound = down;
             if (!CanThrow) windStart = -1f;
@@ -312,7 +320,11 @@ namespace MineYourBusiness.Player
             }
             if (show)
                 for (int i = 0; i < PlayerCarry.SlotCount; i++)
+                {
                     bar.Names[i] = carry.InSlot(i, out var item) ? "PICKAXE" : item ? item.ShortName : null;
+                    string button = SlotKey(i);
+                    bar.Keys[i] = button.Length == 1 ? button : (i + 1).ToString();
+                }
             bar.Active = carry.ActiveSlot;
             barScreen.Open = show;
             barScreen.Tick();
@@ -326,13 +338,25 @@ namespace MineYourBusiness.Player
             plate ??= new PromptPlate();
             float top = Screen.height * .63f;
             if (windStart >= 0f) plate.Meter(Wind, top);
-            else plate.Draw(Chosen(key), prompt.Replace("Q: ", Chosen("Q") + ": "), top);
+            else plate.Draw(Chosen(key), prompt.Replace("Q: ", Chosen("Q") + ": ").Replace("1-3: ", Slots + ": "), top);
         }
 
         // The name of the key the player chose for E or Q in the settings.
         private static string Chosen(string button) =>
             button == "E" ? CaveTest.Binds.Name(UnityEngine.InputSystem.Key.E) :
             button == "Q" ? CaveTest.Binds.Name(UnityEngine.InputSystem.Key.Q) : button;
+
+        // The three slot keys: "1-3", or their names one after another once the player has changed them.
+        private static string Slots
+        {
+            get
+            {
+                string a = SlotKey(0), b = SlotKey(1), c = SlotKey(2);
+                return a == "1" && b == "2" && c == "3" ? "1-3" : a + "/" + b + "/" + c;
+            }
+        }
+
+        private static string SlotKey(int i) => CaveTest.Binds.Name(UnityEngine.InputSystem.Key.Digit1 + i);
 
         public override void OnNetworkDespawn()
         {

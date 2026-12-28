@@ -569,6 +569,7 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **Rzut.** Q (`Throw`) ładuje rzut do 1,2 s, siła 0-1 idzie do hosta. Ruda: 3-13 m/s podzielone przez √(1 + kg/9), więc 30 kg leci wolniej niż połowa prędkości lekkiej. Dużego kryształu nie da się rzucić.
 - **Sloty.** Trzy na gracza, trzyma je host w `PlayerCarry` (kilof w pierwszym). Rzecz w ręce i 1/2/3 przypisuje ją do slotu, bez niczego w ręce 1/2/3 wyjmuje narzędzie. Rudy i nieopłacony towar nie wchodzą. Kilofa na razie nie da się odłożyć ani zgubić.
 - **`IGoods.IsCarried` jest prawdą także dla rzeczy schowanej w slocie.** `PlayerCarry.Loose` = coś trzymane przyciskiem, `Occupied` = cokolwiek poza kilofem widać w ręce, `PickaxeOut` = kilof w ręce.
+- **Klawisze.** Q i 1/2/3 zmienisz w SETTINGS > CONTROLS, podpowiedzi pokazują wybrany klawisz. Otwarta mapa bierze Q na zmianę piętra (`ILocalBody.ThrowTaken`), a rzecz świata w ręce blokuje trzymanie, rzut i sloty (`ClickTaken`). Ekrany lobby blokują wszystko (`InputLocked`).
 - **Śmierć i wyjście z gry** opróżniają wszystkie sloty poza kilofem. Przewrócenie przez potwora otwiera tylko rękę.
 - Test na dwa okna: `-netsmoke host|client -hands`. Testy bez myszy ustawiają `PlayerInteractor.GripLocked`.
 

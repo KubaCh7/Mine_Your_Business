@@ -8,6 +8,7 @@ namespace MineYourBusiness.Player
         private const int Cell = 66, Gap = 3, Tall = 21;
 
         internal readonly string[] Names = new string[PlayerCarry.SlotCount];
+        internal readonly string[] Keys = { "1", "2", "3" };
         internal int Active;
 
         internal SlotBar() : base("Tool slots", TermTheme.Ice, PlayerCarry.SlotCount * (Cell + Gap) - Gap, Tall) { }
@@ -22,7 +23,7 @@ namespace MineYourBusiness.Player
                 C.Box(x, 0, Cell, Tall, on ? T.Dark : T.Back);
                 C.Frame(x, 0, Cell, Tall, on ? T.Warn : T.Dark);
                 C.Box(x + 3, 3, 11, Tall - 6, on ? T.Warn : T.Dark);
-                C.Text(x + 6, 7, (i + 1).ToString(), on ? T.Back : T.Ink);
+                C.Text(x + 6, 7, Keys[i], on ? T.Back : T.Ink);
                 C.Text(x + 18, 7, Names[i] ?? "-", on ? T.Pale : Names[i] == null ? T.Mid : T.Ink);
             }
         }
