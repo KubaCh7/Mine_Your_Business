@@ -377,8 +377,12 @@ namespace MineYourBusiness.Core
         }
 
         // A drink in the hand is drawn by the arms before the eyes, and the thing itself is hidden.
-        private static bool MugInView() => GameServices.LocalBody.Eyes.GetComponentsInChildren<Renderer>()
-            .Any(r => r.enabled && r.GetComponentsInParent<Transform>().Any(t => t.name == "Beer mug"));
+        private static bool MugInView()
+        {
+            var arms = Part<Transform>(Part<FirstPersonRig>(Self.GetComponent<PlayerLook>(), "firstPerson"), "handSpace");
+            var mug = arms ? arms.Find("Beer mug") : null;
+            return mug && mug.gameObject.activeInHierarchy && mug.GetComponentsInChildren<Renderer>().Any(r => r.enabled);
+        }
 
         // A hard hit: the ore falls out of the hand, the tool stays in its slot, and the player gets up again.
         private IEnumerator KnockedOver(NetworkObject ore, NetworkObject tool)
