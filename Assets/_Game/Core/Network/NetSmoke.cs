@@ -46,6 +46,8 @@ namespace MineYourBusiness.Core
     //     -runtimeprefab   with any of the runs above
     //         Takes Core's own network prefab off the list this build was made with and lets ConnectionManager
     //         register it again, the way it does on a machine whose list was made before that prefab existed.
+    //     -fps <n>   with any of the runs above
+    //         Never draws faster than that. A window that nobody sees is not slowed down by the monitor.
     // Each run writes <folder>/<role>.txt. The last line is "END errors <n>".
     public sealed partial class NetSmoke : MonoBehaviour
     {
@@ -113,6 +115,11 @@ namespace MineYourBusiness.Core
             smoke.monsterRun = Array.IndexOf(args, "-monster") >= 0;
             if (int.TryParse(Arg(args, "-days"), out int days)) smoke.days = days;
             smoke.shots = Arg(args, "-shots");
+            if (int.TryParse(Arg(args, "-fps"), out int fps) && fps > 0)
+            {
+                QualitySettings.vSyncCount = 0;
+                Application.targetFrameRate = fps;
+            }
             smoke.places = Arg(args, "-places");
             smoke.selfTest = Arg(args, "-selftest");
             smoke.folder = Arg(args, "-out") ?? smoke.film ?? smoke.shots ?? Path.Combine(Application.persistentDataPath, "NetSmoke");

@@ -213,18 +213,30 @@ namespace MineYourBusiness.Core
             Check(beer, "ride: this machine knows that beer");
             if (!beer) yield break;
             var train = TrainFloor;
-            var first = train.InverseTransformPoint(beer.transform.position);
-            float moved = 0f;
-            int frames = 0;
+            // At the end of a frame: before that the train has moved on already and the things in it have not.
             var end = new WaitForEndOfFrame();
-            while (Stage(TrainStage.Leaving, true) || Stage(TrainStage.Loading, true) || Stage(TrainStage.Arriving, true))
+            yield return end;
+            var first = train.InverseTransformPoint(beer.transform.position);
+            float moved = 0f, movedAt = 0f, start = Time.unscaledTime;
+            string during = "-";
+            int frames = 0;
+            float stopped = 0f;
+            // The ride and the first two seconds after it, when everybody lets go of it.
+            while (Stage(TrainStage.Leaving, true) || Stage(TrainStage.Loading, true) || Stage(TrainStage.Arriving, true) || stopped < 2f)
             {
                 yield return end;
                 if (!beer || beer.IsCarried) break;
-                moved = Mathf.Max(moved, (train.InverseTransformPoint(beer.transform.position) - first).magnitude);
+                if (Stage(TrainStage.Waiting, true)) stopped += Time.unscaledDeltaTime;
+                float now = (train.InverseTransformPoint(beer.transform.position) - first).magnitude;
+                if (now > moved)
+                {
+                    moved = now;
+                    movedAt = Time.unscaledTime - start;
+                    during = Line.Stage + (stopped > 0f ? " for " + stopped.ToString("0.00", Plain) + " s" : "");
+                }
                 frames++;
             }
-            Step("measure ride: the beer moved at most " + moved.ToString("0.000", Plain) + " m in the car over " + frames + " frames, it stands at " + Text(first));
+            Step("measure ride: the beer moved at most " + moved.ToString("0.000", Plain) + " m in the car over " + frames + " frames (" + during + ", second " + movedAt.ToString("0.0", Plain) + "), it stands at " + Text(first));
             Check(frames > 20 && moved < .05f && beer && GameServices.World.InTrain(beer.transform.position) && Shown(beer.NetworkObject),
                 "ride: the beer on the floor of the train rides along");
         }
