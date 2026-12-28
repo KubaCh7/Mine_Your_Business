@@ -159,7 +159,7 @@ namespace MineYourBusiness.Monsters.EditorTools
                     brain.enabled = false;
                     var tracking = root.rotation;
                     for (int i = 0; i < 22; i++) yield return null;
-                    var target = close ? skull.position + Vector3.up*.082f : new Vector3(0,1.67f,0);
+                    var target = close ? skull.position + skull.forward*.19f : new Vector3(0,1.67f,0);
                     for (int i = 0; i < 135; i++)
                     {
                         if (i == (close ? 81 : 59))
@@ -172,11 +172,11 @@ namespace MineYourBusiness.Monsters.EditorTools
                         float t = i / 134f;
                         float a = close ? Mathf.Lerp(.42f,-.23f,t) : Mathf.Lerp(-.73f,.37f,t);
                         tracking = Quaternion.Slerp(tracking,root.rotation, close ? .28f : .135f);
-                        var aim = close ? skull.position + root.up*.076f + skull.forward*.083f :
+                        var aim = close ? skull.position + skull.forward*.19f :
                             root.position + Vector3.up*1.17f;
-                        target = Vector3.Lerp(target,aim, close ? .28f : .09f);
+                        target = Vector3.Lerp(target,aim, close ? .63f : .09f);
                         var offset = new Vector3(Mathf.Sin(a),close ? -.073f : .039f - t*.115f,Mathf.Cos(a));
-                        camera.transform.position = target + tracking * offset * (close ? 2.43f - .61f*t : 6.46f-.55f*t);
+                        camera.transform.position = target + tracking * offset * (close ? 1.67f + .24f*t : 6.46f-.55f*t);
                         camera.transform.LookAt(target);
                         camera.fieldOfView = close ? 36 : 39;
                         lamp.transform.position = target + tracking * new Vector3(-1.22f+.78f*t,.32f-.68f*t,3.8f);
@@ -232,6 +232,22 @@ namespace MineYourBusiness.Monsters.EditorTools
             }
         }
 
+        static void CheckEyes(Transform skull, bool settled)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                var fibre = skull.Find("Optic " + i);
+                var eye = skull.Find("Eye " + i);
+                var drop = eye.position - fibre.position;
+                var end = fibre.TransformPoint(Vector3.down * .14f);
+                Debug.Assert((end - eye.position).sqrMagnitude < 1e-7f, "Detached eye");
+                Debug.Assert(drop.magnitude / skull.lossyScale.y is > .13f and < .15f, "Nerve length");
+                if (!settled) continue;
+                Debug.Log($"VESPER eye {i} drop {drop} down {Vector3.Dot(drop.normalized, Vector3.down)}");
+                Debug.Assert(drop.y < -.06f, "Eye must hang with gravity");
+            }
+        }
+
         static IEnumerator Check(GameObject prefab)
         {
             yield return null;
@@ -274,10 +290,9 @@ namespace MineYourBusiness.Monsters.EditorTools
             var elbow = root.Find("upper1");
             var finger = root.Find("claw1/Knuckle 2");
             var eye = skull.Find("Eye 0");
-            var lid = skull.Find("Lid 1");
+            CheckEyes(skull, true);
             var fingerRest = finger.localRotation;
-            var gazeRest = eye.localRotation;
-            var lidRest = lid.localRotation;
+            var eyeRest = eye.localPosition;
             Debug.Assert(root.Find("claw1").GetComponent<SkinnedMeshRenderer>().sharedMesh.bindposeCount == 6);
             Debug.Assert(skull.Find("Cheeks").GetComponent<SkinnedMeshRenderer>().sharedMesh.bindposeCount == 2);
             float length = elbow.localScale.y;
@@ -321,22 +336,20 @@ namespace MineYourBusiness.Monsters.EditorTools
             Debug.Assert(soft > 0 && soft < .35f);
             GameEvents.RaiseNoiseMade(new NoiseInfo { Kind=NoiseKind.Mining, Position=root.position+new Vector3(1,.05f,1), Radius=17 });
             // Measure the excursion over the reaction, even if a joint has returned to rest by the last frame.
-            float flex = 0, dart = 0, blink = 0, extension = 0;
+            float flex = 0, swing = 0, extension = 0;
             float until = Time.time + .24f;
             do
             {
                 yield return null;
                 flex = Mathf.Max(flex, Quaternion.Angle(fingerRest, finger.localRotation));
-                dart = Mathf.Max(dart, Quaternion.Angle(gazeRest, eye.localRotation));
-                blink = Mathf.Max(blink, Quaternion.Angle(lidRest, lid.localRotation));
+                swing = Mathf.Max(swing, Vector3.Distance(eyeRest, eye.localPosition));
+                CheckEyes(skull, false);
                 extension = Mathf.Max(extension, Mathf.Abs(elbow.localScale.y - length));
             }
             while (Time.time < until);
             float loud = brain.Bleeding;
-            Debug.Log($"VESPER finger {flex} gaze {dart} lid {blink}");
-            Debug.Assert(flex > .25f && dart > .25f);
-            var globe = eye.GetComponent<MeshFilter>().sharedMesh.bounds.center;
-            Debug.Assert(Vector3.Distance(eye.TransformPoint(globe), skull.TransformPoint(new Vector3(-.115f,.065f,.163f))) > .035f);
+            Debug.Log($"VESPER finger {flex} eye excursion {swing}");
+            Debug.Assert(flex > .25f && swing > .005f);
             int lifted = auricles.Where((t,i)=>Vector3.Angle(t.up,ears[i])>30).Count();
             Debug.Log($"VESPER stress soft={soft} loud={loud} moved={lifted}");
             Debug.Assert(loud > soft && lifted >= 5);
@@ -354,6 +367,7 @@ namespace MineYourBusiness.Monsters.EditorTools
             // The replicated peak decays on the unscaled host clock.
             double settled = brain.NetworkManager.ServerTime.Time + 3;
             while (brain.NetworkManager.ServerTime.Time < settled) yield return null;
+            CheckEyes(skull, true);
             Debug.Log($"VESPER residual bleeding {brain.Bleeding}");
             Debug.Log("VESPER ceiling downward ears " + auricles.Count(t => t.up.y < 0));
             Debug.Assert(auricles.Count(t => t.up.y < 0) > 16);
@@ -361,6 +375,7 @@ namespace MineYourBusiness.Monsters.EditorTools
             Debug.Assert(auricles.All(t => !t.GetComponent<Renderer>().HasPropertyBlock()));
             fill.intensity = 2.45f;
             fill.transform.rotation = Quaternion.LookRotation(new Vector3(.3f,1,-1));
+            Photo("inverted", skull.position, skull.forward * 1.94f + skull.right * .24f, 37, 960, 830);
             Photo("ceiling",new Vector3(0,3,0),new Vector3(-2,-2.5f,4.4f),36);
             yield return null;
             if (System.Environment.GetCommandLineArgs().Contains("-vesperClip"))

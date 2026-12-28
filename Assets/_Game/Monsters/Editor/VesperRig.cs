@@ -175,12 +175,17 @@ namespace MineYourBusiness.Monsters.EditorTools
                 {
                     int s = 2*i - 1;
                     var socket = new Vector3(.115f*s,.068f+.003f*s,.163f);
-                    var eye = Node(head, "Eye " + i, socket);
+                    var anchor = socket + new Vector3(0,-.004f,.069f);
+                    var nerve = Node(head, "Optic " + i, anchor);
+                    Render(nerve, meshes["Optic"], material);
+                    var eye = Node(head, "Eye " + i, anchor + new Vector3(0,-.136f,.033f));
+                    nerve.localRotation = Quaternion.FromToRotation(Vector3.down, eye.localPosition - anchor);
                     var lid = Node(head, "Lid " + i, socket);
                     Render(eye, meshes["Gaze"], material);
                     Render(lid, meshes["Blink"], material);
                     var sight = eyes.GetArrayElementAtIndex(i);
                     sight.FindPropertyRelative("eye").objectReferenceValue = eye;
+                    sight.FindPropertyRelative("nerve").objectReferenceValue = nerve;
                     sight.FindPropertyRelative("lid").objectReferenceValue = lid;
                     var ear = ears.GetArrayElementAtIndex(i);
                     var baseEar = Node(head, i == 0 ? "Left pinna" : "Right pinna", new Vector3(s*.183f,.193f,-.044f));
