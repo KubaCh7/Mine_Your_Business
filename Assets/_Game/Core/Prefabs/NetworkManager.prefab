@@ -119,3 +119,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3698b0ca2bc7db046b6a84ccf8847615, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Core.ConnectionManager
+  dayManager: {fileID: 1038833918518353218, guid: 2a2520c40f0ddf04c9439de1a6ea56da, type: 3}

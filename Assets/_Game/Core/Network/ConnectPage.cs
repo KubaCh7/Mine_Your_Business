@@ -114,6 +114,7 @@ namespace MineYourBusiness.Core
             string line = "! " + Error.ToUpperInvariant();
             string low = Error.ToLowerInvariant();
             string remark = low.Contains("full") ? "FOUR MINERS IS THE LIMIT."
+                : low.Contains("shift") ? "WAIT FOR THE TRAIN."
                 : low.Contains("disconnected") ? "THE LINE WENT DEAD."
                 : low.Contains("not connect") ? "NOBODY PICKED UP."
                 : low.Contains("invalid") ? "LIKE 192.168.0.10"

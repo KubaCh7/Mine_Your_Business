@@ -21,6 +21,8 @@ namespace MineYourBusiness.Core
         public const ushort DefaultPort = 7777;
         private const string Localhost = "127.0.0.1";
         private const string LobbyFull = "Lobby is full";
+        // The crew is away with the train. A new player waits for it to come back.
+        private const string Away = "Shift in progress";
         public const string Lost = "Disconnected";
         private const string Failed = "Could not connect";
 
@@ -39,6 +41,9 @@ namespace MineYourBusiness.Core
         // True between Leave() and the moment Netcode has finished shutting down.
         public bool Busy => manager && manager.ShutdownInProgress;
 
+        // Spawned by the host right after it starts. Mine Your Business > Build Main scene sets it.
+        [SerializeField] private NetworkObject dayManager;
+
         private NetworkManager manager;
         private UnityTransport transport;
         private readonly bool[] slots = new bool[MaxPlayers];
@@ -55,6 +60,11 @@ namespace MineYourBusiness.Core
 
         private void Start()
         {
+            // Prefabs that Core spawns itself. Host and clients register the same ones, so their lists stay equal.
+            // A prefab that is already on the manager's list is left alone.
+            Register(dayManager);
+            if (dayManager && dayManager.TryGetComponent<LobbyFixtures>(out var lobby))
+                foreach (var fixture in lobby.All) Register(fixture.prefab);
             manager.ConnectionApprovalCallback = Approve;
             manager.OnClientConnectedCallback += ClientConnected;
             manager.OnClientDisconnectCallback += ClientDisconnected;
@@ -96,6 +106,7 @@ namespace MineYourBusiness.Core
             }
             JoinCode = LanAddress();
             State = Phase.Playing;
+            if (dayManager) Instantiate(dayManager).Spawn();
             return Task.FromResult(true);
         }
 
@@ -128,6 +139,14 @@ namespace MineYourBusiness.Core
             Finish("");
         }
 
+        private void Register(NetworkObject prefab)
+        {
+            if (prefab && !manager.NetworkConfig.Prefabs.Contains(prefab.gameObject)) manager.AddNetworkPrefab(prefab.gameObject);
+        }
+
+        // The lobby place (0-3) the host gave that player. 0 for a player it does not know.
+        public int SlotOf(ulong clientId) => assigned.TryGetValue(clientId, out int slot) ? slot : 0;
+
         private bool CanStart() => manager && State == Phase.Menu && !manager.IsListening && !manager.ShutdownInProgress;
 
         // Host side. Each player gets one of the four lobby places and keeps it until they leave.
@@ -139,6 +158,13 @@ namespace MineYourBusiness.Core
             {
                 response.Approved = false;
                 response.Reason = LobbyFull;
+                return;
+            }
+            // The lobby and the cave never exist together, so nobody joins while the crew is on a trip.
+            if (GameServices.Day is DayManager day && !day.CrewInLobby)
+            {
+                response.Approved = false;
+                response.Reason = Away;
                 return;
             }
             slots[slot] = true;
@@ -166,10 +192,10 @@ namespace MineYourBusiness.Core
         {
             if (manager.IsServer && assigned.Remove(id, out int slot)) slots[slot] = false;
             if (manager.IsServer || id != manager.LocalClientId || leaving) return;
-            // The host tells a refused client that the lobby is full. Any other reason is Netcode's own technical
-            // text, so the menu shows a plain lost or failed connection instead.
-            bool full = (manager.DisconnectReason ?? "").Contains(LobbyFull);
-            Finish(full ? LobbyFull : connected ? Lost : Failed);
+            // The host tells a refused client why: the lobby is full, or the crew is away. Any other reason is
+            // Netcode's own technical text, so the menu shows a plain lost or failed connection instead.
+            string reason = manager.DisconnectReason ?? "";
+            Finish(reason.Contains(LobbyFull) ? LobbyFull : reason.Contains(Away) ? Away : connected ? Lost : Failed);
         }
 
         private void Stopped(bool wasHost)

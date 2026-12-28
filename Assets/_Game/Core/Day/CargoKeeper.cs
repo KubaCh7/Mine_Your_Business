@@ -1,0 +1,270 @@
+using System;
+using System.Collections.Generic;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace MineYourBusiness.Core
+{
+    // Loose things on the network (ore, crystals, bottles, later the shop and the storage rack) and the two places
+    // of the game. The lobby and the cave are built at the same coordinates and a machine holds only one of them, so
+    // a thing left in the lobby must not hang in the air of the cave, and the other way round.
+    //
+    // The host remembers, for every network object that is not a player, the place it lies in. While the crew is in
+    // the other place the thing is stowed: frozen on the host, hidden on every machine, and it comes back exactly
+    // where it was. A thing that lies inside the train when the doors close rides along: every machine pins it to
+    // its own copy of the train, the way PlatformRider does with players.
+    //
+    // It works on any NetworkObject from the outside; the ore scripts know nothing about it. What is left in a cave
+    // stays stowed for good (that cave never comes back); removing it at DayEnded is the job of its own system.
+    // Sits on the DayManager prefab.
+    [RequireComponent(typeof(DayManager))]
+    public sealed class CargoKeeper : NetworkBehaviour
+    {
+        private const byte InLobby = 1, InCave = 2, InTrain = 3;
+        private const float LookEvery = .25f;   // seconds between the host's looks for new things
+
+        private struct Entry : INetworkSerializeByMemcpy, IEquatable<Entry>
+        {
+            public ulong Id;
+            public byte Place;
+            public int Day;               // InCave: the day of that cave
+            public Vector3 Position;      // InTrain: in the train's own space
+            public Quaternion Rotation;
+
+            public bool Equals(Entry other) => Id == other.Id && Place == other.Place && Day == other.Day &&
+                                               Position == other.Position && Rotation == other.Rotation;
+        }
+
+        // Host only.
+        private sealed class Item
+        {
+            public NetworkObject Thing;
+            public ICargo Cargo;
+            public Rigidbody Body;
+            public byte Place;
+            public int Day;
+            public bool Frozen, WasKinematic;
+        }
+
+        // On every machine: what this machine switched off to hide a thing.
+        private sealed class Cover
+        {
+            public readonly List<Renderer> Renderers = new();
+            public readonly List<Collider> Colliders = new();
+            public readonly List<Light> Lights = new();
+        }
+
+        // Everything that does not simply lie in the place the crew is in.
+        private NetworkList<Entry> stowed;
+        private DayManager day;
+        private readonly Dictionary<ulong, Item> items = new();
+        private readonly Dictionary<ulong, Cover> covers = new();
+        private readonly List<ulong> gone = new();
+        private TrainStage seen;
+        private float lookAt;
+
+        // How many things are stowed or riding right now, and how many of them this machine hides. For tests.
+        public int Stowed => stowed != null ? stowed.Count : 0;
+        public int Hidden => covers.Count;
+
+        private void Awake()
+        {
+            stowed = new NetworkList<Entry>();
+            day = GetComponent<DayManager>();
+        }
+
+        public override void OnNetworkSpawn()
+        {
+            seen = day.Stage;
+            lookAt = 0f;
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            foreach (var cover in covers.Values) Show(cover);
+            covers.Clear();
+            items.Clear();
+        }
+
+        private bool CrewInCave => day.ToCave ? day.Stage >= TrainStage.Loading : day.Stage == TrainStage.Closing || day.Stage == TrainStage.Leaving;
+
+        // ---------- the host decides ----------
+
+        private void Update()
+        {
+            if (!IsSpawned || !IsServer) return;
+            byte here = CrewInCave ? InCave : InLobby;
+            var stage = day.Stage;
+            if (Time.unscaledTime >= lookAt)
+            {
+                lookAt = Time.unscaledTime + LookEvery;
+                Look(here);
+            }
+            if (stage != seen)
+            {
+                // The doors are shut and the train starts to move: what lies in it rides along, the rest stays.
+                if (stage == TrainStage.Leaving) Depart();
+                // The doors open again: riders are set down in this place, and what waited here is given back.
+                else if (stage == TrainStage.Waiting) Arrive(here);
+                seen = stage;
+            }
+            // Something else may have woken a stowed thing (a release timer of its own script).
+            foreach (var item in items.Values)
+                if (item.Frozen && item.Body && !item.Body.isKinematic) item.Body.isKinematic = true;
+        }
+
+        // New things belong to the place the crew is in. Things that are gone are forgotten.
+        private void Look(byte here)
+        {
+            var spawned = NetworkManager.SpawnManager.SpawnedObjects;
+            foreach (var pair in spawned)
+            {
+                var thing = pair.Value;
+                if (items.ContainsKey(pair.Key) || !thing || thing.IsPlayerObject || thing == NetworkObject || thing.transform.parent) continue;
+                items[pair.Key] = new Item
+                {
+                    Thing = thing, Cargo = thing.GetComponent<ICargo>(), Body = thing.GetComponent<Rigidbody>(),
+                    Place = here, Day = day.DayNumber
+                };
+            }
+            gone.Clear();
+            foreach (var pair in items)
+            {
+                var item = pair.Value;
+                if (!item.Thing || !item.Thing.IsSpawned) gone.Add(pair.Key);
+                // A carried thing is wherever its carrier is.
+                else if (!item.Frozen && Carried(item) && item.Place != InTrain)
+                {
+                    item.Place = here;
+                    item.Day = day.DayNumber;
+                }
+            }
+            foreach (ulong id in gone)
+            {
+                items.Remove(id);
+                Forget(id);
+            }
+        }
+
+        private static bool Carried(Item item) => item.Cargo != null && item.Cargo.IsCarried;
+
+        private void Depart()
+        {
+            var world = GameServices.World;
+            var train = Platforms.Get(Platforms.Train);
+            foreach (var pair in items)
+            {
+                var item = pair.Value;
+                if (!item.Thing || !item.Thing.IsSpawned || item.Frozen || Carried(item)) continue;
+                var at = item.Thing.transform;
+                bool rides = train && world != null && world.InTrain(at.position);
+                Freeze(item);
+                if (rides)
+                {
+                    item.Place = InTrain;
+                    stowed.Add(new Entry
+                    {
+                        Id = pair.Key, Place = InTrain, Position = train.InverseTransformPoint(at.position),
+                        Rotation = Quaternion.Inverse(train.rotation) * at.rotation
+                    });
+                }
+                else stowed.Add(new Entry { Id = pair.Key, Place = item.Place, Day = item.Day, Position = at.position, Rotation = at.rotation });
+            }
+        }
+
+        private void Arrive(byte here)
+        {
+            foreach (var pair in items)
+            {
+                var item = pair.Value;
+                if (!item.Frozen) continue;
+                if (item.Place == InTrain)
+                {
+                    item.Place = here;
+                    item.Day = day.DayNumber;
+                }
+                // A cave is a new one every day: what was left in an old one never comes back.
+                if (item.Place != here || here == InCave && item.Day != day.DayNumber) continue;
+                Forget(pair.Key);
+                Thaw(item);
+            }
+        }
+
+        private static void Freeze(Item item)
+        {
+            item.Frozen = true;
+            if (!item.Body) return;
+            item.WasKinematic = item.Body.isKinematic;
+            if (!item.WasKinematic) item.Body.linearVelocity = item.Body.angularVelocity = Vector3.zero;
+            item.Body.isKinematic = true;
+        }
+
+        private static void Thaw(Item item)
+        {
+            item.Frozen = false;
+            if (!item.Body) return;
+            item.Body.isKinematic = item.WasKinematic;
+            if (!item.WasKinematic) item.Body.WakeUp();
+        }
+
+        private void Forget(ulong id)
+        {
+            for (int i = stowed.Count - 1; i >= 0; i--)
+                if (stowed[i].Id == id) stowed.RemoveAt(i);
+        }
+
+        // ---------- every machine shows it ----------
+
+        // After NetworkTransform has placed everything for this frame.
+        private void LateUpdate()
+        {
+            if (!IsSpawned || stowed == null) return;
+            var world = GameServices.World;
+            bool cave = world != null && world.CaveReady;
+            var train = Platforms.Get(Platforms.Train);
+            var spawned = NetworkManager.SpawnManager.SpawnedObjects;
+
+            gone.Clear();
+            foreach (ulong id in covers.Keys) gone.Add(id);
+            for (int i = 0; i < stowed.Count; i++)
+            {
+                var entry = stowed[i];
+                if (!spawned.TryGetValue(entry.Id, out var thing) || !thing) continue;
+                if (entry.Place == InTrain)
+                {
+                    if (train) thing.transform.SetPositionAndRotation(train.TransformPoint(entry.Position), train.rotation * entry.Rotation);
+                    continue;
+                }
+                bool shown = entry.Place == InLobby ? !cave : cave && entry.Day == day.DayNumber;
+                if (shown) continue;
+                gone.Remove(entry.Id);
+                if (!covers.ContainsKey(entry.Id)) covers[entry.Id] = Hide(thing);
+            }
+            // What is no longer on the list, or lies in the place this machine shows again, is uncovered.
+            foreach (ulong id in gone)
+            {
+                Show(covers[id]);
+                covers.Remove(id);
+            }
+        }
+
+        private static Cover Hide(NetworkObject thing)
+        {
+            var cover = new Cover();
+            foreach (var renderer in thing.GetComponentsInChildren<Renderer>())
+                if (renderer.enabled) { renderer.enabled = false; cover.Renderers.Add(renderer); }
+            foreach (var collider in thing.GetComponentsInChildren<Collider>())
+                if (collider.enabled) { collider.enabled = false; cover.Colliders.Add(collider); }
+            foreach (var light in thing.GetComponentsInChildren<Light>())
+                if (light.enabled) { light.enabled = false; cover.Lights.Add(light); }
+            return cover;
+        }
+
+        private static void Show(Cover cover)
+        {
+            foreach (var renderer in cover.Renderers) if (renderer) renderer.enabled = true;
+            foreach (var collider in cover.Colliders) if (collider) collider.enabled = true;
+            foreach (var light in cover.Lights) if (light) light.enabled = true;
+        }
+    }
+}

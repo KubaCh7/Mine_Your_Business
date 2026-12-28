@@ -1,0 +1,21 @@
+using UnityEngine;
+
+namespace MineYourBusiness.Core
+{
+    // Numbers of the working day. The game uses one asset, Core/Data/DaySettings.asset, which
+    // Mine Your Business > Build Main scene creates and wires to the DayManager prefab.
+    [CreateAssetMenu(menuName = "Mine Your Business/Day settings", fileName = "DaySettings")]
+    public sealed class DaySettings : ScriptableObject
+    {
+        [Header("Shift")]
+        [Min(5f)] public float shiftSeconds = 600f;        // from the train's arrival in the cave until its doors close
+        [Min(1)] public int daysPerQuota = 3;              // one trip is one day of the quota
+        public float[] warningSeconds = { 60f, 10f };      // horn and a line on screen this long before the doors close
+
+        [Header("Train")]
+        [Min(0f)] public float trainWaitSeconds = 15f;     // from the order until the train stands at the platform
+        [Min(1f)] public float boardingSeconds = 10f;      // doors open in the lobby after that; who is late is pulled in
+        [Min(1f)] public float loadTimeoutSeconds = 30f;   // how long the train waits for machines still building the cave
+        public int[] openCaves = { 0 };                    // the world's numbers of the caves that sell tickets (0 = Rusty Vein)
+    }
+}

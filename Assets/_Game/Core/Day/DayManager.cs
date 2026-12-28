@@ -1,0 +1,486 @@
+using System;
+using System.Collections.Generic;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace MineYourBusiness.Core
+{
+    // The working day, the train timetable and the lift: decided by the host, read by every machine.
+    // The host spawns one from the prefab named on ConnectionManager. It is not placed in any scene, because Netcode's
+    // scene management is off.
+    //
+    // A day: somebody orders the train at the platform terminal (Lobby) -> the train takes the whole crew to the cave
+    // -> DayStarted, the shift clock runs (Expedition) -> the doors close, who is not aboard dies, the train goes
+    // home -> Settlement in the lobby -> the next order raises DayEnded, revives the dead and starts the next day.
+    //
+    // The lobby and the cave are built at the same coordinates and a machine holds only one of them, so the crew
+    // always travels together, the dead included (they watch the living).
+    // The world on each machine plays its own train and lift from the state kept here (ITrain, ILift) and answers
+    // through IWorldService. Numbers come from DaySettings.
+    [DisallowMultipleComponent]
+    public sealed class DayManager : NetworkBehaviour, IDayState, ITrain, ILift
+    {
+        // For tests only: the host's shift length in seconds, in place of DaySettings.shiftSeconds.
+        private const string ShiftArgument = "-shift";
+        // The train rolls into the next place a moment after the host says so, so all machines see it start together.
+        private const double Lead = .3;
+        private const byte SlowLoad = 1, OtherCave = 2;
+
+        [SerializeField] private DaySettings settings;
+
+        private struct Day : INetworkSerializeByMemcpy
+        {
+            public DayPhase Phase;
+            public int Number, InQuota;
+            public double ShiftEnd;     // server time at which the doors close in the cave, 0 outside a shift
+            public float Shift;         // length of the running shift in seconds
+        }
+
+        private struct Rail : INetworkSerializeByMemcpy
+        {
+            public TrainStage Stage;
+            public bool ToCave;
+            public double Start;
+            public int Cave, Seed;
+        }
+
+        private struct Shaft : INetworkSerializeByMemcpy
+        {
+            public float From, Goal;
+            public double Start;
+        }
+
+        private readonly NetworkVariable<Day> day = new(new Day { Phase = DayPhase.Lobby, Number = 1, InQuota = 1 });
+        private readonly NetworkVariable<Rail> rail = new();
+        private readonly NetworkVariable<Shaft> shaft = new();
+
+        // Host only: what each machine reported after building the place the train is heading for.
+        private readonly Dictionary<ulong, int> ready = new();
+        private float shift;
+        private int warned;
+        private bool running, lost;
+
+        // ---------- IDayState ----------
+        public DayPhase Phase => day.Value.Phase;
+        public int DayNumber => day.Value.Number;
+        public int DayInQuota => day.Value.InQuota;
+        public int DaysPerQuota => settings.daysPerQuota;
+        // Length of the shift that is running, or that ran last.
+        public float ShiftSeconds => day.Value.Shift;
+
+        // How urgent that many seconds before the doors close are: from the first warning on, and from the last one.
+        public TermTone Hurry(float secondsLeft)
+        {
+            var times = settings.warningSeconds;
+            if (times.Length == 0 || secondsLeft > times[0]) return TermTone.Normal;
+            return secondsLeft <= times[times.Length - 1] ? TermTone.Bad : TermTone.Warn;
+        }
+
+        // Until the train's doors close: in the cave during the shift, in the lobby while it is boarding.
+        public float SecondsLeft
+        {
+            get
+            {
+                if (!IsSpawned) return 0f;
+                var r = rail.Value;
+                if (r.Stage == TrainStage.Boarding) return Mathf.Max(0f, settings.boardingSeconds - (float)(Now - r.Start));
+                if (r.Stage == TrainStage.Waiting && r.ToCave && day.Value.Phase == DayPhase.Expedition)
+                    return Mathf.Max(0f, (float)(day.Value.ShiftEnd - Now));
+                return 0f;
+            }
+        }
+
+        // ---------- ITrain ----------
+        public TrainStage Stage => rail.Value.Stage;
+        public bool ToCave => rail.Value.ToCave;
+        public double StageStart => rail.Value.Start;
+        public double Now => NetworkManager ? NetworkManager.ServerTime.Time : 0d;
+        public int CaveType => rail.Value.Cave;
+        public int Seed => rail.Value.Seed;
+        public float WaitSeconds => settings.trainWaitSeconds;
+        public float BoardSeconds => settings.boardingSeconds;
+        public bool CanOrder(int caveType) => Array.IndexOf(settings.openCaves, caveType) >= 0;
+
+        // ---------- ILift ----------
+        public float From => shaft.Value.From;
+        public float Goal => shaft.Value.Goal;
+        public double Start => shaft.Value.Start;
+
+        // The crew stands in the lobby and no doors are about to close: a new player can still join.
+        public bool CrewInLobby
+        {
+            get
+            {
+                var r = rail.Value;
+                return r.Stage == TrainStage.Away || r.Stage == TrainStage.Coming || r.Stage == TrainStage.Waiting && !r.ToCave;
+            }
+        }
+
+        // A line for the player from the host: a warning before the train leaves, or a problem with this machine's cave.
+        public string Notice { get; private set; } = "";
+        public bool NoticeBad { get; private set; }
+        public float NoticeAt { get; private set; } = float.NegativeInfinity;   // Time.unscaledTime
+
+        public override void OnNetworkSpawn()
+        {
+            GameServices.Day = this;
+            GameServices.Train = this;
+            GameServices.Lift = this;
+            if (!IsServer) return;
+            shift = settings.shiftSeconds;
+            string[] args = Environment.GetCommandLineArgs();
+            int at = Array.IndexOf(args, ShiftArgument);
+            if (at >= 0 && at + 1 < args.Length && float.TryParse(args[at + 1], System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out float seconds) && seconds > 0f)
+            {
+                shift = seconds;
+                Debug.Log("DayManager: test shift of " + seconds.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " s");
+            }
+            GameEvents.RunFailed += OnRunFailed;
+            GameEvents.PlayerDied += OnPlayerDied;
+            if (TryGetComponent<LobbyFixtures>(out var fixtures)) fixtures.ServerSpawn();
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            if (ReferenceEquals(GameServices.Day, this)) GameServices.Day = null;
+            if (ReferenceEquals(GameServices.Train, this)) GameServices.Train = null;
+            if (ReferenceEquals(GameServices.Lift, this)) GameServices.Lift = null;
+            GameEvents.RunFailed -= OnRunFailed;
+            GameEvents.PlayerDied -= OnPlayerDied;
+        }
+
+        // ---------- the timetable, host only ----------
+
+        private void Update()
+        {
+            if (!IsSpawned || !IsServer) return;
+            var r = rail.Value;
+            float age = (float)(Now - r.Start);
+            var world = GameServices.World;
+            switch (r.Stage)
+            {
+                case TrainStage.Coming:
+                    if (age >= settings.trainWaitSeconds) Go(TrainStage.Boarding);
+                    break;
+                case TrainStage.Boarding:
+                    if (age >= settings.boardingSeconds) Go(TrainStage.Closing);
+                    break;
+                case TrainStage.Closing:
+                    if (age < Seconds(world, TrainStage.Closing)) break;
+                    // Leaving the cave: the doors are shut, who is outside stays behind.
+                    if (!r.ToCave) LeaveBehind();
+                    Go(TrainStage.Leaving);
+                    break;
+                case TrainStage.Leaving:
+                    if (age < Seconds(world, TrainStage.Leaving)) break;
+                    ready.Clear();
+                    Go(TrainStage.Loading);
+                    break;
+                case TrainStage.Loading:
+                    Loading(r, age);
+                    break;
+                case TrainStage.Arriving:
+                    if (age >= Seconds(world, TrainStage.Arriving)) Arrived(r);
+                    break;
+                case TrainStage.Waiting:
+                    if (r.ToCave && day.Value.Phase == DayPhase.Expedition) Shift();
+                    break;
+            }
+        }
+
+        private static float Seconds(IWorldService world, TrainStage stage) => world != null ? world.TrainSeconds(stage) : 0f;
+
+        private void Go(TrainStage stage, double lead = 0d)
+        {
+            var r = rail.Value;
+            r.Stage = stage;
+            r.Start = Now + lead;
+            rail.Value = r;
+            if (stage == TrainStage.Closing) HornRpc();
+        }
+
+        public void Order(int caveType)
+        {
+            if (!IsSpawned) return;
+            if (IsServer) ServerOrder(caveType);
+            else OrderRpc(caveType);
+        }
+
+        [Rpc(SendTo.Server)]
+        private void OrderRpc(int caveType) => ServerOrder(caveType);
+
+        private void ServerOrder(int caveType)
+        {
+            var r = rail.Value;
+            bool standing = r.Stage == TrainStage.Waiting && !r.ToCave;
+            if (r.Stage != TrainStage.Away && !standing || !CanOrder(caveType)) return;
+
+            var d = day.Value;
+            if (d.Phase == DayPhase.GameOver)
+            {
+                // The quota was missed. This order starts a new game from zero.
+                running = lost = false;
+                day.Value = new Day { Phase = DayPhase.Lobby, Number = 1, InQuota = 1 };
+            }
+            else if (d.Phase == DayPhase.Settlement)
+            {
+                EndDay();
+                // RunFailed came back: this order only ended the day, the next one starts the new game.
+                if (day.Value.Phase == DayPhase.GameOver) return;
+            }
+            if (!running)
+            {
+                running = true;
+                GameEvents.RaiseRunStarted();
+            }
+
+            r.Cave = caveType;
+            r.Seed = UnityEngine.Random.Range(1, 99999);
+            r.ToCave = true;
+            rail.Value = r;
+            Go(standing ? TrainStage.Boarding : TrainStage.Coming);
+        }
+
+        public void WorldReady(int checksum)
+        {
+            if (!IsSpawned) return;
+            if (IsServer) ServerReady(NetworkManager.LocalClientId, checksum);
+            else ReadyRpc(checksum);
+        }
+
+        [Rpc(SendTo.Server)]
+        private void ReadyRpc(int checksum, RpcParams rpc = default) => ServerReady(rpc.Receive.SenderClientId, checksum);
+
+        private void ServerReady(ulong client, int checksum)
+        {
+            var r = rail.Value;
+            bool late = r.Stage != TrainStage.Loading;
+            ready[client] = checksum;
+            // The train has already gone on without this machine. Its cave is still compared with the host's.
+            if (late && r.ToCave && ready.TryGetValue(NetworkManager.LocalClientId, out int mine)) Compare(client, checksum, mine, r);
+        }
+
+        // Every machine builds the place the train is heading for and reports. The host's own world has to stand.
+        // The others get loadTimeoutSeconds, then the train goes on without waiting for them.
+        private void Loading(Rail r, float age)
+        {
+            ulong host = NetworkManager.LocalClientId;
+            if (!ready.TryGetValue(host, out int mine)) return;
+            if (mine < 0)
+            {
+                Debug.LogError("DayManager: the host could not build cave type " + r.Cave + " seed " + r.Seed + ". The trip is called off.");
+                r.ToCave = false;
+                rail.Value = r;
+                Go(TrainStage.Away);
+                return;
+            }
+            bool all = true;
+            foreach (ulong id in NetworkManager.ConnectedClientsIds)
+                if (!ready.ContainsKey(id)) all = false;
+            if (!all && age < settings.loadTimeoutSeconds) return;
+
+            foreach (ulong id in NetworkManager.ConnectedClientsIds)
+            {
+                if (id == host) continue;
+                if (!ready.TryGetValue(id, out int theirs))
+                {
+                    Debug.LogWarning("DayManager: player " + id + " is still loading after " + age.ToString("0.0") +
+                                     " s. The train goes on without waiting.");
+                    TellRpc(SlowLoad, RpcTarget.Single(id, RpcTargetUse.Temp));
+                }
+                else if (r.ToCave) Compare(id, theirs, mine, r);
+            }
+            Go(TrainStage.Arriving, Lead);
+        }
+
+        private void Compare(ulong client, int theirs, int mine, Rail r)
+        {
+            if (theirs == mine || client == NetworkManager.LocalClientId) return;
+            Debug.LogWarning("DayManager: player " + client + " built a different cave than the host (checksum " + theirs +
+                             ", host " + mine + ", type " + r.Cave + ", seed " + r.Seed + "). The game goes on.");
+            TellRpc(OtherCave, RpcTarget.Single(client, RpcTargetUse.Temp));
+        }
+
+        private void Arrived(Rail r)
+        {
+            Go(TrainStage.Waiting);
+            var d = day.Value;
+            if (r.ToCave)
+            {
+                d.Phase = DayPhase.Expedition;
+                d.ShiftEnd = Now + shift;
+                d.Shift = shift;
+                day.Value = d;
+                warned = 0;
+                GameEvents.RaiseDayStarted(Info(d));
+                return;
+            }
+            d.Phase = lost ? DayPhase.GameOver : DayPhase.Settlement;
+            d.ShiftEnd = 0d;
+            day.Value = d;
+            // The dead come back with the next day. With nobody alive there would be nobody to order that train.
+            if (!AnyoneAlive()) ReviveAll();
+        }
+
+        // The shift clock. The train does not leave before it runs out, unless nobody is left alive.
+        private void Shift()
+        {
+            var d = day.Value;
+            double left = d.ShiftEnd - Now;
+            bool nobody = !AnyoneAlive();
+            if (left > 0d && !nobody)
+            {
+                // Warnings, longest first. Each is given once.
+                var times = settings.warningSeconds;
+                for (int i = warned; i < times.Length; i++)
+                {
+                    if (left > times[i]) break;
+                    warned = i + 1;
+                    // A shift shorter than a warning skips that warning.
+                    if (shift > times[i]) WarnRpc(Mathf.RoundToInt(times[i]));
+                }
+                return;
+            }
+            if (left > 0d)
+            {
+                d.ShiftEnd = Now;
+                day.Value = d;
+            }
+            var r = rail.Value;
+            r.ToCave = false;
+            rail.Value = r;
+            Go(TrainStage.Closing);
+        }
+
+        private void LeaveBehind()
+        {
+            var players = new List<IPlayer>(PlayerRegistry.All);
+            foreach (var player in players)
+                if (player.IsAlive && !Aboard(player)) player.ServerKill(DeathCause.LeftBehind);
+        }
+
+        // The owner of each player says which moving floor it stands on (PlatformRider).
+        private static bool Aboard(IPlayer player) =>
+            player.Body && player.Body.TryGetComponent<PlatformRider>(out var rider) && rider.Platform == Platforms.Train;
+
+        private static bool AnyoneAlive()
+        {
+            foreach (var player in PlayerRegistry.All)
+                if (player.IsAlive) return true;
+            return false;
+        }
+
+        private void EndDay()
+        {
+            var d = day.Value;
+            // On the last day of a quota the quota manager answers at once with QuotaMet or RunFailed.
+            GameEvents.RaiseDayEnded(Info(d));
+            ReviveAll();
+            d = day.Value;
+            if (d.Phase == DayPhase.GameOver) return;
+            d.Phase = DayPhase.Lobby;
+            d.Number++;
+            d.InQuota = d.InQuota >= settings.daysPerQuota ? 1 : d.InQuota + 1;
+            d.ShiftEnd = 0d;
+            day.Value = d;
+        }
+
+        private void ReviveAll()
+        {
+            var connection = GameServices.Connection as ConnectionManager;
+            var world = GameServices.World;
+            var players = new List<IPlayer>(PlayerRegistry.All);
+            foreach (var player in players)
+            {
+                if (player.IsAlive) continue;
+                var position = player.Body ? player.Body.position : Vector3.zero;
+                float yaw = 0f;
+                if (world != null && connection) world.GetLobbySpawn(connection.SlotOf(player.ClientId), out position, out yaw);
+                player.ServerRevive(position);
+                player.ServerTeleport(position, Quaternion.Euler(0f, yaw, 0f));
+            }
+        }
+
+        private DayInfo Info(Day d) => new DayInfo
+        {
+            DayNumber = d.Number, DayInQuota = d.InQuota, IsQuotaDay = d.InQuota >= settings.daysPerQuota
+        };
+
+        // The quota manager answers DayEnded with this, in the lobby. Should it ever come during a trip, the game
+        // is over once the train is home again: the timetable of the running trip is left alone.
+        private void OnRunFailed(QuotaResultInfo result)
+        {
+            lost = true;
+            var d = day.Value;
+            if (d.Phase != DayPhase.Lobby && d.Phase != DayPhase.Settlement) return;
+            d.Phase = DayPhase.GameOver;
+            day.Value = d;
+        }
+
+        // Nothing to do at once: the shift clock sees every frame whether anybody is still alive.
+        private void OnPlayerDied(PlayerDiedInfo info)
+        {
+            Debug.Log("DayManager: player " + info.ClientId + " died (" + info.Cause + ") on day " + day.Value.Number);
+        }
+
+        // ---------- lines and sounds for every machine ----------
+
+        [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+        private void WarnRpc(int seconds)
+        {
+            Say("TRAIN LEAVES IN " + seconds + " S", false);
+            Horn();
+        }
+
+        // The doors start to close, in the lobby and in the cave.
+        [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+        private void HornRpc() => Horn();
+
+        [Rpc(SendTo.SpecifiedInParams, InvokePermission = RpcInvokePermission.Server)]
+        private void TellRpc(byte line, RpcParams target)
+        {
+            Say(line == SlowLoad ? "SLOW LOADING. THE TRAIN DID NOT WAIT" : "YOUR CAVE DIFFERS FROM THE HOST'S", true);
+        }
+
+        private void Say(string line, bool bad)
+        {
+            Notice = line;
+            NoticeBad = bad;
+            NoticeAt = Time.unscaledTime;
+        }
+
+        private static void Horn()
+        {
+            var train = Platforms.Get(Platforms.Train);
+            LocalSounds.Play(SoundId.TrainHorn, train ? train.position : Vector3.zero);
+        }
+
+        // ---------- the lift ----------
+
+        public void Send(float goal)
+        {
+            if (!IsSpawned) return;
+            if (IsServer) ServerSend(goal, false);
+            else SendRpc(goal);
+        }
+
+        public void Force(float goal)
+        {
+            if (IsSpawned && IsServer) ServerSend(goal, true);
+        }
+
+        [Rpc(SendTo.Server)]
+        private void SendRpc(float goal) => ServerSend(goal, false);
+
+        private void ServerSend(float goal, bool force)
+        {
+            var s = shaft.Value;
+            var world = GameServices.World;
+            float level = world != null ? world.LiftLevel : s.Goal;
+            bool moving = Mathf.Abs(level - s.Goal) > .01f;
+            if (moving && !force || Mathf.Abs(goal - level) < .01f && !moving) return;
+            shaft.Value = new Shaft { From = level, Goal = goal, Start = Now };
+        }
+    }
+}
