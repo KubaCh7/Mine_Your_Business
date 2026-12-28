@@ -32,8 +32,14 @@ namespace MineYourBusiness.Core
     //         firewall question appears, and writes its state once a second (connection, players, the row and the
     //         address field of the menu). A person plays it, or a test with real operating system input.
     //         It runs until the window is closed.
+    //     -netsmoke world -selftest <name> [-out <folder>]
+    //         One instance hosts alone and lets the world run one of its own self-tests: places, screens or lift.
+    //     -netsmoke host|client -day [-shift <seconds>]   and   -netsmoke probe -day
+    //         Whole working days with the train: see NetSmokeDay.cs.
+    //     -netsmoke host|client -day -film <folder> [-shots <folder>] [-shift <seconds>]
+    //         One working day played for the camera, cut down to a short film: see NetSmokeDayFilm.cs.
     // Each run writes <folder>/<role>.txt. The last line is "END errors <n>".
-    public sealed class NetSmoke : MonoBehaviour
+    public sealed partial class NetSmoke : MonoBehaviour
     {
         // Frames per second of the saved film frames. FilmEncoder reads it too.
         public const int FilmFps = 20;
@@ -62,7 +68,7 @@ namespace MineYourBusiness.Core
         private string mode = "host";
         private bool failed, walking, recording, menuShow;
         private ushort port = 7791;
-        private string folder, path, film, shots, places, caption = "";
+        private string folder, path, film, shots, places, selfTest, caption = "";
         private int errors;
         private float began;
         private ConnectionManager connection;
@@ -93,8 +99,10 @@ namespace MineYourBusiness.Core
             if (ushort.TryParse(Arg(args, "-port"), out ushort wanted)) smoke.port = wanted;
             smoke.film = Arg(args, "-film");
             smoke.menuShow = Array.IndexOf(args, "-menu") >= 0;
+            smoke.dayRun = Array.IndexOf(args, "-day") >= 0;
             smoke.shots = Arg(args, "-shots");
             smoke.places = Arg(args, "-places");
+            smoke.selfTest = Arg(args, "-selftest");
             smoke.folder = Arg(args, "-out") ?? smoke.film ?? smoke.shots ?? Path.Combine(Application.persistentDataPath, "NetSmoke");
         }
 
@@ -125,6 +133,16 @@ namespace MineYourBusiness.Core
                     yield return new WaitUntil(() => false);
                 }
                 else if (mode == "photo") yield return PhotoScript();
+                else if (mode == "probe") yield return ProbeScript();
+                else if (mode == "world") yield return WorldScript();
+                else if (dayRun && film != null)
+                {
+                    Devices();
+                    StartFilm();
+                    yield return Host ? FilmHost() : FilmClient();
+                    recording = false;
+                }
+                else if (dayRun) yield return Host ? DayHost() : DayClient();
                 else if (menuShow)
                 {
                     Devices();
@@ -864,6 +882,48 @@ namespace MineYourBusiness.Core
             Step("screenshot " + name);
         }
 
+        // ---------- the world tests itself ----------
+
+        // Core only asks for the test by name and reads the verdict from the world's own file.
+        private IEnumerator WorldScript()
+        {
+            var hosting = connection.HostAsync();
+            yield return new WaitUntil(() => hosting.IsCompleted);
+            Check(hosting.Result, "the host started on port " + port);
+            if (!hosting.Result) yield break;
+            yield return Until(InLobby, 30f, "the host stands in the lobby");
+            if (failed) yield break;
+            yield return Wait(1.5f);
+            var world = GameObject.Find("World");
+            Check(world, "the scene has the World object");
+            if (!world) yield break;
+            string file = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Logs/CaveTest/net_" + selfTest + ".txt");
+            if (File.Exists(file)) File.Delete(file);
+            world.SendMessage("SelfTest", selfTest, SendMessageOptions.RequireReceiver);
+            yield return Until(() => Shared(file).Contains("END errors"), 90f, "the world finished its self-test \"" + selfTest + "\"");
+            string text = Shared(file);
+            Check(text.Contains("END errors 0"), "the world's self-test \"" + selfTest + "\" ended with no errors");
+            foreach (string line in text.Split('\n'))
+                if (line.Contains("OK ") || line.Contains("FAIL") || line.Contains("candidates")) Step("  world: " + line.Trim());
+            connection.Leave();
+        }
+
+        // A text file that another script may still hold open for writing.
+        private static string Shared(string file)
+        {
+            try
+            {
+                if (!File.Exists(file)) return "";
+                using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var reader = new StreamReader(stream))
+                    return reader.ReadToEnd();
+            }
+            catch (IOException)
+            {
+                return "";
+            }
+        }
+
         // ---------- helpers ----------
 
         // Once per second: how many players this side knows and where it sees each of them.
@@ -875,6 +935,7 @@ namespace MineYourBusiness.Core
                 Write("t " + (Time.realtimeSinceStartup - began).ToString("0.0", Plain) + " state " + connection.State +
                       (connection.Hosting ? " hosting" : "") +
                       (mode == "manual" && menu ? " row " + menu.Page.Row + " address \"" + menu.Page.Address.Text + "\" panel " + menu.Panel.Open : "") +
+                      (dayRun ? DayText : "") +
                       " players " + Players + " " +
                       string.Join(" ", PlayerRegistry.All.Where(p => p.Body).Select(p =>
                           "[" + p.ClientId + (p.Body == self ? " me " : " ") + Text(p.Body.position) + "]")));
@@ -957,6 +1018,7 @@ namespace MineYourBusiness.Core
 
         private void OnLog(string message, string stack, LogType type)
         {
+            if (dayRun) DayLog(message);
             if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
             if (expected != null && message.Contains(expected))
             {

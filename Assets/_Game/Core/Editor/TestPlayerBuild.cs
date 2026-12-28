@@ -42,8 +42,13 @@ namespace MineYourBusiness.Core.EditorTools
             if (summary.result == BuildResult.Succeeded)
             {
                 // For testing with two windows: every start of this file opens one 1280 x 720 window instead of full screen.
+                const string window = "\" -screen-fullscreen 0 -screen-width 1280 -screen-height 720";
                 File.WriteAllText(Path.Combine(folder, "start-okno.cmd"),
-                    "@echo off\r\nstart \"\" \"%~dp0" + ExeName + "\" -screen-fullscreen 0 -screen-width 1280 -screen-height 720\r\n");
+                    "@echo off\r\nstart \"\" \"%~dp0" + ExeName + window + "\r\n");
+                // The same window with a shift of one minute instead of ten, for quick tries of the whole day.
+                // Only the instance that hosts uses the number.
+                File.WriteAllText(Path.Combine(folder, "start-okno-krotka-zmiana.cmd"),
+                    "@echo off\r\nstart \"\" \"%~dp0" + ExeName + window + " -shift 60\r\n");
                 Debug.Log(line);
                 return;
             }
