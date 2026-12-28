@@ -66,7 +66,7 @@ Na ekranach komputerów: W/S wybiera pozycję, E zatwierdza, Esc wychodzi, dzia�
 Menu ma Play, Host game, Join game, Settings i Exit. Host game i Join game to na razie same przyciski (gra na 4 osoby nie jest zrobiona). Podpina się je w `MainMenu.Fill`, zamiast `Soon`.
 
 - `MainMenu.cs` rysuje menu, ustawienia i pauzę. Pauza nie zatrzymuje świata.
-- `MenuScene.cs` to scenka w tle: Janusz z kilofem na wagonie z rudą. Pociąg stoi, a tunel ucieka do tyłu. Scenka leży 600 m pod lobby, więc kamera nie rysuje wtedy lobby, i znika po Play.
+- `MenuScene.cs` to scenka w tle: Janusz z kilofem siedzi w jadącym wagonie, buja się i co jakiś czas przysypia. Pociąg stoi, a tunel ucieka do tyłu. Scenka leży 600 m pod lobby, więc kamera nie rysuje wtedy lobby, i znika po Play.
 - `Options.cs` trzyma ustawienia i klawisze (`Binds`) w `PlayerPrefs`. Nowy dźwięk mnóż przez `Options.Effects` albo `Options.Music`. Jakość, VSync, limit i licznik klatek trzyma `Gfx`.
 - Po Play menu woła `Game.Intro(game, done)`. Gdy nic się nie podpięło, gra rusza od razu. Przez ten czas `Game.cut` jest włączone, a `done` oddaje sterowanie.
 - Testy z menu „Szyb 09" omijają menu główne.
