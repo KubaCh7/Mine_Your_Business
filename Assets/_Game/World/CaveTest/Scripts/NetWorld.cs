@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using MineYourBusiness.Core;
 using UnityEngine;
 
@@ -26,6 +27,31 @@ namespace CaveTest
         {
             position = Lobby.Spawn + new Vector3(0, 0, Side[Mathf.Clamp(slot, 0, Side.Length - 1)]);
             yaw = Yaw;
+        }
+
+        // ---------- stage 2: the train, the lift and places for other systems ----------
+
+        public bool CaveReady { get { return game && game.world && !game.busy; } }
+
+        public float TrainSeconds(TrainStage stage) { return game && game.train ? game.train.Seconds(stage) : 0; }
+
+        public float LiftLevel { get { return game && game.lobby && game.lobby.lift ? game.lobby.lift.Y : 0; } }
+
+        public bool InTrain(Vector3 position) { return game && game.train && game.train.Inside(position); }
+
+        public bool GetLobbyPlace(string name, out Vector3 position, out float yaw)
+        {
+            Vector3 size; float front;
+            return Lobby.Place(name, out position, out yaw, out size, out front);
+        }
+
+        static readonly List<CaveSpot> None = new List<CaveSpot>();
+
+        public IReadOnlyList<CaveSpot> CaveSpots { get { return CaveReady ? game.world.Spots : None; } }
+
+        public int PickCaveSpots(float nearest, float farthest, int count, float spacing, List<CaveSpot> into)
+        {
+            return CaveReady ? game.world.Pick(nearest, farthest, count, spacing, into) : 0;
         }
 
         void OnEnable()

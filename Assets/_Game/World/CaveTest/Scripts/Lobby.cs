@@ -12,6 +12,17 @@ namespace CaveTest
         /// Terminal na peronie, miejsce startu gracza i tor: srodek toru przy peronie, kierunek jazdy, konce tuneli
         public static readonly Vector3 Desk = new Vector3(-35.9f, 0, 3.8f), Spawn = new Vector3(-19, .25f, 0), Track = new Vector3(-40, -.71f, 0), Dir = new Vector3(0, 0, 1); public const float Mouth = 20.5f, Deep = 40;
 
+        /// Network game: floor kept free for things other systems stand in the lobby (MineYourBusiness.Core.LobbyPlaces). Both stand on the north side of the square and face the lift. To move one, run the "places" self-test with -placesearch: it lists every spot where a thing of that size fits. For each name: the middle of the footprint on the floor (x, y, z), the way the thing faces in degrees, the footprint along its own x and z, its height, and the depth of free floor kept in front of its -Z side.
+        static readonly Dictionary<string, float[]> Kept = new Dictionary<string, float[]> {
+            { MineYourBusiness.Core.LobbyPlaces.Shop, new[] { 1f, .02f, 15f, 0f, 6.3f, 1.9f, 2.9f, 1.6f } },
+            { MineYourBusiness.Core.LobbyPlaces.StorageRack, new[] { 11f, 0f, 15.5f, 0f, 3.46f, .45f, 2.29f, 1f } } };
+        public static IEnumerable<string> Places { get { return Kept.Keys; } }
+        /// size = footprint x, height, footprint z; front = metres of free floor in front of the -Z side
+        public static bool Place(string name, out Vector3 p, out float yaw, out Vector3 size, out float front)
+        {
+            float[] k; p = size = Vector3.zero; yaw = front = 0; if (name == null || !Kept.TryGetValue(name, out k)) return false; p = new Vector3(k[0], k[1], k[2]); yaw = k[3]; size = new Vector3(k[4], k[6], k[5]); front = k[7]; return true;
+        }
+
         public static Lobby Create(Game g)
         {
             Props.Load(); LobbyLife life; var o = new GameObject("Lobby"); var l = o.AddComponent<Lobby>(); l.game = g; var t = o.transform;

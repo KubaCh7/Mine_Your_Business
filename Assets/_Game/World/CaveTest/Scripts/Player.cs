@@ -31,12 +31,16 @@ namespace CaveTest
             var h = new GameObject("Lamp spill"); h.transform.SetParent(c.transform, false); h.transform.localPosition = new Vector3(0, .9f, -.25f); p.spill = h.AddComponent<Light>(); p.spill.type = LightType.Point; p.spill.range = 7; p.spill.intensity = 2.4f; p.spill.color = new Color(1, .88f, .72f); p.spill.shadows = LightShadows.None; return p;
         }
         /// Network mode: the world is going away, give the body back as it was (without the lamps and without the lock)
-        public void Detach() { if (net == null) return; net.InputLocked = net.UseTaken = false; gameObject.layer = layer0; if (cc) { cc.stepOffset = step0; cc.slopeLimit = slope0; } if (lamp) Destroy(lamp.gameObject); if (spill) Destroy(spill.gameObject); var r = GetComponent<Rider>(); if (r) Destroy(r); Destroy(this); }
+        public void Detach() { if (net == null) return; Seat(null); net.InputLocked = net.UseTaken = false; gameObject.layer = layer0; if (cc) { cc.stepOffset = step0; cc.slopeLimit = slope0; } if (lamp) Destroy(lamp.gameObject); if (spill) Destroy(spill.gameObject); var r = GetComponent<Rider>(); if (r) Destroy(r); Destroy(this); }
         /// Platform the player rides (lift, train). Solo: the player is its child. Network mode: a networked object must not be re-parented, so Rider moves the body by the platform's movement every frame.
         public Transform Mount { get { return net != null ? mount : transform.parent; } }
-        public void Ride(Transform t) { if (net == null) transform.SetParent(t, true); else { mount = t; if (t) mountAt = t.position; } }
+        public void Ride(Transform t) { if (net == null) transform.SetParent(t, true); else { Seat(t); if (t) mountAt = t.position; } }
+        /// Network mode: the other machines are told which moving floor carries this player, so they can draw the body on their own copy of it (Platforms, PlatformRider in Core)
+        void Seat(Transform t) { mount = t; MineYourBusiness.Core.Platforms.Riding = MineYourBusiness.Core.Platforms.Find(t); }
+        /// Network mode: the world hurt the player. The host takes the health away; it never kills.
+        public void Wound(int amount) { if (net != null) net.Hurt(amount, false); }
         public void Carried() { if (!mount) return; var d = mount.position - mountAt; mountAt = mount.position; if (d.sqrMagnitude < 1e-10f) return; transform.position += d; Physics.SyncTransforms(); }
-        public void Teleport(Vector3 p, float y) { if (net != null) { mount = null; if ((transform.position - p).sqrMagnitude > 1e-4f || Mathf.Abs(Mathf.DeltaAngle(transform.eulerAngles.y, y)) > .5f) net.Teleport(p, y); health = 100; air = 1; shake = 0; return; } if (transform.parent) transform.SetParent(null, true); hang = climb = false; swing = null; cout = -1; cc.enabled = false; transform.position = p; cc.enabled = true; peak = p.y; yaw = y; pitch = 0; vy = 0; crash = 0; airT = 0; ground = true; hitAt = -9; push = vel = Vector3.zero; health = 100; air = 1; shake = 0; transform.rotation = Quaternion.Euler(0, y, 0); }
+        public void Teleport(Vector3 p, float y) { if (net != null) { Seat(null); if ((transform.position - p).sqrMagnitude > 1e-4f || Mathf.Abs(Mathf.DeltaAngle(transform.eulerAngles.y, y)) > .5f) net.Teleport(p, y); health = 100; air = 1; shake = 0; return; } if (transform.parent) transform.SetParent(null, true); hang = climb = false; swing = null; cout = -1; cc.enabled = false; transform.position = p; cc.enabled = true; peak = p.y; yaw = y; pitch = 0; vy = 0; crash = 0; airT = 0; ground = true; hitAt = -9; push = vel = Vector3.zero; health = 100; air = 1; shake = 0; transform.rotation = Quaternion.Euler(0, y, 0); }
         public void Settle() { peak = transform.position.y; health = Mathf.Max(health, 20); locked = false; fly = false; }
         public void Face(Vector3 d) { d.y = 0; if (net != null) { if (d.sqrMagnitude > 1e-4f) net.LookAt(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, 0); return; } if (d.sqrMagnitude > 1e-4f) yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg; pitch = 0; }
         /// Pochylenie glowy w stopniach (test garderoby)
@@ -71,7 +75,7 @@ namespace CaveTest
             var h = Hands; rv += (Vector3.down * 13 + dir * 5) * dt; rv *= 1 - .06f * dt; var q = h + rv * dt; q = pivot + (q - pivot).normalized * rope; var n = (q - pivot).normalized; rv -= n * Vector3.Dot(rv, n); var was = transform.position; cc.Move(q - h); var got = transform.position - was; if ((got - (q - h)).sqrMagnitude > .0009f) rv *= .86f; peak = transform.position.y;
             if (jump && hangT > .25f) LetGo(3.6f); else if (cc.isGrounded && hangT > 1) LetGo(0);
         }
-        public void Climb(Vector3 low, Vector3 high, Vector3 exit, bool down) { climb = true; c0 = low; c1 = high; cx = exit; ck = down ? 1 : 0; cout = -1; vel = Vector3.zero; vy = 0; Face((exit - low)); }
+        public void Climb(Vector3 low, Vector3 high, Vector3 exit, bool down) { if (net != null) { game.Hop(down ? low : exit, exit - low); return; } climb = true; c0 = low; c1 = high; cx = exit; ck = down ? 1 : 0; cout = -1; vel = Vector3.zero; vy = 0; Face((exit - low)); }
         void Climbs(float move, float dt, bool jump)
         {
             float H = Mathf.Max(1, c1.y - c0.y); peak = transform.position.y; if (cout >= 0) { cout += dt * 2.6f; var to = cx + Vector3.up * .08f; transform.position = Vector3.Lerp(transform.position, to, Mathf.Clamp01(dt * 9)); if (cout >= 1) { cc.enabled = false; transform.position = to; cc.enabled = true; climb = false; cout = -1; soft = true; } return; }

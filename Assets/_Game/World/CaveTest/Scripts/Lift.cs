@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using MineYourBusiness.Core;
 using UnityEngine;
 
 namespace CaveTest
@@ -23,7 +24,7 @@ namespace CaveTest
         {
             // platforma i jej szklo jezdza razem, przeciwwagi w druga strone
             Transform body = null, shaft = null, pane = null; foreach (Transform c in lobby.transform) { if (c.name == N + "Platforma") body = c; else if (c.name == N + "Szyb") shaft = c; else if (c.name == N + "Szyb~g") pane = c; else if (c.name == N + "Przeciwwaga") { weights.Add(c); home.Add(c.localPosition); } } if (!body || !shaft) return false;
-            deck = new GameObject("Platforma windy").transform; deck.SetParent(transform, false); deck.gameObject.AddComponent<Rigidbody>().isKinematic = true; body.SetParent(deck, true); foreach (Transform c in lobby.transform) if (c.name == N + "Platforma~g") { c.SetParent(deck, true); break; }
+            deck = new GameObject("Platforma windy").transform; deck.SetParent(transform, false); if (lobby.game.Net) Platforms.Set(Platforms.Lift, deck); deck.gameObject.AddComponent<Rigidbody>().isKinematic = true; body.SetParent(deck, true); foreach (Transform c in lobby.transform) if (c.name == N + "Platforma~g") { c.SetParent(deck, true); break; }
             Open(shaft); if (pane) Open(pane);
             // ekran: szyba wklejona w istniejacy monitor na pulpicie
             var d = new Vector3(1, 0, 1).normalized; var side = new Vector3(1, 0, -1).normalized; glass = new GameObject("Ekran windy", typeof(MeshFilter), typeof(MeshRenderer)).transform; glass.SetParent(deck, false); glass.localPosition = d * 4.447f + side * -.22f + Vector3.up * 1.315f; glass.localRotation = Quaternion.LookRotation(d); crt = new Crt("lift", null); crt.Glass(glass.gameObject, .405f, .285f, .012f); LiftPage.Monitor(crt, 0, 0, 0, 0); crt.Send();
@@ -54,23 +55,62 @@ namespace CaveTest
         public string Hint(out Action act) { act = null; if (!Near()) return null; act = Use; return "[E] Lift controls"; }
         public void Use() { page.Reset(y < -1 ? 1 : 0); open = true; last = Inp.Point; }
         /// Rusza platforme: true = na dol
-        public void Send(bool down) { goal = down ? BossRoom.Floor : 0; go = Mathf.Abs(goal - y) > .01f; }
+        public void Send(bool down)
+        {
+            // network mode: the host decides and every machine hears about it through ILift
+            if (lobby.game.Net) { var l = GameServices.Lift; if (l != null) l.Send(down ? BossRoom.Floor : 0); return; }
+            goal = down ? BossRoom.Floor : 0; go = Mathf.Abs(goal - y) > .01f;
+        }
 
         // ---------- jazda ----------
         void Update()
         {
-            float dt = Mathf.Min(Time.deltaTime, .05f); var p = pl.transform.position; bool on = On(p); if (wait >= 0) { wait -= dt; if (wait < 0) open = false; }
+            float dt = Mathf.Min(Time.deltaTime, .05f); var p = pl.transform.position; bool on = On(p) && lobby.game.Alive; if (wait >= 0) { wait -= dt; if (wait < 0) open = false; }
             // rusza dopiero, gdy kamera wroci na miejsce po zamknieciu ekranu
             if (page.sent >= 0 && !open && full <= 0 && zoom <= 0) { page.sent = -1; Send(page.row > 0); }
+            if (lobby.game.Net) Shared(on); else Alone(dt, p, on);
+            bars = Mathf.MoveTowards(bars, go ? 1 : 0, dt * 2.5f); if (cage.activeSelf != go) cage.SetActive(go); if (beams.gameObject.activeSelf != bars > 0) beams.gameObject.SetActive(bars > 0); beams.localScale = new Vector3(1, Mathf.Max(.02f, bars), 1);
+            if (Time.time > next && (glass.position - pl.cam.transform.position).sqrMagnitude < 400) { next = Time.time + (go ? .05f : .15f); LiftPage.Monitor(crt, Time.time, y / BossRoom.Floor, Moving, -y); crt.Send(); }
+        }
+        void Alone(float dt, Vector3 p, bool on)
+        {
             // nikt nie zostaje bez windy: gracz przeniesiony do lobby wraca na pelny plac, gracz w pokoju dostaje platforme z powrotem
             if (!on && !go && !open) { if (y < -1 && p.y > -9) Place(0); else if (y > -1 && BossRoom.Inside(p) && p.y < BossRoom.Floor + 6) Send(true); } if (!on && go && goal < 0 && p.y > -9) Place(0);
             if (go)
             {
                 float left = Mathf.Abs(goal - y); v = Mathf.Min(Mathf.MoveTowards(v, Speed, Acc * dt), Mathf.Max(.12f, Mathf.Sqrt(2 * Acc * left))); Ride(on); float step = Mathf.Min(left, v * dt); Set(y + Mathf.Sign(goal - y) * step); if (left - step < .001f) { Set(goal); go = false; v = 0; Free(); pl.shake = Mathf.Max(pl.shake, .22f); if (on) lobby.game.Note(goal < 0 ? "Management floor. Wipe your boots." : "Main square.", 3.5f); }
             }
-            else Free(); bars = Mathf.MoveTowards(bars, go ? 1 : 0, dt * 2.5f); if (cage.activeSelf != go) cage.SetActive(go); if (beams.gameObject.activeSelf != bars > 0) beams.gameObject.SetActive(bars > 0); beams.localScale = new Vector3(1, Mathf.Max(.02f, bars), 1);
-            if (Time.time > next && (glass.position - pl.cam.transform.position).sqrMagnitude < 400) { next = Time.time + (go ? .05f : .15f); LiftPage.Monitor(crt, Time.time, y / BossRoom.Floor, Moving, -y); crt.Send(); }
+            else Free();
         }
+        // ---------- network mode ----------
+        float ruleT;
+        /// One lift for everybody: the host keeps where the platform is going and since when (ILift), and every machine works out its level from the time that has passed.
+        void Shared(bool on)
+        {
+            var l = GameServices.Lift; if (l == null) { Free(); return; } float from = l.From, to = l.Goal, D = Mathf.Abs(to - from), d = Travel(D, Mathf.Max(0, (float)(l.Now - l.Start)), out v); bool was = go; goal = to; go = d < D - .0005f;
+            Set(go ? from + Mathf.Sign(to - from) * d : to);
+            // whoever stands on the platform counts as riding it, also while it stands: the other machines then keep drawing the body on their own platform when it stops, instead of on a position that is still on its way
+            if (on && !pl.fly) { if (pl.Mount != deck) pl.Ride(deck); } else Free();
+            if (was && !go) { pl.shake = Mathf.Max(pl.shake, .22f); if (on) lobby.game.Note(goal < 0 ? "Management floor. Wipe your boots." : "Main square.", 3.5f); }
+            if (Time.time > ruleT) { ruleT = Time.time + .5f; Rules(l); }
+        }
+        /// Metres travelled after t seconds of a ride of D metres: speeding up, full speed, slowing down to a stop
+        static float Travel(float D, float t, out float speed)
+        {
+            float ta = Speed / Acc, da = .5f * Acc * ta * ta; speed = 0; if (D <= 0) return 0;
+            if (D < 2 * da) { float th = Mathf.Sqrt(D / Acc); if (t >= 2 * th) return D; if (t < th) { speed = Acc * t; return .5f * Acc * t * t; } float u = 2 * th - t; speed = Acc * u; return D - .5f * Acc * u * u; }
+            float tc = (D - 2 * da) / Speed; if (t < ta) { speed = Acc * t; return .5f * Acc * t * t; } if (t < ta + tc) { speed = Speed; return da + Speed * (t - ta); } float r = 2 * ta + tc - t; if (r <= 0) return D; speed = Acc * r; return D - .5f * Acc * r * r;
+        }
+        /// Nobody is left without the lift. The solo game looks at its one player; here the host looks at all of them (ILift.Force does nothing on the other machines).
+        void Rules(ILift l)
+        {
+            bool aboard = false, below = false, above = false; var all = PlayerRegistry.All;
+            for (int i = 0; i < all.Count; i++) { var o = all[i]; if (!o.IsAlive || !o.Body) continue; var q = o.Body.position; if (On(q)) aboard = true; else if (BossRoom.Inside(q) && q.y < BossRoom.Floor + 6) below = true; else if (q.y > -9) above = true; }
+            if (aboard) return;
+            // the platform waits below (or is on its way down) and everybody is upstairs: it comes back. Somebody is in the room without it: it goes down.
+            if (!below && above && (go ? goal < 0 : y < -1)) l.Force(0); else if (below && !go && y > -1) l.Force(BossRoom.Floor);
+        }
+
         /// Gracz jest dzieckiem platformy, wiec moze chodzic i skakac w czasie jazdy
         void Ride(bool on) { if (on && !pl.Mount && !pl.fly) pl.Ride(deck); else if (!on || pl.fly) Free(); }
         void Free() { if (pl.Mount == deck) pl.Ride(null); }

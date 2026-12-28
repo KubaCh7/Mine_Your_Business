@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using MineYourBusiness.Core;
 using UnityEngine;
 
 namespace CaveTest
@@ -13,16 +14,19 @@ namespace CaveTest
         public Stage stage = Stage.Away; public Game game; public CaveType goal; public bool hasGoal, inCave; public float s, v, timer, doors;
         /// Ile sekund od zamowienia do przyjazdu i ile od wejscia gracza do zamkniecia drzwi
         public const float Wait = 15, Board = 5;
+        /// Network mode: both times come from the host's timetable (ITrain). Solo: the two constants above.
+        public float WaitTime { get { var l = Line; return l != null ? l.WaitSeconds : Wait; } } public float BoardTime { get { var l = Line; return l != null ? l.BoardSeconds : Board; } }
+        ITrain Line { get { return game.Net ? GameServices.Train : null; } }
         /// Model byl rysowany mniejszy; te mnozniki (dlugosc, szerokosc, wysokosc nad podloga) sa juz wpieczone w siatki
         const float SX = 1.15f, SZ = 1.30f, SY = 1.30f, Deck = 1.07f; static float Up(float y) { return y < Deck ? y : Deck + (y - Deck) * SY; } static Vector3 M(float x, float y, float z) { return new Vector3(x * SX, Up(y), z * SZ); }
-        const float Step = 8.1f * SX, Nose = 4.7f, Rear = Step * 3 + 4.7f, Brake = 1.7f, Top = 12, RunUp = 75; Vector3 origin, dir; public float inside; float mouthBack, mouthFront, ride, sway, blink, power = 1, raise, raiseTo; int side = -1; Task<Cave> job; int seed;
+        const float Step = 8.1f * SX, Nose = 4.7f, Rear = Step * 3 + 4.7f, Brake = 1.7f, Top = 12, RunUp = 75; Vector3 origin, dir; public float inside; float mouthBack, mouthFront, ride, sway, blink, power = 1, raise, raiseTo; int side = -1; Task<Cave> job; int seed; CaveType jobType;
         class Door { public Transform l, r, step, lamp; public MeshRenderer lit; public BoxCollider wall; public float x; public int side; public bool use; public float open; public Vector3 l0, r0, s0; }
         readonly List<Door> all = new List<Door>(); readonly List<Transform> wheels = new List<Transform>(), straps = new List<Transform>(), cars = new List<Transform>(); readonly List<Light> inner = new List<Light>(); Transform panto, lever, body; Light head, tail, spark; ParticleSystem smoke, sparks; float swing, swingV, leverT; public Vector3 LeverAt { get { return lever ? lever.position : Vector3.zero; } }
 
         // ---------- budowa ----------
         public static Train Create(Game g)
         {
-            Props.Load(); var o = new GameObject("Pociag"); var t = o.AddComponent<Train>(); t.game = g; var rb = o.AddComponent<Rigidbody>(); rb.isKinematic = true; rb.useGravity = false; rb.interpolation = RigidbodyInterpolation.None; t.Build(); t.Park(Lobby.Track, Lobby.Dir, false); t.gameObject.SetActive(true); t.Show(false); return t;
+            Props.Load(); var o = new GameObject("Pociag"); var t = o.AddComponent<Train>(); t.game = g; if (g.Net) Platforms.Set(Platforms.Train, o.transform); var rb = o.AddComponent<Rigidbody>(); rb.isKinematic = true; rb.useGravity = false; rb.interpolation = RigidbodyInterpolation.None; t.Build(); t.Park(Lobby.Track, Lobby.Dir, false); t.gameObject.SetActive(true); t.Show(false); return t;
         }
         static readonly string[] Names = { "tr_front", "tr_mid1", "tr_mid2", "tr_tail" };
         GameObject Part(string n, Transform p, Vector3 at, float yaw = 0)
@@ -79,9 +83,13 @@ namespace CaveTest
         /// Zamowienie z terminala. Jaskinia zaczyna sie liczyc od razu, zeby ekran wczytywania byl krotki.
         public void Order(CaveType t)
         {
+            // network mode: the host decides and every machine hears about it through the timetable
+            if (game.Net) { var l = Line; if (l != null) l.Order((int)t); return; }
             if (stage != Stage.Away && stage != Stage.Open) return; goal = t; hasGoal = true; seed = Random.Range(1, 99999); int sd = seed; job = Task.Run(() => Cave.Make(t, sd)); inside = 0;
             if (stage == Stage.Away) { stage = Stage.Ordered; timer = Wait; }
         }
+        /// Network mode: only some caves sell tickets
+        public bool CanOrder(CaveType t) { if (!game.Net) return true; var l = Line; return l != null && l.CanOrder((int)t); }
         /// Sekundy od startu z tunelu do zatrzymania na peronie
         static float Approach { get { float b = Top * Top / (2 * Brake); return (RunUp - b) / Top + Top / Brake; } }
         public string Status
@@ -89,21 +97,30 @@ namespace CaveTest
             get
             {
                 string n = hasGoal ? CaveSpec.Get(goal).title : ""; if (stage == Stage.Ordered || stage == Stage.Coming) return "Train to " + n + " arrives in " + Mathf.CeilToInt(Mathf.Max(0, timer)) + " s";
-                if (stage == Stage.Open && hasGoal && !inCave) return (Aboard ? "Doors closing in " : "All aboard! Leaving in ") + Mathf.CeilToInt(Mathf.Max(0, Board - inside)) + " s"; return null;
+                if (stage == Stage.Open && hasGoal && !inCave) return (Aboard ? "Doors closing in " : "All aboard! Leaving in ") + Mathf.CeilToInt(Mathf.Max(0, BoardTime - inside)) + " s";
+                if (game.Net && inCave && stage == Stage.Open) { float left = Left; if (left > 0 && left <= 60) return "The train leaves in " + Mathf.CeilToInt(left) + " s"; }
+                return null;
             }
         }
         /// Czy gracz stoi w srodku wagonu (nie w drzwiach)
-        public bool Aboard { get { var p = Local(game.player.transform.position); return p.y > .7f && p.y < 4 && Mathf.Abs(p.z) < 1.42f && p.x < 3.4f && p.x > -Step * 3 - 3.4f; } }
+        public bool Aboard { get { return Inside(game.player.transform.position); } }
+        /// Czy punkt lezy w srodku wagonow
+        public bool Inside(Vector3 at) { var p = Local(at); return p.y > .7f && p.y < 4 && Mathf.Abs(p.z) < 1.42f && p.x < 3.4f && p.x > -Step * 3 - 3.4f; }
         Vector3 Local(Vector3 p) { return transform.InverseTransformPoint(p); }
+        /// Network mode: seconds until the doors close in the cave, 0 without a shift clock
+        static float Left { get { var d = GameServices.Day; return d != null ? d.SecondsLeft : 0; } }
         public string Hint(Vector3 p, out System.Action act)
         {
-            act = null; if (stage != Stage.Open || !inCave || !lever || (p + Vector3.up * 1.3f - lever.position).magnitude > 1.9f) return null; act = () => { leverT = 1; inside = Board; hasGoal = true; }; return "[E] Pull the lever: back to the lobby";
+            act = null; if (stage != Stage.Open || !inCave || !lever || (p + Vector3.up * 1.3f - lever.position).magnitude > 1.9f) return null;
+            // network mode: the train keeps to the shift clock, so the lever only tells the time
+            if (game.Net) { int left = Mathf.CeilToInt(Left); return "The train leaves in " + left / 60 + ":" + (left % 60).ToString("00"); }
+            act = () => { leverT = 1; inside = Board; hasGoal = true; }; return "[E] Pull the lever: back to the lobby";
         }
 
         // ---------- jazda ----------
         void Update()
         {
-            float dt = Mathf.Min(Time.deltaTime, .05f); if (stage == Stage.Loading) return; var pl = game.player; float acc = 0; bool ab = body.gameObject.activeSelf && Aboard;
+            float dt = Mathf.Min(Time.deltaTime, .05f); if (game.Net) { Timetable(dt); return; } if (stage == Stage.Loading) return; var pl = game.player; float acc = 0; bool ab = body.gameObject.activeSelf && Aboard;
             if (stage == Stage.Ordered || stage == Stage.Coming) timer -= dt;
             switch (stage)
             {
@@ -122,16 +139,79 @@ namespace CaveTest
             if (Mathf.Abs(v) > 1.5f && !ab && body.gameObject.activeSelf) { var p = Local(pl.transform.position); if (p.x < Nose + .2f && p.x > -Rear && Mathf.Abs(p.z) < 1.7f && p.y > -.8f && p.y < 4) { game.Faint("You met the train. The train won."); return; } }
             Physics.SyncTransforms();
         }
+        // ---------- network mode ----------
+        const float Pace = 1.5f, Home = 45;
+        /// The host's timetable (ITrain) says which stage the run is in and when it began. The place on the rail is worked out from the time that has passed, so every machine sees the same train. Doors, pulling in and the fade to black stay on this machine.
+        void Timetable(float dt)
+        {
+            var line = Line; var pl = game.player; if (game.busy) return; float acc = 0; bool live = game.Alive;
+            var want = line != null ? line.Stage : TrainStage.Away; bool toCave = line != null && line.ToCave; float e = line != null ? Mathf.Max(0, (float)(line.Now - line.StageStart)) : 0;
+            // where the crew is by the timetable; while this machine still stands in the other place, Game swaps the world first
+            bool cave = toCave ? want >= TrainStage.Loading : want == TrainStage.Closing || want == TrainStage.Leaving;
+            if (want == TrainStage.Loading) { stage = Stage.Loading; return; } if (cave != (bool)game.world) return;
+            if (want == TrainStage.Away) { if (stage != Stage.Away) Away(); return; }
+            if (!cave && inCave) { Drop(); Park(Lobby.Track, Lobby.Dir, false); }
+            bool ab = body.gameObject.activeSelf && live && Aboard;
+            switch (want)
+            {
+                case TrainStage.Coming:
+                    Ticket(line); timer = line.WaitSeconds - e;
+                    if (timer > Approach) { if (stage != Stage.Ordered) { Drop(); Park(Lobby.Track, Lobby.Dir, false); Show(false); stage = Stage.Ordered; } return; }
+                    if (stage != Stage.Coming) { if (stage != Stage.Ordered) { Drop(); Park(Lobby.Track, Lobby.Dir, false); } stage = Stage.Coming; doors = 0; Show(true); Pose(true); }
+                    Roll(RunUp, Approach - timer); break;
+                case TrainStage.Boarding: case TrainStage.Waiting:
+                    if (want == TrainStage.Boarding) { Ticket(line); inside = e; } else { hasGoal = false; inside = 0; }
+                    if (stage != Stage.Open) { if (!body.gameObject.activeSelf) { Show(true); Pose(true); } if (stage == Stage.Coming || stage == Stage.Arriving) { swingV += 1.1f; pl.shake = Mathf.Max(pl.shake, ab ? .28f : .1f); } stage = Stage.Open; }
+                    s = 0; v = 0; doors = Mathf.MoveTowards(doors, 1, dt / 1.1f); if (ab) Board_(pl); else Drop(); break;
+                case TrainStage.Closing:
+                    // lobby: who is late is pulled in, as in the solo game. Cave: only somebody standing in a doorway is, the others stay behind
+                    if (stage != Stage.Closing) { stage = Stage.Closing; blink = 0; if (!toCave) leverT = 1; if (live && !ab && (toCave || Doorway(pl))) { Pull(pl); ab = true; } }
+                    else if (toCave && live && !ab && doors > .02f) { Pull(pl); ab = true; }
+                    s = 0; v = 0; doors = Mathf.MoveTowards(doors, 0, dt / 1.5f); if (ab) Board_(pl); else Drop(); break;
+                case TrainStage.Leaving:
+                    if (stage != Stage.Leaving) { stage = Stage.Leaving; ride = 0; doors = 0; if (toCave && live && !ab) { Pull(pl); ab = true; } if (ab) Board_(pl); else Drop(); }
+                    float g = toCave ? 1 : -1, t1 = Top / Pace; v = g * Mathf.Min(Top, Pace * e); s = g * (e < t1 ? .5f * Pace * e * e : .5f * Pace * t1 * t1 + Top * (e - t1)); acc = g * Pace;
+                    if (ab) { float at = Local(pl.transform.position).x + s; bool deep = toCave ? at > mouthFront + 1 : at < mouthBack - 1; ride = deep ? ride + dt : 0; }
+                    // black before the world is swapped: for a rider once it is deep in the tunnel, for everybody at the end
+                    game.fade = Mathf.Max(ab ? Mathf.Clamp01((ride - 2.6f) / .8f) : 0, Mathf.Clamp01((e - (Seconds(TrainStage.Leaving) - .9f)) / .8f)); break;
+                case TrainStage.Arriving:
+                    if (stage != Stage.Arriving) { stage = Stage.Arriving; doors = 0; Show(true); Pose(true); if (ab) Board_(pl); else Drop(); }
+                    Roll(cave ? Nose + 22 - mouthBack : Home, e); break;
+            }
+            Place(); Pose(false); Anim(dt, acc, ab);
+            if (Mathf.Abs(v) > 1.5f && !ab && live) { var p = Local(pl.transform.position); if (p.x < Nose + .2f && p.x > -Rear && Mathf.Abs(p.z) < 1.7f && p.y > -.8f && p.y < 4) { game.Rescue("You met the train. The train won."); return; } }
+            Physics.SyncTransforms();
+        }
+        /// Coming to a stop at s = 0: full speed first, then braking. d = metres to go at the start, t = seconds since then
+        void Roll(float d, float t)
+        {
+            float b = Top * Top / (2 * Brake); if (d > b) { float cruise = (d - b) / Top; if (t < cruise) { s = -d + Top * t; v = Top; return; } t -= cruise; d = b; }
+            float v0 = Mathf.Sqrt(2 * Brake * d); if (t >= v0 / Brake) { s = 0; v = 0; return; } v = v0 - Brake * t; s = -d + v0 * t - .5f * Brake * t * t;
+        }
+        static float RollSeconds(float d) { float b = Top * Top / (2 * Brake); return d > b ? (d - b) / Top + Top / Brake : Mathf.Sqrt(2 * d / Brake); }
+        /// How long the train needs for a stage on the rail it stands on; the host's timetable asks. Leaving lasts until the last rider has been in the dark tunnel for a moment, as in the solo ride.
+        public float Seconds(TrainStage st)
+        {
+            if (st == TrainStage.Closing) return 1.5f + .7f; if (st == TrainStage.Arriving) return RollSeconds(inCave ? Nose + 22 - mouthBack : Home); if (st != TrainStage.Leaving) return 0;
+            float far = 0; bool any = false; var all_ = PlayerRegistry.All; for (int i = 0; i < all_.Count; i++) { var o = all_[i]; if (!o.IsAlive || !o.Body || !Inside(o.Body.position)) continue; var q = Local(o.Body.position); float need = inCave ? q.x - (mouthBack - 1) : mouthFront + 1 - q.x; far = any ? Mathf.Max(far, need) : need; any = true; }
+            if (!any) far = inCave ? 3.4f - (mouthBack - 1) : mouthFront + 1; far = Mathf.Max(0, far); float t1 = Top / Pace, d1 = .5f * Pace * t1 * t1; return (far < d1 ? Mathf.Sqrt(2 * far / Pace) : t1 + (far - d1) / Top) + 3.5f;
+        }
+        /// The cave the train is heading for is counted in the background from the moment of the order, so the loading screen stays short
+        public Task<Cave> Job(CaveType t, int sd) { if (job == null || seed != sd || jobType != t) { seed = sd; jobType = t; job = Task.Run(() => Cave.Make(t, sd)); } return job; }
+        void Ticket(ITrain line) { goal = (CaveType)line.CaveType; hasGoal = true; Job(goal, line.Seed); }
+        /// Does the player stand on a door step, half in and half out
+        bool Doorway(Player p) { var q = Local(p.transform.position); if (q.y < .5f || q.y > 4 || Mathf.Abs(q.z) > 2.05f) return false; foreach (var d in all) if (d.use && Mathf.Abs(d.x - q.x) < 1) return true; return false; }
+
         /// Przenosi spoznialskiego do wagonu: na srodek przejscia, najblizej drzwi, przy ktorych stoi
         void Pull(Player p)
         {
-            float x = Local(p.transform.position).x, best = -1e9f; foreach (var d in all) if (d.use && Mathf.Abs(d.x - x) < Mathf.Abs(best - x)) best = d.x; if (best < -1e8f) best = -Step; game.fade = .85f; p.Carry(transform.TransformPoint(new Vector3(best, Deck + .06f, 0)), 0); p.Settle(); Board_(p); game.Note("Too slow. The crew pulled you in.", 3);
+            float x = Local(p.transform.position).x, best = -1e9f; foreach (var d in all) if (d.use && Mathf.Abs(d.x - x) < Mathf.Abs(best - x)) best = d.x; if (best < -1e8f) best = -Step; game.fade = .85f; if (game.Net) game.CloseScreens(); p.Carry(transform.TransformPoint(new Vector3(best, Deck + .06f, 0)), 0); p.Settle(); Board_(p); game.Note("Too slow. The crew pulled you in.", 3);
         }
         /// Gracz jedzie razem z wagonem
         void Board_(Player p) { if (p.Mount != transform) p.Ride(transform); }
         void Drop() { var p = game.player; if (p && p.Mount == transform) p.Ride(null); }
         /// Przenosi pociag z graczem w srodku na inny tor. Gracz zostaje w tym samym miejscu wagonu.
-        public void Move(System.Action place) { var p = game.player; var l = Local(p.transform.position); float a = transform.eulerAngles.y; Drop(); place(); p.Carry(transform.TransformPoint(l), Mathf.DeltaAngle(a, transform.eulerAngles.y)); Board_(p); game.fade = 1; }
+        public void Move(System.Action place, bool ride = true) { var p = game.player; var l = Local(p.transform.position); float a = transform.eulerAngles.y; Drop(); place(); if (ride) { p.Carry(transform.TransformPoint(l), Mathf.DeltaAngle(a, transform.eulerAngles.y)); Board_(p); } game.fade = 1; }
         public void Return() { Park(Lobby.Track, Lobby.Dir, false); s = -45; v = 8; stage = Stage.Arriving; hasGoal = false; Show(true); Place(); }
 
         // ---------- animacje ----------

@@ -25,7 +25,8 @@ namespace CaveTest
         void Update()
         {
             if (Time.time > bannerEnd) banner = sub = ""; Choke(); if (rise > 0) w.waterTarget = Mathf.Min(w.waterTarget + rise * Time.deltaTime, Top);
-            if (Time.time > next) { next = Time.time + Random.Range(35f, 60f); int k = Random.Range(0, 3); for (int i = 0; i < 3 && busy[k]; i++) k = (k + 1) % 3; Fire(k); }
+            // network mode: no cave events yet, every machine would roll its own
+            if (!w.game.Net && Time.time > next) { next = Time.time + Random.Range(35f, 60f); int k = Random.Range(0, 3); for (int i = 0; i < 3 && busy[k]; i++) k = (k + 1) % 3; Fire(k); }
         }
         /// Najwyzszy poziom wody: hale da sie jeszcze przejsc w brod albo przeplynac
         float Top { get { return Mathf.Min(w.cave.waterline + 2.3f, w.cave.station.pos.y - 1.2f); } }
