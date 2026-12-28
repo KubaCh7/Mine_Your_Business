@@ -71,9 +71,44 @@ namespace MineYourBusiness.Player.EditorTools
             if (!ok) Debug.LogError("CAVE CHECK failed: " + detail);
         }
 
+        static void CheckPools()
+        {
+            var settings = ScriptableObject.CreateInstance<CaveEncounterSettings>();
+            var first = new GameObject("Pool test A");
+            var second = new GameObject("Pool test B");
+            first.SetActive(false);
+            second.SetActive(false);
+            first.AddComponent<Unity.Netcode.NetworkObject>();
+            second.AddComponent<Unity.Netcode.NetworkObject>();
+            settings.monsterPrefab = first;
+            settings.rustyVeinMonsters = new[] { first, second, first, null };
+            settings.fungalHollowMonsters = new[] { second };
+            var members = new System.Collections.Generic.HashSet<GameObject>(settings.MonstersFor(CaveType.RustyVein));
+            Require(members.Count == 2, "duplicate or missing pool entries");
+            var draws = new System.Collections.Generic.HashSet<GameObject>();
+            for (int i = 0; i < 128; i++) draws.Add(settings.RollMonster(CaveType.RustyVein));
+            Require(draws.SetEquals(members), "random draw did not cover pool");
+            Require(settings.RollMonster(CaveType.FungalHollow) == second, "wrong map pool");
+            Require(settings.RollMonster(CaveType.FloodedShaft) == first, "legacy fallback");
+            Object.Destroy(first);
+            Object.Destroy(second);
+            Object.Destroy(settings);
+        }
+
         static IEnumerator Check(Game game)
         {
             yield return null;
+            CheckPools();
+            var pools = Resources.Load<CaveEncounterSettings>("CaveEncounterSettings");
+            Require(pools, "missing encounter settings");
+            if (pools)
+            {
+                foreach (CaveType type in System.Enum.GetValues(typeof(CaveType)))
+                {
+                    var members = new System.Collections.Generic.HashSet<GameObject>(pools.MonstersFor(type));
+                    Require(members.Count > 0 && members.Contains(pools.RollMonster(type)), $"invalid pool {type}");
+                }
+            }
             Require(!Object.FindAnyObjectByType<MonsterAI>(), "monster in lobby");
             var player = game.player;
             foreach (CaveType type in System.Enum.GetValues(typeof(CaveType)))
