@@ -48,7 +48,7 @@ namespace CaveTest
 
         public static void Build(Lobby l)
         {
-            if (!Load()) return; var t = l.transform; Banners(t); foreach (var b in Props.lights) if (Hall(b.p) && Chandelier(b)) Props.Put(N9 + "P_pend", new Vector3(b.p.x, 3.8f, b.p.z), Quaternion.identity, Vector3.one, t);
+            if (!Load()) return; var t = l.transform; Banners(t); Posts(t); foreach (var b in Props.lights) if (Hall(b.p) && Chandelier(b)) Props.Put(N9 + "P_pend", new Vector3(b.p.x, 3.8f, b.p.z), Quaternion.identity, Vector3.one, t);
             // schody przy scianie z kaczka i przy scianie z kartami; kolizja to osobna, gladka rampa
             foreach (var n in new[] { "schody", "schody2" }) { Props.Put(n, Vector3.zero, Quaternion.identity, Vector3.one, t); Hull(n + "_kol", Vector3.zero, Quaternion.identity, 1, t); }
             // trzy rogi galerii po starych schodach: dwa odcinki barierki schodza sie w narozniku
@@ -80,6 +80,29 @@ namespace CaveTest
                 for (int i = 0; i < id.Length; i += 3) { var p = v[id[i]]; if (p.x > -36.2f && p.x < -34 && Mathf.Abs(Mathf.Abs(p.z) - 6.4f) < .4f) continue; keep.Add(id[i]); keep.Add(id[i + 1]); keep.Add(id[i + 2]); }
                 // nowa siatka zostaje w slowniku, zeby drugie wejscie do lobby nie robilo kolejnej
                 if (keep.Count == id.Length) return; var m = Object.Instantiate(src); m.name = src.name; m.triangles = keep.ToArray(); Props.mesh[src.name] = f.sharedMesh = m; var c = t.GetComponent<MeshCollider>(); if (c) c.sharedMesh = m; return;
+            }
+        }
+
+        /// Filary w pustych salach (slup, stopa, glowica i zastrzaly) sa sklejone z podloga i scianami, wiec wycinamy ich trojkaty razem z kolizja. Belki pod sufitem zostaja.
+        static void Posts(Transform root)
+        {
+            var halls = new HashSet<string> { N9 + "Sala_STORAGE", N9 + "Sala_GEAR", N9 + "Sala_BAR", N9 + "Sala_CASINO" };
+            foreach (Transform t in root)
+            {
+                if (!halls.Contains(t.name)) continue; var f = t.GetComponent<MeshFilter>(); var src = f.sharedMesh; var v = src.vertices; var id = src.triangles;
+                // osobne bryly: trojkaty, ktore maja wspolne wierzcholki
+                var same = new Dictionary<Vector3, int>(); var up = new int[v.Length]; for (int i = 0; i < v.Length; i++) { int k; if (!same.TryGetValue(v[i], out k)) same[v[i]] = k = i; up[i] = k; }
+                System.Func<int, int> top = a => { while (up[a] != a) a = up[a] = up[up[a]]; return a; }; for (int i = 0; i < id.Length; i += 3) { up[top(id[i])] = top(id[i + 1]); up[top(id[i + 1])] = top(id[i + 2]); }
+                var body = new Dictionary<int, Bounds>(); foreach (int i in id) { int k = top(i); Bounds b; if (body.TryGetValue(k, out b)) b.Encapsulate(v[i]); else b = new Bounds(v[i], Vector3.zero); body[k] = b; }
+                var posts = new List<Vector3>(); foreach (var b in body.Values) if (b.size.y > 3.4f && Mathf.Max(b.size.x, b.size.z) < .8f) posts.Add(b.center);
+                var cut = new HashSet<int>(); foreach (var x in body)
+                {
+                    var b = x.Value; if (Mathf.Max(b.size.x, b.size.z) > 1.1f || !(b.size.y > 3.4f || b.min.y > 2.7f || b.min.y < .05f && b.size.y > .2f)) continue;
+                    foreach (var p in posts) if (new Vector2(p.x - b.center.x, p.z - b.center.z).sqrMagnitude < .49f) { cut.Add(x.Key); break; }
+                }
+                if (cut.Count == 0) continue; var keep = new List<int>(id.Length); for (int i = 0; i < id.Length; i += 3) if (!cut.Contains(top(id[i]))) { keep.Add(id[i]); keep.Add(id[i + 1]); keep.Add(id[i + 2]); }
+                // jak przy sztandarach: nowa siatka zostaje w slowniku na nastepne wejscie do lobby
+                var m = Object.Instantiate(src); m.name = src.name; m.triangles = keep.ToArray(); Props.mesh[src.name] = f.sharedMesh = m; var c = t.GetComponent<MeshCollider>(); if (c) c.sharedMesh = m;
             }
         }
 
