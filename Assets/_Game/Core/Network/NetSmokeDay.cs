@@ -9,14 +9,17 @@ using UnityEngine;
 namespace MineYourBusiness.Core
 {
     // The day test of NetSmoke: two instances on one computer play working days together.
-    //     -netsmoke host|client -day [-shift <seconds>] [-port <n>] [-out <folder>]
+    //     -netsmoke host|client -day [-shift <seconds>] [-days 1] [-port <n>] [-out <folder>]
     //     -netsmoke probe -day [-port <n>] [-out <folder>]      a third instance that tries to join during the shift
     // Day 1: the host orders the train and walks in, the client is pulled in, both ride to the same cave and back.
     // Day 2: the client orders, stays on the cave platform and is left behind. Day 3: the host orders, the dead
     // client is alive again, then both die and the day ends at once. Day 4: the client quits in the tunnel and the
-    // host still arrives.
-    // Before day 1 both ride the lift and watch each other on the platform. Two pieces of ore travel through the
-    // days: one lies on the square of the lobby, one in the train.
+    // host still arrives. With -days 1 both stop after day 1, for a run with a long shift.
+    // Before day 1 both ride the lift and watch each other on the platform, with a piece of ore on it. Two pieces of
+    // ore travel through the days: one lies on the square of the lobby, one in the train. A third one stands in for
+    // the shop: the test puts it on the list of lobby fixtures before the game starts.
+    // What must not stop a day is tried on purpose: on day 2 the client reports a cave the host did not build, and
+    // on the way home of day 3 it stands still for longer than the host waits for slow machines.
     // Each side measures where it sees the other one inside the moving train, against the place that player wrote
     // into its own result file. Lines that start with "measure" carry numbers for the report.
     public sealed partial class NetSmoke
@@ -28,15 +31,20 @@ namespace MineYourBusiness.Core
         // Where the two pieces of ore of the test start: on the square, and in the aisle of the first car.
         private static readonly Vector3 OreOnSquare = new Vector3(-15f, .6f, -3f), OreInTrain = new Vector3(-.4f, 1.5f, 0f);
 
-        private bool dayRun, failQuota;
-        private int started, ended, runs;
+        // The slow machine of day 3: the host's patience in the tunnel is cut to the first number of seconds, and the
+        // client stands still for the second.
+        private const float SlowPatience = 2.5f, SlowStall = 4.5f;
+
+        private bool dayRun, failQuota, warningsOnTime;
+        private int started, ended, runs, days, otherCaves, slowLoads;
         private DayInfo lastStarted, lastEnded;
         private readonly List<PlayerDiedInfo> deaths = new List<PlayerDiedInfo>();
-        private bool sawOtherCave;
+        private readonly List<string> warnings = new List<string>();
 
         private static IDayState Day => GameServices.Day;
         private static ITrain Line => GameServices.Train;
         private static Transform TrainFloor => Platforms.Get(Platforms.Train);
+        private static DaySettings Settings => Resources.FindObjectsOfTypeAll<DaySettings>().FirstOrDefault();
         private string OtherRole => Host ? "client" : "host";
 
         private static bool Stage(TrainStage stage, bool toCave) => Line != null && Line.Stage == stage && Line.ToCave == toCave;
@@ -48,7 +56,7 @@ namespace MineYourBusiness.Core
             (Line == null ? "" : " train " + Line.Stage + (Line.ToCave ? " out" : " home")) + " riding " + Platforms.Riding;
 
         // Unity log lines the day test reads: the checksum each machine prints after building its cave, and the
-        // host's complaint about a client that built another one.
+        // host's complaints about a client that built another one or that loads too slowly.
         private void DayLog(string message)
         {
             if (message.StartsWith("CaveTest: ") && message.Contains(" suma "))
@@ -57,7 +65,8 @@ namespace MineYourBusiness.Core
                 int end = rest.IndexOf(',');
                 Write("CHECKSUM " + (Day != null ? Day.DayNumber : 0) + " " + (end > 0 ? rest.Substring(0, end) : rest));
             }
-            else if (message.Contains("built a different cave")) sawOtherCave = true;
+            else if (message.Contains("built a different cave")) otherCaves++;
+            else if (message.Contains("is still loading after")) slowLoads++;
         }
 
         // A line "KEY name value" from the other instance's result file, null while it is not there.
@@ -95,6 +104,7 @@ namespace MineYourBusiness.Core
             };
             GameEvents.PlayerDied += info => deaths.Add(info);
 
+            bool listed = AddFixture();
             var hosting = connection.HostAsync();
             yield return new WaitUntil(() => hosting.IsCompleted);
             Check(hosting.Result, "the host started on port " + port);
@@ -111,6 +121,8 @@ namespace MineYourBusiness.Core
             yield return Wait(.7f);
             Check(Line.Stage == TrainStage.Away, "an order for a sealed cave is ignored");
             CheckPlaces();
+            Check(listed, "fixture: the test put a piece of ore on the list of lobby fixtures, for the storage rack's place");
+            FindFixture();
             yield return HostLift();
             if (failed) yield break;
             yield return SpawnOre("square", OreOnSquare);
@@ -140,6 +152,12 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             Check(deaths.Count == 0, "day 1: nobody died (" + deaths.Count + ")");
             Check(Players == 2 && SelfAlive && Other() != null && Other().IsAlive, "day 1: both are back and alive");
+            if (days == 1)
+            {
+                yield return Until(() => Read("client", "END") != null, 30f, "one day was asked for: the client has finished");
+                Step("the host quits now");
+                yield break;
+            }
 
             // ---------- day 2: the client orders and is left behind ----------
             // The client may still be measuring the last metres of the ride.
@@ -156,8 +174,12 @@ namespace MineYourBusiness.Core
             yield return RideOut(2);
             if (failed) yield break;
             Check(started == 2 && lastStarted.DayNumber == 2 && lastStarted.DayInQuota == 2, "day 2: DayStarted raised for day 2/2");
+            Check(otherCaves == 0, "day 2: the host has not complained about a different cave so far");
+            Mark("wrongcave");
             yield return WorldTest("ladder");
             Check(Seat(HostSeat), "day 2: the host is back in the first car");
+            yield return Until(() => otherCaves == 1, 10f, "day 2: the host wrote down the wrong cave that the client reported on purpose");
+            Check(!(Day is DayManager told && told.Notice.Contains("CAVE DIFFERS")), "day 2: the line about it went to the client alone, not to the host's screen");
             yield return Until(() => Stage(TrainStage.Leaving, false), Day.SecondsLeft + 12f, "day 2: the shift is over, the train leaves the cave");
             if (failed) yield break;
             yield return Wait(.5f);
@@ -184,10 +206,25 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             Check(started == 3 && lastStarted.DayNumber == 3 && lastStarted.IsQuotaDay, "day 3: DayStarted raised for day 3/3, a quota day");
             yield return Wait(3f);
+            // On the way home the client plays a slow machine. The host's patience is cut for this one trip.
+            var settings = Settings;
+            float patience = settings ? settings.loadTimeoutSeconds : 0f;
+            Check(settings, "day 3: the test found the day settings");
+            if (settings) settings.loadTimeoutSeconds = SlowPatience;
+            Mark("slowload");
             float left = Day.SecondsLeft;
             foreach (var player in PlayerRegistry.All.ToArray()) player.ServerKill(DeathCause.Other);
             Step("day 3: the host killed both players with " + left.ToString("0", Plain) + " s of the shift left");
             yield return Until(() => Stage(TrainStage.Closing, false) || Stage(TrainStage.Leaving, false), 2f, "day 3: with nobody alive the day ends at once");
+            yield return Until(() => Stage(TrainStage.Loading, false), 30f, "day 3: the empty train is in the tunnel");
+            float held = Time.realtimeSinceStartup;
+            yield return Until(() => Stage(TrainStage.Arriving, false) || Stage(TrainStage.Waiting, false), 20f, "day 3: the train went on");
+            held = Time.realtimeSinceStartup - held;
+            if (settings) settings.loadTimeoutSeconds = patience;
+            Step("measure day 3: the host held the train for " + held.ToString("0.0", Plain) + " s while the client stood still (patience " +
+                 SlowPatience.ToString("0.0", Plain) + " s for this trip, " + patience.ToString("0", Plain) + " s otherwise)");
+            Check(slowLoads == 1 && held > SlowPatience - .5f && held < SlowPatience + 1.5f,
+                "day 3: the host waited its patience for the slow machine, wrote it down once (" + slowLoads + ") and went on");
             yield return Until(() => Stage(TrainStage.Waiting, false), 60f, "day 3: the empty train is home");
             if (failed) yield break;
             yield return Until(() => SelfAlive && Other() != null && Other().IsAlive, 4f, "day 3: with nobody alive at home both were revived at once");
@@ -208,7 +245,8 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             Check(started == 4 && lastStarted.DayNumber == 4 && lastStarted.DayInQuota == 1, "day 4: DayStarted raised for day 4/1");
             Check(GameServices.World.CaveReady && SelfAlive, "day 4: the host stands in the cave alone");
-            Check(!sawOtherCave, "the host never complained about a different cave");
+            Check(otherCaves == 1 && slowLoads == 1, "the host complained about a different cave and about slow loading only when the test asked for it (" +
+                                                     otherCaves + ", " + slowLoads + ")");
 
             // ---------- the quota is missed: game over and a new game ----------
             yield return Until(() => Stage(TrainStage.Waiting, false) && Day.Phase == DayPhase.Settlement, Day.SecondsLeft + 60f, "day 4: the host rode home alone");
@@ -255,6 +293,7 @@ namespace MineYourBusiness.Core
             yield return RideHome(1, true);
             if (failed) yield break;
             Check(SelfAlive, "day 1: the client is back and alive");
+            if (days == 1) yield break;
 
             // ---------- day 2: this side orders and stays behind ----------
             yield return Until(() => Marked("host", "square2"), 20f, "day 2: the host left the train");
@@ -269,6 +308,7 @@ namespace MineYourBusiness.Core
             Check(Platform(out var place), "day 2: found free floor on the cave platform beside the train");
             GameServices.LocalBody.Teleport(place, Self.eulerAngles.y);
             yield return Until(() => Platforms.Riding == Platforms.None, 3f, "day 2: the client stands on the platform, " + Text(place));
+            yield return WrongCave();
             yield return Until(() => Stage(TrainStage.Closing, false), Day.SecondsLeft + 8f, "day 2: the doors close in the cave");
             yield return Wait(1f);
             Check(Platforms.Riding == Platforms.None, "day 2: nobody pulled the client in");
@@ -288,6 +328,7 @@ namespace MineYourBusiness.Core
             yield return RideOut(3);
             if (failed) yield break;
             yield return Until(() => !SelfAlive, 20f, "day 3: the client died in the cave");
+            yield return SlowLoad();
             yield return Until(() => Stage(TrainStage.Waiting, false) && InLobby() && !GameServices.World.CaveReady, 60f, "day 3: home again");
             yield return Until(() => SelfAlive, 4f, "day 3: revived at once, because nobody was alive");
             if (failed) yield break;
@@ -301,6 +342,34 @@ namespace MineYourBusiness.Core
             yield return Until(() => Stage(TrainStage.Loading, true), 60f, "day 4: the train is in the tunnel");
             yield return Wait(.5f);
             Step("the client quits in the middle of the trip");
+        }
+
+        // The client reports a cave the host did not build, after its true report. The host has to tell this player,
+        // and only this player, and the day goes on.
+        private IEnumerator WrongCave()
+        {
+            yield return Until(() => Marked("host", "wrongcave"), 10f, "day 2: the host is ready for a wrong report");
+            if (failed) yield break;
+            var manager = Day as DayManager;
+            Line.WorldReady(1);
+            yield return Until(() => manager && manager.NoticeBad && manager.Notice.Contains("CAVE DIFFERS") && Time.unscaledTime - manager.NoticeAt < 4f, 4f,
+                "day 2: after a wrong cave reported on purpose the host's line reached this player");
+            if (manager) Step("  the line says: " + manager.Notice);
+        }
+
+        // A machine that loads slowly: when the trip home reaches the tunnel, this one stands still for longer than the
+        // host waits. The host has to go on and say so to this player, and this machine has to catch up by itself.
+        private IEnumerator SlowLoad()
+        {
+            yield return Until(() => Marked("host", "slowload") && Stage(TrainStage.Loading, false), 40f, "day 3: the train home is in the tunnel");
+            if (failed) yield break;
+            var manager = Day as DayManager;
+            System.Threading.Thread.Sleep(Mathf.RoundToInt(SlowStall * 1000f));
+            Step("day 3: this machine stood still for " + SlowStall.ToString("0.0", Plain) + " s in the tunnel");
+            yield return Until(() => manager && manager.NoticeBad && manager.Notice.StartsWith("SLOW LOADING"), 5f,
+                "day 3: the host's line about slow loading reached this player");
+            if (manager) Step("  the line says: " + manager.Notice);
+            Check(!Stage(TrainStage.Loading, false), "day 3: the train did not wait for this machine, it is " + (Line != null ? Line.Stage.ToString() : "gone"));
         }
 
         // A third instance: it must not get into a game whose crew is away.
@@ -328,7 +397,7 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             Check(Platforms.Riding == Platforms.Train && SelfAlive, "day " + day + ": this player rides it");
             SaySeat(day + "out");
-            if (day == 1) StartCoroutine(Cargo("leaving", 2));
+            if (day == 1) StartCoroutine(Cargo("leaving", 3));
             yield return WatchSeat(TrainStage.Leaving, day + "out", "day " + day + " out of the lobby");
             float loading = Time.realtimeSinceStartup;
             yield return Until(() => Stage(TrainStage.Arriving, true) || Stage(TrainStage.Waiting, true), 90f, "day " + day + ": every machine built the cave");
@@ -348,12 +417,13 @@ namespace MineYourBusiness.Core
             Check(mine != null && mine == theirs, "day " + day + ": both machines built the same cave, checksum " + mine + " and " + theirs);
             if (day != 1) yield break;
             yield return Wait(1.5f);
-            yield return Cargo("cave", 1);
+            yield return Cargo("cave", 2);
             CheckSpots();
         }
 
         private IEnumerator InCave(int day)
         {
+            StartCoroutine(Warnings());
             CheckPanel("SHIFT ");
             if (!Host && day == 1) yield return Fall();
             var other = Other();
@@ -361,16 +431,41 @@ namespace MineYourBusiness.Core
             Check(apart >= 0f && apart < 40f, "day " + day + ": both stand at the same train stop, " + apart.ToString("0.0", Plain) + " m apart");
             yield return Frames(6f, "day " + day + " in the cave");
             yield return Shoot(mode + "_day" + day + "_cave");
-            float seen = -1f;
+            while (Stage(TrainStage.Waiting, true)) yield return null;
+            var due = WarningsDue();
+            Check(due.Count > 0 && warnings.Count == due.Count && warningsOnTime, "day " + day + ": " + due.Count +
+                " warning(s) due before departure for this shift, each came at its time: " + string.Join(", ", warnings));
+        }
+
+        // The warnings the settings promise for a shift of this length, longest first.
+        private static List<float> WarningsDue()
+        {
+            var settings = Settings;
+            return settings && Day is DayManager manager ? settings.warningSeconds.Where(s => s < manager.ShiftSeconds).ToList() : new List<float>();
+        }
+
+        // Collects the departure warnings of one shift: what each said and how much of the shift was left then.
+        private IEnumerator Warnings()
+        {
+            warnings.Clear();
+            warningsOnTime = true;
             var manager = Day as DayManager;
+            var due = WarningsDue();
+            float stamp = manager ? manager.NoticeAt : 0f;
             while (Stage(TrainStage.Waiting, true))
             {
-                if (seen < 0f && manager && manager.Notice.StartsWith("TRAIN LEAVES IN") && Time.unscaledTime - manager.NoticeAt < 1f)
-                    seen = Day.SecondsLeft;
+                if (manager && manager.NoticeAt != stamp)
+                {
+                    stamp = manager.NoticeAt;
+                    if (manager.Notice.StartsWith("TRAIN LEAVES IN"))
+                    {
+                        float left = Day.SecondsLeft;
+                        if (warnings.Count >= due.Count || Mathf.Abs(left - due[warnings.Count]) > 1.5f) warningsOnTime = false;
+                        warnings.Add("\"" + manager.Notice + "\" with " + left.ToString("0.0", Plain) + " s left");
+                    }
+                }
                 yield return null;
             }
-            Check(seen >= 0f, "day " + day + ": the warning before departure was shown" +
-                              (seen >= 0f ? " with " + seen.ToString("0.0", Plain) + " s left: " + manager.Notice : ""));
         }
 
         // From closing doors in the cave to open doors in the lobby.
@@ -403,7 +498,15 @@ namespace MineYourBusiness.Core
             var world = GameServices.World;
             Check(Mathf.Abs(world.LiftLevel) < .01f && Mathf.Abs(lift.Goal) < .01f, "lift: the platform waits at the square");
             Check(Deck(2.2f), "lift: the host stands on the platform");
-            yield return Wait(1f);
+            // A piece of ore lies on the platform beside the host and has to come down with it.
+            var deck = Platforms.Get(Platforms.Lift);
+            bool room = Physics.Raycast(new Vector3(2.2f, 2.5f, 1.4f), Vector3.down, out var floor, 4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            Check(room && deck, "lift: there is platform floor beside the host for a piece of ore");
+            if (room) yield return SpawnOre("deck", floor.point + Vector3.up * .4f);
+            yield return Wait(1.5f);
+            var piece = Ore("deck");
+            var lay = piece && deck ? deck.InverseTransformPoint(piece.transform.position) : default;
+            if (piece) Write("OREAT deck " + Numbers(lay));
             SayDeck("down1");
             lift.Send(LiftBottom);
             yield return Until(() => world.LiftLevel < -.5f, 3f, "lift: the host's request started the ride down");
@@ -413,7 +516,22 @@ namespace MineYourBusiness.Core
             Write("LIFTDONE down1 " + Line.Now.ToString("0.000", Plain));
             yield return Wait(.5f);
             Check(Self.position.y < LiftBottom + 2f, "lift: the host rode down with it, now at height " + Self.position.y.ToString("0.0", Plain));
-            yield return Until(() => Marked("client", "liftsaw1"), 10f, "lift: the client finished watching the host's ride");
+            yield return Wait(1.5f);
+            if (piece && deck)
+            {
+                // It has to lie still before the host says where: the client compares what it sees with that.
+                var body = piece.GetComponent<Rigidbody>();
+                for (float t = 0f; t < 3f && body && body.linearVelocity.sqrMagnitude > .0004f; t += .1f) yield return Wait(.1f);
+                yield return Wait(.3f);
+                var lies = deck.InverseTransformPoint(piece.transform.position);
+                Step("measure lift: the piece of ore on the platform came down with it and lies " + (lies - lay).magnitude.ToString("0.00", Plain) +
+                     " m from where it lay before the ride, " + Text(lay) + " then and " + Text(lies) + " now on the platform");
+                Check(lies.y > -.5f && lies.y < 1.5f && new Vector2(lies.x, lies.z).magnitude < 5.5f && piece.transform.position.y < LiftBottom + 2f,
+                    "lift: the ore on the platform rode down with it and still lies on it");
+                Write("OREAT deckdown " + Numbers(lies));
+            }
+            yield return Until(() => Marked("client", "liftsaw1"), 12f, "lift: the client finished watching the host's ride");
+            if (piece) piece.Despawn();
             // Nobody is left below, so the host's rules bring the empty platform back.
             GameServices.LocalBody.Teleport(Place(0), -90f);
             yield return Until(() => Mathf.Abs(world.LiftLevel) < .01f, 30f, "lift: with nobody below, the empty platform came back up by itself");
@@ -432,6 +550,13 @@ namespace MineYourBusiness.Core
             yield return WatchDeck("down1", "lift: the host's ride down");
             if (failed) yield break;
             yield return Until(() => Mathf.Abs(world.LiftLevel - LiftBottom) < .01f, 25f, "lift: the platform is at the bottom on the client too");
+            yield return Until(() => Read("host", "OREAT deckdown") != null, 8f, "lift: the host says where the ore lies after the ride");
+            yield return Wait(.5f);
+            var piece = Ore("deck");
+            var deck = Platforms.Get(Platforms.Lift);
+            string down = Read("host", "OREAT deckdown");
+            float off = piece && deck && down != null ? (deck.InverseTransformPoint(piece.transform.position) - Parse(down)).magnitude : -1f;
+            Check(off >= 0f && off < .15f, "lift: after the ride the client sees the ore on the platform where the host has it (" + off.ToString("0.000", Plain) + " m apart)");
             Mark("liftsaw1");
             yield return Until(() => Marked("host", "liftup1"), 40f, "lift: the platform is back at the square");
             Check(Mathf.Abs(world.LiftLevel) < .05f, "lift: the client sees it at the square, level " + world.LiftLevel.ToString("0.00", Plain));
@@ -489,7 +614,11 @@ namespace MineYourBusiness.Core
             string[] part = Read(OtherRole, "SEAT lift" + ride).Split(' ');
             var truth = new Vector3(float.Parse(part[0], Plain), float.Parse(part[1], Plain), float.Parse(part[2], Plain));
             var rider = other.Body.GetComponent<PlatformRider>();
-            float worst = 0f, raw = 0f, sunk = 0f, stopped = -1f;
+            // On the host's ride a piece of ore lies on the platform. Nothing holds it there but the host's physics.
+            var piece = ride == "down1" ? Ore("deck") : null;
+            string lay = piece ? Read("host", "OREAT deck") : null;
+            var pieceTruth = lay != null ? Parse(lay) : default;
+            float worst = 0f, raw = 0f, sunk = 0f, stopped = -1f, pieceOff = 0f;
             double arrived = 0d;
             int frames = 0;
             var end = new WaitForEndOfFrame();
@@ -506,8 +635,12 @@ namespace MineYourBusiness.Core
                 worst = Mathf.Max(worst, (seen - truth).magnitude);
                 sunk = Mathf.Max(sunk, truth.y - seen.y);
                 if (rider) raw = Mathf.Max(raw, rider.Drift);
+                if (piece && lay != null && stopped < 0f) pieceOff = Mathf.Max(pieceOff, (deck.InverseTransformPoint(piece.transform.position) - pieceTruth).magnitude);
                 frames++;
             }
+            if (ride == "down1")
+                Step(lay != null ? "measure " + label + ": the piece of ore on the platform is drawn up to " + pieceOff.ToString("0.00", Plain) +
+                                   " m from where it lay, while the platform moves" : "measure " + label + ": no piece of ore on the platform to watch");
             Step("measure " + label + ": the rider is drawn at most " + worst.ToString("0.000", Plain) + " m from its place over " + frames +
                  " frames, at most " + sunk.ToString("0.000", Plain) + " m into the floor, NetworkTransform alone was up to " +
                  raw.ToString("0.00", Plain) + " m off");
@@ -527,13 +660,49 @@ namespace MineYourBusiness.Core
 
         private static CargoKeeper Keeper => Day is DayManager manager ? manager.GetComponent<CargoKeeper>() : null;
 
-        // Host: one piece of the existing ore, from the list of network prefabs.
+        // The existing piece of ore, from the list of network prefabs.
+        private static GameObject OrePrefab()
+        {
+            GameObject prefab = null;
+            foreach (var entry in NetworkManager.Singleton.NetworkConfig.Prefabs.Prefabs)
+                if (entry.Prefab && entry.Prefab.name == "OreItem" && entry.Prefab.GetComponent<ICargo>() != null) prefab = entry.Prefab;
+            return prefab;
+        }
+
+        // Host, before the game starts: what the shop will do on the DayManager prefab, done in memory. One piece of
+        // ore goes on the list of lobby fixtures, for the storage rack's place.
+        private static bool AddFixture()
+        {
+            var list = Resources.FindObjectsOfTypeAll<LobbyFixtures>().FirstOrDefault();
+            var prefab = OrePrefab();
+            var field = typeof(LobbyFixtures).GetField("fixtures", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (!list || !prefab || field == null) return false;
+            field.SetValue(list, new[] { new LobbyFixtures.Fixture { prefab = prefab.GetComponent<NetworkObject>(), place = LobbyPlaces.StorageRack } });
+            return true;
+        }
+
+        // Host, in the lobby before any other ore exists: the thing LobbyFixtures stood there when the game started.
+        private void FindFixture()
+        {
+            GameServices.World.GetLobbyPlace(LobbyPlaces.StorageRack, out var place, out _);
+            NetworkObject found = null;
+            int count = 0;
+            foreach (var thing in NetworkManager.Singleton.SpawnManager.SpawnedObjectsList)
+                if (thing.GetComponent<ICargo>() != null)
+                {
+                    found = thing;
+                    count++;
+                }
+            Check(count == 1 && Flat(found.transform.position, place) < 1.5f && found.transform.position.y > place.y - .5f,
+                "fixture: the host stood the listed thing at the storage rack's place " + Text(place) + ": " + count + " thing(s)" +
+                (found ? ", at " + Text(found.transform.position) : ""));
+            if (found) Write("ORE fixture " + found.NetworkObjectId);
+        }
+
+        // Host: one more piece of that ore.
         private IEnumerator SpawnOre(string label, Vector3 at)
         {
-            var manager = NetworkManager.Singleton;
-            GameObject prefab = null;
-            foreach (var entry in manager.NetworkConfig.Prefabs.Prefabs)
-                if (entry.Prefab && entry.Prefab.name == "OreItem" && entry.Prefab.GetComponent<ICargo>() != null) prefab = entry.Prefab;
+            var prefab = OrePrefab();
             Check(prefab, "ore: the OreItem prefab is on the network prefab list");
             if (!prefab) yield break;
             var ore = Instantiate(prefab, at, Quaternion.identity).GetComponent<NetworkObject>();
@@ -551,27 +720,36 @@ namespace MineYourBusiness.Core
 
         private static bool Shown(NetworkObject thing) => thing && thing.GetComponentsInChildren<Renderer>().Any(r => r.enabled);
 
-        // The two pieces of ore at four moments of day 1. stowed = how many of them the keeper must hold just then.
+        // The pieces of ore at four moments of day 1: the one on the square, the one in the train and the one that
+        // came from the list of lobby fixtures. stowed = how many of them the keeper must hold just then.
         private IEnumerator Cargo(string when, int stowed)
         {
             var keeper = Keeper;
             var world = GameServices.World;
             var train = TrainFloor;
-            NetworkObject square = null, inTrain = null;
-            for (float t = 0f; t < 4f && (!square || when != "lobby" && !inTrain); t += .2f)
+            NetworkObject square = null, inTrain = null, fixture = null;
+            for (float t = 0f; t < 4f && (!square || !fixture || when != "lobby" && !inTrain); t += .2f)
             {
                 square = Ore("square");
                 inTrain = Ore("train");
-                if (!square || when != "lobby" && !inTrain) yield return Wait(.2f);
+                fixture = Ore("fixture");
+                if (!square || !fixture || when != "lobby" && !inTrain) yield return Wait(.2f);
             }
-            Check(keeper && square && (when == "lobby" || inTrain), "ore " + when + ": this machine knows the ore of the test");
-            if (!keeper || !square || when != "lobby" && !inTrain) yield break;
+            Check(keeper && square && fixture && (when == "lobby" || inTrain), "ore " + when + ": this machine knows the ore of the test");
+            if (!keeper || !square || !fixture || when != "lobby" && !inTrain) yield break;
             switch (when)
             {
                 case "lobby":
                     Check(Shown(square) && Flat(square.transform.position, OreOnSquare) < 1.5f && square.transform.position.y < .6f,
                         "ore lobby: a piece lies on the square, " + Text(square.transform.position));
-                    if (Host) Write("OREAT square " + Numbers(square.transform.position));
+                    world.GetLobbyPlace(LobbyPlaces.StorageRack, out var rack, out _);
+                    Check(Shown(fixture) && Flat(fixture.transform.position, rack) < 1.5f, "fixture lobby: the thing from the list of lobby fixtures is to be seen at the storage rack's place, " +
+                        Text(fixture.transform.position));
+                    if (Host)
+                    {
+                        Write("OREAT square " + Numbers(square.transform.position));
+                        Write("OREAT fixture " + Numbers(fixture.transform.position));
+                    }
                     break;
                 case "leaving":
                 {
@@ -589,11 +767,11 @@ namespace MineYourBusiness.Core
                     Check(moved < .05f && Shown(inTrain) && world.InTrain(inTrain.transform.position), "ore leaving: the piece in the train rides along, at " +
                         Text(first) + " in the car");
                     Check(keeper.Stowed == stowed, "ore leaving: the keeper holds " + keeper.Stowed + " things (expected " + stowed + ")");
-                    Check(Shown(square), "ore leaving: the piece on the square is still to be seen from the lobby");
+                    Check(Shown(square) && Shown(fixture), "ore leaving: the piece on the square and the lobby fixture are still to be seen from the lobby");
                     break;
                 }
                 case "cave":
-                    Check(!Shown(square) && keeper.Hidden == 1, "ore cave: the piece left on the square is hidden in the cave (hidden here " + keeper.Hidden + ")");
+                    Check(!Shown(square) && !Shown(fixture) && keeper.Hidden == stowed, "ore cave: the piece left on the square and the lobby fixture are hidden in the cave (hidden here " + keeper.Hidden + ")");
                     Check(Shown(inTrain) && world.InTrain(inTrain.transform.position), "ore cave: the other piece lies in the train at the cave stop, " +
                         Text(train.InverseTransformPoint(inTrain.transform.position)) + " in the car");
                     Check(keeper.Stowed == stowed, "ore cave: the keeper holds " + keeper.Stowed + " thing(s) (expected " + stowed + ")");
@@ -606,6 +784,10 @@ namespace MineYourBusiness.Core
                         Text(square.transform.position) + ", " + off.ToString("0.000", Plain) + " m from its place before the trip");
                     Check(Shown(inTrain) && world.InTrain(inTrain.transform.position), "ore home: the other piece came home in the train, " +
                         Text(train.InverseTransformPoint(inTrain.transform.position)) + " in the car");
+                    string stood = Read("host", "OREAT fixture");
+                    float gap = stood != null ? Vector3.Distance(fixture.transform.position, Parse(stood)) : -1f;
+                    Check(Shown(fixture) && gap >= 0f && gap < .05f, "fixture home: the lobby fixture stands in the lobby again, " +
+                        gap.ToString("0.000", Plain) + " m from its place before the trip");
                     Check(keeper.Stowed == stowed && keeper.Hidden == 0, "ore home: the keeper holds nothing any more (holds " + keeper.Stowed +
                                                                         ", hidden here " + keeper.Hidden + ")");
                     break;

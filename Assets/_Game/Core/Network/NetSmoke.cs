@@ -34,10 +34,13 @@ namespace MineYourBusiness.Core
     //         It runs until the window is closed.
     //     -netsmoke world -selftest <name> [-out <folder>]
     //         One instance hosts alone and lets the world run one of its own self-tests: places, screens or lift.
-    //     -netsmoke host|client -day [-shift <seconds>]   and   -netsmoke probe -day
+    //     -netsmoke host|client -day [-shift <seconds>] [-days 1]   and   -netsmoke probe -day
     //         Whole working days with the train: see NetSmokeDay.cs.
     //     -netsmoke host|client -day -film <folder> [-shots <folder>] [-shift <seconds>]
     //         One working day played for the camera, cut down to a short film: see NetSmokeDayFilm.cs.
+    //     -runtimeprefab   with any of the runs above
+    //         Takes Core's own network prefab off the list this build was made with and lets ConnectionManager
+    //         register it again, the way it does on a machine whose list was made before that prefab existed.
     // Each run writes <folder>/<role>.txt. The last line is "END errors <n>".
     public sealed partial class NetSmoke : MonoBehaviour
     {
@@ -66,7 +69,7 @@ namespace MineYourBusiness.Core
         private static readonly DateTime Epoch = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
         private string mode = "host";
-        private bool failed, walking, recording, menuShow;
+        private bool failed, walking, recording, menuShow, runtimePrefab;
         private ushort port = 7791;
         private string folder, path, film, shots, places, selfTest, caption = "";
         private int errors;
@@ -100,6 +103,8 @@ namespace MineYourBusiness.Core
             smoke.film = Arg(args, "-film");
             smoke.menuShow = Array.IndexOf(args, "-menu") >= 0;
             smoke.dayRun = Array.IndexOf(args, "-day") >= 0;
+            smoke.runtimePrefab = Array.IndexOf(args, "-runtimeprefab") >= 0;
+            if (int.TryParse(Arg(args, "-days"), out int days)) smoke.days = days;
             smoke.shots = Arg(args, "-shots");
             smoke.places = Arg(args, "-places");
             smoke.selfTest = Arg(args, "-selftest");
@@ -126,6 +131,7 @@ namespace MineYourBusiness.Core
                 connection.Port = port;
                 connection.ListenAddress = Address;
                 StartCoroutine(Ticker());
+                if (runtimePrefab) yield return RuntimePrefab();
                 if (mode == "manual")
                 {
                     menu = FindFirstObjectByType<ConnectMenu>();
@@ -163,6 +169,37 @@ namespace MineYourBusiness.Core
             Write("END errors " + errors);
             yield return null;
             Application.Quit(errors == 0 ? 0 : 1);
+        }
+
+        // The list of network prefabs is an asset that Unity fills in by itself, and a machine may hold an older one.
+        // This takes the day manager off the list in memory and asks ConnectionManager to register it, as it does
+        // at start when it does not find it there. Both instances of a run have to do the same.
+        private IEnumerator RuntimePrefab()
+        {
+            // ConnectionManager has had its Start by then.
+            yield return null;
+            var prefabs = Unity.Netcode.NetworkManager.Singleton.NetworkConfig.Prefabs;
+            GameObject core = null;
+            foreach (var list in prefabs.NetworkPrefabsLists)
+                foreach (var entry in list.PrefabList)
+                    if (entry.Prefab && entry.Prefab.GetComponent<DayManager>()) core = entry.Prefab;
+            if (!core)
+            {
+                Step("prefabs: the list of this build does not hold the day manager, it is registered at run time already");
+                yield break;
+            }
+            // Off the manager's own list first, which also forgets the prefab's id. Then off the asset in memory, or
+            // the next start would take it from there again.
+            prefabs.Remove(core);
+            foreach (var list in prefabs.NetworkPrefabsLists)
+                foreach (var entry in list.PrefabList.ToArray())
+                    if (entry.Prefab == core) list.Remove(entry);
+            Check(!prefabs.Contains(core), "prefabs: the day manager is off the list of network prefabs");
+            var register = typeof(ConnectionManager).GetMethod("Register", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Check(register != null, "prefabs: ConnectionManager can register a prefab");
+            if (register == null) yield break;
+            register.Invoke(connection, new object[] { core.GetComponent<Unity.Netcode.NetworkObject>() });
+            Check(prefabs.Contains(core), "prefabs: ConnectionManager registered the day manager at run time");
         }
 
         private void OnDestroy()
