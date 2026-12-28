@@ -16,9 +16,9 @@ namespace MineYourBusiness.Player
         private const float LookEvery = .1f, CountEvery = 1.5f, PushEvery = .15f;
         [SerializeField] private LooseItem prefab;
         [SerializeField] private int pickaxes = 4;
-        // From the middle of the storage rack: beside it, on the open floor.
-        [SerializeField] private Vector3 pickaxePlace = new(2.55f, .12f, -.55f);
-        [SerializeField] private float pickaxeStep = .34f;
+        // In a row on the lift platform, at the side the crew comes from. The middle of the platform is the middle of the lobby.
+        [SerializeField] private Vector3 pickaxePlace = new(-3.6f, .12f, 1.2f);
+        [SerializeField] private float pickaxeYaw = 90f, pickaxeStep = .8f;
 
         private static LooseKeeper current;
         private static Game world;
@@ -100,17 +100,18 @@ namespace MineYourBusiness.Player
             int count = 0;
             foreach (var thing in NetworkManager.SpawnManager.SpawnedObjectsList)
                 if (thing.TryGetComponent<LooseItem>(out var item) && item.IsPickaxe) count++;
-            if (count >= pickaxes || !GameServices.World.GetLobbyPlace(LobbyPlaces.StorageRack, out var place, out float yaw)) return;
-            var turn = Quaternion.Euler(0f, yaw, 0f);
+            // Never into the shaft: the platform has to stand upstairs.
+            if (count >= pickaxes || Mathf.Abs(GameServices.World.LiftLevel) > .02f || GameServices.Lift is { } lift && Mathf.Abs(lift.Goal) > .02f) return;
+            var turn = Quaternion.Euler(0f, pickaxeYaw, 0f);
             for (int i = 0; i < pickaxes && count < pickaxes; i++)
             {
-                var at = place + turn * (pickaxePlace + Vector3.right * (pickaxeStep * i));
+                var at = pickaxePlace + turn * Vector3.right * (pickaxeStep * i);
                 bool taken = false;
                 foreach (var thing in NetworkManager.SpawnManager.SpawnedObjectsList)
                     if (thing.TryGetComponent<LooseItem>(out var item) && item.IsPickaxe && !item.IsCarried &&
                         Vector3.ProjectOnPlane(thing.transform.position - at, Vector3.up).magnitude < pickaxeStep * .6f) taken = true;
                 if (taken) continue;
-                // Flat on the floor, the handle towards the room.
+                // Flat on the floor, the handle towards the square.
                 ServerSpawnPickaxe(at, turn * Quaternion.Euler(0f, 0f, 90f) * Quaternion.Euler(90f, 0f, 0f));
                 count++;
             }

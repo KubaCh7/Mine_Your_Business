@@ -19,8 +19,19 @@ namespace MineYourBusiness.Player
 
     internal static class HandItems
     {
-        // Where an open palm lies on a carried thing, seen from its middle: outside, below and a little behind.
-        internal static Vector3 PalmSide(int hand) => new Vector3(hand == 0 ? .45f : -.45f, -.72f, -.52f).normalized;
+        // Where the palm lies on a wider thing, seen from its middle: outside, a little below and behind.
+        internal static Vector3 PalmSide(int hand) => new Vector3(hand == 0 ? .88f : -.88f, -.42f, -.20f).normalized;
+
+        // Mugs, bottles and lanterns stand in the fist. The hands of the miner are never quite open.
+        internal static bool InFist(IHandItem item) => Mathf.Max(item.Size.x, item.Size.z) < .17f;
+
+        // How far under the middle of such a thing the fist is, so that most of it stays in sight above the fingers.
+        internal static float FistDrop(float height) => Mathf.Max(height * .3f, .085f - height * .5f);
+
+        // Too heavy or too big for one hand. It takes both when the left one is free.
+        internal const float BothKg = 12f, BothSize = .6f;
+        internal static bool Big(IHandItem item) => item is LooseItem { IsPickaxe: false } thing &&
+            (thing.Kg >= BothKg || Mathf.Max(thing.Size.x, thing.Size.y, thing.Size.z) > BothSize);
 
         // Metres from the middle of a thing, turned like this, to its surface. A thing counts as an egg in its box.
         internal static float Surface(IHandItem item, Quaternion turn, Vector3 direction)

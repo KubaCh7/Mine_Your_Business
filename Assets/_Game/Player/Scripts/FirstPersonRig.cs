@@ -247,7 +247,10 @@ namespace MineYourBusiness.Player
             }
             else if (carrying)
             {
-                Hold(0, held, right.hand, bob + Vector3.down * (.34f * (1f - rise)), ref rightElbow, out rightCenter, out float scale);
+                var offset = bob + Vector3.down * (.34f * (1f - rise));
+                float scale;
+                if (carry.BothHands) HoldBoth(held, offset, ref rightElbow, ref leftElbow, out rightCenter, out scale);
+                else Hold(0, held, right.hand, offset, ref rightElbow, out rightCenter, out scale);
                 // The host lets go of the thing where the player sees it. It checks these limits as well.
                 var grip = rightCenter / scale;
                 carry.ViewGrip = new Vector3(Mathf.Clamp(grip.x, -.78f, .78f), Mathf.Clamp(grip.y, -1.05f, .18f), Mathf.Clamp(grip.z, .52f, 1.48f));
@@ -275,7 +278,7 @@ namespace MineYourBusiness.Player
             {
                 rightFrom = right.hand.localPosition;
                 rightGrip = right.hand.localRotation;
-                twoHanded = carrying && carry.Heavy;
+                twoHanded = carrying && (carry.Heavy || carry.BothHands);
             }
             else if (toolOut && drawn >= 1f && settle >= 1f)
             {
@@ -283,7 +286,7 @@ namespace MineYourBusiness.Player
                 rightGrip = right.hand.localRotation;
             }
 
-            LeftArm(dt, bob, carrying && carry.Heavy, ref leftElbow);
+            LeftArm(dt, bob, carrying && (carry.Heavy || carry.BothHands), ref leftElbow);
             if (carrying && carry.Lure && carry.Lure.Recalling && carry.Left == null)
             {
                 float gesture = carry.Lure.SnapGesture, flick = carry.Lure.Flick;
@@ -350,7 +353,8 @@ namespace MineYourBusiness.Player
             AlignSleeve(right, new Vector3(.6f, -.39f, .12f));
         }
 
-        // One thing in one hand: the arm stretched forward, a little to the side, the palm under and behind the thing.
+        // One thing in one hand: the arm stretched forward, a little to the side. A slim thing stands in the fist, a wider
+        // one has the palm at its side.
         // center is the middle of the thing and scale how big it is drawn, so it covers what the real one would.
         private void Hold(int hand, IHandItem item, Transform pivot, Vector3 offset, ref Vector3 elbow, out Vector3 center, out float scale)
         {
@@ -371,6 +375,18 @@ namespace MineYourBusiness.Player
             }
             var size = item.Size;
             float biggest = Mathf.Max(size.x, size.y, size.z, .02f);
+            if (HandItems.InFist(item))
+            {
+                // A mug is small next to the glove, so it is drawn a little bigger.
+                scale = Mathf.Clamp(.2f / biggest, .70f, 1.3f);
+                var stands = Quaternion.Euler(8f, -20f * sign, -6f * sign);
+                var fist = new Vector3(.205f * sign, -.185f, .60f) + offset;
+                center = fist + stands * Vector3.up * HandItems.FistDrop(size.y * scale);
+                Place(item, center, stands, scale);
+                pivot.localRotation = MinerReach.Fist(fist - elbow, stands * Vector3.down);
+                pivot.localPosition = fist - pivot.localRotation * MinerArms.Grip;
+                return;
+            }
             scale = .70f * Mathf.Min(1f, .62f / biggest);
             var half = size * (.5f * scale);
             float wide = Mathf.Max(half.x, half.z);
@@ -383,6 +399,28 @@ namespace MineYourBusiness.Player
             var touch = center + side * (HandItems.Surface(item, rotation, side) * scale);
             pivot.localRotation = MinerReach.Flat(touch - elbow, side);
             pivot.localPosition = touch - pivot.localRotation * MinerArms.Grip;
+        }
+
+        // A big thing low in front of the body, a hand on each side. It stays under the middle of the view.
+        private void HoldBoth(IHandItem item, Vector3 offset, ref Vector3 rightElbow, ref Vector3 leftElbow, out Vector3 center, out float scale)
+        {
+            var size = item.Size;
+            scale = .70f * Mathf.Min(1f, .62f / Mathf.Max(size.x, size.y, size.z, .02f));
+            var half = size * (.5f * scale);
+            center = new Vector3(0f, -.20f - half.y, .56f + half.z) + offset;
+            var turn = Quaternion.Euler(6f, 0f, 0f);
+            Place(item, center, turn, scale);
+            for (int hand = 0; hand < 2; hand++)
+            {
+                var side = hand == 0 ? Vector3.right : Vector3.left;
+                var pivot = hand == 0 ? right.hand : left.hand;
+                var elbow = side * (half.x + .24f) + new Vector3(0f, -.48f, .10f) + offset * .5f;
+                var touch = center + turn * (side * (half.x - .005f) + new Vector3(0f, half.y * .35f, -half.z * .3f));
+                pivot.localRotation = MinerReach.Flat(touch - elbow, side);
+                pivot.localPosition = touch - pivot.localRotation * MinerArms.Grip;
+                if (hand == 0) rightElbow = elbow;
+                else leftElbow = elbow;
+            }
         }
 
         private void Place(IHandItem item, Vector3 center, Quaternion turn, float scale)
@@ -462,7 +500,13 @@ namespace MineYourBusiness.Player
                     LetGo(1f - leftUp, carry && carry.ThrewLeft, left.hand, leftFrom, leftGrip, -1f, ref elbow);
                 }
             }
-            else leftUp = 0f;
+            else
+            {
+                // It has the other side of a big thing. Afterwards it sinks from there.
+                leftUp = 1f;
+                leftFrom = left.hand.localPosition;
+                leftGrip = left.hand.localRotation;
+            }
             LeftDown = item == null && !busy && leftUp <= 0f;
             lastLeft = item;
         }

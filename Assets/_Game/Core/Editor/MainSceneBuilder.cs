@@ -203,8 +203,8 @@ namespace MineYourBusiness.Core.EditorTools
             if (!model) throw new InvalidOperationException("Missing " + PickaxeModel);
             var from = model.GetComponentInChildren<MeshFilter>();
             var color = AssetDatabase.LoadAssetAtPath<Texture2D>(PickaxeColor);
-            var wood = PickaxeMaterial("PickaxeWood", color, 0f, .30f);
-            var steel = PickaxeMaterial("PickaxeSteel", color, .75f, .58f);
+            var wood = PickaxeMaterial("PickaxeWood", color, 0f, .15f);
+            var steel = PickaxeMaterial("PickaxeSteel", color, .15f, .40f);
             var names = from.GetComponent<MeshRenderer>().sharedMaterials;
             var materials = Array.ConvertAll(names, m => m && m.name.Contains("Steel") ? steel : wood);
             if (Array.IndexOf(materials, steel) < 0 || Array.IndexOf(materials, wood) < 0)
@@ -227,7 +227,7 @@ namespace MineYourBusiness.Core.EditorTools
                 var middle = part.transform.TransformPoint(b.center);
                 var size = part.transform.TransformVector(b.size);
                 Debug.Log("Build Main scene: the pickaxe is " + size.ToString("0.000") + " m around " + middle.ToString("0.000") +
-                          " (expected 0.126, 0.693, 0.524 around 0.000, 0.083, 0.053).");
+                          " (expected 0.088, 0.689, 0.531 around 0.000, 0.073, 0.051).");
             }
             finally
             {

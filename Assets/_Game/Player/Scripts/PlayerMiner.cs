@@ -595,7 +595,8 @@ namespace MineYourBusiness.Player
                 var handle = tool.position;
                 // The head of the miner is wide: the pickaxe goes past it, not through it.
                 float past = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.08f, 1.45f, model.InverseTransformPoint(handle).y));
-                var palm = handle + (right * .24f - up * .03f + ahead * .05f) * past;
+                // Between two blows it leans out a little, so the head of the pickaxe is beside the face.
+                var palm = handle + (right * .24f - up * .03f + ahead * .05f) * past + right * (.10f * (1f - past) * (1f - struck));
                 var got = MinerReach.Reach(pose, 0, palm, -tool.up, true, pole, rightHold);
                 ToolOffset = Vector3.Distance(got, handle);
                 tool.position = Vector3.Lerp(handle, got, rightHold);
@@ -605,7 +606,8 @@ namespace MineYourBusiness.Player
                 var palm = rightGlove.position;
                 // The block arm points at the middle of a dragged crystal. The hand goes to its right side.
                 if (carry.Heavy) MinerReach.Reach(pose, 0, palm + right * .2f, right, false, pole, rightHold);
-                else if (carry.Occupied && !carry.HasDrink && !health.Drinking) Carry(pose, 0, carry.Right, palm, pole, rightHold);
+                else if (carry.BothHands) MinerReach.Reach(pose, 0, pickaxe.RightPalm, right, false, pole, rightHold);
+                else if (carry.Occupied && !carry.HasDrink && !health.Drinking) Carry(pose, 0, carry.Right, pickaxe.RightPalm, pole, rightHold);
                 else
                 {
                     // A glass stands in the fist and tips with the sip.
@@ -618,7 +620,7 @@ namespace MineYourBusiness.Player
             // It is needed for the big crystal, for what F has put there and for the gestures with a glass.
             // Otherwise it swings with the walk.
             var second = carry.Left;
-            float wanted = carry.Heavy || second != null ? 1f : thing ? Mathf.InverseLerp(.82f, 1.05f, leftGlove.localPosition.y) : 0f;
+            float wanted = carry.Heavy || carry.BothHands || second != null ? 1f : thing ? Mathf.InverseLerp(.82f, 1.05f, leftGlove.localPosition.y) : 0f;
             leftHold = Mathf.MoveTowards(leftHold, wanted, dt * 7f);
             if (leftHold > 0f)
             {
@@ -634,7 +636,7 @@ namespace MineYourBusiness.Player
         // then comes to where the palm really got to.
         private void Carry(MinerPose pose, int side, IHandItem item, Vector3 palm, Vector3 pole, float weight)
         {
-            bool fist = item is LooseItem { IsPickaxe: true };
+            bool fist = item is LooseItem { IsPickaxe: true } || HandItems.InFist(item);
             var visual = item.Visual;
             var axis = fist ? -visual.up : model.TransformDirection(HandItems.PalmSide(side));
             var got = MinerReach.Reach(pose, side, palm, axis, fist, pole, weight);

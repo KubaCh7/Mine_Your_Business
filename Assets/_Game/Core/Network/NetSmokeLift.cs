@@ -39,6 +39,7 @@ namespace MineYourBusiness.Core
             {
                 Step("lift: pickaxe " + pick.NetworkObjectId + " at " + Text(pick.transform.position));
                 Check(pick.transform.position.y > -.3f && pick.transform.position.y < 1.2f, "lift: the pickaxe lies on the floor");
+                Check(GameServices.World.OnLift(pick.transform.position), "lift: the pickaxe lies on the lift platform");
             }
             Check(Pickaxes.Length == 4, "lift: there are still four, " + Pickaxes.Length);
             FindRange();
@@ -66,6 +67,15 @@ namespace MineYourBusiness.Core
             Cut();
             Check(Marked("client", "liftdone"), "lift: the client is through");
             if (failed) yield break;
+
+            // A rock like those of the cave, on the square.
+            var kind = NetworkManager.Singleton.NetworkConfig.Prefabs.Prefabs.Select(p => p.Prefab).First(p => p && p.GetComponent<IOreDeposit>() != null);
+            var stone = Instantiate(kind, Floor(throwFrom + throwWay * 1.8f), Quaternion.LookRotation(-throwWay));
+            stone.GetComponent<IOreDeposit>().ServerSetup(1, 6f, 4321);
+            stone.GetComponent<NetworkObject>().Spawn();
+            Mark("rock");
+            yield return Until(() => Marked("client", "dug"), 60f, "lift: the client dug the ore out");
+            if (stone) stone.GetComponent<NetworkObject>().Despawn();
 
             // A pickaxe that dies with its miner far away comes back to the lobby.
             var lost = Hands(Other().Body).InSlot(0) as LooseItem;
@@ -124,9 +134,9 @@ namespace MineYourBusiness.Core
             yield return SeizeAny(() => pick.transform.position, "Pick up pickaxe");
             yield return Until(() => HasInHand(pick), 3f, "lift: the client holds the pickaxe");
             if (failed) { Pickaxe.SurfaceHit -= Count; yield break; }
-            Check(!carry.PickaxeOut && !Rig.RightDown && Rig.LeftDown, "lift: it is held in the stretched right hand only");
             Stand(throwFrom, throwFrom + throwWay);
             yield return Wait(.6f);
+            Check(!carry.PickaxeOut && !Rig.RightDown && Rig.LeftDown, "lift: it is held in the stretched right hand only");
             yield return SameLift("pickaxe held");
             caption = "Press 1, 2 or 3 to keep it";
             yield return Number(Key.Digit1, true);
@@ -219,6 +229,7 @@ namespace MineYourBusiness.Core
                 Check(heavy < light * .92f && heavy > light * .3f, "lift: with " + carry.LoadKg.ToString("0", Plain) + " kg it walks " + heavy.ToString("0.0", Plain) + " m instead of " + light.ToString("0.0", Plain) + " m");
                 Stand(throwFrom, throwFrom + throwWay);
                 yield return Wait(.6f);
+                Check(!Rig.LeftDown && !Rig.RightDown && carry.Left == null && !Prompt.Contains("Left hand"), "lift: something heavy takes both hands");
                 yield return SameLift("heavy thing held");
                 Buttons(false);
                 yield return Until(() => !carry.Occupied, 2f, "lift: letting go drops it");
@@ -246,6 +257,28 @@ namespace MineYourBusiness.Core
             yield return SameLift("pickaxe back");
             Pickaxe.SurfaceHit -= Count;
             Mark("liftdone");
+
+            // ---------- the picked up pickaxe digs like the old one ----------
+            yield return Until(() => Marked("host", "rock") && Spawned<IOreDeposit>().Count == 1, 10f, "lift: the client sees the rock");
+            if (failed) yield break;
+            var deposit = Spawned<IOreDeposit>().First();
+            var rock = ((Component)deposit).transform.position;
+            Stand(rock - throwWay * 1.5f, rock);
+            yield return Wait(.5f);
+            yield return Grab();
+            int swings = 0;
+            for (; swings < 25 && !deposit.Released; swings++)
+            {
+                LookAtOre(deposit);
+                yield return Click();
+                yield return Wait(.8f);
+                if (swings == 1) yield return Snap("lift_client_digs_ore");
+            }
+            Check(deposit.Released, "lift: the ore fell out after " + swings + " swings with the picked up pickaxe");
+            yield return Wait(1f);
+            Check(Spawned<ICargo>().Count > 0, "lift: the ore lies there");
+            yield return Snap("lift_client_ore_out");
+            Mark("dug");
             yield return Until(() => Marked("host", "killed"), 20f, "lift: the client died");
             Check(!carry.Occupied && !carry.HasPickaxe, "lift: nothing is left in the hands");
         }

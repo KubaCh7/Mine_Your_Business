@@ -70,7 +70,7 @@ namespace MineYourBusiness.Player
         Transform IHandItem.Visual => visual;
         string IHandItem.ShortName => Called.ToUpperInvariant();
         bool IHandItem.IsTool => IsPickaxe;
-        bool IHandItem.OneHanded => true;
+        bool IHandItem.OneHanded => !HandItems.Big(this);
         Vector3 IHandItem.Size => size;
         Vector3 IHandItem.Middle => middle;
         void IHandItem.ShowInHand(bool on)

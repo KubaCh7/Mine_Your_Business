@@ -255,10 +255,25 @@ namespace MineYourBusiness.Player
                 SetLeftArm(joint + Vector3.ClampMagnitude(reach - Vector3.right * .25f - joint, .74f));
                 return;
             }
+            if (carry.BothHands)
+            {
+                // Low and close in front of the body, a hand on each side.
+                var item = carry.Right;
+                var half = item.Size * .5f;
+                var middle = new Vector3(0f, Mathf.Min(1.05f, 1.30f - half.y) + .012f * swing, .32f + Mathf.Max(half.x, half.z));
+                item.Visual.SetPositionAndRotation(shoulder.parent.TransformPoint(middle - item.Middle), shoulder.parent.rotation);
+                item.Visual.localScale = Vector3.one;
+                var grasp = middle + new Vector3(half.x, half.y * .2f, -half.z * .4f);
+                RightPalm = shoulder.parent.TransformPoint(grasp);
+                shoulder.localRotation = Quaternion.FromToRotation(Vector3.down, grasp - shoulder.localPosition);
+                SetLeftArm(new Vector3(-grasp.x, grasp.y, grasp.z));
+                return;
+            }
             if (carry.Occupied)
             {
                 // One thing in one hand. PlayerMiner moves it into the palm of the miner everybody sees.
                 var hand = Hold(0, carry.Right, swing);
+                RightPalm = shoulder.parent.TransformPoint(hand);
                 shoulder.localRotation = Quaternion.FromToRotation(Vector3.down, hand - shoulder.localPosition);
                 if (!LeftHolds(swing)) SetLeftArm(HangingLeft(swing));
                 return;
@@ -317,18 +332,26 @@ namespace MineYourBusiness.Player
             return true;
         }
 
+        // Where the right palm belongs on a carried thing, in the world. The block arm has one length and only points there.
+        internal Vector3 RightPalm { get; private set; }
+
         // Puts a thing in front of one shoulder and returns where the palm goes, in the space of the block figure.
         private Vector3 Hold(int hand, IHandItem item, float swing)
         {
             float sign = hand == 0 ? 1f : -1f;
             var figure = shoulder.parent;
-            var turn = item is LooseItem { IsPickaxe: true } ? Quaternion.Euler(16f, -20f * sign, -12f * sign) : Quaternion.Euler(6f, -12f * sign, 0f);
+            var turn = item is LooseItem { IsPickaxe: true } ? Quaternion.Euler(16f, -20f * sign, -20f * sign) : Quaternion.Euler(6f, -12f * sign, 0f);
             var size = item.Size;
             Vector3 palm, middle;
             if (item is LooseItem { IsPickaxe: true })
             {
-                palm = new Vector3(.27f * sign, 1.06f + .012f * swing, .50f);
+                palm = new Vector3(.33f * sign, 1.04f + .012f * swing, .48f);
                 middle = palm + turn * (item.Middle + Vector3.up * .08f);
+            }
+            else if (HandItems.InFist(item))
+            {
+                palm = new Vector3(.27f * sign, 1.10f + .012f * swing, .50f);
+                middle = palm + turn * Vector3.up * HandItems.FistDrop(size.y);
             }
             else
             {

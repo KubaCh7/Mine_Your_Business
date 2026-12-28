@@ -96,6 +96,9 @@ namespace MineYourBusiness.Player
             active.Value = (byte)i;
         }
 
+        // A barrel or a crate is held from both sides, unless F has filled the left hand before.
+        internal bool BothHands => Occupied && !Heavy && Left == null && HandItems.Big(Right);
+
         // F puts what the right hand holds into the empty left one.
         internal bool CanPass => Loose && Left == null && Right.OneHanded;
 
