@@ -41,10 +41,12 @@ namespace MineYourBusiness.Player
             var forearm = palm - shoulder;
             var elbow = lower.position;
             var hand = Quaternion.identity;
-            // The hand follows the forearm and the wrist follows the hand, so a few rounds settle both.
-            for (int i = 0; i < 3; i++)
+            // The hand follows the forearm and the wrist follows the hand. Each round goes only a part of the way:
+            // whole steps can jump between two bent poses for ever.
+            var guess = forearm.normalized;
+            for (int i = 0; i < 12; i++)
             {
-                hand = fist ? Fist(forearm, axis) : Flat(forearm, axis);
+                hand = fist ? Fist(guess, axis) : Flat(guess, axis);
                 var line = palm - hand * Palm - shoulder;
                 float length = Mathf.Clamp(line.magnitude, .12f, (a + b) * .995f);
                 line.Normalize();
@@ -52,7 +54,11 @@ namespace MineYourBusiness.Player
                 float off = Mathf.Sqrt(Mathf.Max(0f, a * a - along * along));
                 elbow = shoulder + line * along + Vector3.ProjectOnPlane(pole, line).normalized * off;
                 forearm = shoulder + line * length - elbow;
+                guess = Vector3.Slerp(guess, forearm.normalized, .3f);
             }
+            // The last round moved the forearm once more. The bend of the wrist is measured against where it is now;
+            // what the hand then misses the palm by goes back to the caller, which moves the thing into the hand.
+            hand = fist ? Fist(forearm, axis) : Flat(forearm, axis);
 
             upper.rotation = Quaternion.FromToRotation(lower.position - shoulder, elbow - shoulder) * upper.rotation;
             var natural = Quaternion.FromToRotation(wrist.position - lower.position, forearm) * lower.rotation;

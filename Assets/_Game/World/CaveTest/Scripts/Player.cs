@@ -9,8 +9,11 @@ namespace CaveTest
         public float shake { get { return Options.Shake ? shook : 0; } set { shook = value; } } float shook;
         public bool fly, locked, swimming, underwater; public Game game;
         float born, vy, pitch, yaw, bob, stepD, peak; bool soft, ground = true; float crash, hit, hitAt = -9, sway, airT; Vector3 push, vel; public MinerBody body;
+        /// Nogi ciala widocznego na ekranie: w grze solo z MinerBody, w sieci podaje je PlayerMiner. Z nich pyl bierze miejsca sladow
+        public MinerWalk Legs { get { return body ? body.miner.pose.walk : netLegs; } set { netLegs = value; } } MinerWalk netLegs;
         /// Network mode: this component sits on the networked player's own object. Movement, look and camera belong to the player code; the world keeps the lamp and asks the body for the rest.
-        MineYourBusiness.Core.ILocalBody net; Transform mount; Vector3 mountAt; int layer0; float step0, slope0; public bool Net { get { return net != null; } } public bool HandsFull { get { return net != null && net.HandsFull; } }
+        MineYourBusiness.Core.ILocalBody net; Transform mount; Vector3 mountAt; int layer0; float step0, slope0; public bool Net { get { return net != null; } } /// Lezy, wstaje albo trzyma go potwor
+        public bool Fallen { get { return net != null ? net.Down : body && body.Down; } } public bool HandsFull { get { return net != null && net.HandsFull; } }
         /// Upadek z wiekszej wysokosci (w metrach) zamienia gracza w bezwladne cialo
         public const float Far = 5;
         public const float Beam = 170;

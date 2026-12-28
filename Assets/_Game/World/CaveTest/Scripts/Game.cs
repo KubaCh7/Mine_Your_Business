@@ -51,7 +51,7 @@ namespace CaveTest
         /// Gracz budzi sie w lobby. W lobby przenosimy tylko jego (zamowiony pociag jedzie dalej), z jaskini wracamy cala scena
         public void Respawn(string why = null) { if (net != null) { Faint(why); return; } if (busy) return; if (world) Hub(); else { menu = map = false; player.Teleport(home, homeYaw); player.locked = false; } Note(why ?? "You passed out. The crew dragged you back.", 5); }
         /// Pociag uderzyl gracza. v = predkosc, z jaka odlatuje cialo
-        public void Struck(Vector3 v, string why) { if (net != null) { if (!busy) Rescue(why); } else if (player.body) player.body.Struck(v, why); }
+        public void Struck(Vector3 v, string why) { if (net != null) { if (!busy && Alive) net.Struck(v, () => Rescue(why)); } else if (player.body) player.body.Struck(v, why); }
         /// Network mode: the crew puts the player back on safe ground, the lobby place or the cave platform, a little worse for wear. The world stays as it is for everybody.
         public void Rescue(string why) { if (!Alive) return; CloseScreens(); if (world) player.Teleport(world.spawn, world.spawnYaw); else player.Teleport(home, homeYaw); player.Wound(Bruise); Note(why, 5); }
         /// Network mode: a ladder. The body's movement belongs to the player code, so instead of climbing rung by rung the player is set down at the other end behind a short blink.

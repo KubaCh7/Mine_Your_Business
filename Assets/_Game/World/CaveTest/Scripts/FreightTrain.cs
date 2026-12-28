@@ -22,7 +22,7 @@ namespace CaveTest
         /// Czy gracz stoi na torach w lobby (ponizej krawedzi peronu, miedzy wlotami albo w tunelu)
         bool OnRails(Player p, out float along)
         {
-            var q = p.transform.position - Lobby.Track; along = Vector3.Dot(q, Lobby.Dir); float side = Vector3.Dot(q, Vector3.Cross(Vector3.up, Lobby.Dir)); return !game.world && !game.busy && !p.locked && !p.fly && !(p.body && p.body.Down) && Mathf.Abs(side) < 1.75f && q.y > -.9f && q.y < .5f && Mathf.Abs(along) < Lobby.Mouth + Depth;
+            var q = p.transform.position - Lobby.Track; along = Vector3.Dot(q, Lobby.Dir); float side = Vector3.Dot(q, Vector3.Cross(Vector3.up, Lobby.Dir)); return !game.world && !game.busy && !p.locked && !p.fly && !p.Fallen && Mathf.Abs(side) < 1.75f && q.y > -.9f && q.y < .5f && Mathf.Abs(along) < Lobby.Mouth + Depth;
         }
         /// Tor jest wolny, dopoki zwykly pociag nie wyjechal jeszcze z glebi tunelu
         bool Free { get { var t = game.train; return t.stage == Train.Stage.Away || t.stage == Train.Stage.Ordered; } }

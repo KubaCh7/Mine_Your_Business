@@ -18,7 +18,9 @@ namespace MineYourBusiness.Core
     public sealed partial class NetSmoke
     {
         private const ulong NoMonster = 999999;
-        private static readonly Vector3 StairFoot = new Vector3(-6.9f, .06f, 13.1f);
+        private static readonly Vector3 StairFoot = new Vector3(-29.2f, .3f, 10.75f);
+        // They go up along the wall to the landing at (-22.7, 4.24, 8.05).
+        private const float StairYaw = 112.5f;
         private bool modelRun;
         private int cue;
         private Vector3 stage;
@@ -107,9 +109,9 @@ namespace MineYourBusiness.Core
                 yield return Snap("model_13_jump_" + i);
             }
             yield return Wait(.6f);
-            // The stairs beside the shop, up to the gallery.
-            yield return Cue("stand " + Numbers(StairFoot) + " 0");
-            GameServices.LocalBody.Teleport(StairFoot + new Vector3(3.2f, 0f, 1.2f), -90f);
+            // The stairs along the wall, up to the gallery.
+            yield return Cue("stand " + Numbers(StairFoot) + " " + StairYaw.ToString(Plain));
+            GameServices.LocalBody.Teleport(StairFoot + Quaternion.Euler(0f, StairYaw, 0f) * new Vector3(3.4f, 0f, 2f), StairYaw - 90f);
             yield return Wait(.5f);
             yield return Cue("hold W");
             for (float end = Time.realtimeSinceStartup + .75f; Time.realtimeSinceStartup < end;)
@@ -190,15 +192,28 @@ namespace MineYourBusiness.Core
             yield return Shot("27_grabbed", 60f, 3f, 1.2f);
             health.ReleaseGrip(NoMonster);
             yield return Wait(1.4f);
+            // A death the monster has no part in: the body drops and lies there until the player comes back.
+            yield return Cue("stand " + Numbers(stage) + " 180");
+            Aim(60f, 3f, .8f);
+            yield return Wait(.5f);
             health.ServerKill(DeathCause.Other);
             yield return Wait(.6f);
-            Check(!Drawn(OtherMiner), "model: a dead player is not drawn");
+            Check(OtherMiner.Tumble != null && Drawn(OtherMiner), "model: the dead body falls and is seen");
             yield return Snap("model_28_dead");
+            yield return Wait(1.6f);
+            LookAt(OtherMiner.Tumble != null ? OtherMiner.Tumble.Hips : stage);
+            yield return Wait(.1f);
+            Check(OtherMiner.Tumble != null && OtherMiner.Tumble.Hips.y < stage.y + .55f, "model: the dead body lies on the floor");
+            yield return Snap("model_28b_dead_lying");
             health.ServerRevive(stage);
             yield return Wait(1.2f);
+            Check(OtherMiner.Tumble == null, "model: physics let go of the body after the player came back");
+            yield return Falls(health);
             Check(Drawn(OtherMiner), "model: the player is drawn again after it came back");
             yield return Move("29_walk_again", "W", 1.2f, 90f, .25f);
             HiddenBlocks();
+            yield return Cue("mirror 40_mirror");
+            yield return HostMirror();
             yield return Cue("own 30_own_rest 8");
             yield return Cue("own 31_own_down 75");
             yield return Cue("ownswing 32_own_swing");
@@ -252,6 +267,90 @@ namespace MineYourBusiness.Core
             yield return Cue("quit");
             yield return Wait(1f);
             Step("the host quits now");
+        }
+
+        // The client drops from high up: first a fall that only knocks it over, then one that hurts.
+        private IEnumerator Falls(PlayerHealth health)
+        {
+            float free = Physics.Raycast(stage + Vector3.up * 2f, Vector3.up, out var roof, 30f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? roof.distance : 30f;
+            Step("model: " + free.ToString("0.0", Plain) + " m of free height above the stage");
+            foreach (float height in new[] { 6.5f, 11f })
+            {
+                if (height > free - .5f) { Step("model: no room for a fall of " + height + " m here"); continue; }
+                int before = health.Health;
+                yield return Cue("stand " + Numbers(stage) + " 180");
+                Aim(70f, 3.2f, .8f);
+                yield return Wait(.5f);
+                Write("CUE " + ++cue + " fall " + height.ToString("0.0", Plain));
+                int number = cue;
+                yield return Until(() => OtherMiner.Tumbling, 8f, "model: a fall of " + height + " m throws the client over on the host's screen");
+                if (failed) yield break;
+                yield return Wait(.35f);
+                yield return Snap("model_41_fall_" + height.ToString("0", Plain) + "_a");
+                yield return Wait(.6f);
+                if (OtherMiner.Tumble != null)
+                {
+                    LookAt(OtherMiner.Tumble.Hips);
+                    float apart = Flat(OtherMiner.Tumble.Hips, Other().Body.position);
+                    Check(apart < .8f, "model: the body lies where its owner says (" + apart.ToString("0.00", Plain) + " m apart)");
+                }
+                yield return Snap("model_41_fall_" + height.ToString("0", Plain) + "_b");
+                yield return Until(() => health.Rising || !OtherMiner.Tumbling, 10f, "model: the client gets up");
+                yield return Wait(.7f);
+                yield return Snap("model_41_fall_" + height.ToString("0", Plain) + "_c");
+                yield return Until(() => Read("client", "DID") == number.ToString(Plain), 15f, "model: the client stands again");
+                yield return Wait(.6f);
+                var stood = Parse(Read("client", "STOOD"));
+                var seen = OtherMiner.Body.transform.position;
+                Check(Vector3.Distance(stood, Other().Body.position) < .12f && Flat(seen, stood) < .12f,
+                    "model: both screens show the client in the same place after the fall (" + Text(stood) + ", " + Text(seen) + ")");
+                Check(!health.Tumbling && OtherMiner.Tumble == null, "model: the fall is over on the host");
+                int lost = before - health.Health;
+                Check(height < 8f ? lost == 0 : lost > 8 && lost < 40, "model: the fall of " + height + " m cost " + lost + " health");
+                yield return Snap("model_41_fall_" + height.ToString("0", Plain) + "_d");
+            }
+        }
+
+        // The mirrors hang in the crew quarters above the square.
+        private bool AtMirror(float away, float aside)
+        {
+            var mirrors = FindFirstObjectByType<Mirrors>();
+            if (!mirrors || mirrors.all.Count == 0) return false;
+            var glass = mirrors.all[0];
+            var spot = glass.position + glass.forward * away + glass.right * aside;
+            if (!Physics.Raycast(spot, Vector3.down, out var ground, 3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
+            GameServices.LocalBody.Teleport(ground.point + Vector3.up * .06f, 0f);
+            LookAt(glass.position + glass.right * aside + Vector3.up * .1f);
+            return true;
+        }
+
+        private IEnumerator MirrorShots(string name)
+        {
+            Check(AtMirror(1.7f, 0f), "model: there is a mirror to stand at");
+            yield return Wait(.6f);
+            int before = FindFirstObjectByType<Mirrors>().drawn;
+            yield return Wait(.3f);
+            Check(FindFirstObjectByType<Mirrors>().drawn > before, "model: the mirror draws the network player");
+            yield return Snap("model_" + name);
+            var axe = Self.GetComponent<Pickaxe>();
+            foreach (float at in new[] { .24f, .42f })
+            {
+                yield return Click();
+                float end = Time.realtimeSinceStartup + 2f;
+                while (Part<float>(axe, "phase") < at && Time.realtimeSinceStartup < end) yield return null;
+                if (shots != null) ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(shots, "model_" + name + "_swing_" + at.ToString("0.00", Plain).Substring(2) + ".png"));
+                yield return Wait(1.1f);
+            }
+        }
+
+        private IEnumerator HostMirror()
+        {
+            // The client leaves the mirror first: both used the same spot and the host stood inside its head.
+            yield return Cue("stand " + Numbers(stage) + " 180");
+            yield return Grab();
+            yield return MirrorShots("40_mirror_host");
+            GameServices.LocalBody.Teleport(stage + new Vector3(-.5f, 0f, -2.4f), 0f);
+            yield return Wait(.5f);
         }
 
         // The direction with the most free space around a point, so the camera has a place to stand.
@@ -364,7 +463,7 @@ namespace MineYourBusiness.Core
             var tool = player.Find("Miner").Find("Shoulder_R").Find("Pickaxe");
             var meshes = tool.GetComponentsInChildren<MeshFilter>(true);
             var end = new WaitForEndOfFrame();
-            float near = 99f, nearAt = 0f, off = 0f, offAt = 0f, bent = 1f;
+            float near = 99f, nearAt = 0f, off = 0f, offAt = 0f, bent = 1f, bentAt = 0f;
             Write("CUE " + ++cue + " swing");
             float until = Time.realtimeSinceStartup + 1.6f;
             while (Time.realtimeSinceStartup < until)
@@ -386,11 +485,12 @@ namespace MineYourBusiness.Core
                 }
                 if (OtherMiner.ToolOffset > off) (off, offAt) = (OtherMiner.ToolOffset, phase);
                 var hand = pose.ha[0].rotation * Quaternion.Inverse(pose.arm[0, 2]) * Vector3.forward;
-                bent = Mathf.Min(bent, Vector3.Dot(hand, (pose.ha[0].position - pose.la[0].position).normalized));
+                float straight = Vector3.Dot(hand, (pose.ha[0].position - pose.la[0].position).normalized);
+                if (straight < bent) (bent, bentAt) = (straight, phase);
             }
             Step("measure model swing: the pickaxe comes to " + near.ToString("0.00", Plain) + " m of the middle of the head at phase " + nearAt.ToString("0.00", Plain) +
                  ", it is moved at most " + off.ToString("0.00", Plain) + " m into the hand at phase " + offAt.ToString("0.00", Plain) +
-                 ", the hand is bent at most " + (Mathf.Acos(Mathf.Clamp(bent, -1f, 1f)) * Mathf.Rad2Deg).ToString("0", Plain) + " degrees against the forearm");
+                 ", the hand is bent at most " + (Mathf.Acos(Mathf.Clamp(bent, -1f, 1f)) * Mathf.Rad2Deg).ToString("0", Plain) + " degrees against the forearm at phase " + bentAt.ToString("0.00", Plain));
             Check(bent > .3f, "model: the wrist is never wrung in the swing");
             Check(near > .25f, "model: the pickaxe stays out of the head");
         }
@@ -465,6 +565,24 @@ namespace MineYourBusiness.Core
                 case "seat":
                     Seat(ClientSeat);
                     yield return Wait(.3f);
+                    break;
+                case "mirror":
+                    yield return MirrorShots(part[2]);
+                    break;
+                case "fall":
+                    var self = MinerOf(Self);
+                    float high = float.Parse(part[2], Plain);
+                    body.Teleport(Self.position + Vector3.up * high, Self.eulerAngles.y);
+                    yield return Until(() => self.Tumbling, 8f, "model: the client falls and lies down");
+                    yield return Wait(.5f);
+                    yield return Snap("model_42_own_fall_" + part[2] + "_a");
+                    yield return Wait(1.2f);
+                    yield return Snap("model_42_own_fall_" + part[2] + "_b");
+                    yield return Until(() => !self.Tumbling, 12f, "model: the client stands up");
+                    yield return Wait(.8f);
+                    Check(body.Controller.enabled && body.Controller.isGrounded, "model: the client stands on the ground after the fall");
+                    Write("STOOD " + Numbers(Self.position));
+                    yield return Snap("model_42_own_fall_" + part[2] + "_c");
                     break;
                 case "hold":
                     InputSystem.QueueStateEvent(keys, new KeyboardState(part.Skip(2).Select(k => (Key)Enum.Parse(typeof(Key), k)).ToArray()));

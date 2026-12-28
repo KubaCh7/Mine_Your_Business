@@ -203,6 +203,7 @@ namespace MineYourBusiness.Player
         {
             if (!IsServer || !IsAlive || Grabbed) return;
             wrapping.Value = -1;
+            thrown.Value = default;
             grip.Value = new Grip { Kind = kind, Apex = apex, Monster = monster, Began = NetworkManager.ServerTime.Time,
                 From = transform.position, Mouth = mouth, Reach = reach, Lift = lift };
             GetComponent<PlayerCarry>().ServerReleaseCargo();
@@ -218,7 +219,9 @@ namespace MineYourBusiness.Player
         {
             if (!IsServer || !HeldBy(monster)) return;
             RemainsRpc(GripPosition + Vector3.up * 1.05f);
+            finished = true;
             ServerKill(DeathCause.Monster);
+            finished = false;
         }
 
         internal void MoveInGrip(PlayerLook look)
@@ -316,8 +319,10 @@ namespace MineYourBusiness.Player
         public override void OnNetworkSpawn()
         {
             movement = GetComponent<PlayerMovement>();
+            figure = GetComponent<PlayerMiner>();
             if (IsServer)
             {
+                thrown.Value = default;
                 ResetDrinks();
                 ResetSurvival();
                 grip.Value = default;
@@ -355,9 +360,9 @@ namespace MineYourBusiness.Player
             }
             if (IsOwner)
             {
-                GetComponent<CharacterController>().enabled = value > 0 && !Grabbed;
+                GetComponent<CharacterController>().enabled = value > 0 && !Grabbed && !Tumbling;
                 if (value == 0) GetComponent<Pickaxe>().Stow();
-                GetComponent<PlayerLook>().SetSpectating(value == 0);
+                if (value > 0) GetComponent<PlayerLook>().SetSpectating(false);
             }
             else transform.Find("Miner").gameObject.SetActive(value > 0);
         }
@@ -388,6 +393,8 @@ namespace MineYourBusiness.Player
             ResetSurvival();
             grip.Value = default;
             GetComponent<PlayerCarry>().ServerReleaseCargo();
+            if (finished) thrown.Value = default;
+            else ServerThrow(movement.ServerVelocity, ThrowKind.Death);
             DeathRpc(transform.position);
             GameEvents.RaisePlayerDied(new PlayerDiedInfo { ClientId = ClientId, Position = transform.position, Cause = cause });
         }
@@ -407,6 +414,7 @@ namespace MineYourBusiness.Player
             if (!IsServer) return;
             grip.Value = default;
             fall.Value = default;
+            thrown.Value = default;
             wrapping.Value = -1;
             movement.ResetMotion(position);
             PlaceRpc(position, rotation);
@@ -416,6 +424,7 @@ namespace MineYourBusiness.Player
         private void PlaceRpc(Vector3 position, Quaternion rotation)
         {
             var controller = GetComponent<CharacterController>();
+            if (figure) figure.Drop();
             controller.enabled = false;
             movement.ResetMotion(position);
             GetComponent<NetworkTransform>().Teleport(position, rotation, transform.localScale);
@@ -426,7 +435,7 @@ namespace MineYourBusiness.Player
         // It is away while the world has locked the input, so it does not hang over a screen of the world.
         private void ShowHealth()
         {
-            bool show = IsSpawned && IsOwner && IsAlive && !Grabbed && !Down && !Examining && !movement.InputLocked;
+            bool show = IsSpawned && IsOwner && IsAlive && !Grabbed && !Down && !Tumbling && !Examining && !movement.InputLocked;
             if (healthBox == null)
             {
                 if (!show) return;
@@ -441,6 +450,7 @@ namespace MineYourBusiness.Player
         private void LateUpdate()
         {
             ShowHealth();
+            if (IsSpawned) ShowSpectator();
             if (!IsSpawned || !IsOwner || MysteryStrength <= 0) return;
             vision ??= new MysteryVision();
             vision.Tick(activeMix.Value, MysteryAge, WhiskyActive);
@@ -460,7 +470,7 @@ namespace MineYourBusiness.Player
                 GUI.color = saved;
                 return;
             }
-            if (Down) return;
+            if (Down || Tumbling) return;
             chart ??= new TraumaView();
             chart.Draw(this);
             if (Examining) return;

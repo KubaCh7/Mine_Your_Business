@@ -42,8 +42,8 @@ namespace MineYourBusiness.Player
         internal bool Down => IsAlive && fall.Value.Start > 0;
         internal bool Injured => wounds.Value != 0;
         internal bool Wrapping => wrapping.Value >= 0;
-        internal bool Busy => Down || Grabbed || Wrapping;
-        internal bool CanSweep => IsAlive && !Down && !Grabbed && Time.time >= safeUntil;
+        internal bool Busy => Down || Grabbed || Wrapping || Tumbling;
+        internal bool CanSweep => IsAlive && !Down && !Grabbed && !Tumbling && Time.time >= safeUntil;
         internal bool FallenBy(ulong id) => Down && fall.Value.Attacker == id;
         internal float DownAge => Since(fall.Value.Start);
         internal int Taps => fall.Value.Taps;
@@ -175,7 +175,7 @@ namespace MineYourBusiness.Player
             return true;
         }
 
-        private bool BusyExceptWrap => !IsAlive || Grabbed || Down || Drinking || GetComponent<PlayerCarry>().Occupied;
+        private bool BusyExceptWrap => !IsAlive || Grabbed || Down || Tumbling || Drinking || GetComponent<PlayerCarry>().Occupied;
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void WrapRpc(Zone part)
@@ -200,6 +200,7 @@ namespace MineYourBusiness.Player
 
         private void SurvivalTick()
         {
+            if (Tumbling && ThrownAge > LongestThrow) EndThrow();
             if (Down && !Grabbed)
             {
                 if (DownAge > EscapeWindow + 2f) Stand(fall.Value.Attacker);

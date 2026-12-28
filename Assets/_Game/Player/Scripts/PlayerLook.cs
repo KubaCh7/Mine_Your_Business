@@ -62,6 +62,20 @@ namespace MineYourBusiness.Player
             }
         }
 
+        // The body falls and the camera goes with it (MinerTumble). The arms in front of it are away until it stands.
+        internal void SetTumbling(bool on)
+        {
+            remainingTurn = turn = Vector2.zero;
+            falling = false;
+            if (on)
+            {
+                if (firstPerson) firstPerson.gameObject.SetActive(false);
+                return;
+            }
+            motion?.Reset();
+            if (spectator == null && firstPerson) firstPerson.SetView(view.transform, GetComponent<CharacterController>());
+        }
+
         private Vector3 fallStart;
         private Quaternion fallRotation;
         private bool falling;

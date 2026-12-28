@@ -14,6 +14,8 @@ namespace CaveTest
         public float keep = 1;
         /// Numer granej animacji. Po zmianie ruchu rece szybciej wracaja blizej ciala
         public int gait;
+        /// Jak nisko schodza biodra w kucki, gdy nogi stoja na ziemi (metry)
+        public float sink = .24f;
         /// Nogi stawiane na ziemi. Ma je tylko cialo gracza, model w garderobie zostaje przy animacji
         public MinerWalk walk;
 
@@ -72,7 +74,7 @@ namespace CaveTest
         public void Apply(float dt)
         {
             float w = rise + tuck + fall + land + crouch; if (w > .001f) { Flail(); Jump(w); }
-            if (walk != null) walk.Apply(land * .10f + crouch * .24f, dt); Measure(); Arms(dt); if (walk == null || walk.On < 1) Legs();
+            if (walk != null) walk.Apply(land * .10f + crouch * sink, dt); Measure(); Arms(dt); if (walk == null || walk.On < 1) Legs();
         }
         void Jump(float sum)
         {

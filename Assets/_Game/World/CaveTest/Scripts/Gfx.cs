@@ -45,8 +45,11 @@ namespace CaveTest
         public static int Cap { get { return PlayerPrefs.GetInt(CapKey, 0); } set { PlayerPrefs.SetInt(CapKey, Mathf.Max(0, value)); if (me) me.Pace(); } }
         /// Licznik klatek u gory ekranu (domyslnie widoczny)
         public static bool Counter { get { return PlayerPrefs.GetInt(CounterKey, 1) == 1; } set { PlayerPrefs.SetInt(CounterKey, value ? 1 : 0); if (me && me.meter) me.meter.enabled = value; } }
+        /// Test w ukrytym oknie narzuca swoja liczbe klatek (0 = ustawienia gracza): z VSync Windows daje takiemu oknu tylko kilka klatek na sekunde
+        public static int Forced;
         void Pace()
         {
+            if (Forced > 0) { QualitySettings.vSyncCount = 0; Application.targetFrameRate = Forced; return; }
             // okno gry w edytorze nie slucha vSyncCount, wiec tam pilnujemy liczby klatek monitora
             bool sync = VSync; int hz = Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value); if (hz < 30) hz = 60;
             QualitySettings.vSyncCount = sync && !Application.isEditor ? 1 : 0; Application.targetFrameRate = sync ? Application.isEditor ? hz : -1 : Cap > 0 ? Cap : -1;

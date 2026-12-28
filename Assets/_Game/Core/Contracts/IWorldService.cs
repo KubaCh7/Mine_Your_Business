@@ -37,6 +37,9 @@ namespace MineYourBusiness.Core
         // The levels the lift platform stops at, the square (0) first. Valid before the world is built.
         IReadOnlyList<float> LiftStops { get; }
 
+        // Height of the water in the cave, far below everything when there is none. It breaks a fall.
+        float WaterLevel { get; }
+
         // Is that point on this machine's lift platform (where a rider or a thing travels along).
         bool OnLift(Vector3 position);
 

@@ -129,6 +129,8 @@ namespace MineYourBusiness.Core
             {
                 QualitySettings.vSyncCount = 0;
                 Application.targetFrameRate = fps;
+                // The game's own settings (VSync) would undo it as soon as the lobby is built.
+                CaveTest.Gfx.Forced = fps;
             }
             smoke.places = Arg(args, "-places");
             smoke.selfTest = Arg(args, "-selftest");
