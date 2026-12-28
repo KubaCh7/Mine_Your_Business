@@ -42,7 +42,8 @@ namespace MineYourBusiness.Core
     //         Two working days in a cave with a monster: see NetSmokeMonster.cs. With -film <folder> the two days
     //         are played for the camera instead.
     //     -netsmoke host|client -shop [-shift <seconds>]
-    //         Shopping for two and one trip with the goods: see NetSmokeShop.cs.
+    //         Shopping for two and one trip with the goods: see NetSmokeShop.cs. With -film <folder> the same places
+    //         are played for the camera: see NetSmokeShopFilm.cs.
     //     -runtimeprefab   with any of the runs above
     //         Takes Core's own network prefab off the list this build was made with and lets ConnectionManager
     //         register it again, the way it does on a machine whose list was made before that prefab existed.
@@ -156,6 +157,13 @@ namespace MineYourBusiness.Core
                 else if (mode == "probe") yield return ProbeScript();
                 else if (mode == "world") yield return WorldScript();
                 else if (shopRun && film == null) yield return Host ? ShopHost() : ShopClient();
+                else if (shopRun)
+                {
+                    Devices();
+                    StartFilm();
+                    yield return Host ? ShopFilmHost() : ShopFilmClient();
+                    recording = false;
+                }
                 else if (dayRun && monsterRun && film == null) yield return Host ? MonsterHost() : MonsterClient();
                 else if (dayRun && film != null)
                 {
