@@ -9,7 +9,7 @@ namespace CaveTest
     {
         class Leg { public Vector3 at, from, to, up = Vector3.up, upTo = Vector3.up, ankle; public float yaw, yawFrom, yawTo, pitch, slide, high; public bool down = true, aimed; }
         readonly MinerPose b; readonly Leg[] legs = { new Leg(), new Leg() }; Vector3 v, was, push; float w, phase, drop, level, twist, turn, fix = -1; int fixing; bool ready;
-        readonly float thigh, shin, hipUp; readonly Vector3 toes; const float Side = .125f, Ankle = .11f;
+        readonly float thigh, shin, hipUp; readonly Vector3 toes; const float Side = .125f, Ankle = .11f, Tip = .19f, Heel = -.09f;
 
         /// Ile nogi rzadza cialem (0 = sama animacja) i jak bardzo gracz idzie (0 = stoi)
         public float On { get { return w; } } public float Going { get; private set; }
@@ -17,6 +17,10 @@ namespace CaveTest
         public float Phase { get { return phase; } } public float Top { get { return Contact + Duty * .5f + .25f * Jog; } }
         /// Ostatni krok: ile ich bylo, gdzie i ktora noga. Z tego pyl robi slady
         public int Steps { get; private set; } public Vector3 Mark { get; private set; } public bool Left { get; private set; }
+        /// Miejsce w cyklu za dt sekund. Animator liczy rece przed nogami, wiec dostaje faze z wyprzedzeniem i dlonie nie spozniaja sie po zacieciu
+        public float Next(float dt) { return Going > 0 && Speed > .35f ? Mathf.Repeat(phase + dt / Cycle, 1) : phase; }
+        /// Czubek i pieta podeszwy, liczone z kosci (dla testu)
+        public Vector3 Sole(int i, bool tip) { var e = b.toe[i].position - b.ft[i].position; var r = Vector3.Cross(Vector3.up, Flat(e)).normalized; var f = Quaternion.AngleAxis(-Mathf.Atan2(.075f, .104f) * Mathf.Rad2Deg, r) * e.normalized; return b.ft[i].position + f * (tip ? Tip : Heel) - Vector3.Cross(f, r) * Ankle; }
         /// Czy ta stopa stoi teraz na ziemi (dla testu)
         public bool Planted(int i) { return legs[i].down; }
         /// O ile cialo zostaje w pionie za graczem, zeby stopnie schodow nie szarpaly biodrami i kamera
@@ -65,17 +69,17 @@ namespace CaveTest
         /// Jedna noga w marszu. late = o ile czesc cyklu ta noga jest pozniej (prawa o pol)
         void Leg_(int i, float late, float dt)
         {
-            var l = legs[i]; float duty = Duty, c = Cycle, q = Mathf.Repeat(phase - Contact - late, 1);
+            var l = legs[i]; /* do przodu: ladowanie na piecie i odbicie z palcow, do tylu odwrotnie */ float ahead = v.sqrMagnitude > .01f ? Vector3.Dot(v.normalized, Quaternion.Euler(0, twist, 0) * Vector3.forward) * .5f + .5f : 1, off = Mathf.Lerp(-16, 36, ahead), land = Mathf.Lerp(16, -12, ahead), duty = Duty, c = Cycle, q = Mathf.Repeat(phase - Contact - late, 1);
             if (q < duty)
             {
-                if (!l.down) Touch(i, true); float k = q / duty; l.pitch = Mathf.Lerp(l.pitch, k < .55f ? 0 : Mathf.Lerp(0, 48, (k - .55f) / .45f), 1 - Mathf.Exp(-dt * 30));
+                if (!l.down) Touch(i, true); float k = q / duty; l.pitch = Mathf.Lerp(l.pitch, k < .55f ? 0 : Mathf.Lerp(0, off, (k - .55f) / .45f), 1 - Mathf.Exp(-dt * 30));
                 // za daleko od ciala (nagly zwrot): stopa dojezdza zamiast rozciagac noge
                 var far = Flat(l.at - Home(i)); if (far.magnitude > .62f) l.at -= far.normalized * (far.magnitude - .62f); return;
             }
             float u = (q - duty) / (1 - duty); if (l.down) { l.down = false; l.aimed = false; l.from = l.at; l.yawFrom = l.yaw; l.slide = l.pitch; l.high = Ground(Home(i) + v * ((1 - duty) * c) + v.normalized * (Reach * .42f), b.root.position.y, out l.upTo).y; }
             // cel: tam, gdzie cialo bedzie przy ladowaniu, i jeszcze kawalek dalej. Wysokosc ziemi mierzona na starcie i drugi raz w polowie lotu
             var goal = Home(i) + v * ((1 - u) * (1 - duty) * c) + v.normalized * (Reach * .42f); if (!l.aimed && u > .55f) { l.aimed = true; l.to = Ground(goal, b.root.position.y, out l.upTo); } else if (!l.aimed) l.to.y = l.high; goal.y = l.to.y; l.to = goal; l.high = Mathf.Lerp(l.high, goal.y, 1 - Mathf.Exp(-dt * 25)); l.yawTo = twist;
-            float e = Mathf.Lerp(Ease(u), u, .35f), lift = Mathf.Lerp(.07f, .20f, Mathf.InverseLerp(.5f, 7, Speed)); var now = l.at; l.at = Vector3.Lerp(l.from, l.to, e); l.at.y = Mathf.Lerp(l.from.y, l.high, l.high > l.from.y ? Ease(u * 1.6f) : Ease(u * 1.6f - .6f)) + lift * Mathf.Sin(Mathf.PI * Mathf.Pow(u, .8f)); l.at = now + Vector3.ClampMagnitude(l.at - now, (6 + Speed * 1.5f) * dt); l.up = Vector3.Slerp(l.up, l.upTo, u); l.yaw = Mathf.LerpAngle(l.yawFrom, l.yawTo, Ease(u)); l.pitch = Mathf.Lerp(l.slide, -12, Ease(u * 1.15f));
+            float e = Mathf.Lerp(Ease(u), u, .35f), lift = Mathf.Lerp(.07f, .20f, Mathf.InverseLerp(.5f, 7, Speed)); var now = l.at; l.at = Vector3.Lerp(l.from, l.to, e); l.at.y = Mathf.Lerp(l.from.y, l.high, l.high > l.from.y ? Ease(u * 1.6f) : Ease(u * 1.6f - .6f)) + lift * Mathf.Sin(Mathf.PI * Mathf.Pow(u, .8f)); l.at = now + Vector3.ClampMagnitude(l.at - now, (6 + Speed * 1.5f) * dt); l.up = Vector3.Slerp(l.up, l.upTo, u); l.yaw = Mathf.LerpAngle(l.yawFrom, l.yawTo, Ease(u)); l.pitch = Mathf.Lerp(l.slide, land, Ease(u * 1.15f));
         }
         void Touch(int i, bool count)
         {
@@ -90,7 +94,7 @@ namespace CaveTest
                 // nastepny marsz zaczyna noga, ktora teraz nie jest dostawiana
                 if (worst < 1) return; var f = legs[fixing]; fix = 0; f.down = false; f.from = f.at; f.yawFrom = f.yaw; f.slide = f.pitch; f.to = Ground(Home(fixing), b.root.position.y, out f.upTo); f.yawTo = twist; phase = Mathf.Repeat(Contact + (fixing == 0 ? 0 : .5f) + .3f, 1);
             }
-            var g = legs[fixing]; fix += dt / .24f; float u = Mathf.Min(1, fix); g.at = Vector3.Lerp(g.from, g.to, Ease(u)); g.at.y += .07f * Mathf.Sin(Mathf.PI * u); g.yaw = Mathf.LerpAngle(g.yawFrom, g.yawTo, Ease(u)); g.up = Vector3.Slerp(g.up, g.upTo, u); g.pitch = Mathf.Lerp(g.slide, 0, u); if (u >= 1) { g.aimed = true; Touch(fixing, false); fix = -1; }
+            var g = legs[fixing]; fix += dt / .2f; float u = Mathf.Min(1, fix); g.at = Vector3.Lerp(g.from, g.to, Ease(u)); g.at.y += .07f * Mathf.Sin(Mathf.PI * u); g.yaw = Mathf.LerpAngle(g.yawFrom, g.yawTo, Ease(u)); g.up = Vector3.Slerp(g.up, g.upTo, u); g.pitch = Mathf.Lerp(g.slide, 0, u); if (u >= 1) { g.aimed = true; Touch(fixing, false); fix = -1; }
         }
 
         // ---------- poza ----------
@@ -100,8 +104,8 @@ namespace CaveTest
             if (w <= .001f || !ready) return; float m = Going, s = Speed; var up = Vector3.up; var root = b.root.position; var was0 = b.ft[0].position; var was1 = b.ft[1].position; Quaternion chest = b.spine.rotation;
             // przechyl w strone przyspieszenia i biegu, lekkie kolysanie bioder w rytmie krokow
             var lean = Vector3.ClampMagnitude(v * 1.1f + push * .35f, 9) * w; var tip = Quaternion.AngleAxis(lean.magnitude, Vector3.Cross(up, lean.sqrMagnitude > 1e-6f ? lean : b.root.forward)); float beat = Mathf.Sin((phase - Contact) * Mathf.PI * 2 + Mathf.PI * .5f) * m * w; var fwd = b.root.forward;
-            b.hips.rotation = tip * Quaternion.AngleAxis(turn * w + beat * 6, up) * Quaternion.AngleAxis(Mathf.Sin((phase - Contact) * Mathf.PI * 2) * 3 * m * w, fwd) * b.hips.rotation; b.spine.rotation = Quaternion.AngleAxis(-beat * 4, up) * Quaternion.Slerp(Quaternion.identity, tip, .8f) * chest;
-            for (int i = 0; i < 2; i++) { var l = legs[i]; float a = l.pitch * Mathf.Deg2Rad; var ahead = Quaternion.Euler(0, l.yaw, 0) * Vector3.forward; l.ankle = l.at + l.up * Ankle; /* pieta odrywa sie, palce zostaja w miejscu */ if (a > 0) l.ankle += ahead * (.104f * (1 - Mathf.Cos(a)) + .075f * Mathf.Sin(a)) + up * (.104f * Mathf.Sin(a) - .075f * (1 - Mathf.Cos(a))); }
+            b.hips.rotation = tip * Quaternion.AngleAxis(turn * w + beat * 6, up) * Quaternion.AngleAxis(Mathf.Sin((phase - Contact) * Mathf.PI * 2) * 3 * m * w, fwd) * b.hips.rotation; /* tulow skreca sie juz w animacji, mocniejszy skret bujal dlonmi na boki */ b.spine.rotation = Quaternion.AngleAxis(beat, up) * Quaternion.Slerp(Quaternion.identity, tip, .8f) * chest;
+            for (int i = 0; i < 2; i++) { var l = legs[i]; float a = l.pitch * Mathf.Deg2Rad; var ahead = Quaternion.Euler(0, l.yaw, 0) * Vector3.forward; l.ankle = l.at + l.up * Ankle; /* but jest sztywny: przetacza sie po czubku albo po piecie i nie wchodzi w ziemie */ float edge = a > 0 ? Tip : Heel; l.ankle += ahead * (edge * (1 - Mathf.Cos(a)) + Ankle * Mathf.Sin(a)) + up * (edge * Mathf.Sin(a) - Ankle * (1 - Mathf.Cos(a))); }
             // biodra: naturalna wysokosc, troche nizej w biegu i tak nisko, zeby stojaca noga siegala ziemi
             float tall = Ankle + thigh + shin + hipUp - .012f, bob = Mathf.Cos((phase - Top) * Mathf.PI * 4) * Mathf.Lerp(.008f, .022f, Jog) * m, want = level + tall - (.015f + .014f * s) * m - squat + bob, limit = want, reach = (thigh + shin) * .992f;
             var hip = b.hips.position; hip.x = Mathf.Lerp(hip.x, root.x, .5f * m * w); hip.z = Mathf.Lerp(hip.z, root.z, .5f * m * w); for (int i = 0; i < 2; i++) { var l = legs[i]; if (!l.down) continue; var j = hip + (b.th[i].position - b.hips.position); float d = Flat(l.ankle - j).sqrMagnitude; limit = Mathf.Min(limit, l.ankle.y + Mathf.Sqrt(Mathf.Max(.04f, reach * reach - d)) + (hip.y - j.y)); }

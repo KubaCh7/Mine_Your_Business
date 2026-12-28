@@ -36,7 +36,7 @@ namespace CaveTest
         public CharacterCustomizer look; public SkinnedMeshRenderer[] parts;
         readonly SortedDictionary<string, Color> tints = new SortedDictionary<string, Color>(StringComparer.Ordinal);
         readonly Dictionary<string, int> index = new Dictionary<string, int>();
-        PlayableGraph graph; AnimationMixerPlayable mixer; AnimationClipPlayable[] clips; float[] weight; List<Material> owned = new List<Material>(); int current = -1; bool once, limp; Animator puppet; Transform[] bones; Quaternion[] lay; Vector3 layHips; bool local; float wake = 1; public MinerPose pose;
+        PlayableGraph graph; AnimationMixerPlayable mixer; AnimationClipPlayable[] clips; float[] weight; List<Material> owned = new List<Material>(); int current = -1; bool once, limp, stride; Animator puppet; Transform[] bones; Quaternion[] lay; Vector3 layHips; bool local; float wake = 1; public MinerPose pose;
         static GameObject prefab;
 
         public bool BigHead { get; private set; }
@@ -105,16 +105,17 @@ namespace CaveTest
         /// Idle, Walk, Run, Mine, Carry, Cheer, Drink, Death. single = zagraj raz i wroc do Idle
         public void Play(string clip, float speed = 1, bool single = false)
         {
-            int i; if (!index.TryGetValue(clip, out i)) return; if (once && !single) return; clips[i].SetSpeed(speed); if (i == current && !single) return; current = i; once = single; clips[i].SetTime(0);
+            int i; stride = false; if (!index.TryGetValue(clip, out i)) return; if (once && !single) return; clips[i].SetSpeed(speed); if (i == current && !single) return; current = i; once = single; clips[i].SetTime(0);
         }
         void Update()
         {
             if (current < 0) return; if (once && clips[current].GetTime() >= clips[current].GetAnimationClip().length - .2f) { once = false; Play("Idle"); }
+            if (stride) clips[current].SetTime(pose.walk.Next(Time.deltaTime) * clips[current].GetAnimationClip().length);
             float sum = 0; for (int i = 0; i < weight.Length; i++) { weight[i] = Mathf.MoveTowards(weight[i], i == current ? 1 : 0, Time.deltaTime * Fade); sum += weight[i]; }
             for (int i = 0; i < weight.Length; i++) mixer.SetInputWeight(i, sum > 0 ? weight[i] / sum : 0);
         }
-        /// Rece w rytmie krokow: animacja stoi, a jej miejsce ustawia at (0-1)
-        public void Stride(string clip, float at) { Play(clip, 0); int i; if (index.TryGetValue(clip, out i)) clips[i].SetTime(at * clips[i].GetAnimationClip().length); }
+        /// Rece w rytmie krokow: animacja stoi, a jej miejsce ustawia Update wedlug nog
+        public void Stride(string clip) { Play(clip, 0); int i; stride = index.TryGetValue(clip, out i) && i == current; }
         /// Miejsce w cyklu krokow (0-1) dla chodu i biegu; false, gdy postac nie idzie
         public bool Step(out float at) { at = 0; int i; if (!limp && pose.walk != null && pose.walk.On > .5f) { at = pose.walk.Phase; return pose.walk.Speed > .35f; } if (limp || current < 0 || !(index.TryGetValue("Walk", out i) && i == current || index.TryGetValue("Run", out i) && i == current)) return false; at = Mathf.Repeat((float)(clips[i].GetTime() / clips[i].GetAnimationClip().length), 1); return true; }
         float Weight(string clip) { int i; return index.TryGetValue(clip, out i) ? weight[i] : 0; }
@@ -167,7 +168,7 @@ namespace CaveTest
             var c = player.cam.transform; Show(after >= 0 || !player.fly && !player.swimming && (c.localPosition - new Vector3(0, 1.62f, 0)).sqrMagnitude < .1f && Vector3.Dot(c.right, transform.right) > .8f); Jump(dt);
             var life = player.game.lobby ? player.game.lobby.life : null; var v = player.cc.velocity; v.y = 0; bool stuck = player.locked || player.transform.parent && !player.Grounded; float s = speed = stuck ? 0 : v.magnitude;
             var walk = miner.pose.walk; var own = stuck ? Vector3.zero : player.cc.velocity; walk.Tick(own, player.Free_ && !player.fly && !player.swimming && !player.Airborne, dt); if (walk.On > .5f) s = walk.Speed;
-            if (player.Climbing) miner.Play("Walk", .8f); else if (life && life.hand) miner.Play("Carry", s > .3f ? 1.3f : .6f); else if (walk.On > .5f && s > .35f) miner.Stride(s > 5.6f ? "Run" : "Walk", walk.Phase); else if (s > 5.6f) miner.Play("Run", s / 6); else if (s > .4f) miner.Play("Walk", Mathf.Max(.7f, s / 2.6f)); else miner.Play("Idle");
+            if (player.Climbing) miner.Play("Walk", .8f); else if (life && life.hand) miner.Play("Carry", s > .3f ? 1.3f : .6f); else if (walk.On > .5f && s > .35f) miner.Stride(s > 5.6f ? "Run" : "Walk"); else if (s > 5.6f) miner.Play("Run", s / 6); else if (s > .4f) miner.Play("Walk", Mathf.Max(.7f, s / 2.6f)); else miner.Play("Idle");
         }
 
         // ---------- skok ----------
