@@ -8,14 +8,14 @@ namespace CaveTest
     /// Model powstal w Blenderze; tu tylko ustawiamy siatki, kolizje i swiatla.
     public class Lobby : MonoBehaviour
     {
-        public Screens screens; public LobbyLife life; public MinerBody body; public Mirrors mirrors; public Lift lift; public Parlor parlor; public Look look = new Look(); public CaveSpec spec; public Game game; Transform far;
+        public Screens screens; public LobbyLife life; public MinerBody body; public Mirrors mirrors; public Lift lift; public Parlor parlor; public Quarters quarters; public Look look = new Look(); public CaveSpec spec; public Game game; Transform far;
         /// Terminal na peronie, miejsce startu gracza i tor: srodek toru przy peronie, kierunek jazdy, konce tuneli
         public static readonly Vector3 Desk = new Vector3(-35.9f, 0, 3.8f), Spawn = new Vector3(-19, .25f, 0), Track = new Vector3(-40, -.71f, 0), Dir = new Vector3(0, 0, 1); public const float Mouth = 20.5f, Deep = 40;
 
-        /// Network game: floor kept free for things other systems stand in the lobby (MineYourBusiness.Core.LobbyPlaces). Both stand on the north side of the square and face the lift. To move one, run the "places" self-test with -placesearch: it lists every spot where a thing of that size fits. For each name: the middle of the footprint on the floor (x, y, z), the way the thing faces in degrees, the footprint along its own x and z, its height, and the depth of free floor kept in front of its -Z side.
+        /// Network game: floor kept free for things other systems stand in the lobby (MineYourBusiness.Core.LobbyPlaces). The shop and the rack stand on the north side of the square and face the lift. The quota board is no floor place: it hangs above the balcony of the bar, its point is the middle of its lower edge. To move one, run the "places" self-test with -placesearch: it lists every spot where a thing of that size fits. For each name: the middle of the footprint on the floor (x, y, z), the way the thing faces in degrees, the footprint along its own x and z, its height, and the depth of free floor kept in front of its -Z side.
         static readonly Dictionary<string, float[]> Kept = new Dictionary<string, float[]> {
             { MineYourBusiness.Core.LobbyPlaces.Shop, new[] { 1f, .02f, 15f, 0f, 6.3f, 1.9f, 2.9f, 1.6f } },
-            { MineYourBusiness.Core.LobbyPlaces.QuotaBoard, new[] { 11f, 0f, 4.5f, 110f, 4.6f, .5f, 6.5f, 2f } },
+            { MineYourBusiness.Core.LobbyPlaces.QuotaBoard, new[] { 19.1f, 8.45f, 0f, 90f, 13.8f, .3f, 5.8f, 2f } },
             { MineYourBusiness.Core.LobbyPlaces.StorageRack, new[] { 11f, 0f, 15.5f, 0f, 3.46f, .45f, 2.29f, 1f } } };
         /// The UPGRADES sign on the house behind the shop. In the network game the shop stands in front of it and has a sign of its own; upgrades are not in the game yet.
         const string OldSign = "L_N9.Szyld_2";
@@ -39,20 +39,22 @@ namespace CaveTest
             // sople pod sklepieniem: ciemniejsze i chlodniejsze niz glazy, zeby nie swiecily na tle stropu
             var tite = Props.Rock(s, true); for (int i = 0; i < 5; i++) { var c = World.Hex(s.rock[i]); tite.SetColor("_C" + i, new Color(c.r * .50f, c.g * .54f, c.b * .66f)); }
             var same = new List<GameObject>(); // rzeczy, ktore da sie skleic (Merge)
+            var rooms = new List<KeyValuePair<int, GameObject>>(); bool gone = false; // rzeczy w kwaterach, z numerem kwatery
             foreach (var i in Parlor.Clear(Props.scene))
             {
-                if (LobbyNew.Skip(i) || g.Net && i.mesh == OldSign) continue; bool gl = i.mesh.EndsWith("~g"); string tag = i.tag; var p = Props.Put(i.mesh, i.p, i.q, i.s, t, !gl); if (gl) p.GetComponent<MeshRenderer>().sharedMaterial = Props.glass; if (i.mesh.StartsWith("tite")) p.GetComponent<MeshRenderer>().sharedMaterial = tite; if ((i.flags & 2) != 0) { Props.Solid(p, false); if (p.layer == 28) p.layer = 29; } else if ((i.flags & 1) != 0) Props.Box(p); if ((i.flags & 4) != 0) l.far = p.transform;
+                // szklana czesc znika razem ze swoim przedmiotem
+                if (gone && i.tag.StartsWith("+")) continue; gone = LobbyNew.Skip(i) || g.Net && i.mesh == OldSign; if (gone) continue; bool gl = i.mesh.EndsWith("~g"); string tag = i.tag; var p = Props.Put(i.mesh, i.p, i.q, i.s, t, !gl); if (gl) p.GetComponent<MeshRenderer>().sharedMaterial = Props.glass; if (i.mesh.StartsWith("tite")) p.GetComponent<MeshRenderer>().sharedMaterial = tite; if ((i.flags & 2) != 0) { Props.Solid(p, false); if (p.layer == 28) p.layer = 29; } else if ((i.flags & 1) != 0) Props.Box(p); if ((i.flags & 4) != 0) l.far = p.transform;
                 // szklana czesc jezdzi razem z reszta przedmiotu
-                if (tag.StartsWith("+")) { if (last) p.transform.SetParent(last, true); continue; } last = p.transform; if (tag.Length > 0) life.Tag(p, tag); if (!gl && (i.flags & 4) == 0 && (tag.Length == 0 || tag.StartsWith("loose:"))) same.Add(p);
+                if (tag.StartsWith("+")) { if (last) p.transform.SetParent(last, true); continue; } last = p.transform; if (tag.Length > 0) life.Tag(p, tag); int room = Quarters.Holds(i.mesh, LobbyNew.Middle(i)); if (room >= 0) rooms.Add(new KeyValuePair<int, GameObject>(room, p)); else if (!gl && (i.flags & 4) == 0 && (tag.Length == 0 || tag.StartsWith("loose:"))) same.Add(p);
             }
-            l.mirrors = Mirrors.Create(l); foreach (var q in Props.lights) l.Lamp(q); life.Air(); l.lift = Lift.Create(l); if (g.Net) QuotaBoard.Create(l); l.look.lit = 72;
+            l.mirrors = Mirrors.Create(l); foreach (var q in Props.lights) if (!LobbyNew.Skip(q)) l.Lamp(q); life.Air(); l.lift = Lift.Create(l); if (g.Net) QuotaBoard.Create(l); l.look.lit = 72;
             LobbyNew.Build(l);
             // tunele dalej niz w modelu lobby, zeby pociag mial dokad jechac
             for (int d = -1; d <= 1; d += 2) for (int k = 0; k < 9; k++) Tube(t, Track + Dir * d * (Deep + 8 * k), Dir * d, k, l.look);
             l.look.Tunnel(Track, Dir, Mouth, true); // koniec tunelu zaslania mgla
             for (int d = -1; d <= 1; d += 2) { var q = Quaternion.LookRotation(Vector3.Cross(Dir * d, Vector3.up), Vector3.up); Props.Put("kolnierz", Track + Dir * d * Deep, q, Vector3.one, t); Props.Put("zaslepka", Track + Dir * d * (Deep + 72), q, Vector3.one, t); }
             for (int d = -1; d <= 1; d += 2) { var w = new GameObject("Koniec tunelu").AddComponent<BoxCollider>(); w.transform.SetParent(t, false); w.transform.localPosition = Track + Dir * d * (Deep + 72.5f) + Vector3.up * 2; w.size = new Vector3(8, 8, 1); }
-            l.parlor = Parlor.Create(l); Merge.Create(l, same); return l;
+            l.parlor = Parlor.Create(l); l.quarters = Quarters.Create(l, rooms); Merge.Create(l, same); return l;
         }
         /// Kawalek tunelu 8 m. dir = w ktora strone biegnie. Uzywany tez w jaskini.
         public static void Tube(Transform t, Vector3 p, Vector3 dir, int k, Look look)

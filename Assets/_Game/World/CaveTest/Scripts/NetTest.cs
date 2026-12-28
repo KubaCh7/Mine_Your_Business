@@ -102,6 +102,7 @@ namespace CaveTest
             // every place a thing of that size could stand, as a faint dot, for whoever has to move a place later
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-placesearch") >= 0) foreach (string name in Lobby.Places)
                 {
+                    if (name == MineYourBusiness.Core.LobbyPlaces.QuotaBoard) continue;
                     Vector3 p0, size; float yaw0, front, floor; Lobby.Place(name, out p0, out yaw0, out size, out front); int found = 0;
                     for (int turn = 0; turn < 9; turn++) for (float x = -48; x <= 30; x += .5f) for (float z = -30; z <= 30; z += .5f)
                             {
@@ -112,6 +113,7 @@ namespace CaveTest
                 }
             foreach (string name in Lobby.Places)
             {
+                if (name == MineYourBusiness.Core.LobbyPlaces.QuotaBoard) continue; // hangs on the houses
                 Vector3 p, size; float yaw, front, floor; Lobby.Place(name, out p, out yaw, out size, out front); string why; bool fits = Fits(p, yaw, size, front, out floor, true, out why); if (!fits) W("in the way:" + why);
                 Ok(fits, "the place kept for " + name + " at (" + N(p.x) + ", " + N(p.y) + ", " + N(p.z) + ") facing " + yaw.ToString("0") + " is flat and free, with " + N(front) + " m of free floor in front"); Ok(Mathf.Abs(floor - p.y) < .06f, "its height is the floor's: " + N(p.y) + " against " + N(floor));
                 bool away = p.x * p.x + p.z * p.z > 49 && Vector3.Distance(p, Lobby.Spawn) > 4 && Vector3.Distance(p, Lobby.Desk) > 5; Ok(away, "it keeps clear of the lift, the lobby places of the players and the train terminal");

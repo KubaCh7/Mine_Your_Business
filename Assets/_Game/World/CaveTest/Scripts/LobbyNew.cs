@@ -18,8 +18,29 @@ namespace CaveTest
         /// Czego z modelu lobby juz nie stawiamy
         public static bool Skip(Props.Item i)
         {
+            var c = Middle(i); if (Bare(i.mesh, c) || Quarters.Holds(i.mesh, c) == Quarters.Never || Washing(i.mesh, c)) return true;
             // barierki na dwoch koncach galerii ustepuja miejsca nowym schodom
             return Gone.Contains(i.mesh) || i.mesh == Rail && i.p.x < -20;
+        }
+
+        // ---------- puste budynki ----------
+        /// Sciany, slupy i lampy pod sufitem, ktore zostaja w pustych budynkach
+        static readonly string[] Shell = { "L_Dom_", "L_Klin_", "L_Naroznik_", "tite", N9 + "Sala_", N9 + "Front_", N9 + "Slup_", N9 + "Szczyt", N9 + "Lampy_", N9 + "P_pend" };
+        /// Odleglosc od srodka placu mierzona po osmiokacie: sciany frontowe stoja na 22 m, tylne na 32.4 m
+        public static float Out(Vector3 p) { float x = Mathf.Abs(p.x), z = Mathf.Abs(p.z); return Mathf.Max(x, Mathf.Max(z, (x + z) * .7071f)); }
+        /// Parter magazynu, sklepu Zed's Gear, baru albo kasyna. Ulepszenia (90 stopni) i strona peronu (180) zostaja, jak byly.
+        static bool Hall(Vector3 p) { float r = Out(p); if (p.y > 4.1f || p.y < -1 || r < 21.95f || r > 32.6f || p.x < -31.5f) return false; int side = Mathf.RoundToInt(Mathf.Atan2(p.z, p.x) * Mathf.Rad2Deg / 45); return side != 2 && Mathf.Abs(side) != 4; }
+        /// Rzecz z wyposazenia pustego budynku. Modele zostaja w lobby.bytes, wiec wystarczy zmienic Hall, zeby wrocily.
+        static bool Bare(string mesh, Vector3 c) { if (!Hall(c)) return false; foreach (var s in Shell) if (mesh.StartsWith(s, System.StringComparison.Ordinal)) return false; return true; }
+        /// Sznur z praniem, ktory zaslanialby ekran kloty
+        static bool Washing(string mesh, Vector3 c) { return c.y > 9.6f && c.y < 12 && c.x > 17 && c.x < 19.1f && c.z > 4.6f && c.z < 9.4f && (mesh.StartsWith(N9 + "Sznur") || mesh.StartsWith(N9 + "P_cloth")); }
+        /// Srodek przedmiotu w lobby
+        public static Vector3 Middle(Props.Item i) { Mesh m; return Props.mesh.TryGetValue(i.mesh, out m) ? i.p + i.q * Vector3.Scale(m.bounds.center, i.s) : i.p; }
+        /// Lampa po zabranym wyposazeniu. W pustych budynkach swieca tylko te, ktore wisza pod sufitem na kablach.
+        public static bool Skip(Props.Bulb b)
+        {
+            if (Quarters.At(b.p) == Quarters.Never) return true; if (!Hall(b.p)) return false;
+            foreach (var i in Props.scene) if (i.mesh == N9 + "P_pend" && new Vector2(i.p.x - b.p.x, i.p.z - b.p.z).sqrMagnitude < .1f) return false; return true;
         }
 
         public static void Build(Lobby l)

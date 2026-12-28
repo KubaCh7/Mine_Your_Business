@@ -38,8 +38,7 @@ namespace MineYourBusiness.Core
             if (menu) menu.SampleAddress = SampleAddress;
             var world = GameServices.World;
             world.GetLobbyPlace(LobbyPlaces.QuotaBoard, out var board, out float yaw);
-            var turn = Quaternion.Euler(0f, yaw, 0f);
-            Vector3 screen = board + Vector3.up * 3.7f, ahead = board + turn * new Vector3(0f, 0f, -8f);
+            Vector3 screen = BoardMiddle(board), ahead = BoardFloor(board, yaw, 11f, -3f);
 
             // ---------- the ore and the board ----------
             var gold = PutOre(GoldType, 10f, OreOnSquare);
@@ -219,7 +218,7 @@ namespace MineYourBusiness.Core
             yield return LetGo(.6f);
             yield return Gaze(() => Cashier, () => Marked("host", "film_next"), 15f);
             GameServices.World.GetLobbyPlace(LobbyPlaces.QuotaBoard, out var board, out _);
-            yield return Gaze(() => board + Vector3.up * 3.7f, () => Marked("host", "film_end") || InMenu(), 20f);
+            yield return Gaze(() => BoardMiddle(board), () => Marked("host", "film_end") || InMenu(), 20f);
             yield return Wait(.8f);
         }
     }

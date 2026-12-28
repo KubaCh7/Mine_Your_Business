@@ -22,6 +22,8 @@ namespace CaveTest
     [DefaultExecutionOrder(-30)]
     public class Parlor : MonoBehaviour
     {
+        /// Stol i pianino czekaja, az bar znow bedzie urzadzony: modele i kod sa gotowe, true stawia je z powrotem na starych miejscach
+        public static readonly bool Placed = false;
         /// Srodek stolu. Stary stal na (27,6; 7,4) i przechodzil przez niego slup
         public static readonly Vector3 Table = new Vector3(27, 0, 4.9f); const int Free = 480;
         public PoolTable pool; public Piano piano; Lobby lobby; IParlorSeat seat, last; float zoom; Vector3 p0; Quaternion q0;
@@ -49,11 +51,11 @@ namespace CaveTest
 
         // ---------- zaczepy w Lobby ----------
         /// Lobby bez rzeczy, ktore zastepuje nowy stol
-        public static List<Props.Item> Clear(List<Props.Item> all) { return Load() ? all.FindAll(i => !Old(i)) : all; }
+        public static List<Props.Item> Clear(List<Props.Item> all) { return Placed && Load() ? all.FindAll(i => !Old(i)) : all; }
         static bool Old(Props.Item i) { return i.mesh == "L_N9.P_pool" || i.mesh == "L_N9.Lampa_bilard" || i.mesh.StartsWith("L_N9.P_g_ball", StringComparison.Ordinal) || i.mesh == "L_N9.P_cue" && i.tag.Length > 0; }
         public static Parlor Create(Lobby l)
         {
-            if (!Load()) return null; var o = new GameObject("Gry w barze"); o.transform.SetParent(l.transform, false); var x = o.AddComponent<Parlor>(); x.lobby = l; x.font = Resources.Load<Font>("CaveTest/MapFont"); x.big = Resources.Load<Font>("CaveTest/MapTitle");
+            if (!Placed || !Load()) return null; var o = new GameObject("Gry w barze"); o.transform.SetParent(l.transform, false); var x = o.AddComponent<Parlor>(); x.lobby = l; x.font = Resources.Load<Font>("CaveTest/MapFont"); x.big = Resources.Load<Font>("CaveTest/MapTitle");
             // swiatlo znad starego stolu przechodzi nad nowy
             foreach (var a in l.look.lamps) if ((a.p - new Vector3(27.6f, 2.01f, 7.4f)).sqrMagnitude < .05f) { a.p = new Vector3(Table.x, a.p.y, Table.z); a.l.transform.localPosition = a.p; }
             x.pool = PoolTable.Create(x.transform); var lamp = Props.Put("L_N9.Lampa_bilard", new Vector3(Table.x, 3.835f, Table.z), Quaternion.identity, Vector3.one, l.transform); l.life.Tag(lamp, "swing:31"); x.pool.lamp = lamp.GetComponent<MeshRenderer>(); x.piano = Piano.Create(l.transform); return x;
