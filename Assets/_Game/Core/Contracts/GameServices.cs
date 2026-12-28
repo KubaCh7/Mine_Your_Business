@@ -10,6 +10,9 @@ namespace MineYourBusiness.Core
         public static IQuotaState Quota { get; set; }
         public static IConnectionService Connection { get; set; }
         public static IWorldService World { get; set; }
+        // The train timetable and the lift, kept by the host (DayManager). Null until that object has spawned.
+        public static ITrain Train { get; set; }
+        public static ILift Lift { get; set; }
 
         // The local player's body. Player sets it when the owner spawns and clears it when the owner despawns.
         public static ILocalBody LocalBody
@@ -35,6 +38,8 @@ namespace MineYourBusiness.Core
             Quota = null;
             Connection = null;
             World = null;
+            Train = null;
+            Lift = null;
             localBody = null;
             LocalBodyChanged = null;
         }

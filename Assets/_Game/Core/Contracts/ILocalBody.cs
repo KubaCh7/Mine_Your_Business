@@ -13,5 +13,8 @@ namespace MineYourBusiness.Core
         bool UseTaken { get; set; }      // world has its own action on E this frame, Player skips its E
         void Teleport(Vector3 position, float yaw);   // immediate, owner side
         void LookAt(float yaw, float pitch);
+        // The world hurt this player (a fall into the abyss, the train). The owner asks the host, who takes the health
+        // away. With canKill false the player always keeps a little health.
+        void Hurt(int amount, bool canKill);
     }
 }

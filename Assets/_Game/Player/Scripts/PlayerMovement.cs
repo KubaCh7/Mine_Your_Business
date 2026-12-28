@@ -32,6 +32,8 @@ namespace MineYourBusiness.Player
         private TermScreen staminaBox;
         private PlayerInteractor interactor;
         private PlayerCarry carry;
+        private PlatformRider rider;
+        private bool rode;
         private Pickaxe pickaxe;
         private Vector3 planarVelocity;
         private float verticalSpeed, grace, pendingJump;
@@ -60,6 +62,22 @@ namespace MineYourBusiness.Player
 
         public void LookAt(float yaw, float pitch) => view.SetLook(yaw, pitch);
 
+        // Health that a hit from the world leaves when it is not allowed to kill.
+        private const int SpareHealth = 10;
+
+        public void Hurt(int amount, bool canKill)
+        {
+            if (IsSpawned && IsOwner && amount > 0) HurtRpc(amount, canKill);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void HurtRpc(int amount, bool canKill)
+        {
+            if (!health.IsAlive) return;
+            if (!canKill) amount = Mathf.Min(amount, health.Health - SpareHealth);
+            health.ServerTakeDamage(amount, DeathCause.Other);
+        }
+
         private void Awake()
         {
             body = GetComponent<CharacterController>();
@@ -69,6 +87,7 @@ namespace MineYourBusiness.Player
             pickaxe = GetComponent<Pickaxe>();
             interactor = GetComponent<PlayerInteractor>();
             carry = GetComponent<PlayerCarry>();
+            rider = GetComponent<PlatformRider>();
             body.enabled = false;
         }
 
@@ -98,8 +117,16 @@ namespace MineYourBusiness.Player
             }
             if (!IsServer || (health && (!health.IsAlive || health.Grabbed))) return;
             var point = transform.position;
-            var delta = point - lastStepPosition;
-            lastStepPosition = point;
+            // On a moving floor (the train, the lift) only the steps taken on that floor count, not its own travel.
+            bool riding = rider && rider.Platform != Platforms.None;
+            var measured = riding ? rider.Place : point;
+            if (riding != rode)
+            {
+                rode = riding;
+                lastStepPosition = measured;
+            }
+            var delta = measured - lastStepPosition;
+            lastStepPosition = measured;
             if (delta.sqrMagnitude > 1.5f * 1.5f)
             {
                 walked = stepSpeed = ungrounded = 0;
@@ -203,6 +230,7 @@ namespace MineYourBusiness.Player
             planarVelocity = ServerVelocity = Vector3.zero;
             walked = stepSpeed = ungrounded = verticalSpeed = pendingJump = grace = 0;
             lastStepPosition = position;
+            rode = false;
             peak = position.y;
             if (!IsOwner) return;
             standBlend = 0;
