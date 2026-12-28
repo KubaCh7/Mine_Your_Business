@@ -308,15 +308,50 @@ namespace MineYourBusiness.Core
             if (!thing) yield break;
             var cargo = thing.GetComponent<ICargo>();
             var body = GameServices.LocalBody;
-            for (int i = 0; i < 6 && !cargo.IsCarried; i++)
+            for (int i = 0; i < 8 && !cargo.IsCarried; i++)
             {
-                var d = thing.transform.position - body.Eyes.transform.position;
-                body.LookAt(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, -Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg);
+                // An ore that fell out may have rolled away. Then the client says how it lies and goes to it.
+                if (i == 3)
+                {
+                    var eye = body.Eyes.transform.position;
+                    var to = thing.transform.position - eye;
+                    bool seen = Physics.Raycast(eye, to, out var hit, to.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                    Step("  ore " + number + " is not picked up yet: " + to.magnitude.ToString("0.00", Plain) + " m from the eyes at " + Text(thing.transform.position) +
+                         ", first in the way: " + (seen ? hit.collider.name + " at " + hit.distance.ToString("0.00", Plain) + " m" : "nothing") +
+                         ", ready: " + Ready(thing));
+                    if (Beside(thing.transform.position, out var place)) body.Teleport(place, 0f);
+                    else Step("  there is no place to stand beside it");
+                    yield return Wait(.5f);
+                }
+                LookAt(thing.transform.position);
                 yield return Wait(.3f);
                 yield return Tap(UnityEngine.InputSystem.Key.E);
                 yield return Wait(.6f);
             }
             Check(cargo.IsCarried, "ore " + number + ": the client picked it up");
+        }
+
+        // Whether the ore itself lets a player take it. Core does not know the ore class, so it asks by name.
+        private static string Ready(NetworkObject thing)
+        {
+            var part = (Component)thing.GetComponent<ICargo>();
+            return part.GetType().GetProperty("CanPickUp")?.GetValue(part)?.ToString() ?? "unknown";
+        }
+
+        // Free floor about a metre from a thing that lies in the cave.
+        private static bool Beside(Vector3 thing, out Vector3 place)
+        {
+            place = default;
+            for (int i = 0; i < 24; i++)
+            {
+                var from = thing + Quaternion.AngleAxis(i * 45f, Vector3.up) * Vector3.forward * (.9f + i / 8 * .3f);
+                if (!Physics.Raycast(from + Vector3.up * 1.2f, Vector3.down, out var floor, 2.4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                    Physics.CheckCapsule(floor.point + Vector3.up * .62f, floor.point + Vector3.up * 1.5f, .36f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                    Physics.Linecast(floor.point + Vector3.up * 1.65f, thing + Vector3.up * .25f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                place = floor.point + Vector3.up * .08f;
+                return true;
+            }
+            return false;
         }
 
         private IEnumerator Picture(string name)
