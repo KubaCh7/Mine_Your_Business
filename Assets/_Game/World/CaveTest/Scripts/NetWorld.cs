@@ -60,15 +60,17 @@ namespace CaveTest
             float a = Solid(from, d, l), b = Solid(to, -d, l); return a < 0 && b < 0 ? 0 : Mathf.Max(0, l - Mathf.Max(0, a) - Mathf.Max(0, b));
         }
 
-        /// Metres to the first thing on a ray that stands still (no player, no loose thing, no train), -1 for none
+        /// Metres to the first thing on a ray that stands still (no player, no loose thing, no rock with ore, no train), -1 for none
         static float Solid(Vector3 from, Vector3 dir, float length)
         {
             int n = Physics.RaycastNonAlloc(from, dir, rays, length, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore); float near = -1;
-            for (int i = 0; i < n; i++) { var c = rays[i].collider; if (c is CharacterController || c.attachedRigidbody) continue; if (near < 0 || rays[i].distance < near) near = rays[i].distance; }
+            for (int i = 0; i < n; i++) { var c = rays[i].collider; if (c is CharacterController || c.attachedRigidbody || c.GetComponentInParent<IOreDeposit>() != null) continue; if (near < 0 || rays[i].distance < near) near = rays[i].distance; }
             return near;
         }
 
         static readonly List<CaveSpot> None = new List<CaveSpot>();
+
+        public float CaveMultiplier { get { return CaveReady ? game.world.cave.spec.pay : 0; } }
 
         public IReadOnlyList<CaveSpot> CaveSpots { get { return CaveReady ? game.world.Spots : None; } }
 

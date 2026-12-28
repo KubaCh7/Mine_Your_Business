@@ -12,9 +12,9 @@ namespace MineYourBusiness.Core.EditorTools
 {
     // Builds what scene Main needs for network play, so nobody writes prefab or scene files by hand:
     // the NetworkManager prefab and, in the scene, the manager, the world entry point and the menu (crew terminal).
-    // Also the pieces of the working day: the DaySettings and CaveMonsterSettings assets (kept as they are when they
-    // already exist), the DayManager prefab the host spawns with the shop and the storage rack on its list of lobby
-    // fixtures, and the PlatformRider component on the player prefab.
+    // Also the pieces of the working day: the DaySettings, CaveMonsterSettings and CaveOreSettings assets (kept as they
+    // are when they already exist), the DayManager prefab the host spawns with the shop and the storage rack on its list
+    // of lobby fixtures, and the PlatformRider component on the player prefab.
     // Safe to run again: it replaces its own objects and leaves everything else in the scene alone.
     // Menu: Mine Your Business > Build Main scene. Command line:
     // -executeMethod MineYourBusiness.Core.EditorTools.MainSceneBuilder.Build
@@ -28,6 +28,8 @@ namespace MineYourBusiness.Core.EditorTools
         private const string SettingsPath = CoreFolder + "/Data/DaySettings.asset";
         private const string DayPath = CoreFolder + "/Prefabs/DayManager.prefab";
         private const string MonsterSettingsPath = CoreFolder + "/Data/CaveMonsterSettings.asset";
+        private const string OreSettingsPath = CoreFolder + "/Data/CaveOreSettings.asset";
+        private const string DepositPath = "Assets/_Game/Player/Prefabs/OreDeposit.prefab";
         // The monster prefab of Monsters, by the id in its .meta file: the reference holds whatever becomes of the
         // prefab's content or name.
         private const string MonsterGuid = "b1b776756dde9504dba533c29b9f4cd4";
@@ -83,6 +85,17 @@ namespace MineYourBusiness.Core.EditorTools
             return settings;
         }
 
+        // How the ores of a cave are spread. An existing asset is left alone.
+        private static CaveOreSettings BuildOreSettings()
+        {
+            var settings = AssetDatabase.LoadAssetAtPath<CaveOreSettings>(OreSettingsPath);
+            if (settings) return settings;
+            if (!AssetDatabase.IsValidFolder(CoreFolder + "/Data")) AssetDatabase.CreateFolder(CoreFolder, "Data");
+            settings = ScriptableObject.CreateInstance<CaveOreSettings>();
+            AssetDatabase.CreateAsset(settings, OreSettingsPath);
+            return settings;
+        }
+
         // The host spawns this one. An existing prefab is edited in place, so its ids and with them its network
         // prefab hash stay the same.
         private static GameObject BuildDayPrefab(DaySettings settings)
@@ -90,6 +103,9 @@ namespace MineYourBusiness.Core.EditorTools
             var monsterSettings = BuildMonsterSettings();
             var monster = AssetDatabase.LoadAssetAtPath<NetworkObject>(AssetDatabase.GUIDToAssetPath(MonsterGuid));
             if (!monster) Debug.LogWarning("Build Main scene: no monster prefab with id " + MonsterGuid + ", the caves stay empty.");
+            var oreSettings = BuildOreSettings();
+            var deposit = AssetDatabase.LoadAssetAtPath<NetworkObject>(DepositPath);
+            if (!deposit) Debug.LogWarning("Build Main scene: missing " + DepositPath + ", the caves hold no ore.");
             bool exists = AssetDatabase.LoadAssetAtPath<GameObject>(DayPath);
             var root = exists ? PrefabUtility.LoadPrefabContents(DayPath) : new GameObject("DayManager");
             try
@@ -104,6 +120,9 @@ namespace MineYourBusiness.Core.EditorTools
                 if (!root.GetComponent<ShiftPanel>()) root.AddComponent<ShiftPanel>();
                 var cave = root.GetComponent<CaveMonster>();
                 if (!cave) cave = root.AddComponent<CaveMonster>();
+                // After CaveMonster: the monster takes its lair first, the rocks keep away from it.
+                var ores = root.GetComponent<CaveOres>();
+                if (!ores) ores = root.AddComponent<CaveOres>();
                 var day = new SerializedObject(manager);
                 day.FindProperty("settings").objectReferenceValue = settings;
                 day.ApplyModifiedPropertiesWithoutUndo();
@@ -111,6 +130,10 @@ namespace MineYourBusiness.Core.EditorTools
                 lair.FindProperty("prefab").objectReferenceValue = monster;
                 lair.FindProperty("settings").objectReferenceValue = monsterSettings;
                 lair.ApplyModifiedPropertiesWithoutUndo();
+                var veins = new SerializedObject(ores);
+                veins.FindProperty("prefab").objectReferenceValue = deposit;
+                veins.FindProperty("settings").objectReferenceValue = oreSettings;
+                veins.ApplyModifiedPropertiesWithoutUndo();
                 PrefabUtility.SaveAsPrefabAsset(root, DayPath);
             }
             finally

@@ -18,7 +18,7 @@ namespace MineYourBusiness.Core
     // belong to the lobby, also when they get there while the crew is away.
     //
     // It works on any NetworkObject from the outside; the ore scripts know nothing about it. What is left in a cave
-    // stays stowed for good (that cave never comes back); removing it at DayEnded is the job of its own system.
+    // stays stowed for good (that cave never comes back); its own system removes it (LeftInCave, see CaveOres).
     // Sits on the DayManager prefab.
     [RequireComponent(typeof(DayManager))]
     public sealed class CargoKeeper : NetworkBehaviour
@@ -116,6 +116,14 @@ namespace MineYourBusiness.Core
             if (!thing || !IsServer) return;
             ignored.Add(thing.NetworkObjectId);
             if (items.Remove(thing.NetworkObjectId)) Forget(thing.NetworkObjectId);
+        }
+
+        // Host, once the train is on its way home: everything that stayed behind in a cave. Nobody carries it.
+        public void LeftInCave(List<NetworkObject> into)
+        {
+            into.Clear();
+            foreach (var item in items.Values)
+                if (item.Place == InCave && item.Thing && item.Thing.IsSpawned && !Carried(item)) into.Add(item.Thing);
         }
 
         // ---------- the host decides ----------

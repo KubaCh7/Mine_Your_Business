@@ -69,6 +69,7 @@ namespace MineYourBusiness.Core
                 foreach (var prefab in lobby.SpawnedLater) Register(prefab);
             }
             if (dayManager && dayManager.TryGetComponent<CaveMonster>(out var cave)) Register(cave.Prefab);
+            if (dayManager && dayManager.TryGetComponent<CaveOres>(out var ores)) Register(ores.Prefab);
             manager.ConnectionApprovalCallback = Approve;
             manager.OnClientConnectedCallback += ClientConnected;
             manager.OnClientDisconnectCallback += ClientDisconnected;

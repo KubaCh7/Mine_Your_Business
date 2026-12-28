@@ -515,3 +515,16 @@ Branch `kuba/one-game`. Opis dla ekipy: `docs/ONE_GAME.md`. Co się zmieniło pr
 - **Napisy o pociągu.** W grze sieciowej mówi o nim tylko `ShiftPanel`. Mała linijka u góry została w scenie solo.
 - **Szyldy sklepu i podpowiedź przy celowniku** są rysowane zestawem terminala: `PixelPlate` (Economy) na obiektach, `PromptPlate` (Player) na ekranie. Test sklepu czyta litery z obrazka na szyldzie, więc nowy szyld nie potrzebuje niczego dodatkowego.
 - **Testy.** `-netsmoke host|client -shop -shift 40` to zakupy we dwóch i wyjazd z towarem (`NetSmokeShop.cs`). `-fps 60` ogranicza liczbę klatek w oknach, których nikt nie ogląda.
+
+## Rudy w jaskini
+
+Host rozstawia rudy na każdą zmianę. Robi to `CaveOres` (Core, komponent na prefabie `DayManager`): po `DayStarted` losuje rudy, aż ich suma dojdzie do puli jaskini (`OreCatalog.PoolFor`, na Rusty Vein 10 000 $, najwyżej 2% obok), i stawia je w głazach (`Player/Prefabs/OreDeposit.prefab`) na wolnych punktach z `IWorldService.CaveSpots`. Droższe leżą raczej głębiej. Ta sama jaskinia (typ i seed) daje te same rudy.
+
+- `IOreDeposit` (nowy, implementuje `OreDeposit` z Player): głaz z rudą widziany przez Core. `ServerSetup(typ, kg, seed)` między `Instantiate` a `Spawn`. Lokalna oś +Z to strona, z której wystaje ruda, więc `CaveOres` obraca ją do miejsca, gdzie gracz ma gdzie stanąć.
+- `IWorldService.CaveMultiplier`: ile płaci ta jaskinia (1,5 na Rusty Vein), 0 poza jaskinią. Decyduje tylko o puli i rzadkości. Wartości rudy nie mnoży się przez to drugi raz.
+- `IWorldService.RockBetween` pomija głazy z rudą, żeby nie wygłuszały potworowi kroków.
+- Sprzątanie: gdy pociąg jest już w tunelu, host usuwa wszystkie głazy i każdą rudę (`ICargo`), która została w jaskini (`CargoKeeper.LeftInCave`). Ruda w lobby, w wagonie i w rękach zostaje.
+- Liczby są w `Core/Data/CaveOreSettings.asset`: odstęp głazów, najbliższy głaz od pociągu, jak mocno głębokość decyduje o wartości.
+- Host uruchomiony z `-noores` zostawia jaskinie bez rud. Testy `NetSmoke` też ich nie stawiają, bo same używają wolnych punktów. Wyjątek to `-ores`.
+- Testy: `-netsmoke host|client -day -ores` (dwa okna, dwa dni) i `-netsmoke world -selftest ores -caves 100` (wiele jaskiń każdego typu: suma i dojście pieszo do każdej rudy).
+- Dużego kryształu na 2 osoby ten system jeszcze nie stawia.
