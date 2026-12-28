@@ -12,17 +12,18 @@ Kod jest w `Assets/_Game/World/CaveTest`, model postaci w `Assets/_Game/World/Mo
 
 1. [Uruchomienie](#uruchomienie)
 2. [Sterowanie](#sterowanie)
-3. [Przebieg gry](#przebieg-gry)
-4. [Lobby i pociąg](#lobby-i-pociąg)
-5. [Jaskinie](#jaskinie)
-6. [Postać gracza](#postać-gracza)
-7. [Bilard i pianino](#bilard-i-pianino)
-8. [Winda i pokój pracodawcy](#winda-i-pokój-pracodawcy)
-9. [Jak zbudowany jest kod](#jak-zbudowany-jest-kod)
-10. [Dane i modele](#dane-i-modele)
-11. [Jak coś zmienić](#jak-coś-zmienić)
-12. [Testy i znane problemy](#testy-i-znane-problemy)
-13. [Czego brakuje do wersji 1](#czego-brakuje-do-wersji-1)
+3. [Menu główne i ustawienia](#menu-główne-i-ustawienia)
+4. [Przebieg gry](#przebieg-gry)
+5. [Lobby i pociąg](#lobby-i-pociąg)
+6. [Jaskinie](#jaskinie)
+7. [Postać gracza](#postać-gracza)
+8. [Bilard i pianino](#bilard-i-pianino)
+9. [Winda i pokój pracodawcy](#winda-i-pokój-pracodawcy)
+10. [Jak zbudowany jest kod](#jak-zbudowany-jest-kod)
+11. [Dane i modele](#dane-i-modele)
+12. [Jak coś zmienić](#jak-coś-zmienić)
+13. [Testy i znane problemy](#testy-i-znane-problemy)
+14. [Czego brakuje do wersji 1](#czego-brakuje-do-wersji-1)
 
 ## Uruchomienie
 
@@ -30,7 +31,7 @@ Kod jest w `Assets/_Game/World/CaveTest`, model postaci w `Assets/_Game/World/Mo
 2. Otwórz projekt w Unity i poczekaj na koniec importu.
 3. Z górnego menu wybierz **Szyb 09 > Cave test (open scene)**. Możesz też otworzyć scenę `CaveTest.unity` z tego folderu.
 4. Wciśnij Play. Scena jest prawie pusta, bo wszystko powstaje w kodzie po starcie.
-5. Kliknij w okno gry, żeby złapać mysz. Esc ją puszcza.
+5. Pokaże się menu główne. **Play** zaczyna grę i łapie mysz, a Esc w trakcie gry otwiera pauzę.
 
 Repo używa Unity **6000.3.31f1**. Prototyp powstał i był testowany w **6000.4.9f1**. Różnice opisuje sekcja [Testy i znane problemy](#testy-i-znane-problemy).
 
@@ -45,7 +46,7 @@ Repo używa Unity **6000.3.31f1**. Prototyp powstał i był testowany w **6000.4
 | Lewy przycisk myszy | rzut trzymaną rzeczą | wszędzie |
 | F | lampa na kasku | wszędzie |
 | V | latanie (do testów) | wszędzie |
-| Esc | zamknięcie ekranu, puszczenie myszy | wszędzie |
+| Esc | zamknięcie ekranu, a gdy żaden nie jest otwarty, menu pauzy | wszędzie |
 | M | mapa | jaskinia |
 | Q | zmiana piętra na mapie | jaskinia, otwarta mapa |
 | G | podłożenie dynamitu | jaskinia |
@@ -53,9 +54,21 @@ Repo używa Unity **6000.3.31f1**. Prototyp powstał i był testowany w **6000.4
 | R | nowa jaskinia tego samego typu (do testów) | jaskinia |
 | H | natychmiastowy powrót do lobby (do testów) | jaskinia |
 
+Klawisze ruchu, biegu, skoku, E, F, G, M i Q można zmienić w **Settings > Controls**. Przyciski w podpowiedziach zmieniają się razem z nimi.
+
 Przy stole do bilarda i przy pianinie klawisze działają inaczej, opisuje to sekcja [Bilard i pianino](#bilard-i-pianino).
 
 Na ekranach komputerów: W/S wybiera pozycję, E zatwierdza, Esc wychodzi, działa też mysz. W garderobie A/D zmienia część stroju, a R losuje wygląd.
+
+## Menu główne i ustawienia
+
+Menu ma Play, Host game, Join game, Settings i Exit. Host game i Join game to na razie same przyciski (gra na 4 osoby nie jest zrobiona). Podpina się je w `MainMenu.Fill`, zamiast `Soon`.
+
+- `MainMenu.cs` rysuje menu, ustawienia i pauzę. Pauza nie zatrzymuje świata.
+- `MenuScene.cs` to scenka w tle: Janusz z kilofem na wagonie z rudą. Pociąg stoi, a tunel ucieka do tyłu. Scenka leży 600 m pod lobby, więc kamera nie rysuje wtedy lobby, i znika po Play.
+- `Options.cs` trzyma ustawienia i klawisze (`Binds`) w `PlayerPrefs`. Nowy dźwięk mnóż przez `Options.Effects` albo `Options.Music`. Jakość, VSync, limit i licznik klatek trzyma `Gfx`.
+- Po Play menu woła `Game.Intro(game, done)`. Gdy nic się nie podpięło, gra rusza od razu. Przez ten czas `Game.cut` jest włączone, a `done` oddaje sterowanie.
+- Testy z menu „Szyb 09" omijają menu główne.
 
 ## Przebieg gry
 
@@ -178,6 +191,7 @@ Game ── Player ── Miner (model, pozy, ragdoll)
 | Pliki w `Scripts/` | Za co odpowiadają |
 |---|---|
 | `Game`, `Inp`, `Player` | start, klawisze, ruch gracza |
+| `MainMenu`, `MenuScene`, `Options`, `MenuTest` | menu główne i pauza, scenka w tle, ustawienia, ich test |
 | `Lobby`, `LobbyNew`, `Life`, `Loose` | lobby i jego poprawki, ruchome rzeczy, przedmioty z fizyką |
 | `Screens`, `Board`, `Train` | monitory, menu pociągu, pociąg |
 | `CaveCore`, `CaveLayout` | opis jaskini, układ komór, przejść i przeszkód |
@@ -243,6 +257,7 @@ Testy same grają w grę. Uruchamia się je z menu „Szyb 09", a wyniki i zdję
 | Menu | Wynik | Ostatni przebieg (Unity 6000.4.9f1) |
 |---|---|---|
 | Run automatic test | `run.txt` | wersja v9, 0 błędów |
+| Test menu | `menu.txt` | jeszcze nie uruchomiony w Unity |
 | Test wardrobe | `miner.txt` | wersja m2, 0 błędów; m4 (nowe chodzenie) jeszcze nieuruchomiona |
 | Test lift | `lift.txt` | wersja w1, 0 błędów. Wersja w2 (ciemniejsza tablica przy windzie i nowe kroki testu) jest w repo, ale jeszcze się nie uruchomiła |
 | Test pool and piano | `parlor.txt` | jeszcze nie uruchomiony w Unity |

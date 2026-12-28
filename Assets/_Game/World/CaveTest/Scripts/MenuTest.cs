@@ -38,8 +38,10 @@ namespace CaveTest
         IEnumerator Run()
         {
             var f = g.front; Is("start w menu, gracz czeka", f.page == MainMenu.Page.Title && g.cut && g.player.locked && Cursor.lockState != CursorLockMode.Locked); yield return StartCoroutine(Shot("1_menu"));
-            f.Do(MainMenu.Cmd.Down); f.Do(MainMenu.Cmd.Enter); Is("ustawienia otwarte", f.page == MainMenu.Page.Settings); string[] tabs = { "gra", "grafika", "dzwiek", "sterowanie" };
-            for (int i = 0; i < 4; i++) { f.Open(i); yield return StartCoroutine(Shot("2_" + tabs[i])); }
+            var eye = g.player.cam.transform.position; Is("scenka z pociagiem stoi pod lobby", FindAnyObjectByType<MenuScene>() && eye.y < -500); yield return new WaitForSecondsRealtime(2); yield return StartCoroutine(Shot("1_menu_2s_pozniej"));
+            foreach (var n in new[] { "HOST GAME", "JOIN GAME" }) { Is("jest przycisk " + n, f.Find(n)); f.Do(MainMenu.Cmd.Enter); yield return null; Is(n + " na razie nic nie uruchamia", f.page == MainMenu.Page.Title && g.cut); } yield return new WaitForSecondsRealtime(1.5f); yield return StartCoroutine(Shot("1_menu_host_join"));
+            f.Find("SETTINGS"); f.Do(MainMenu.Cmd.Enter); Is("ustawienia otwarte", f.page == MainMenu.Page.Settings); string[] tabs = { "gra", "grafika", "dzwiek", "sterowanie" };
+            for (int i = 0; i < 4; i++) { f.Open(i); yield return new WaitForSecondsRealtime(.3f); yield return StartCoroutine(Shot("2_" + tabs[i])); }
 
             f.Open(0); Options.Reset(0); f.Find("FIELD OF VIEW"); f.Do(MainMenu.Cmd.Right); Is("pole widzenia " + g.player.cam.fieldOfView, Mathf.Abs(g.player.cam.fieldOfView - 76) < .01f); f.Find("FPS COUNTER"); f.Do(MainMenu.Cmd.Enter); Is("licznik FPS wylaczony", !g.GetComponent<FrameMeter>().enabled); f.Do(MainMenu.Cmd.Enter); Is("licznik FPS wlaczony", g.GetComponent<FrameMeter>().enabled);
             f.Find("CAMERA SHAKE"); f.Do(MainMenu.Cmd.Enter); g.player.shake = 1; Is("bez trzesienia kamery", g.player.shake == 0); f.Do(MainMenu.Cmd.Enter);
@@ -53,8 +55,8 @@ namespace CaveTest
             // Play: najpierw bez intra, potem z udawanym intrem
             var intro = Game.Intro; try
             {
-                Game.Intro = null; f.Find("PLAY"); f.Do(MainMenu.Cmd.Enter); yield return new WaitForSecondsRealtime(1.2f); Is("gra ruszyla", !f.On && !g.cut && !g.player.locked && !Inp.shut); var c = g.player.cam.transform; Is("kamera w glowie gracza", (c.position - g.player.transform.position).magnitude < 2.2f); Is("lampa swieci", g.player.lamp.enabled); yield return new WaitForSecondsRealtime(1.5f); yield return StartCoroutine(Shot("4_gra"));
-                Is("pauza sie otwiera", f.Pause() && f.On && Inp.shut); yield return StartCoroutine(Shot("5_pauza")); f.Do(MainMenu.Cmd.Back); yield return null; yield return null; Is("powrot do gry", !f.On && !Inp.shut);
+                Game.Intro = null; f.Find("PLAY"); f.Do(MainMenu.Cmd.Enter); yield return new WaitForSecondsRealtime(1.2f); Is("gra ruszyla", !f.On && !g.cut && !g.player.locked && !Inp.shut); var c = g.player.cam.transform; Is("kamera w glowie gracza", (c.position - g.player.transform.position).magnitude < 2.2f); Is("lampa swieci", g.player.lamp.enabled); Is("scenka menu usunieta, pole widzenia gracza", !FindAnyObjectByType<MenuScene>() && Mathf.Abs(g.player.cam.fieldOfView - Options.Fov) < .01f); yield return new WaitForSecondsRealtime(1.5f); yield return StartCoroutine(Shot("4_gra"));
+                Is("pauza sie otwiera", f.Pause() && f.On && Inp.shut); yield return new WaitForSecondsRealtime(.3f); yield return StartCoroutine(Shot("5_pauza")); f.Do(MainMenu.Cmd.Back); yield return null; yield return null; Is("powrot do gry", !f.On && !Inp.shut);
                 f.Pause(); f.Find("MAIN MENU"); f.Do(MainMenu.Cmd.Enter); yield return null; Is("znowu menu glowne", f.page == MainMenu.Page.Title && g.cut && g.player.locked);
                 Action end = null; Game.Intro = (x, done) => end = done; f.Find("PLAY"); f.Do(MainMenu.Cmd.Enter); yield return new WaitForSecondsRealtime(1.2f); Is("intro wywolane, gra czeka", end != null && g.cut && g.player.locked && !f.On); if (end != null) end(); Is("po intrze gra rusza", !g.cut && !g.player.locked);
             }
