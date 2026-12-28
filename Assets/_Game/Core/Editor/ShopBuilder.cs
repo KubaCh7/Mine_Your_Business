@@ -99,8 +99,11 @@ namespace MineYourBusiness.Core.EditorTools
                 for (int i = 0; i < 6; i++)
                 {
                     float x = step * (i - 2.5f);
-                    float radius = Radius(settings.offers[(row * 6 + i) % settings.offers.Length].itemId);
-                    shelfSpots[row * 6 + i] = Child(shelf, "Spot", new Vector3(x, top, edge + radius + .01f));
+                    int item = settings.offers[(row * 6 + i) % settings.offers.Length].itemId;
+                    // The two widest goods stand further back, so from the counter they would drift
+                    // off their plates to the right. A small shift evens that out.
+                    float shift = item == 1 || item == 6 ? -.03f : 0;
+                    shelfSpots[row * 6 + i] = Child(shelf, "Spot", new Vector3(x + shift, top, edge + Radius(item) + .01f));
                     Cube(shelf, "Price frame", new Vector3(x, top - .085f, -.213f), new Vector3(.416f, .162f, .006f), iceFrame, false);
                     Cube(shelf, "Price plate", new Vector3(x, top - .085f, -.216f), new Vector3(.404f, .15f, .006f), ice, false);
                     var tag = Text(shelf, "Price", new Vector3(x, top - .085f, -.223f), new Vector2(.4f, .15f), .6f);
@@ -232,8 +235,9 @@ namespace MineYourBusiness.Core.EditorTools
 
         // ---------- pieces ----------
 
-        // Half the depth of each item, so all of them line up with the front edge.
-        private static float Radius(int itemId) => itemId switch { 3 => .045f, 4 => .07f, 1 => .13f, 6 => .162f, _ => .087f };
+        // Roughly half the depth of each item, so all of them line up with the front edge.
+        // The belly of the rattle and the rim of the bandage reach a little over it.
+        private static float Radius(int itemId) => itemId switch { 3 => .045f, 4 => .07f, 1 => .085f, 6 => .125f, _ => .087f };
 
         // Till facing the customer: drawer, sloped keys, and the amount on a pole, high enough
         // to stay clear of the hands at the bottom of the player's view.
