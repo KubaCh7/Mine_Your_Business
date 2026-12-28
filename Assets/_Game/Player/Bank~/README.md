@@ -22,7 +22,7 @@ Pierwsze wywołanie pokazuje lokalny stan, zadanie gałęzi i tematy. Drugie wsk
 | halas | EventData.cs GameEvents.cs MonsterHearing.cs PlayerVoice.cs NoiseLure.cs | Szukaj NoiseMade. Podniesienie rudy trafia też przez LocalSounds.Requested. |
 | potwor | MonsterAI.cs MonsterGround.cs MonsterHearing.cs CrawlRoute.cs MonsterMotion.cs MonsterSettings.asset Monster.prefab | MonsterAI to klasa częściowa. Ruch po ziemi jest w MonsterGround. Decyzje podejmuje host. |
 | pule | CaveEncounter.cs CaveEncounterSettings.cs CaveEncounterSettings.asset CaveLair.cs CaveEncounterTest.cs | W CaveTest host losuje jeden prefab na wyprawę. Wszystkie trzy mapy mają Vespera i kolonię pająków. Main wymaga integracji przez Kubę. |
-| pajaki | SpiderColony.prefab SpiderColony.cs PitSites.cs SpiderVenom.cs BroodArt.cs BroodView.cs Brood.shader CaveEncounterSettings.asset BroodNetworkCheck.cs | Jedna kolonia to 3–4 nory. Host wybiera okolice złóż i wejścia do tuneli. Test_Antek → P uruchamia hosta z pająkami, C dołącza. Spójrz w dół na kieł lub na rannego i trzymaj T. |
+| pajaki | SpiderColony.prefab SpiderColony.cs PitSites.cs SpiderVenom.cs Brood.fbx BroodSetup.cs BroodArt.cs BroodView.cs Brood.shader CaveEncounterSettings.asset BroodNetworkCheck.cs | Jedna kolonia to 3–4 nory. Host wybiera okolice złóż i wejścia do tuneli. Test_Antek → P uruchamia hosta z pająkami, C dołącza. Spójrz w dół na kieł lub na rannego i trzymaj T. |
 | smierc | IPlayer.cs PlayerHealth.cs PlayerRegistry.cs SpectatorCamera.cs PlayerSurvival.cs | Sprawdź ServerKill, PlayerDied, zwolnienie ładunku i obserwację. |
 | siec | IConnectionService.cs GameServices.cs FakeNetworkManager.cs FakeNetworkManager.prefab | FakeNetworkManager to atrapa do testów. Właściwe połączenie sprawdź w Core i tasks/kuba.md. |
 | dni | IDayState.cs GameEvents.cs GameServices.cs IPlayer.cs ICargo.cs | Szukaj DayStarted i DayEnded. Docelowy pociąg należy do Kuby. Train.cs jest częścią prototypu. |
@@ -33,6 +33,8 @@ Pierwsze wywołanie pokazuje lokalny stan, zadanie gałęzi i tematy. Drugie wsk
 | testy | Test_Antek.unity SmokeTest.cs FakeNetworkManager.cs | Unity → Mine Your Business → Smoke test → Test_Antek (host). W Logs/SmokeTest/result.txt sprawdź świeży wynik END errors 0. Klienta sprawdź osobno. |
 
 ## Pajęcze nory
+
+- Modele w [Brood.blend](../../Monsters/Sculpt~/Brood.blend) tworzy [brood.py](../../Monsters/Sculpt~/brood.py) w Blenderze. Skrypt nadpisuje oba pliki modelu, więc przed ponownym uruchomieniem zachowaj ręczne poprawki. Do Unity trafia `Brood.fbx` ze wspólnym początkiem układu dla wszystkich siatek. `Weaver0–5` to fazy kroku, `WeaverFar` jest uproszczony, a `WidowHollow` to nora. Za kształt i składanie dłoni odpowiada `BroodView.FormHand`, za ustawienie kamery `SpiderColony.PitGaze`.
 
 - Jedno losowanie wybiera Vespera albo całą kolonię. W `CaveEncounterSettings.asset` zmienisz liczbę nor, zasięg chwytu i czasy. `PitSites` najpierw sprawdza czynne `OreDeposit`. Na tej gałęzi w samym `CaveTest` są przejścia, złoża sprawdzaj w `Test_Antek`.
 - Po wyrzuceniu zostają 2–5 kłów. Co 4 s każdy zadaje 1 pkt obrażeń. Samemu spójrz w dół na przedramię, wyceluj w kieł i przytrzymaj T przez 2,25 s. Pomocnik celuje w ranę z odległości do 2,2 m i trzyma T przez 0,8 s. Oderwanie celownika przerywa próbę.

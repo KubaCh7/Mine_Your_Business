@@ -21,7 +21,7 @@ namespace MineYourBusiness.Player
         [Header("Spider colony")]
         [Range(3, 4)] public int minPits = 3, maxPits = 4;
         [Min(.5f)] public float grabRadius = 1.65f;
-        [Min(.5f)] public float pullSeconds = 1.35f;
+        [Min(.5f)] public float pullSeconds = 2.4f;
         [Min(.2f)] public float darknessSeconds = 1.65f;
         [Min(.35f)] public float ejectSeconds = .8f;
         [Min(1)] public float scatterSeconds = 2.4f;

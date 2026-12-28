@@ -30,7 +30,7 @@ MonoBehaviour:
   minPits: 3
   maxPits: 4
   grabRadius: 1.65
-  pullSeconds: 1.35
+  pullSeconds: 2.4
   darknessSeconds: 1.65
   ejectSeconds: 0.8
   scatterSeconds: 2.4

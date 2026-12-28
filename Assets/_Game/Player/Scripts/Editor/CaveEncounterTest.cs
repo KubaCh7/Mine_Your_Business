@@ -102,13 +102,13 @@ namespace MineYourBusiness.Player.EditorTools
         {
             if (!System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-broodPreview")) return;
             var old = RenderTexture.active;
-            var rt = RenderTexture.GetTemporary(800, 500, 24);
+            var rt = RenderTexture.GetTemporary(960, 600, 24);
             camera.targetTexture = rt;
             camera.Render();
             RenderTexture.active = rt;
             var pixels = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
             pixels.ReadPixels(new Rect(0,0,rt.width,rt.height),0,0);
-            System.IO.File.WriteAllBytes("Logs/" + name + ".png", pixels.EncodeToPNG());
+            System.IO.File.WriteAllBytes("Logs/" + name + ".jpg", pixels.EncodeToJPG(94));
             Object.Destroy(pixels);
             camera.targetTexture = null;
             RenderTexture.active = old;
@@ -122,13 +122,32 @@ namespace MineYourBusiness.Player.EditorTools
             if (!colony || colony.Count == 0) yield break;
             var p = game.player;
             var site = colony.At(0).Point;
+            Require(colony.hollow && colony.distant && colony.stride.Length == 6 &&
+                System.Array.TrueForAll(colony.stride, mesh => mesh && mesh.vertexCount > colony.distant.vertexCount),
+                "missing spider mesh or stride");
             Debug.Log($"BROOD {game.world.cave.spec.type} count={colony.Count} site={site}");
-            p.Teleport(site + Vector3.up*.08f + Vector3.back*.65f,0);
+            float distance = game.world.cave.spec.type == CaveType.FloodedShaft ? 1.43f : .85f;
+            p.Teleport(site + Vector3.up*.08f + Vector3.back*distance,0);
             p.Tilt(55);
-            yield return new WaitForSeconds(.65f);
-            Capture(p.cam,"brood-grab");
+            bool preview = System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-broodPreview");
+            float start = Time.time;
+            while (!colony.At(0).Active && Time.time - start < 1) yield return null;
             Require(p.locked && colony.At(0).Active, "no grab");
-            yield return new WaitForSeconds(pools.pullSeconds);
+            if (!colony.At(0).Active) yield break;
+            int frame = 0;
+            double elapsed = 0;
+            string prefix = "brood-" + game.world.cave.spec.type;
+            while (elapsed < pools.pullSeconds + .35f)
+            {
+                elapsed = colony.NetworkManager.ServerTime.Time - colony.At(0).Began;
+                if (preview && elapsed < pools.pullSeconds*.88f && elapsed >= frame/30.0)
+                {
+                    int number = Mathf.FloorToInt((float)elapsed*30);
+                    Capture(p.cam, $"{prefix}-{number:D3}");
+                    frame = number + 1;
+                }
+                yield return null;
+            }
             Require(p.transform.position.y < site.y-1.6f, "not submerged");
             yield return new WaitForSeconds(pools.darknessSeconds+pools.ejectSeconds);
             int count = colony.Wounds(0).Count;

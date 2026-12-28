@@ -4,12 +4,12 @@ using Object = UnityEngine.Object;
 
 namespace MineYourBusiness.Monsters
 {
-    // Flat shaded geometry shared by all pits. Vertex alpha stores bioluminescence.
+    // Imported swarm assets are shared. Only the local treatment meshes and material are transient.
     internal sealed class BroodArt
     {
         private readonly Material shell;
-        internal readonly Mesh rim, tooth, arm;
-        internal readonly Mesh[] spider = new Mesh[6];
+        internal readonly Mesh rim, tooth, arm, distant;
+        internal readonly Mesh[] spider;
         private readonly List<Vector3> vertices = new();
         private readonly List<Color> colors = new();
         private readonly List<int> indices = new();
@@ -17,11 +17,12 @@ namespace MineYourBusiness.Monsters
             Brass = new(.52f,.205f,.045f,.06f), Eye = new(1,.105f,.012f,1),
             Bone = new(.96f,.71f,.31f,.42f), Slate = new(.145f,.12f,.135f,0);
 
-        internal BroodArt(Shader shader)
+        internal BroodArt(SpiderColony colony)
         {
-            shell = new Material(shader) { enableInstancing = true };
-            for (int i = 0; i < spider.Length; i++) spider[i] = MakeSpider(i * Mathf.PI / 3);
-            rim = MakeRim();
+            shell = new Material(colony.broodShader) { enableInstancing = true };
+            spider = colony.stride;
+            distant = colony.distant;
+            rim = colony.hollow;
             Oval(Vector3.zero, new Vector3(.042f,.012f,.038f), Wine, 9);
             Oval(Vector3.up * .01f, new Vector3(.024f,.009f,.023f), Eye, 7);
             var joint = new Vector3(.012f,.05f,0);
@@ -53,59 +54,6 @@ namespace MineYourBusiness.Monsters
             renderer.sharedMaterial = shell;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return obj.transform;
-        }
-
-        private Mesh MakeSpider(float phase)
-        {
-            Oval(new Vector3(0,.045f,-.045f),new Vector3(.05f,.044f,.069f),Ink);
-            Oval(new Vector3(0,.081f,-.045f),new Vector3(.021f,.009f,.038f),Wine,5);
-            Oval(new Vector3(0,.041f,.029f),new Vector3(.04f,.035f,.044f),Wine);
-            for (int s = -1; s <= 1; s += 2)
-            {
-                Oval(new Vector3(.014f*s,.054f,.068f), Vector3.one * .009f, Eye,4);
-                Rod(new Vector3(.018f*s,.03f,.06f),new Vector3(.009f*s,.012f,.087f),.009f,.001f,Bone,4);
-                for (int j = 0; j < 4; j++)
-                {
-                    float beat = phase + j * Mathf.PI + s * Mathf.PI * .5f;
-                    var root = new Vector3(.024f*s,.044f,.014f*j-.023f);
-                    var knee = new Vector3((.075f+.01f*Mathf.Sin(j))*s,.092f+.014f*Mathf.Cos(beat),
-                        (j-1.5f)*.054f+.013f*Mathf.Sin(beat));
-                    var foot = new Vector3((.144f-.02f*Mathf.Abs(j-1.5f))*s,.028f*Mathf.Max(0,Mathf.Cos(beat)),
-                        (j-1.5f)*.086f+.029f*Mathf.Sin(beat));
-                    Rod(root,knee,.011f,.008f,Ink,4);
-                    Rod(knee,Vector3.Lerp(knee,foot,.26f),.009f,.007f,Brass,4);
-                    Rod(Vector3.Lerp(knee,foot,.26f),foot,.007f,.001f,Ink,4);
-                }
-            }
-            return Build("Eight-legged miner");
-        }
-
-        private Mesh MakeRim()
-        {
-            var random = new System.Random(58);
-            float Noise() => (float)random.NextDouble();
-            Vector3 Ring(int k, float r, float y) => Quaternion.Euler(0,k * 10,0) * new Vector3(0,y,r);
-            for (int i = 0; i < 36; i++)
-            {
-                var a = Ring(i,.62f,.19f);
-                var b = Ring(i+1,.62f,.19f);
-                var c = Ring(i,.38f,.085f);
-                var d = Ring(i+1,.38f,.085f);
-                Tri(c,d,Vector3.up*.067f,new Color(.001f,0,.002f,0));
-                Tri(a,b,c,Ink); Tri(b,c,d,Ink);
-                Tri(a,b,Ring(i,1,-.18f),Slate);
-                Tri(b,Ring(i,1,-.18f),Ring(i+1,1,-.18f),Slate);
-                Oval(Ring(i,.74f+Noise()*.05f,.065f), new Vector3(.16f+Noise()*.1f,.14f+Noise()*.1f,.18f),
-                    Color.Lerp(Ink,Slate,Noise()),5);
-                if (i % 3 == 0)
-                {
-                    var silk = new Color(.47f,.48f,.415f,.05f);
-                    Rod(a,Ring(i+6,.6f,.2f),.003f,.002f,silk,3);
-                    Rod(a,Ring(i+2,.98f,.025f),.004f,.001f,silk,3);
-                    Rod(a,Ring(i+1,.45f,.13f),.022f,.001f,Brass,5);
-                }
-            }
-            return Build("Shale and spun silk");
         }
 
         private void Tri(Vector3 a, Vector3 b, Vector3 c, Color color)
@@ -149,8 +97,7 @@ namespace MineYourBusiness.Monsters
 
         internal void Dispose()
         {
-            foreach (var mesh in spider) Object.Destroy(mesh);
-            Object.Destroy(shell); Object.Destroy(rim); Object.Destroy(tooth); Object.Destroy(arm);
+            Object.Destroy(shell); Object.Destroy(tooth); Object.Destroy(arm);
         }
     }
 }

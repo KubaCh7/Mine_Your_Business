@@ -74,3 +74,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Monsters.SpiderColony
   ShowTopMostFoldoutHeaderGroup: 1
   broodShader: {fileID: 4800000, guid: 4e3e41c324b714d4d9d753dd8f2d9a8e, type: 3}
+  hollow: {fileID: 8674706026950726685, guid: b4b51784815a91a45ac1033c8ab7db49, type: 3}
+  distant: {fileID: 3912022228583285762, guid: b4b51784815a91a45ac1033c8ab7db49, type: 3}
+  stride:
+  - {fileID: -5202610640755076803, guid: b4b51784815a91a45ac1033c8ab7db49, type: 3}
+  - {fileID: 914735306588460679, guid: b4b51784815a91a45ac1033c8ab7db49, type: 3}
+  - {fileID: 8952948443357427064, guid: b4b51784815a91a45ac1033c8ab7db49, type: 3}
+  - {fileID: -2001218207729511297, guid: b4b51784815a91a45ac1033c8ab7db49, type: 3}
+  - {fileID: -8728942614264492215, guid: b4b51784815a91a45ac1033c8ab7db49, type: 3}
+  - {fileID: 8317629030314325668, guid: b4b51784815a91a45ac1033c8ab7db49, type: 3}

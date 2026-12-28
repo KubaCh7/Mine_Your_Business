@@ -33,6 +33,8 @@ namespace MineYourBusiness.Monsters
         private readonly Dictionary<ulong, double> immune = new();
         private readonly List<BroodView> views = new();
         public Shader broodShader;
+        public Mesh hollow, distant;
+        public Mesh[] stride;
         private BroodArt art;
 
         private void Awake()
@@ -48,7 +50,7 @@ namespace MineYourBusiness.Monsters
         public override void OnNetworkSpawn()
         {
             rules = Resources.Load<CaveEncounterSettings>("CaveEncounterSettings");
-            if (IsClient) art = new BroodArt(broodShader);
+            if (IsClient) art = new BroodArt(this);
             if (!IsServer) return;
             sites = new PitSites(world);
             desired = Random.Range(rules.minPits, Mathf.Max(rules.minPits, rules.maxPits) + 1);
@@ -85,7 +87,7 @@ namespace MineYourBusiness.Monsters
 
         public static Vector3 CapturePosition(Vector3 from, Vector3 mouth, float age, float pull, float dark, float eject)
         {
-            float drag = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.36f * pull, pull, age));
+            float drag = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.72f * pull, pull, age));
             var inside = mouth - Vector3.up * 1.94f;
             var slide = Vector3.Lerp(from, mouth, drag) - Vector3.up * (1.94f * drag * drag * drag);
             if (age < pull) return slide;
@@ -171,12 +173,16 @@ namespace MineYourBusiness.Monsters
             {
                 var p = solo.Miner;
                 p.transform.position = CapturePosition(pit.From, pit.Point, age, rules.pullSeconds, rules.darknessSeconds, rules.ejectSeconds);
-                var dir = pit.Point - pit.From;
-                dir.y = 0;
-                if (dir.sqrMagnitude < .01f) dir = p.transform.forward;
-                var gaze = Quaternion.LookRotation(dir.normalized * .6f + Vector3.down, Vector3.up);
-                p.cam.transform.rotation = Quaternion.Slerp(startView, gaze, Mathf.SmoothStep(0, 1, age / (rules.pullSeconds * .38f)));
+                p.cam.transform.rotation = PitGaze(startView, pit.From, pit.Point, age / rules.pullSeconds);
             }
+        }
+
+        internal static Quaternion PitGaze(Quaternion initial, Vector3 from, Vector3 mouth, float progress)
+        {
+            Vector3 face = Vector3.ProjectOnPlane(from - mouth, Vector3.up);
+            if (face.sqrMagnitude < .001f) face = Vector3.forward * .04f;
+            var gaze = Quaternion.LookRotation(-face - Vector3.up * .74f, -face.normalized);
+            return Quaternion.Slerp(initial, gaze, Mathf.SmoothStep(0, 1, progress / .18f));
         }
 
         private readonly double[] nextMove = new double[4];

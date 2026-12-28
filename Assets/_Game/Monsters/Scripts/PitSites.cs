@@ -92,6 +92,10 @@ namespace MineYourBusiness.Monsters
                 if (Vector3.Distance(pit.Point, point) < (world ? 8 : 3.8f)) return false;
             if (Physics.CheckCapsule(point + Vector3.up * 1.12f, point + Vector3.up * 1.4f, .94f, Layers, Ignore))
                 return false;
+            // The dark centre sits lower than the teeth. A ledge inside the lip can
+            // otherwise poke through even when the eight outer samples are clear.
+            if (Physics.CheckBox(point + Vector3.up * .21f, new Vector3(.465f,.154f,.465f),
+                Quaternion.identity, Layers, Ignore)) return false;
             for (int i = 0; i < 8; i++)
             {
                 var edge = point + Quaternion.Euler(0, i * 45, 0) * Vector3.forward * .9f;

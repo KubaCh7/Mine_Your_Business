@@ -228,7 +228,7 @@ namespace MineYourBusiness.Player
             transform.position = GripPosition;
             if (Ending == Finish.Pit)
             {
-                look.LookIntoPit(grip.Value.Mouth, ArmReach);
+                look.LookIntoPit(grip.Value.From, grip.Value.Mouth, GripAge / grip.Value.Reach);
                 return;
             }
             if (Ending != Finish.Ceiling)

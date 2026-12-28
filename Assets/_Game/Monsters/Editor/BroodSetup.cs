@@ -7,8 +7,46 @@ using UnityEngine;
 
 namespace MineYourBusiness.Monsters.EditorTools
 {
+    internal sealed class BroodImport : AssetPostprocessor
+    {
+        private void OnPreprocessModel()
+        {
+            if (assetPath != BroodSetup.Model) return;
+            var model = (ModelImporter)assetImporter;
+            model.bakeAxisConversion = true;
+            model.materialImportMode = ModelImporterMaterialImportMode.None;
+            model.importAnimation = false;
+        }
+    }
+
     internal static class BroodSetup
     {
+        public const string Model = "Assets/_Game/Monsters/Prefabs/Brood.fbx";
+        private const string Path = "Assets/_Game/Monsters/Prefabs/SpiderColony.prefab";
+
+        private static void Bind(SpiderColony colony)
+        {
+            var parts = AssetDatabase.LoadAssetAtPath<GameObject>(Model).GetComponentsInChildren<MeshFilter>()
+                .ToDictionary(f => f.name, f => f.sharedMesh);
+            colony.hollow = parts["WidowHollow"];
+            colony.distant = parts["WeaverFar"];
+            colony.stride = Enumerable.Range(0,6).Select(i => parts["Weaver" + i]).ToArray();
+            Debug.Log($"BROOD hollow={colony.hollow.bounds} spider={colony.stride[0].bounds}");
+            if (colony.hollow.bounds.size.x < 1.8f || colony.hollow.bounds.size.y > .7f ||
+                colony.stride[0].bounds.size.z < .22f || colony.stride[0].bounds.size.y > .2f)
+                throw new System.Exception("Unexpected FBX axes or units");
+        }
+
+        public static void RefreshModels()
+        {
+            using (var edit = new PrefabUtility.EditPrefabContentsScope(Path))
+                Bind(edit.prefabContentsRoot.GetComponent<SpiderColony>());
+            var settings = Resources.Load<CaveEncounterSettings>("CaveEncounterSettings");
+            settings.pullSeconds = 2.4f;
+            EditorUtility.SetDirty(settings);
+            AssetDatabase.SaveAssetIfDirty(settings);
+        }
+
         public static void BuildCheck()
         {
             if (!Application.isBatchMode) throw new System.InvalidOperationException("Run the build check in batch mode.");
@@ -37,13 +75,14 @@ namespace MineYourBusiness.Monsters.EditorTools
 
         public static void Build()
         {
-            const string path = "Assets/_Game/Monsters/Prefabs/SpiderColony.prefab";
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(Path)) { RefreshModels(); return; }
             var root = new GameObject("SpiderColony");
             root.AddComponent<NetworkObject>();
             var colony = root.AddComponent<SpiderColony>();
             colony.broodShader = Shader.Find("Mine Your Business/Brood");
             if (!colony.broodShader) throw new System.Exception("Missing shader");
-            var prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
+            Bind(colony);
+            var prefab = PrefabUtility.SaveAsPrefabAsset(root, Path);
             Object.DestroyImmediate(root);
             EditorUtility.SetDirty(prefab.GetComponent<NetworkObject>());
             AssetDatabase.SaveAssetIfDirty(prefab);

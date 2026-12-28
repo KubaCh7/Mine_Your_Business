@@ -39,8 +39,12 @@ Shader "Mine Your Business/Brood"
                         light += l.color * l.distanceAttenuation * saturate(dot(n,l.direction));
                     LIGHT_LOOP_END
                 #endif
-                float rim = pow(1-saturate(dot(n,eye)),3);
-                o.rgb = v.tint.rgb * (min(light,2.1) + v.tint.a * 2.4 + rim * .64);
+                float facing = saturate(dot(n,eye));
+                float rim = pow(1-facing,3);
+                float chitin = smoothstep(.003,.018,v.tint.b) * (1-smoothstep(.13,.25,v.tint.r));
+                float gloss = pow(saturate(dot(n,normalize(eye+float3(.27,.44,.12)))),26);
+                o.rgb = v.tint.rgb * (min(light,1.8) + v.tint.a*2.7 + rim*.53)
+                      + chitin * half3(.28,.34,.43) * (.25*rim + .49*gloss) * min(1,light);
                 return o;
             }
             half4 Frag(Output i):SV_Target { return half4(MixFog(i.rgb,i.fog),1); }
