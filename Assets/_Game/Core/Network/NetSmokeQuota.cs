@@ -176,7 +176,10 @@ namespace MineYourBusiness.Core
             yield return Snap("cash_on_lift");
 
             // ---------- the cash is carried, spent and rides the lift ----------
-            Write("CASH take " + Cash[0].NetworkObjectId);
+            // A stack of $500 that no other one lies on: the hand always takes the upper one.
+            var free = Cash.Where(c => c.Amount == 500).OrderBy(c => Cash.Count(o => o != c && o.transform.position.y > c.transform.position.y + .04f &&
+                                                                                    Flat(o.transform.position, c.transform.position) < .45f)).First();
+            Write("CASH take " + free.NetworkObjectId);
             Mark("take");
             yield return Until(() => Marked("client", "took"), 30f, "cash: the client carried a stack");
             int purse = TheShop.Cash;
