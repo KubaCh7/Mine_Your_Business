@@ -51,6 +51,12 @@ namespace MineYourBusiness.Core
         // seed give the same list. Empty while CaveReady is false.
         IReadOnlyList<CaveSpot> CaveSpots { get; }
 
+        // Metres of solid rock on the straight line between two points of the cave on this machine: from the first
+        // solid thing seen from one end to the first seen from the other (or to the other end, when that one stands
+        // on the rock). 0 when the way is free, and outside a cave. Players, loose things and the train do not count.
+        // For hearing: rock is no wall built from sound panels.
+        float RockBetween(Vector3 from, Vector3 to);
+
         // Picks up to count spots whose Distance lies between nearest and farthest and that keep at least spacing
         // metres from each other, spread over that band. The same cave and the same arguments give the same spots.
         // Adds them to into and returns how many it found.

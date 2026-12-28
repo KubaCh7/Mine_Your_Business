@@ -51,6 +51,23 @@ namespace CaveTest
             return Lobby.Place(name, out position, out yaw, out size, out front);
         }
 
+        static readonly RaycastHit[] rays = new RaycastHit[64];
+
+        public float RockBetween(Vector3 from, Vector3 to)
+        {
+            if (!CaveReady) return 0; var d = to - from; float l = d.magnitude; if (l < .2f) return 0; d /= l;
+            // a rock face is only seen from the open side: an end that sees none while the other does stands on the rock or in it (a pickaxe hit on a wall)
+            float a = Solid(from, d, l), b = Solid(to, -d, l); return a < 0 && b < 0 ? 0 : Mathf.Max(0, l - Mathf.Max(0, a) - Mathf.Max(0, b));
+        }
+
+        /// Metres to the first thing on a ray that stands still (no player, no loose thing, no train), -1 for none
+        static float Solid(Vector3 from, Vector3 dir, float length)
+        {
+            int n = Physics.RaycastNonAlloc(from, dir, rays, length, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore); float near = -1;
+            for (int i = 0; i < n; i++) { var c = rays[i].collider; if (c is CharacterController || c.attachedRigidbody) continue; if (near < 0 || rays[i].distance < near) near = rays[i].distance; }
+            return near;
+        }
+
         static readonly List<CaveSpot> None = new List<CaveSpot>();
 
         public IReadOnlyList<CaveSpot> CaveSpots { get { return CaveReady ? game.world.Spots : None; } }
