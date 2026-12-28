@@ -64,7 +64,10 @@ namespace MineYourBusiness.Core
             // A prefab that is already on the manager's list is left alone.
             Register(dayManager);
             if (dayManager && dayManager.TryGetComponent<LobbyFixtures>(out var lobby))
+            {
                 foreach (var fixture in lobby.All) Register(fixture.prefab);
+                foreach (var prefab in lobby.SpawnedLater) Register(prefab);
+            }
             if (dayManager && dayManager.TryGetComponent<CaveMonster>(out var cave)) Register(cave.Prefab);
             if (dayManager && dayManager.TryGetComponent<CaveOres>(out var ores)) Register(ores.Prefab);
             manager.ConnectionApprovalCallback = Approve;

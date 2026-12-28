@@ -44,9 +44,14 @@ namespace MineYourBusiness.Core
     //     -netsmoke host|client -day -ores [-shift <seconds>]
     //         Two working days in a cave with ore: see NetSmokeOres.cs. All other runs have no ore in their caves,
     //         because they use the free spots themselves.
+    //     -netsmoke host|client -shop [-shift <seconds>]
+    //         Shopping for two and one trip with the goods: see NetSmokeShop.cs. With -film <folder> the same places
+    //         are played for the camera: see NetSmokeShopFilm.cs.
     //     -runtimeprefab   with any of the runs above
     //         Takes Core's own network prefab off the list this build was made with and lets ConnectionManager
     //         register it again, the way it does on a machine whose list was made before that prefab existed.
+    //     -fps <n>   with any of the runs above
+    //         Never draws faster than that. A window that nobody sees is not slowed down by the monitor.
     // Each run writes <folder>/<role>.txt. The last line is "END errors <n>".
     public sealed partial class NetSmoke : MonoBehaviour
     {
@@ -109,12 +114,18 @@ namespace MineYourBusiness.Core
             smoke.film = Arg(args, "-film");
             smoke.menuShow = Array.IndexOf(args, "-menu") >= 0;
             smoke.dayRun = Array.IndexOf(args, "-day") >= 0;
+            smoke.shopRun = Array.IndexOf(args, "-shop") >= 0;
             smoke.runtimePrefab = Array.IndexOf(args, "-runtimeprefab") >= 0;
             smoke.monsterRun = Array.IndexOf(args, "-monster") >= 0;
             smoke.oreRun = Array.IndexOf(args, "-ores") >= 0;
             if (!smoke.oreRun && role != "manual") CaveOres.Off = true;
             if (int.TryParse(Arg(args, "-days"), out int days)) smoke.days = days;
             smoke.shots = Arg(args, "-shots");
+            if (int.TryParse(Arg(args, "-fps"), out int fps) && fps > 0)
+            {
+                QualitySettings.vSyncCount = 0;
+                Application.targetFrameRate = fps;
+            }
             smoke.places = Arg(args, "-places");
             smoke.selfTest = Arg(args, "-selftest");
             smoke.folder = Arg(args, "-out") ?? smoke.film ?? smoke.shots ?? Path.Combine(Application.persistentDataPath, "NetSmoke");
@@ -151,6 +162,14 @@ namespace MineYourBusiness.Core
                 else if (mode == "probe") yield return ProbeScript();
                 else if (mode == "world") yield return WorldScript();
                 else if (dayRun && oreRun) yield return Host ? OreHost() : OreClient();
+                else if (shopRun && film == null) yield return Host ? ShopHost() : ShopClient();
+                else if (shopRun)
+                {
+                    Devices();
+                    StartFilm();
+                    yield return Host ? ShopFilmHost() : ShopFilmClient();
+                    recording = false;
+                }
                 else if (dayRun && monsterRun && film == null) yield return Host ? MonsterHost() : MonsterClient();
                 else if (dayRun && film != null)
                 {

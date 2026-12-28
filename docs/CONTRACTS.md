@@ -243,7 +243,7 @@ Kod: `Core/Contracts/IGoods.cs` i `IGoodsReceiver.cs`, prefaby `Economy/Prefabs/
 - **Kasa ekipy:** jedna wspólna, na starcie z `ShopSettings`. Każde `OreDelivered` dodaje do niej `Value`. Zakupy nie zmniejszają normy.
 - **Śmierć:** na `PlayerDied` opłacone przedmioty, które gracz ostatni niósł, i bandaże z kieszeni trafiają na regał. Urobek nie, on zostaje w kopalni.
 - **Koniec rajdu:** gdy faza wyjdzie z `Expedition` albo na pierwsze `DayEnded` po `DayStarted`, na regał trafia wszystko, co ekipa miała. Zakupy zrobione po powrocie zostają u graczy.
-- **`RunStarted`:** kasa wraca do początkowej, regał się opróżnia.
+- **`RunStarted`:** kasa wraca do początkowej, regał się opróżnia. W prawdziwej grze przychodzi raz na starcie i potem dopiero przy zamówieniu po `GameOver`.
 
 | ItemId | Co to |
 |---|---|
@@ -326,6 +326,8 @@ public interface ILocalBody
     Vector3 Velocity { get; }
     bool InputLocked { get; set; }   // świat blokuje ruch, patrzenie i akcje (ekrany, wczytywanie)
     bool UseTaken { get; set; }      // świat ma w tej klatce własną akcję pod E, Player pomija swoje E
+    bool ClickTaken { get; set; }    // to samo dla lewego przycisku myszy: w ręce jest rzecz ze świata
+    bool HandsFull { get; }          // gracz niesie towar albo rudę, więc świat nie daje nic do podniesienia
     void Teleport(Vector3 position, float yaw);   // od razu, po stronie właściciela
     void LookAt(float yaw, float pitch);
 }
@@ -357,7 +359,7 @@ Lobby i jaskinia powstają w tych samych współrzędnych i na jednym komputerze
 
 ### Przebieg dnia w kodzie
 
-1. **Lobby.** Ktoś zamawia pociąg na terminalu przy peronie (`ITrain.Order`, zamówienie idzie do hosta). Sprzedaje się tylko Rusty Vein, pozostałe dwie jaskinie terminal pokazuje jako zamknięte. Pierwsze zamówienie gry zgłasza `RunStarted`.
+1. **Lobby.** Ktoś zamawia pociąg na terminalu przy peronie (`ITrain.Order`, zamówienie idzie do hosta). Sprzedaje się tylko Rusty Vein, pozostałe dwie jaskinie terminal pokazuje jako zamknięte. `RunStarted` host zgłasza od razu po starcie gry, zanim ktoś coś kupi (nie przy pierwszym zamówieniu).
 2. Pociąg przyjeżdża po 15 s, drzwi są otwarte 10 s. Kto nie wsiadł, tego jego własny komputer wciąga do wagonu (jak w grze solo). Od zamknięcia drzwi do powrotu nikt nie dołączy do gry: host odmawia z powodem „Shift in progress”, a menu to pokazuje.
 3. W tunelu każdy komputer buduje tę samą jaskinię (typ i seed od hosta) i zgłasza gotowość z sumą kontrolną układu. Host czeka na wszystkich najwyżej 30 s. Komputer, który nie zdążył albo ma inną sumę, jest opisany w logu hosta i dostaje napis na ekranie, a gra jedzie dalej.
 4. **Expedition.** Pociąg staje w jaskini, host zgłasza `DayStarted` i rusza zegar zmiany. Dźwignia w pociągu nie działa w grze sieciowej, tylko mówi, kiedy odjazd. 60 s i 10 s przed odjazdem każdy dostaje napis i `LocalSounds.Play(TrainHorn)`, tak samo przy każdym zamknięciu drzwi.
@@ -453,7 +455,7 @@ W `GameServices` doszły pola `Train` i `Lift`. Oba są `null`, dopóki `DayMana
 ### Dla osób od rudy, sklepu i potworów
 
 - **Gdzie stawiać rudę.** Host pyta w `DayStarted`: `GameServices.World.PickCaveSpots(od, do, ile, odstęp, lista)`. Punkty leżą w komorach, do których da się dojść pieszo od pociągu (bez lin, drabin, zamkniętych przejść i nurkowania), na płaskiej wolnej podłodze. Ten sam typ jaskini i seed dają tę samą listę. `Distance` to metry marszu od przystanku, więc „głębiej = cenniej” wystarczy oprzeć o ten pas odległości.
-- **Sklep i regał.** `GetLobbyPlace(LobbyPlaces.Shop, ...)` i `GetLobbyPlace(LobbyPlaces.StorageRack, ...)` dają środek podstawy na podłodze i kierunek. Oba stoją po północnej stronie placu, przodem (strona -Z) do windy. Prefab z `NetworkObject` wystarczy dopisać do listy w komponencie `LobbyFixtures` na prefabie `DayManager`: host postawi go przy starcie gry, a `ConnectionManager` sam zarejestruje go u wszystkich.
+- **Sklep i regał.** `GetLobbyPlace(LobbyPlaces.Shop, ...)` i `GetLobbyPlace(LobbyPlaces.StorageRack, ...)` dają środek podstawy na podłodze i kierunek. Oba stoją po północnej stronie placu, przodem (strona -Z) do windy. Listę w komponencie `LobbyFixtures` na prefabie `DayManager` wypełnia menu Mine Your Business > Build Main scene (tablica `Fixtures` w `MainSceneBuilder`): host stawia te prefaby przy starcie gry, a `ConnectionManager` rejestruje je u wszystkich.
 - **Rzeczy zostawione.** `CargoKeeper` (Core) pilnuje każdego obiektu sieciowego, który nie jest graczem. Co leży w lobby, gdy ekipa jest w jaskini, jest zamrożone u hosta i schowane u wszystkich, a po powrocie leży tam, gdzie leżało. Co leży w wagonie przy zamknięciu drzwi, jedzie razem z pociągiem. Co zostało w jaskini, zostaje schowane na dobre (ta jaskinia już nie wróci), a usunięcie tych obiektów na `DayEnded` dalej należy do systemu, który je stworzył. Skrypty rudy nie musiały się zmieniać. Rzecz niesiona przez gracza nie jest ruszana: jest tam, gdzie jej tragarz.
 - **Luźne rzeczy na windzie.** Co leży na platformie, gdy ta rusza, jedzie przypięte do niej tak samo jak rzeczy w wagonie i po zatrzymaniu znów jest zwykłą luźną rzeczą. Rzeczy niesionej przez gracza `CargoKeeper` nie rusza. To, co spadnie na platformę już w czasie jazdy, nie jest przypinane.
 - **Gracz na ruchomej podłodze.** Komponent `PlatformRider` na prefabie gracza wysyła „która podłoga i gdzie na niej”, a pozostałe komputery stawiają ciało na swojej kopii pociągu albo windy. Host z tego samego wie, kto jest w pociągu przy odjeździe.
@@ -500,6 +502,19 @@ Używa tego `AcousticWall.Clear` (Player): skała wygenerowanej jaskini nie jest
 ### Znalezione przy okazji (generator jaskini)
 
 `World/CaveTest/Scripts/Bridges.cs`, metoda `Strip`, wiersz z `new Mesh { name = "plyta" }`: w jaskini Rusty Vein o seedzie 88677 siatka niewidzialnej płyty mostu nie ma ani jednego poprawnego trójkąta i Unity pisze błąd `"plyta" mesh must have at least one non-degenerate triangle to be a valid collision mesh`. Dzieje się to tak samo u hosta i u klienta (ta sama jaskinia), gra idzie dalej, ale ta płyta nie ma kolizji. Trafiło się raz na ponad 30 jaskiń. Propozycja: nie tworzyć `MeshCollider`, gdy lista trójkątów jest pusta, i sprawdzić w tym seedzie, czy to most urwany na całej długości, czy most bez poziomej długości.
+
+## Jedna gra: potwór, sklep i nowe rudy razem
+
+Branch `kuba/one-game`. Opis dla ekipy: `docs/ONE_GAME.md`. Co się zmieniło przez łączenie:
+
+- **Sklep i regał w lobby.** Stawia je `LobbyFixtures`. Pole `middle` to środek podstawy liczony od pivotu prefabu. `MainSceneBuilder` liczy go z colliderów, bo pivot sklepu jest przy ladzie, a `GetLobbyPlace` podaje środek miejsca. Towar, który sklep tworzy sam, stoi na liście `spawnedLater`: jest tylko rejestrowany w sieci.
+- **Towar a pociąg.** `CargoKeeper` zna teraz `IGoods`. Towar w rękach zostaje przy graczu. Towar na półce, ladzie i regale (`IsStored`) zawsze należy do lobby, także gdy trafi tam w czasie zmiany: po śmierci gracza albo przy dokładaniu na półkę. Do powrotu ekipy jest schowany u wszystkich.
+- **Rzecz odłożona w jadącym pociągu** (ruda, piwo) staje na podłodze wagonu i jedzie dalej. Rzecz podniesiona w czasie jazdy należy do gracza.
+- **Początek gry.** `RunStarted` przychodzi zaraz po starcie hosta. Wcześniej pierwsze zamówienie pociągu kasowało zakupy zrobione przed wyjazdem.
+- **E i lewy przycisk myszy.** Gdy świat ma swoją akcję pod E, `PlayerInteractor` nie pokazuje swojej podpowiedzi. Z rzeczą ze świata w ręce kilof nie macha, a z towarem albo rudą w ręce świat nie daje nic do podniesienia (`ClickTaken`, `HandsFull` w `ILocalBody`).
+- **Napisy o pociągu.** W grze sieciowej mówi o nim tylko `ShiftPanel`. Mała linijka u góry została w scenie solo.
+- **Szyldy sklepu i podpowiedź przy celowniku** są rysowane zestawem terminala: `PixelPlate` (Economy) na obiektach, `PromptPlate` (Player) na ekranie. Test sklepu czyta litery z obrazka na szyldzie, więc nowy szyld nie potrzebuje niczego dodatkowego.
+- **Testy.** `-netsmoke host|client -shop -shift 40` to zakupy we dwóch i wyjazd z towarem (`NetSmokeShop.cs`). `-fps 60` ogranicza liczbę klatek w oknach, których nikt nie ogląda.
 
 ## Rudy w jaskini
 
