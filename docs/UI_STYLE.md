@@ -1,0 +1,176 @@
+# UI style: every menu is a terminal
+
+Every menu and panel of the game looks like the computer on the lift: a small screen of big pixels, drawn in code.
+The kit for it is in `Assets/_Game/Core/Terminal` (namespace `MineYourBusiness.Core`). It needs no prefab, no font file and no material.
+
+## The look
+
+- A page of 640 x 360 pixels, shown as large as it fits in the window, with sharp pixels.
+- Dark background with a grid of dots, scanlines over everything, a faint band of light that moves down.
+- A screen opens like an old tube: a bright line that widens, then grows in height.
+- Header bar: name of the terminal on the left, status in the middle, one short fact on the right.
+- On the left a list of rows. The chosen row has a darker bar and a 3 pixel marker.
+- On the right the chosen row: a big title that types itself, a framed picture with corner marks and a small animation, a few dry lines, one big blinking button with the letter of its key.
+- Footer: the keys on the left, the way out on the right.
+- Short capital letters, and a joke where it fits ("AIR ......... MOSTLY AIR").
+
+## Colours
+
+One theme for one terminal. `TermTheme.Ice` is the lift and the default for menus.
+
+| Field | Ice | Mint (wardrobe) | Amber (train board) | Used for |
+|---|---|---|---|---|
+| `Back` | `07090B` | `050D0A` | `0B0704` | page background |
+| `Grid` | `1A2229` | `15291F` | `22160A` | dots of the grid |
+| `Deep` | `11161B` | `0B1F18` | `2A1708` | header bar, row under the pointer |
+| `Dark` | `222B33` | `14382B` | `4A2A0C` | chosen row, thin lines, things that are off |
+| `Mid` | `6C8090` | `3F9474` | `8A5520` | second-rank text, rules |
+| `Ink` | `C4D6E6` | `6FE0AE` | `FFA83C` | normal text, buttons |
+| `Pale` | `F6F8FA` | `F2EAD6` | `FFE2B0` | chosen text, titles |
+| `Warn` | `FFA83C` | `FFA83C` | `FFE2B0` | busy, in progress |
+| `Bad` | `FF5030` | `FF5030` | `FF5030` | errors, sealed things |
+| `Rust` | `7A4A2C` | `2F7059` | `5A3A18` | decoration |
+
+Pictures inside a frame may use warm colours of their own (lamps, rock, skin `D9A070`), like the lift page does.
+
+## Font
+
+One font: 5 x 7 pixels, built into `TermCanvas`. It has capital letters, digits and punctuation (space to `Z`). Small letters are drawn as capitals. Sizes are whole numbers: 1 for text, 2 for buttons and fields, 3 for titles.
+
+## Layout of a full page
+
+| Part | Place (x, y, width, height) |
+|---|---|
+| Header | 0, 0, 640, 21 |
+| List rows | x 16, width 186, height 27, first row at y 45, one row every 37 |
+| Free column for a diagram | x 214 to 298 |
+| Pane: title, subtitle, rule | x 340, y 34, 62, 74, width 284 |
+| Picture | 340, 84, 284, 114 |
+| Lines | from y 210, one every 12 (at most 4 when the page also has a message) |
+| Message | 340, 264, 284, 13 |
+| Big button | 340, 282, 284, 38 |
+| Footer | rule at y 334, text at y 342 |
+
+## Parts
+
+All of these are methods of `TermPage`, called from `Draw()`. The ones ending in `At` take a place; the others use the layout above.
+
+| Call | Draws |
+|---|---|
+| `Background()` | dark page with the grid |
+| `Header(left, middle, right, tone)` | the bar at the top |
+| `ListRow(index, name, sub, tag, tone)`, `RowAt(...)` | one row; tone `Warn` makes the tag blink, `Bad` seals the row |
+| `Title(title, sub, tone)` | the big typed title, a subtitle and the rule |
+| `Picture(tone)`, `PictureAt(...)` | the frame with corner marks; returns the rectangle to draw in |
+| `Lines(...)`, `LinesAt(...)` | short lines that appear one after another |
+| `Message(text, tone)`, `MessageAt(...)` | one line above the button; `Bad` is the red error line |
+| `Button(label, action, state, fill, note)`, `ButtonAt(...)` | the big button: `Ready`, `Busy` (a bar that fills), `Off`, `Sealed` |
+| `Field(field, label, live)`, `FieldAt(...)` | a text field (`TermField`) with a caret |
+| `BarAt(x, y, w, h, k, tone)` | a meter |
+| `Footer(hints, exit)` | the line at the bottom; the exit label can be clicked |
+| `Zone(x, y, w, h, action)` | makes any rectangle of your own drawing clickable |
+
+For your own drawing use the canvas `C` (`Box`, `Frame`, `Disc`, `Line`, `Dot`, `Text`, `Center`, `Right`, `Clip`) and the theme `T`. `Now` is the clock, `Since` the seconds since the row changed, `Blink` the shared blink.
+
+Keys work without any code in the page: W/S or the arrows move, E or Enter presses the big button, Esc calls `Exit`, the pointer chooses a row by moving onto it, a click presses what is under it. A `TermField` takes digits and dots by default; set `Allowed` for other characters. While a field takes letters, only the arrows and Enter move the page.
+
+## A page in about 30 lines
+
+```csharp
+using MineYourBusiness.Core;
+using UnityEngine;
+
+public sealed class SnackPage : TermPage
+{
+    private static readonly string[] Snacks = { "BREAD", "PICKLES", "MYSTERY TIN" };
+    private static readonly int[] Price = { 4, 6, 1 };
+    public int Bought;
+
+    public SnackPage() : base("Snack machine", TermTheme.Mint)
+    {
+        Rows = Snacks.Length;
+    }
+
+    protected override void Draw()
+    {
+        Background();
+        Header("SHAFT 09 SNACKS", "OPEN", "BOUGHT: " + Bought);
+        for (int i = 0; i < Rows; i++) ListRow(i, Snacks[i], "$" + Price[i]);
+        Title(Snacks[Row], "FRESH ENOUGH");
+        RectInt art = Picture();
+        C.Disc(art.x + art.width / 2, art.y + art.height / 2 + 4 * Mathf.Sin(Now * 3f), 30, 22, T.Ink);
+        Lines("TASTES LIKE THE LAST ONE.", "", "PRICE ....... $" + Price[Row], "REFUNDS ..... NO");
+        Button("BUY", () => Bought++);
+        Footer("W/S ROW    E BUY    MOUSE CLICK");
+    }
+}
+```
+
+The owner shows it with a `TermScreen`: one call from `Update`, one from `OnGUI`.
+
+```csharp
+public sealed class SnackMachine : MonoBehaviour
+{
+    private TermScreen screen;
+
+    private void Awake()
+    {
+        var page = new SnackPage();
+        screen = new TermScreen(page);
+        page.Exit = () => screen.Open = false;
+        screen.Open = true;
+    }
+
+    private void Update() => screen.Tick();
+    private void OnGUI() => screen.Draw();
+    private void OnDestroy() => screen.Free();
+}
+```
+
+While the screen is open, free the mouse and lock the player (`ILocalBody.InputLocked`), as the lift and the wardrobe do.
+
+## A small panel that leaves the game visible
+
+Give the page its own size and the screen a corner. Each page pixel is then a whole number of screen pixels.
+
+```csharp
+public sealed class NotePage : TermPage
+{
+    public NotePage() : base("Note", TermTheme.Ice, 200, 60) { }
+
+    protected override void Draw()
+    {
+        Background();
+        Header("QUOTA", null, "DAY 2");
+        C.Text(Pad, 28, "$120 OF $400", T.Pale, 2);
+        C.Frame(0, 0, W, H, T.Mid);
+    }
+}
+
+// in the owner
+screen = new TermScreen(new NotePage(), TextAnchor.UpperRight);
+```
+
+On a panel a row can be its own button: `RowAt(0, 6, 22, W - 12, 18, "LEAVE TO MENU", null, null, TermTone.Normal, Leave)`.
+
+## A screen in the world
+
+A monitor on a mesh needs no `TermScreen`. Paint the page yourself and put its texture on your own material:
+
+```csharp
+page.Paint(Time.time, .1f);   // about ten times a second is enough
+page.C.Send();
+myMaterial.mainTexture = page.C.tex;
+```
+
+## Rules
+
+- Text the player sees is English, in capitals, short.
+- Every page works with the keyboard alone and with the mouse alone.
+- Never read input from IMGUI (`GUI.Button`, `GUI.TextField`, `Event.current`). `TermScreen` reads the Input System and passes the keys to the page.
+- One theme for one terminal.
+- No new fonts, textures or materials for menus. If a part is missing in the kit, add it to the kit.
+
+## Where to look
+
+- `World/CaveTest/Scripts/LiftPage.cs`, `WardrobePage.cs`, `Board.cs`: the pages this style comes from. They still use their own copy of the canvas.

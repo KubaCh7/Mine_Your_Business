@@ -324,3 +324,5 @@ Nowe pola w `GameServices`: `LocalBody` (ze zdarzeniem `LocalBodyChanged`, któr
 | `IWorldService` | `NetWorld` (World), obiekt `World` w scenie `Main`. | `ConnectionManager` (Core): host bierze stąd miejsce startu dla każdego z 4 graczy. |
 
 Kolejność: host akceptuje gracza i stawia go w `GetLobbySpawn(slot)`. Gdy obiekt gracza pojawi się u właściciela, `PlayerMovement` ustawia `LocalBody`, a `NetWorld` od razu buduje lobby wokół niego. Po wyjściu albo utracie połączenia `LocalBody` wraca do `null` i lobby znika.
+
+Wygląd menu i ekranów: nowe menu i panele rysuje się wspólnym zestawem terminala z `Assets/_Game/Core/Terminal` (styl komputera windy). Opis i przykład są w `docs/UI_STYLE.md`.
