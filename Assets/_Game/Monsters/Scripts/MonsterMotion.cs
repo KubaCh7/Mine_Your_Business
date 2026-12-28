@@ -219,7 +219,7 @@ namespace MineYourBusiness.Monsters
                 .16f * pace - .18f * brace + .44f * lunge - .22f * tuck);
             spine.localRotation = Quaternion.Euler(-54f * upright + 12 * pace + 13 * search + 17 * lunge + 13 * tuck - 14 * Mathf.Sin(2 * Mathf.PI * flight),
                 twist - 13 * swing - 14 * brace + 22 * lunge, 6 * roll - 7 * turn - 5 * shift);
-            head.localRotation = Quaternion.Euler(-66 * grasp - 8 * bite + 52 * upright + 3 * breath - 6 * focus - 9 * pace,
+            head.localRotation = Quaternion.Euler(-66 * grasp - 8 * bite + 58 * upright + 2 * breath - 7 * focus - 9 * pace,
                 11 * swing + 21 * turn, 12 * focus - 12 * turn + 2 * breath + 8 * shift);
             // Snap toward the sound, then let the neck recoil more slowly than the face.
             float cock = focus * Mathf.Clamp(cue.x, -1, 1);
@@ -228,7 +228,7 @@ namespace MineYourBusiness.Monsters
             float lean = Mathf.SmoothStep(0, 1, (tiltTime - .72f) / 1.07f) *
                 (1 - Mathf.SmoothStep(0, 1, (tiltTime - 2.43f) / .16f)) *
                 (1 - focus) * (1 - pace) * (1 - grasp) * (1 - brace);
-            head.localRotation *= Quaternion.Euler(6.5f * lean, -4 * lean, -19 * lean);
+            head.localRotation *= Quaternion.Euler(3.5f * lean, -3 * lean, -12 * lean);
             head.localRotation *= Quaternion.Euler(-16 * flinch, 32 * flinch * cue.x + 14 * cock,
                 -25 * flinch * cue.x - 19 * cock + 2.4f * Mathf.Sin(phase * 1.5f));
             head.localPosition = skullRest + new Vector3(0, -.085f, .046f) * upright +
@@ -240,8 +240,8 @@ namespace MineYourBusiness.Monsters
                 head.localRotation *= Quaternion.Euler(16 - 4 * listen, 6 * listen, 4 * Mathf.Sin(brain.Age * 2.4f));
             }
             head.rotation = Quaternion.AngleAxis(Mathf.Clamp(gaze - twist, -78, 78), transform.up) * head.rotation;
-            jaw.localRotation = Quaternion.Euler(9 + 3 * breath + 7 * pulse + 25 * blood + 26 * lunge + 22 * Mathf.Sin(Mathf.PI * flight) +
-                sounds.Gape * (34 - 19 * lunge) * (1 - grasp) + 31 * grasp + (groundMeal ? 36 : 0) - 46 * bite, 1.4f * breath, -2.6f - 3.2f * flinch);
+            jaw.localRotation = Quaternion.Euler(6.5f + 2.4f * breath + 5 * pulse + 25 * blood + 26 * lunge + 22 * Mathf.Sin(Mathf.PI * flight) +
+                sounds.Gape * (34 - 19 * lunge) * (1 - grasp) + 31 * grasp + (groundMeal ? 36 : 0) - 46 * bite, 1.4f * breath, -.9f - 2.6f * flinch);
             if (groundMeal && captive) OpenMaw(dragging);
             else if (throat && throat.gameObject.activeSelf) SetGullet(0);
             for (int i = 0; i < ears.Length; i++) AnimateEar(ears[i], i == 0 ? -1 : 1, dt, breath);
@@ -256,9 +256,9 @@ namespace MineYourBusiness.Monsters
             // Aim only at the last audible bearing. A silent player never attracts the gaze.
             float attention = Mathf.Abs(cue.w) * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.32f, 1.4f, age)));
             float clock = (float)brain.NetworkManager.ServerTime.Time;
-            float dart = Mathf.Floor(clock * 1.29f + .41f * Mathf.Sin(clock * 2.12f));
-            float yaw = Mathf.Lerp(4.3f * Mathf.Sin(dart * 3.84f), 21 * cue.x, attention);
-            float pitch = Mathf.Lerp(1.7f * Mathf.Sin(dart * 5.37f), -11 * cue.y, attention);
+            float dart = Mathf.Floor(clock * .81f + .29f * Mathf.Sin(clock * 2.12f));
+            float yaw = Mathf.Lerp(2.2f * Mathf.Sin(dart * 3.84f), 21 * cue.x, attention);
+            float pitch = Mathf.Lerp(-3.1f * upright + 1.2f * Mathf.Sin(dart * 5.37f), -11 * cue.y, attention);
             float cycle = Mathf.Repeat(clock + 1.67f + .26f * Mathf.Sin(clock * 1.47f), 6.93f);
             for (int i = 0; i < eyes.Length; i++)
             {
@@ -270,8 +270,8 @@ namespace MineYourBusiness.Monsters
                 float blink = Mathf.SmoothStep(0, 1, t / .07f) * (1 - Mathf.SmoothStep(0, 1, (t-.092f) / .16f));
                 float recoil = Mathf.Max(0, 1 - Mathf.Abs(age-.079f-.012f*side) * 11) * attention;
                 float close = Mathf.Max(blink, recoil * .84f);
-                float droop = 11 + 4 * side + 3 * Mathf.Sin(clock * 1.82f) - 13 * attention;
-                socket.lid.localRotation = Quaternion.AngleAxis(side * 7, Vector3.forward) *
+                float droop = 20 + 1.2f * side + 1.6f * Mathf.Sin(clock * 1.82f) - 12 * attention;
+                socket.lid.localRotation = Quaternion.AngleAxis(side * 12, Vector3.forward) *
                     Quaternion.Euler(Mathf.Lerp(droop, 78, close), 0, 0);
             }
         }

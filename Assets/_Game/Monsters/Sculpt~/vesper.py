@@ -176,17 +176,18 @@ def skull(t,u):
     z = -.025 + depth*cos(a)
     orbit = bell(q,.114,.076)*bell(y,.071+.042*x,.052)
     brow = bell(q,.111,.095)*bell(y,.114+.034*bell(q,.168,.061)-.065*x,.03)
-    cheek = bell(q,.173,.059)*bell(y,.009,.041)
-    ridge = bell(x,0,.043)*bell(y,.066,.094)
+    cheek = bell(q,.17,.061)*bell(y,.01+.22*(q-.17),.025)
+    hollow = bell(q,.157,.052)*bell(y,-.045,.049)
+    ridge = bell(x,0,.048)*bell(y,.051,.096)
     muzzle = bell(x,0,.139)*bell(y,-.069,.093)
     crease = bell(q,.088+(.02-y)*.51,.01)*bell(y,-.049,.064)
     fold = bell(q,.032,.011)*bell(y,.146,.039)
-    z += f*(.029*brow-.078*orbit+.039*cheek+.072*ridge+.069*muzzle-.022*crease+.018*fold)
+    z += f*(.029*brow-.078*orbit+.038*cheek-.037*hollow+.067*ridge+.059*muzzle-.016*crease+.018*fold)
     z += f*.0028*sin(222*y+6*cos(12*x))*bell(y,.19,.04)*bell(x,0,.15)
     z += f*.0035*cos(178*q+36*y)*bell(y,-.08,.055)
     z += max(0,-cos(a))*.019*cos(7*a)*sin(pi*t)
-    color = mix(hide,skin,.84*f**1.8)
-    c = shade(color,1+f*(.14*brow-.84*orbit+.13*cheek+.16*ridge-.53*crease-.24*bell(q,.136,.078)*bell(y,-.029,.056))+rand(-.043,.043))
+    color = mix(hide,skin,.84*f**1.8*(1-.79*ridge))
+    c = shade(color,1+f*(.14*brow-.84*orbit+.32*cheek+.16*ridge-.36*crease-.41*hollow-.24*bell(q,.136,.078)*bell(y,-.029,.056))+rand(-.043,.043))
     return V((x,y,z)),c
 face.grid(skull,86,144)
 for i in range(9700):
@@ -195,7 +196,7 @@ for i in range(9700):
     x,y,z = p
     if cos(u*tau) > .71+rand(-.08,.085) and y < .159+.031*cos(21*x)+rand(-.018,.021): continue
     n = V((x,y-.08,z)).normalized()
-    length = rand(.033,.13)*(1+.41*bell(y,.012,.09))
+    length = rand(.033,.13)*(1-.52*bell(y,-.041,.079))
     face.hair(p,n,V((x*.65,-.42 if y<.18 else -.04,-.26)),length,rand(.00055,.00182))
 
 # Velvet along the receding forehead, combed away from the sockets.
@@ -209,17 +210,17 @@ for i in range(1950):
 
 # Separate cornea and rotating upper lid. The iris bulges out of a dark limbal ring.
 eye = Part("Gaze")
-eye.oval((0,0,0),(.056,.044,.049),(.399,.331,.25,.67),34)
+eye.oval((0,0,0),(.056,.044,.049),(.164,.134,.111,.595),34)
 def iris(t,u):
     a = tau*u
-    r = .0235*(t+.001)
+    r = .0215*(t+.001)
     x,y = r*cos(a),r*sin(a)
     z = .049*sqrt(1-(x/.056)**2-(y/.044)**2)+.0007+.0026*(1-t*t)
-    if t<.492: color=(.013,.009,.012,.76)
+    if t<.58: color=(.009,.008,.012,.72)
     elif t>.87: color=(.069,.05,.043,.7)
     else:
         fibre = .75+.13*cos(39*a+6*t)+.18*sin(77*a+2*t)+rand(-.16,.19)
-        color=shade(mix((.926,.515,.169,.68),(.675,.62,.411,.72),(t-.41)*2.8),fibre)
+        color=shade(mix((.85,.51,.227,.68),(.667,.639,.494,.72),(t-.41)*2.8),fibre)
     return (x,y,z),color
 eye.grid(iris,14,100,caps=False)
 for s in sides:
@@ -229,7 +230,7 @@ for s in sides:
             y = .014*cos(j*2.7)+.002*sin(6*u+j)+.001*sin(20*u+j)
             return (x,y,.049*sqrt(1-(x/.056)**2-(y/.044)**2)+.0001)
         eye.cord([vein(i/11) for i in range(12)],[.00035,.00016,.00012],shade(lip,1.3),4)
-eye.oval((-.008,.008,.051),(.003,.0026,.0012),(.885,.898,.825,.91),10)
+eye.oval((-.008,.008,.051),(.0023,.0021,.0011),(.885,.898,.825,.91),10)
 eye.oval((-.013,.004,.049),(.0009,.0008,.001),(.54,.56,.52,.86),8)
 eye.finish()
 
@@ -238,9 +239,9 @@ def hood(t,u):
     a = (u-.5)*2.43
     b = .637+1.903*t
     r = .055+.0013*cos(t*17)*sin(pi*t)
-    return (.061*sin(a),r*sin(b)*cos(a),r*cos(b)*cos(a)),mix(wet,skin,t**.5)
+    return (.061*sin(a),r*sin(b)*cos(a),r*cos(b)*cos(a)),mix(shade(hide,.56),hide,t**.5)
 blink.grid(hood,21,30,False)
-blink.cord([hood(0,i/24)[0] for i in range(25)],[.0005,.0021,.0024,.0005],lip,6)
+blink.cord([hood(0,i/24)[0] for i in range(25)],[.0005,.0021,.0024,.0005],hide,6)
 blink.finish()
 
 for s in sides:
@@ -249,17 +250,17 @@ for s in sides:
         def lid(t,u):
             a = pi*u
             x = -.058*cos(a)
-            y = (.036 if not lower else -.027)*sin(a)+.103*x+.003*s*sin(a)
+            y = (.025 if not lower else -.019)*sin(a)+.166*x+.0015*s*sin(a)
             z = .049*sqrt(max(.001,1-(x/.059)**2-(y/.044)**2))
-            y += t*(1 if not lower else -1)*(.013+.022*sin(a))
+            y += t*(1 if not lower else -1)*(.018+.028*sin(a))
             edge = .013+.013*sin(a)-.46*x
-            return (cx+x*s*(1+.31*t),cy+y,cz+(1-t)*(z+.004)+t*edge+.009*sin(pi*t)),mix(shade(wet,.64),black,t)
+            return (cx+x*s*(1+.31*t),cy+y,cz+(1-t)*(z+.004)+t*edge+.009*sin(pi*t)),mix(shade(hide,.57),shade(hide,1.31),t**1.5)
         face.grid(lid,7,30,False)
-        face.cord([lid(.025,i/19)[0] for i in range(20)],[.001,.0035,.003,.001],shade(lip,.61),6)
+        face.cord([lid(.025,i/19)[0] for i in range(20)],[.001,.0035,.003,.001],shade(hide,.53),6)
     for i in range(3):
         face.cord([(cx+s*(j*.013-.05),cy-.025-i*.009+.00085*(j-4)**2,
                     .213-.004*j-i*.002) for j in range(10)],
-                   [.0002,.0028,.003,.0002],shade(skin,1.15),6)
+                   [.0002,.0014,.002,.0002],shade(hide,1.05),6)
     for i in range(320):
         u = rand(.025,.20)
         t = rand(.488,.604)
@@ -269,34 +270,33 @@ for s in sides:
         face.cord([(s*.153,.056+i*.006,.189),(s*.19,.053+i*.011,.171),
                    (s*.225,.04+i*.019,.144)],[.001,.002,.0003],shade(skin,.77),5,3)
 
-# Rounded, furred cheek pads and a broken arch over the hollow orbits.
-# Their seams are folds between muscles and short velvet, with no hard shell.
-velvet = (.221,.18,.146,.283)
+# A narrow muzzle below the infraorbital ridge. Keep the profile taut under the cheekbone.
+velvet = (.165,.147,.131,.28)
 for s in sides:
     def pad(t,u):
         a,b = tau*u,(t-.5)*(pi-.005)
         r = cos(b)
-        x = .079+.092*sin(a)*r
-        y = -.037+.053*sin(b)+.068*(x-.066)+s*.009
-        z = .222+.086*cos(a)*r-.18*(x-.081)
+        x = .054+.07*sin(a)*r
+        y = -.05+.055*sin(b)-.16*(x-.056)+s*.002
+        z = .226+.061*cos(a)*r-.33*(x-.056)
         if cos(a)>0:
             z += .004*sin(66*x+3*b)*r
         return V((s*x,y,z)),shade(velvet,.9+.14*sin(b)+.08*cos(4*a))
     face.grid(pad,24,52)
     def cheekbone(t,u):
         a,b = tau*u,(t-.5)*(pi-.005)
-        x = .197+.078*sin(a)*cos(b)
-        y = -.012+.074*sin(b)+.31*(x-.21)+.014*s
-        z = .117+.091*cos(a)*cos(b)-.58*(x-.19)
+        x = .174+.068*sin(a)*cos(b)
+        y = .003+.027*sin(b)+.22*(x-.18)+.004*s
+        z = .135+.049*cos(a)*cos(b)-.53*(x-.17)
         return V((s*x,y,z)),shade(skin,.94+.15*cos(b)+.08*sin(4*a))
     face.grid(cheekbone,21,36)
     def brow(t,u):
         a = tau*u
         x = .034+.191*t
         r = max(.001,sin(pi*t))**.45
-        if s < 0: r *= 1-.52*bell(t,.573,.045)
-        y = .126+.045*sin(t*pi)+.026*s*(1-t)-.021*t+.036*r*sin(a)
-        z = .222-.084*t*t+.052*r*cos(a)
+        if s < 0: r *= 1-.23*bell(t,.573,.045)
+        y = .086+.018*sin(t*pi)+.004*s*(1-t)+.033*t+.027*r*sin(a)
+        z = .219-.071*t*t+.042*r*cos(a)
         return V((s*x,y,z)), shade(hide,.83+.17*cos(a))
     face.grid(brow,44,20)
     if s < 0:
@@ -317,79 +317,88 @@ for s in sides:
         u = .013+(i%7)*.024
         t = .346+.121*(i//7)+.033*sin(17*i)
         p,c = pad(t,u)
-        face.oval(p,(.0023,.0021,.0014),shade(hide,.55),7)
+        face.oval(p,(.0013,.0011,.00085),shade(hide,.89),7)
         if i%3==0:
             face.cord([p,p+V((s*.044,.008,.021)),p+V((s*rand(.12,.21),rand(-.078,.054),.013))],
-                      [.0014,.00068,.0002],shade(skin,1.52),4,3)
+                      [.0008,.00043,.0002],shade(skin,.93),4,3)
 
-# A folded leaf nose and a leathery, downturned nose tip.
-nose = (.076,.058,.056,.489)
+# Low nasal bridge with a leathery tip and two recessed nostrils.
+nose = (.065,.053,.056,.398)
+mottle = [[rand(-.06,.06) for _ in range(46)] for _ in range(25)]
 def rhinarium(t,u):
     a,b = tau*u,(t-.5)*(pi-.008)
-    x = .083*sin(a)*cos(b)*(.92+.26*sin(b))
-    y = .013+.052*sin(b)+.014*sin(a)**2*cos(b)
-    z = .303+.044*cos(a)*cos(b)+.013*bell(x,0,.017)
-    return (x,y,z),shade(nose,.83+.19*cos(a)+rand(-.13,.14))
-face.grid(rhinarium,24,46)
-for s in sides:
-    def leaf(t,u):
-        a = tau*u
-        width = spline([.023,.047,.03,.01,.001],t)
-        x = .016+.065*t+width*sin(a)
-        y = -.013+.128*t+.01*sin(pi*t)
-        z = .281-.052*t+.019*sin(pi*t)+cos(a)*(.004+.012*sin(pi*t))
-        return (s*x,y,z),mix(nose,shade(wet,.63),t*.87)
-    face.grid(leaf,16,16)
-    face.oval((s*.041,.006,.341),(.022,.011,.005),(.017,.011,.014,.225),22,s*.56)
-    face.cord([(s*.011,-.008,.346),(s*.03,.016,.349),(s*.055,.026,.338),
-               (s*.071,.011,.318),(s*.062,-.018,.307)],[.003,.009,.011,.008,.001],nose,10,4)
-    face.cord([(s*.016,.008,.337),(s*.026,.053,.306),(s*.051,.082,.268),
-               (s*.081,.115,.231)],[.011,.016,.009,.001],shade(nose,1.46),10,4)
-face.cord([(0,.135,.239),(0,.105,.267),(0,.068,.299),(0,.029,.348),(0,-.013,.355)],
-          [.002,.012,.014,.008,.001],shade(nose,1.43),11,4)
+    x = .076*sin(a)*cos(b)*(.96+.15*sin(b))
+    y = .017+.043*sin(b)+.009*sin(a)**2*cos(b)
+    z = .301+.042*cos(a)*cos(b)+.009*bell(x,0,.017)
+    # Recessed nostrils in the same skin, without separate rims or projecting lobes.
+    dx = abs(x)-.033
+    dy = y-.01
+    d = ((.86*dx+.51*dy)/.017)**2 + ((.86*dy-.51*dx)/.0088)**2
+    pit = exp(-d*d) if cos(a)>0 else 0
+    z -= .014*pit
+    return (x,y,z),mix(shade(nose,.91+.13*cos(a)+mottle[round(t*24)][int(u*46)]),(.009,.007,.01,.18),pit**.56)
+face.grid(rhinarium,48,96)
 
 # Teeth follow a parabolic dental arch. The lower arcade is a separate hinge.
 jaw = Part("Mandible")
-jaw.oval((0,-.089,.123),(.149,.079,.114),shade(skin,.77),40)
+jaw.oval((0,-.082,.116),(.152,.065,.114),shade(hide,1.14),40)
 jaw.oval((0,-.057,.128),(.147,.033,.081),hide,28)
-jaw.oval((0,-.025,.148),(.107,.022,.053),(.212,.073,.079,.56),28)
+jaw.oval((0,-.025,.148),(.103,.018,.052),(.106,.038,.045,.41),28)
 for s in sides:
-    jaw.cord([(s*.17,.018,0),(s*.168,-.051,.095),(s*.11,-.107,.197),(0,-.112,.21)],
-             [.041,.033,.028,.031],shade(hide,1.24),12,4)
+    jaw.cord([(s*.129,.018,.015),(s*.127,-.048,.088),(s*.082,-.102,.168),(0,-.099,.185)],
+             [.038,.039,.037,.036],hide,12,4)
     for i in range(820):
         t = rng.random()
         a = rand(.03,1.51)
-        p = V((s*.17*sin(a),-.09-.062*t,.132+.105*cos(a)*sqrt(1-t*t)))
-        jaw.hair(p,V((s*sin(a),-t,cos(a))),V((s*.35,-1,-.28)),rand(.048,.116),.0016)
+        p = V((s*.15*sin(a),-.074-.066*t,.127+.11*cos(a)*sqrt(1-t*t)))
+        jaw.hair(p,V((s*sin(a),-t,cos(a))),V((s*.35,-1,-.28)),rand(.028,.072),.00135)
 for part,is_low in ((face,False),(jaw,True)):
     def arch(t):
-        x = (.152 if is_low else .163)*t
-        if is_low: return V((x,-.038+.014*t*t+.002*sin(11*t),.213-.103*t*t))
-        return V((x,-.103+.037*t*t+.005*cos(10*t)+.018*t,.256-.119*t*t))
-    part.cord([arch(i/18) for i in range(-18,19)],[.016,.019,.014,.017,.013],lip,11)
-    # Inner gum follows the teeth. Outer vermilion and small creases sit behind their roots.
-    part.cord([arch(i/19)+V((0,-.013 if is_low else .014,-.008)) for i in range(-19,20)],
-              [.009,.023,.019,.022,.009],shade(wet,1.02),10)
-    part.cord([arch(i/19)+V((0,-.009 if is_low else .009,.009)) for i in range(-19,20)],
-              [.006,.009,.006,.008,.004],rim,9)
+        # Tuck the molars and gum line behind the moving cheek.
+        x = (.147 if is_low else .154)*t*(1-.32*max(0,(abs(t)-.59)/.41))
+        if is_low: return V((x,-.045+.005*t*t+.001*sin(11*t),.201-.102*t*t))
+        return V((x,-.101-.012*t*t+.002*cos(9*t)+.001*t,.254-.113*t*t))
+    part.cord([arch(i/22) for i in range(-22,23)],[.004,.011,.01,.011,.004],shade(lip,.42),9)
+    # A continuous lip rolls over the gum line. The corners stay covered at rest.
+    def lip_surface(t,u):
+        k = 2*u-1
+        a = arch(k)
+        sign = -1 if is_low else 1
+        width = (.018 if is_low else .01)+.003*k*k
+        edge = a+V((.004*k,-sign*width,.021+.002*cos(6*k)))
+        if not is_low:
+            edge.y += .005*bell(abs(k),.46,.17)
+        corner = min(1,max(0,(abs(k)-.58)/.42))
+        edge.z -= .03*corner**1.5
+        edge.x *= 1-.036*corner
+        edge.y -= .008*corner*sign
+        base = a+V((.021*k,sign*(.05 if is_low else .066),-.039))
+        p = edge.lerp(base,t)
+        p.z += (.011 if is_low else .022)*sin(pi*t)-.002*sin(4*pi*t)*bell(t,.1,.086)
+        return p,shade(mix((.056,.048,.051,.365),hide,t),.91+.2*bell(t,.18,.11)+.042*sin(61*k))
+    part.grid(lip_surface,14,62,False)
+    part.cord([lip_surface(0,i/46)[0] for i in range(47)],[.004,.0045,.0035,.0045,.004],shade(hide,.66),8)
     for i in range(-10,11):
         t = i/10.6
         p = arch(t)
-        p.z += rand(-.005,.004)
+        p.z += rand(-.004,.0005) - .008*abs(t)**2
         sign = 1 if is_low else -1
-        length = rand(.033,.063) + (.058 if abs(i)==(7 if is_low else 5) else 0)
-        if is_low: length = .012+.66*length
+        length = rand(.022,.031) + (.023 if is_low and abs(i)==7 else 0)
+        if is_low: length = .005+.56*length
+        else: length += .011
+        if not is_low and abs(i)==5:
+            length = .064+.0002*i
         length *= 1-.44*abs(t)**3
-        if not is_low and i == -2: length *= .47
+        if not is_low and i == -2: length *= .86
         if (not is_low and i == 6) or abs(i) >= 10: continue
-        rad = (.0091+.002*abs(t))*rand(.82,1.17)
-        if abs(i) == (7 if is_low else 5): rad *= 1.24
-        if abs(i)>=8: p.x *= .95
+        rad = (.0078+.001*abs(t))*rand(.84,1.07)
+        if abs(i) == (7 if is_low else 5): rad *= 1.42
+        if abs(i)>=7: p.x *= .91
         if abs(i)<3 and not is_low: rad *= 1.08
-        part.cord([p,p+V((t*.003,sign*length*.42,.009)),
-                   p+V((t*.003,sign*length*.77,.003 if is_low else -.011)),p+V((-t*.012+rand(-.005,.005),sign*length,-.009 if is_low else -.039))],
+        part.cord([p,p+V((t*.003,sign*length*.42,.004 if is_low else .008)),
+                   p+V((t*.003,sign*length*.77,.001 if is_low else .012)),p+V((-t*.012+rand(-.005,.005),sign*length,-.009 if is_low else .002))],
                   [rad,rad*.8,rad*rand(.26,.64),.0004],
-                  lambda u:mix((.24,.117,.086,.51),shade(bone,.81+.14*sin(16*i)),u**.78),8,2)
+                  lambda u:mix((.24,.117,.086,.51),shade(bone,.84+.06*sin(16*i)),u**.66),8,2)
 face.oval((0,-.113,.088),(.16,.095,.104),black,32)
 for s in sides:
     # Short folds follow the actual cheek contour.
@@ -404,44 +413,59 @@ for s in sides:
         a = rand(.66,1.48)
         y = rand(-.088,-.03)
         p = V((s*.208*sin(a),y,.205*cos(a)))
-        face.hair(p,V((s,-.1,.2)),V((s*.12,-1,-.38)),rand(.035,.124),rand(.0007,.002))
+        face.hair(p,V((s,-.1,.2)),V((s*.12,-1,-.38)),rand(.019,.065),rand(.0006,.0014))
     for j in range(490):
         x = rand(-.14,.14)
         y = rand(-.148,-.076)
         p = V((x,y,.12+.113*sqrt(max(.008,1-(x/.156)**2-((y+.096)/.08)**2))))
-        jaw.hair(p,V((x*3,-.24,1)),V((s*.15,-1,-.39)),rand(.031,.098),.0014)
+        jaw.hair(p,V((x*3,-.24,1)),V((s*.15,-1,-.39)),rand(.025,.066),.00135)
+# The temples retain their width, but the jowls taper all the way to a pointed chin.
+def taper(part,offset):
+    for i,(x,z,y) in enumerate(part.v):
+        depth = min(1,max(0,(.014-y-offset)/.153))
+        width = 1-.136*depth-.081*depth*min(1,abs(x)/.166)
+        if z>.27 and part is face:
+            width -= .173*min(1,(z-.27)/.043)
+        part.v[i] = (x*width,z,y-.023*depth)
+taper(face,0)
+taper(jaw,-.105)
 face.finish()
 jaw.finish()
 
-# Stretch skin around the jaw corners. Store the contribution of the mandible in UV0.
+# Keep the cheek hollow below the zygoma. It stretches between the skull and jaw.
 cheek = Part("Commissure")
 for s in sides:
     def fold(t,u):
-        top = V((s*(.112+.101*u),-.048+.03*u,.216-.167*u))
-        low = V((s*(.105+.071*u),-.181+.049*u,.217-.155*u))
-        bulge = sin(pi*t)
+        top = V((s*(.101+.124*u),.005+.022*u,.225-.174*u))
+        low = V((s*(.089+.057*u),-.18+.044*u,.198-.13*u))
+        hollow = sin(pi*t)**1.4*bell(u,.62,.28)
         p = top.lerp(low,t)
-        p.x += s*(.03*sin(pi*u)+.011*bulge+.004*sin(u*37+3*t))
-        p.z += bulge*(.01*cos(6*u)-.024*u)
-        gain = .87+.15*sin(u*37+3*t)+.15*cos(9*u)*bulge
-        return p,shade(mix(lip,skin,max(0,u)**.46),gain)
-    cheek.grid(fold,19,32,False)
-    for j in range(4):
-        u = .011+.051*j
-        cheek.cord([fold(i/12,u+.036*sin(j*.8+i*.38))[0] for i in range(13)],
-                   [.004,.0021,.0032,.0027],shade(rim,.94-.08*j),6)
-    for j in range(2):
-        x = (.079+.016*j)*s
-        cheek.cord([(x,-.09,.221),(x+s*.003,-.117,.222),(x+s*.002,-.135,.221),(x,-.148,.215)],
-                   [.003,.001,.00055,.0025],(.293,.237,.206,.81),6,3)
+        p.z += .011*bell(t,.62,.18)*(1-u) - .019*bell(t,1,.11)
+        p.x += s*(.026*sin(pi*u)-.021*hollow)
+        p.z += .015*sin(pi*u)-.024*hollow+.009*bell(t,.075,.09)
+        gain = .87+.34*bell(t,.12,.08)-.51*hollow+.046*cos(29*u+6*t)
+        return p,shade(mix(hide,skin,.56*sin(pi*u)),gain)
+    cheek.grid(fold,28,44,False)
+    # A thin raised border softens the transition from the cheek to the lips.
+    cheek.cord([fold(i/24,0)[0] for i in range(25)],
+               [.001,.0035,.004,.002,.001],shade(hide,.93),7,2)
+    # Downward guard hairs break up the jaw silhouette without changing the body groom.
+    state = rng.getstate()
+    for i in range(620):
+        t,u = rand(.08,.99),rand(.035,.96)
+        p,c = fold(t,u)
+        cheek.hair(p,V((s*.78,0,.67)),V((s*.09,-1,-.28)),
+                   rand(.008,.04),rand(.00056,.00128),shade(c,.74))
+    rng.setstate(state)
 # A dark lining follows the jaw down to hide the back of the mouth through the cheeks.
 def buccal(t,u):
     a = (u-.5)*pi
-    x = (.139+.008*sin(pi*t))*sin(a)
+    x = (.119+.004*sin(pi*t))*sin(a)
     y = -.067-.125*t
     z = .178-.104*cos(a)+.002*sin(24*t+9*a)
     return (x,y,z),shade((.063,.024,.027,.31),.69+.22*sin(24*t+9*a))
 cheek.grid(buccal,16,30,False)
+taper(cheek,0)
 cheek.finish()
 
 # Cupped pinnae. The helix curls back over the concha; branching vessels run under thin skin.
