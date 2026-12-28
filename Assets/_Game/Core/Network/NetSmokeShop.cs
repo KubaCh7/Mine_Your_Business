@@ -74,8 +74,8 @@ namespace MineYourBusiness.Core
             return readPainting = painting;
         }
 
-        // Whether a text stands somewhere on the sign: all its pixels in one colour, and nothing of that colour between
-        // them or right behind them, so $1 is not found in $12.
+        // Whether a text stands somewhere on the sign: all its pixels in one colour and nothing of that colour between
+        // them.
         private static bool Shows(PixelPlate plate, string text, int size)
         {
             var painting = Painting(plate, out int wide, out int high);
@@ -108,7 +108,8 @@ namespace MineYourBusiness.Core
         private static string Amount(PixelPlate plate, params int[] sizes)
         {
             foreach (int size in sizes)
-                for (int n = 0; n < 130; n++)
+                // The longest first: the letters of $2 also stand in $28.
+                for (int n = 129; n >= 0; n--)
                     if (Shows(plate, "$" + n, size)) return "$" + n;
             return "(unreadable)";
         }

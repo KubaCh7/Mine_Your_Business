@@ -246,9 +246,12 @@ namespace MineYourBusiness.Core
             yield return PressE(1.1f);
             Mark("film_counter");
             yield return Snap("onegame_02b_on_the_counter_client");
-            yield return PressE(1.4f);
+            yield return PressE(.4f);
             Mark("film_paid");
-            yield return Gaze(() => beer.transform.position, () => false, 1f);
+            var bubble = Part<GameObject>(TheShop, "speechBubble").transform;
+            yield return Gaze(() => bubble.position, () => false, 1f);
+            yield return Snap("onegame_02c_cashier_client");
+            yield return Gaze(() => beer.transform.position, () => false, 1.2f);
             yield return PressE(.9f);
             Mark("film_bought");
             Check(InHand == beer && beer.IsPaid, "film: the client holds its paid beer");
