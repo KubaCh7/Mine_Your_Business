@@ -10,7 +10,7 @@ namespace MineYourBusiness.Player
     // stays and can be dug away completely.
     // Local +Y points away from the surface, so it also works on a wall. The ore is on the +Z side.
     [RequireComponent(typeof(NetworkObject))]
-    public sealed class OreDeposit : NetworkBehaviour, IOreInfo
+    public sealed class OreDeposit : NetworkBehaviour, IOreInfo, IOreDeposit
     {
         [SerializeField] private MiningSettings settings;
         [SerializeField] private OreItem orePrefab;

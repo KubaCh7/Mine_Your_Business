@@ -33,7 +33,7 @@ namespace MineYourBusiness.Core
     //         address field of the menu). A person plays it, or a test with real operating system input.
     //         It runs until the window is closed.
     //     -netsmoke world -selftest <name> [-out <folder>]
-    //         One instance hosts alone and lets the world run one of its own self-tests: places, screens or lift.
+    //         One instance hosts alone and lets the world run one of its own self-tests: places, screens, lift or ores.
     //     -netsmoke host|client -day [-shift <seconds>] [-days 1]   and   -netsmoke probe -day
     //         Whole working days with the train: see NetSmokeDay.cs.
     //     -netsmoke host|client -day -film <folder> [-shots <folder>] [-shift <seconds>]
@@ -41,6 +41,9 @@ namespace MineYourBusiness.Core
     //     -netsmoke host|client -day -monster [-shift <seconds>]
     //         Two working days in a cave with a monster: see NetSmokeMonster.cs. With -film <folder> the two days
     //         are played for the camera instead.
+    //     -netsmoke host|client -day -ores [-shift <seconds>]
+    //         Two working days in a cave with ore: see NetSmokeOres.cs. All other runs have no ore in their caves,
+    //         because they use the free spots themselves.
     //     -runtimeprefab   with any of the runs above
     //         Takes Core's own network prefab off the list this build was made with and lets ConnectionManager
     //         register it again, the way it does on a machine whose list was made before that prefab existed.
@@ -108,6 +111,8 @@ namespace MineYourBusiness.Core
             smoke.dayRun = Array.IndexOf(args, "-day") >= 0;
             smoke.runtimePrefab = Array.IndexOf(args, "-runtimeprefab") >= 0;
             smoke.monsterRun = Array.IndexOf(args, "-monster") >= 0;
+            smoke.oreRun = Array.IndexOf(args, "-ores") >= 0;
+            if (!smoke.oreRun && role != "manual") CaveOres.Off = true;
             if (int.TryParse(Arg(args, "-days"), out int days)) smoke.days = days;
             smoke.shots = Arg(args, "-shots");
             smoke.places = Arg(args, "-places");
@@ -145,6 +150,7 @@ namespace MineYourBusiness.Core
                 else if (mode == "photo") yield return PhotoScript();
                 else if (mode == "probe") yield return ProbeScript();
                 else if (mode == "world") yield return WorldScript();
+                else if (dayRun && oreRun) yield return Host ? OreHost() : OreClient();
                 else if (dayRun && monsterRun && film == null) yield return Host ? MonsterHost() : MonsterClient();
                 else if (dayRun && film != null)
                 {
@@ -943,7 +949,7 @@ namespace MineYourBusiness.Core
             string file = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Logs/CaveTest/net_" + selfTest + ".txt");
             if (File.Exists(file)) File.Delete(file);
             world.SendMessage("SelfTest", selfTest, SendMessageOptions.RequireReceiver);
-            yield return Until(() => Shared(file).Contains("END errors"), 90f, "the world finished its self-test \"" + selfTest + "\"");
+            yield return Until(() => Shared(file).Contains("END errors"), selfTest == "ores" ? 7200f : 90f, "the world finished its self-test \"" + selfTest + "\"");
             string text = Shared(file);
             Check(text.Contains("END errors 0"), "the world's self-test \"" + selfTest + "\" ended with no errors");
             foreach (string line in text.Split('\n'))

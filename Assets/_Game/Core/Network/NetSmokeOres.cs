@@ -1,0 +1,277 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace MineYourBusiness.Core
+{
+    // The ore test of NetSmoke: two instances play two working days in a cave with ore.
+    //     -netsmoke host|client -day -ores [-shift <seconds>] [-port <n>] [-out <folder>]     (host with -nomonster)
+    // Day 1: the cave holds ores worth its pool, both machines see the same rocks, the client digs three ores out with
+    // its own mouse. One of them goes into the train, one stays in the cave, one is in the client's hands when the
+    // doors close; a fourth piece has been lying in the lobby all the time. At home the rocks and the ore left behind
+    // are gone and the other three are there. Day 2: a new cave with other ores, nobody dies, home again.
+    // With -film <folder> the frames of both windows are saved too.
+    public sealed partial class NetSmoke
+    {
+        private const int Digs = 3;
+        private bool oreRun;
+
+        private static CaveOres Veins => Day is DayManager manager ? manager.GetComponent<CaveOres>() : null;
+
+        private static List<T> Spawned<T>() where T : class
+        {
+            var found = new List<T>();
+            var network = NetworkManager.Singleton;
+            if (!network || !network.IsListening) return found;
+            foreach (var thing in network.SpawnManager.SpawnedObjectsList)
+                if (thing && thing.TryGetComponent<T>(out var part)) found.Add(part);
+            return found;
+        }
+
+        private static NetworkObject Thing(string id) =>
+            id != null && NetworkManager.Singleton.SpawnManager.SpawnedObjects.TryGetValue(ulong.Parse(id, Plain), out var thing) ? thing : null;
+
+        // The same number on two machines means the same rocks with the same ores at the same places.
+        private static string RockSum()
+        {
+            var rocks = Spawned<IOreDeposit>();
+            int sum = 0, value = 0;
+            foreach (var rock in rocks)
+            {
+                var at = ((Component)rock).transform;
+                value += rock.Value;
+                unchecked
+                {
+                    sum += Mathf.RoundToInt(at.position.x * 20f) * 31 + Mathf.RoundToInt(at.position.z * 20f) * 17 +
+                           Mathf.RoundToInt(at.eulerAngles.y) * 7 + rock.OreTypeId * 1009 + Mathf.RoundToInt(rock.WeightKg * 10f);
+                }
+            }
+            return rocks.Count + " rocks worth $" + value + " sum " + sum;
+        }
+
+        // ---------- the host ----------
+
+        private IEnumerator OreHost()
+        {
+            Devices();
+            if (film != null) StartFilm();
+            GameEvents.PlayerDied += info => deaths.Add(info);
+            var hosting = connection.HostAsync();
+            yield return new WaitUntil(() => hosting.IsCompleted);
+            Check(hosting.Result, "the host started on port " + port);
+            if (!hosting.Result) yield break;
+            yield return Until(() => InLobby() && Players == 2 && Day != null && Line != null, 90f, "the host sees 2 players");
+            if (failed) yield break;
+            Check(Veins && Veins.Prefab, "the day manager carries the prefab of the rocks");
+            Check(Spawned<IOreDeposit>().Count == 0, "there are no rocks in the lobby");
+            if (!Veins) yield break;
+            yield return SpawnOre("square", OreOnSquare);
+
+            // ---------- day 1 ----------
+            yield return OreTrip(1);
+            if (failed) yield break;
+            string first = RockSum();
+            yield return Until(() => Marked("client", "digdone"), 150f, "day 1: the client has dug its ores out");
+            if (failed) yield break;
+            var one = Thing(Read("client", "DUG 0"));
+            var two = Thing(Read("client", "DUG 1"));
+            Check(one && two, "day 1: the host knows the ores the client dug out");
+            if (!one || !two) yield break;
+            one.GetComponent<ICargo>().ServerTeleport(TrainFloor.TransformPoint(OreInTrain));
+            yield return Wait(1.5f);
+            Check(GameServices.World.InTrain(one.transform.position), "day 1: the first ore lies in the train");
+            Check(!GameServices.World.InTrain(two.transform.position), "day 1: the second ore lies in the cave at " + Text(two.transform.position));
+            Write("KEPT " + one.NetworkObjectId);
+            Write("LOST " + two.NetworkObjectId);
+            ulong lost = two.NetworkObjectId;
+            Mark("sorted");
+            yield return Until(() => Stage(TrainStage.Leaving, false), Day.SecondsLeft + 20f, "day 1: the train leaves the cave");
+            if (failed) yield break;
+            Check(Spawned<IOreDeposit>().Count > 0, "day 1: the rocks still stand while the train rolls out");
+            yield return Until(() => Stage(TrainStage.Waiting, false) && Day.Phase == DayPhase.Settlement && InLobby(), 90f, "day 1: home, settlement");
+            if (failed) yield break;
+            yield return Wait(1.5f);
+            Check(Spawned<IOreDeposit>().Count == 0, "day 1: no rock is left (" + Spawned<IOreDeposit>().Count + ")");
+            Check(Thing(lost.ToString(Plain)) == null, "day 1: the ore left in the cave is gone");
+            Check(one && one.IsSpawned && GameServices.World.InTrain(one.transform.position), "day 1: the ore in the train came home");
+            Check(Ore("square") && Shown(Ore("square")), "day 1: the ore on the square is still there");
+            Check(Keeper.Stowed == 0, "day 1: nothing is stowed any more (" + Keeper.Stowed + ")");
+            Check(deaths.Count == 0, "day 1: nobody died (" + deaths.Count + ")");
+            int kept = Spawned<ICargo>().Count;
+            Check(kept == 3, "day 1: three ores are in the lobby, the train and the client's hands (" + kept + ")");
+            yield return Until(() => Marked("client", "home1"), 30f, "day 1: the client has looked too");
+
+            // ---------- day 2 ----------
+            yield return OreTrip(2);
+            if (failed) yield break;
+            Check(RockSum() != first, "day 2: other ores than yesterday");
+            yield return Until(() => Marked("client", "same2"), 30f, "day 2: the client has compared the rocks");
+            foreach (var player in PlayerRegistry.All.ToArray()) player.ServerKill(DeathCause.Other);
+            yield return Until(() => Stage(TrainStage.Waiting, false) && InLobby(), 120f, "day 2: the empty train is home");
+            if (failed) yield break;
+            yield return Wait(1.5f);
+            Check(Spawned<IOreDeposit>().Count == 0, "day 2: no rock is left");
+            Step("the host quits now");
+        }
+
+        private IEnumerator OreTrip(int day)
+        {
+            Line.Order(0);
+            yield return Until(() => Stage(TrainStage.Boarding, true), Line.WaitSeconds + 8f, "day " + day + ": the train stands at the platform");
+            if (failed) yield break;
+            yield return Wait(1f);
+            Check(Seat(HostSeat), "day " + day + ": the host stands in the first car");
+            yield return Until(() => Stage(TrainStage.Waiting, true) && Day.Phase == DayPhase.Expedition && GameServices.World.CaveReady, 150f,
+                "day " + day + ": the shift has begun");
+            if (failed) yield break;
+            yield return Frames(1f, "ores day " + day + ": the first second on the host, while the rocks appear");
+            yield return Until(() => Veins.Placed, 10f, "day " + day + ": all rocks stand");
+            if (failed) yield break;
+            var rocks = Spawned<IOreDeposit>();
+            int value = rocks.Sum(r => r.Value), pool = Veins.Pool;
+            var places = Veins.Places;
+            Check(rocks.Count == places.Count && Mathf.Abs(value - pool) <= pool * .02f + 1f, "day " + day + ": " + rocks.Count + " rocks hold ores worth $" + value +
+                                                                                          " of the pool $" + pool);
+            int half = places.Count / 2;
+            Step("measure ores day " + day + ": the nearest " + places[0].Spot.Distance.ToString("0", Plain) + " m, the farthest " +
+                 places[places.Count - 1].Spot.Distance.ToString("0", Plain) + " m from the train; the nearer half is worth $" +
+                 places.Take(half).Sum(p => p.Ore.Value) + ", the farther half $" + places.Skip(half).Sum(p => p.Ore.Value));
+            int shown = 0;
+            var eye = Vector3.up * 1.65f;
+            for (int i = 0; i < places.Count; i++)
+            {
+                // From where a player would stand the rock has to be the first thing a pickaxe meets.
+                var from = places[i].Stand + eye;
+                var to = places[i].Spot.Position + Vector3.up * .5f;
+                if (Physics.Raycast(from, to - from, out var hit, 3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+                    hit.collider.GetComponentInParent<IOreDeposit>() != null && hit.distance < 2.25f) shown++;
+                else Step("  rock " + i + " at " + Text(to) + " is not in reach from " + Text(from));
+            }
+            Check(shown == places.Count, "day " + day + ": every rock is in reach of a pickaxe from its free side (" + shown + " of " + places.Count + ")");
+            // Where the client digs: ores near the train that are quick to free.
+            for (int i = 0; i < Digs; i++)
+                Write("DIG " + i + " " + Numbers(places[i].Stand) + " " + Numbers(places[i].Spot.Position));
+            Write("ROCKS " + day + " " + RockSum());
+        }
+
+        // ---------- the client ----------
+
+        private IEnumerator OreClient()
+        {
+            Devices();
+            if (film != null) StartFilm();
+            yield return Join("join");
+            if (failed) yield break;
+            yield return Until(() => InLobby() && Players == 2 && Day != null && Line != null, 30f, "the client stands in the lobby");
+            if (failed) yield break;
+            yield return SameRocks(1);
+            if (failed) yield break;
+            for (int i = 0; i < Digs; i++) yield return Dig(i);
+            Mark("digdone");
+            if (failed) yield break;
+            yield return Until(() => Marked("host", "sorted"), 30f, "day 1: the host has put the first ore into the train");
+            // The last ore goes home in the hands.
+            yield return Hold(Digs - 1);
+            Seat(ClientSeat);
+            yield return Until(() => Stage(TrainStage.Waiting, false) && InLobby() && !GameServices.World.CaveReady, Day.SecondsLeft + 120f, "day 1: home again");
+            if (failed) yield break;
+            yield return Wait(1.5f);
+            Check(SelfAlive, "day 1: the client is alive");
+            Check(Spawned<IOreDeposit>().Count == 0, "day 1: the client sees no rock in the lobby");
+            Check(Thing(Read("host", "LOST")) == null, "day 1: the ore left in the cave is gone on the client");
+            Check(Shown(Thing(Read("host", "KEPT"))) && Shown(Ore("square")), "day 1: the client sees the ore in the train and the one on the square");
+            var held = Thing(Read("client", "DUG " + (Digs - 1)));
+            Check(held && held.GetComponent<ICargo>().IsCarried, "day 1: the last ore is still in the client's hands");
+            Mark("home1");
+            yield return SameRocks(2);
+            if (failed) yield break;
+            Mark("same2");
+            yield return Until(() => Stage(TrainStage.Waiting, false) && InLobby() && !GameServices.World.CaveReady, 150f, "day 2: home again");
+            yield return Wait(.8f);
+            Check(Spawned<IOreDeposit>().Count == 0, "day 2: the client sees no rock in the lobby");
+        }
+
+        private IEnumerator SameRocks(int day)
+        {
+            yield return Until(() => Stage(TrainStage.Waiting, true) && Day.Phase == DayPhase.Expedition && GameServices.World.CaveReady, 200f, "day " + day + ": the shift has begun");
+            if (failed) yield break;
+            yield return Frames(1f, "ores day " + day + ": the first second on the client, while the rocks appear");
+            yield return Until(() => Read("host", "ROCKS " + day) != null, 25f, "day " + day + ": the host has counted its rocks");
+            if (failed) yield break;
+            string theirs = Read("host", "ROCKS " + day);
+            yield return Wait(.5f);
+            Check(RockSum() == theirs, "day " + day + ": both machines have the same rocks (" + RockSum() + " and " + theirs + ")");
+            yield return Frames(4f, "ores day " + day + " on the client");
+        }
+
+        // The client stands before a rock and swings at the ore until it falls out.
+        private IEnumerator Dig(int number)
+        {
+            string line = Read("host", "DIG " + number);
+            if (line == null) yield break;
+            string[] part = line.Split(' ');
+            var stand = Parse(string.Join(" ", part.Take(3)));
+            var rock = Parse(string.Join(" ", part.Skip(3)));
+            var deposit = Spawned<IOreDeposit>().OrderBy(d => Vector3.Distance(((Component)d).transform.position, rock)).First();
+            var body = GameServices.LocalBody;
+            body.Teleport(stand + Vector3.up * .08f, 0f);
+            yield return Wait(.5f);
+            yield return Grab();
+            LookAtOre(deposit);
+            yield return Wait(.5f);
+            if (number == 0) yield return Picture("ore_before");
+            var before = new HashSet<ulong>(Spawned<ICargo>().Select(c => ((NetworkBehaviour)c).NetworkObjectId));
+            int hits = 0;
+            for (; hits < 25 && !deposit.Released; hits++)
+            {
+                if (Cursor.lockState != CursorLockMode.Locked) yield return Grab();
+                LookAtOre(deposit);
+                yield return Click();
+                yield return Wait(.8f);
+                if (number == 0 && hits == 2) yield return Picture("ore_during");
+            }
+            yield return Wait(1f);
+            var ore = Spawned<ICargo>().FirstOrDefault(c => !before.Contains(((NetworkBehaviour)c).NetworkObjectId));
+            Check(deposit.Released && ore != null, "ore " + number + ": it fell out after " + hits + " swings");
+            if (ore == null) yield break;
+            if (number == 0) yield return Picture("ore_after");
+            Step("measure ore " + number + ": type " + ore.OreTypeId + ", " + ore.WeightKg.ToString("0.0", Plain) + " kg, $" + ore.Value + " (in the rock $" + deposit.Value + ")");
+            Write("DUG " + number + " " + ((NetworkBehaviour)ore).NetworkObjectId);
+        }
+
+        // The ore is a part of the rock with its own collider, called "Ore core".
+        private static void LookAtOre(IOreDeposit deposit)
+        {
+            var root = ((Component)deposit).transform;
+            var core = root.Find("Ore core");
+            var d = (core ? core.position : root.position + Vector3.up * .5f) - GameServices.LocalBody.Eyes.transform.position;
+            GameServices.LocalBody.LookAt(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, -Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg);
+        }
+
+        private IEnumerator Hold(int number)
+        {
+            var thing = Thing(Read("client", "DUG " + number));
+            if (!thing) yield break;
+            var cargo = thing.GetComponent<ICargo>();
+            var body = GameServices.LocalBody;
+            for (int i = 0; i < 6 && !cargo.IsCarried; i++)
+            {
+                var d = thing.transform.position - body.Eyes.transform.position;
+                body.LookAt(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, -Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg);
+                yield return Wait(.3f);
+                yield return Tap(UnityEngine.InputSystem.Key.E);
+                yield return Wait(.6f);
+            }
+            Check(cargo.IsCarried, "ore " + number + ": the client picked it up");
+        }
+
+        private IEnumerator Picture(string name)
+        {
+            ScreenCapture.CaptureScreenshot(Path.Combine(folder, name + ".png"));
+            yield return Wait(.3f);
+        }
+    }
+}

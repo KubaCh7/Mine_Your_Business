@@ -500,3 +500,16 @@ Używa tego `AcousticWall.Clear` (Player): skała wygenerowanej jaskini nie jest
 ### Znalezione przy okazji (generator jaskini)
 
 `World/CaveTest/Scripts/Bridges.cs`, metoda `Strip`, wiersz z `new Mesh { name = "plyta" }`: w jaskini Rusty Vein o seedzie 88677 siatka niewidzialnej płyty mostu nie ma ani jednego poprawnego trójkąta i Unity pisze błąd `"plyta" mesh must have at least one non-degenerate triangle to be a valid collision mesh`. Dzieje się to tak samo u hosta i u klienta (ta sama jaskinia), gra idzie dalej, ale ta płyta nie ma kolizji. Trafiło się raz na ponad 30 jaskiń. Propozycja: nie tworzyć `MeshCollider`, gdy lista trójkątów jest pusta, i sprawdzić w tym seedzie, czy to most urwany na całej długości, czy most bez poziomej długości.
+
+## Rudy w jaskini
+
+Host rozstawia rudy na każdą zmianę. Robi to `CaveOres` (Core, komponent na prefabie `DayManager`): po `DayStarted` losuje rudy, aż ich suma dojdzie do puli jaskini (`OreCatalog.PoolFor`, na Rusty Vein 10 000 $, najwyżej 2% obok), i stawia je w głazach (`Player/Prefabs/OreDeposit.prefab`) na wolnych punktach z `IWorldService.CaveSpots`. Droższe leżą raczej głębiej. Ta sama jaskinia (typ i seed) daje te same rudy.
+
+- `IOreDeposit` (nowy, implementuje `OreDeposit` z Player): głaz z rudą widziany przez Core. `ServerSetup(typ, kg, seed)` między `Instantiate` a `Spawn`. Lokalna oś +Z to strona, z której wystaje ruda, więc `CaveOres` obraca ją do miejsca, gdzie gracz ma gdzie stanąć.
+- `IWorldService.CaveMultiplier`: ile płaci ta jaskinia (1,5 na Rusty Vein), 0 poza jaskinią. Decyduje tylko o puli i rzadkości. Wartości rudy nie mnoży się przez to drugi raz.
+- `IWorldService.RockBetween` pomija głazy z rudą, żeby nie wygłuszały potworowi kroków.
+- Sprzątanie: gdy pociąg jest już w tunelu, host usuwa wszystkie głazy i każdą rudę (`ICargo`), która została w jaskini (`CargoKeeper.LeftInCave`). Ruda w lobby, w wagonie i w rękach zostaje.
+- Liczby są w `Core/Data/CaveOreSettings.asset`: odstęp głazów, najbliższy głaz od pociągu, jak mocno głębokość decyduje o wartości.
+- Host uruchomiony z `-noores` zostawia jaskinie bez rud. Testy `NetSmoke` też ich nie stawiają, bo same używają wolnych punktów. Wyjątek to `-ores`.
+- Testy: `-netsmoke host|client -day -ores` (dwa okna, dwa dni) i `-netsmoke world -selftest ores -caves 100` (wiele jaskiń każdego typu: suma i dojście pieszo do każdej rudy).
+- Dużego kryształu na 2 osoby ten system jeszcze nie stawia.
