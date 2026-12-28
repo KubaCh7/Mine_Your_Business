@@ -8,7 +8,8 @@ Tu jest wszystko, co zrobiliśmy do tej pory, w jednej grze. Ten branch jest do 
 - Dzień pracy: zamówienie pociągu, zmiana 10 minut, powrót do lobby.
 - Potwór w jaskini. Słyszy kroki i kopanie.
 - Sklep z kasjerem i regał na rzeczy ekipy w lobby.
-- Nowe rudy, bryły i napisy nad rudą oraz nowy zamach kilofem. Na razie tylko na scenie `Test_Antek`.
+- Rudy w jaskini. Stoją w głazach, na Rusty Vein razem za około $10 000, droższe raczej głębiej. Kilka uderzeń i ruda wypada, a nad nią widać nazwę, wagę i cenę.
+- Nowy zamach kilofem.
 
 ## Jak to pobrać
 
@@ -31,9 +32,9 @@ Otwórz scenę `Assets/_Game/Scenes/Main` i wciśnij Play.
 - **Host:** wybierz HOST GAME i kliknij OPEN THE SHAFT. Gra pokaże adres, który podajesz drugiej osobie.
 - **Drugi gracz:** wybierz JOIN GAME, wpisz adres hosta i kliknij CALL THE HOST. Obaj musicie być w tej samej sieci.
 - **Dwóch graczy na jednym komputerze:** w Unity kliknij menu Mine Your Business > Build test player (Windows). Gra trafi do folderu `MYB_builds/test` obok repo. Uruchom tam dwa razy `start-okno.cmd`. Jedno okno jest hostem, w drugim zostaw adres pusty.
-- **Krótka zmiana:** `start-okno-krotka-zmiana.cmd` daje hostowi zmianę 1 minuty zamiast 10.
+- **Krótka zmiana:** `start-okno-krotka-zmiana.cmd` daje hostowi zmianę 3 minut zamiast 10.
 
-Ważne klawisze: E użyj albo podnieś, lewy przycisk myszy kopie, pije i rzuca, B bandaże, F lampa, M mapa w jaskini, Esc menu.
+Ważne klawisze: E użyj, podnieś albo upuść, lewy przycisk myszy kopie, pije i rzuca, B bandaże, F lampa, M mapa w jaskini, Esc menu.
 
 ## Sklep
 
@@ -44,10 +45,17 @@ Ważne klawisze: E użyj albo podnieś, lewy przycisk myszy kopie, pije i rzuca,
 
 Kasa jest wspólna, na start $60.
 
+## Rudy
+
+1. W jaskini szukaj głazów z wystającą rudą i kop (lewy przycisk myszy), aż ruda wypadnie.
+2. Podnieś ją (E) i zanieś do pociągu. Możesz ją trzymać albo położyć na podłodze wagonu.
+3. Nie rzucaj z wysoka: mocny upadek obniża cenę, a bardzo mocny niszczy rudę.
+4. Co zostanie w jaskini, przepada. Co przyjedzie pociągiem, leży w lobby także następnego dnia.
+
 ## Czego jeszcze nie ma
 
-- Nowych rud w jaskini. Są tylko na scenie testowej.
-- Oddawania rudy i normy, więc kasa sama nie rośnie.
+- Sprzedaży rudy i normy. Rudę można przywieźć do lobby i ona tam zostaje, ale nikt jej jeszcze nie kupuje, więc kasa nie rośnie.
+- Dużego kryształu na 2 osoby w jaskini. Jest tylko na scenie `Test_Antek`.
 - Dwóch pozostałych jaskiń w grze sieciowej.
 - Rozmowy głosowej.
 - Pływania i lin w grze sieciowej.
