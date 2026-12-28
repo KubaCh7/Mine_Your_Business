@@ -241,10 +241,10 @@ namespace MineYourBusiness.Player
         }
 
         public void UpdateCamera(PlayerSettings settings, Vector3 velocity, bool grounded, float crouch, float shot, float shotRoll,
-            bool whisky, float pulse)
+            bool whisky, float pulse, float vaultPitch = 0)
         {
             motion.SetWhisky(whisky, settings.whiskyZoom * pulse);
-            motion.Apply(settings, transform.InverseTransformDirection(velocity), grounded, pitch, turn, crouch, beer, shot, shotRoll);
+            motion.Apply(settings, transform.InverseTransformDirection(velocity), grounded, pitch - vaultPitch * Mathf.Clamp01(settings.cameraMotion), turn, crouch, beer, shot, shotRoll);
             float sinceHit = Time.time - woundAt;
             if (sinceHit < .52f)
             {

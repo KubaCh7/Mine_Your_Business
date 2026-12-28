@@ -70,6 +70,8 @@ namespace MineYourBusiness.Monsters
             bool sneak = noise.Kind == NoiseKind.Footstep && noise.Radius < 1;
             float range = sneak ? cfg.crouchRange * Mathf.Clamp(noise.Radius / .72f, .8f, 1.15f)
                                 : noise.Radius * cfg.hearingMultiplier;
+            // Faint footsteps can guide a short investigation, not one across the entire mine.
+            if (noise.Kind == NoiseKind.Footstep && distance > range * 1.65f) return;
             bool faint = noise.Radius < .4f || distance >= range;
             bool direct = AcousticWall.Trace(noise.Position, receiver, faint ?
                 Mathf.Min(48, distance + 6) : range,
@@ -111,6 +113,7 @@ namespace MineYourBusiness.Monsters
                 return;
             }
             // Ears follow the arriving wave, even when the current action cannot be interrupted.
+            listener.RecordLoudness(noise.Radius / cfg.loudRadius * transmission * (.48f + .52f * proximity));
             listener.SignalEars(delta, intensity, direct && distance < cfg.probeReach + .65f);
             // A sharp break cuts through recent footsteps. With no direct path, follow the reflection.
             if (noise.Kind == NoiseKind.ItemDrop && noise.Radius >= cfg.crashRadius && intensity >= .2f)

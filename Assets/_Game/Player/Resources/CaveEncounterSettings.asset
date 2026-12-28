@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 309d9dd9ec056284797a6b92eeb401bc, type: 3}
+  m_Name: CaveEncounterSettings
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.CaveEncounterSettings
+  monsterPrefab: {fileID: 8491521710151902108, guid: b1b776756dde9504dba533c29b9f4cd4, type: 3}
+  safeDistance: 30
+  minTunnels: 2
+  stepDistance: 1.65
+  walkRadius: 6
+  runRadius: 12

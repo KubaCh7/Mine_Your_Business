@@ -120,6 +120,29 @@ namespace MineYourBusiness.Monsters
             return d.magnitude;
         }
 
+        // A straight, supported line avoids the staircase of a grid path when cutting
+        // across a runner. Keep the 3D pathfinder for lips, slopes, climbs and obstacles.
+        public bool PlanApproach(Vector3 start, Vector3 target)
+        {
+            var delta = Vector3.ProjectOnPlane(target - start, Vector3.up);
+            var end = start + delta;
+            float length = delta.magnitude;
+            if (Mathf.Abs(start.y - target.y) > .6f || length < .55f || length > 14 ||
+                !ClearStep(start, end)) return Plan(start, target);
+            int steps = Mathf.CeilToInt(length / Step);
+            for (int i = 0; i <= steps; i++)
+            {
+                var point = Vector3.Lerp(start, end, (float)i / steps);
+                if (!Physics.Raycast(point, Vector3.down, out var hit, Clearance + .055f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                    hit.normal.y < .99f || hit.distance < Clearance - .055f || !Surface(hit.collider))
+                    return Plan(start, target);
+            }
+            Clear();
+            path.Add(new Pose(end, Vector3.up));
+            return true;
+        }
+
         public bool Plan(Vector3 start, Vector3 target, bool orbit = false)
         {
             Clear();
