@@ -13,10 +13,11 @@ namespace MineYourBusiness.Core
     // its own mouse. One of them goes into the train, one stays in the cave, one is in the client's hands when the
     // doors close; a fourth piece has been lying in the lobby all the time. At home the rocks and the ore left behind
     // are gone and the other three are there. Day 2: a new cave with other ores, nobody dies, home again.
-    // With -film <folder> the frames of both windows are saved too.
+    // With -film <folder> the frames of both windows are saved too, and with -shots <folder> pictures: after digging,
+    // the client then looks at rocks in other rooms from a few metres away. The TAKE line covers the digging and that.
     public sealed partial class NetSmoke
     {
-        private const int Digs = 3;
+        private const int Digs = 3, Looks = 6;
         private bool oreRun;
 
         private static CaveOres Veins => Day is DayManager manager ? manager.GetComponent<CaveOres>() : null;
@@ -74,7 +75,9 @@ namespace MineYourBusiness.Core
             yield return OreTrip(1);
             if (failed) yield break;
             string first = RockSum();
+            Roll();
             yield return Until(() => Marked("client", "digdone"), 150f, "day 1: the client has dug its ores out");
+            Cut();
             if (failed) yield break;
             var one = Thing(Read("client", "DUG 0"));
             var two = Thing(Read("client", "DUG 1"));
@@ -154,6 +157,10 @@ namespace MineYourBusiness.Core
             // Where the client digs: ores near the train that are quick to free.
             for (int i = 0; i < Digs; i++)
                 Write("DIG " + i + " " + Numbers(places[i].Stand) + " " + Numbers(places[i].Spot.Position));
+            // One rock of every few rooms, from near the train to the far end, for the pictures.
+            var rooms = places.GroupBy(p => p.Spot.Room).Select(g => g.First()).ToList();
+            for (int i = 0; i < Mathf.Min(Looks, rooms.Count); i++)
+                Write("LOOK" + day + " " + i + " " + Numbers(rooms[i * rooms.Count / Mathf.Min(Looks, rooms.Count)].Spot.Position));
             Write("ROCKS " + day + " " + RockSum());
         }
 
@@ -169,7 +176,11 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             yield return SameRocks(1);
             if (failed) yield break;
+            caption = "Digging the ores out";
             for (int i = 0; i < Digs; i++) yield return Dig(i);
+            caption = "Ores in other rooms";
+            if (film != null || shots != null) for (int i = 0; i < Looks; i++) yield return Look(i);
+            caption = "";
             Mark("digdone");
             if (failed) yield break;
             yield return Until(() => Marked("host", "sorted"), 30f, "day 1: the host has put the first ore into the train");
@@ -237,7 +248,12 @@ namespace MineYourBusiness.Core
             var ore = Spawned<ICargo>().FirstOrDefault(c => !before.Contains(((NetworkBehaviour)c).NetworkObjectId));
             Check(deposit.Released && ore != null, "ore " + number + ": it fell out after " + hits + " swings");
             if (ore == null) yield break;
-            if (number == 0) yield return Picture("ore_after");
+            if (number == 0)
+            {
+                LookAt(((Component)ore).transform.position);
+                yield return Wait(.6f);
+                yield return Picture("ore_after");
+            }
             Step("measure ore " + number + ": type " + ore.OreTypeId + ", " + ore.WeightKg.ToString("0.0", Plain) + " kg, $" + ore.Value + " (in the rock $" + deposit.Value + ")");
             Write("DUG " + number + " " + ((NetworkBehaviour)ore).NetworkObjectId);
         }
@@ -247,8 +263,43 @@ namespace MineYourBusiness.Core
         {
             var root = ((Component)deposit).transform;
             var core = root.Find("Ore core");
-            var d = (core ? core.position : root.position + Vector3.up * .5f) - GameServices.LocalBody.Eyes.transform.position;
+            LookAt(core ? core.position : root.position + Vector3.up * .5f);
+        }
+
+        private static void LookAt(Vector3 point)
+        {
+            var d = point - GameServices.LocalBody.Eyes.transform.position;
             GameServices.LocalBody.LookAt(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, -Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg);
+        }
+
+        // Stands a few metres in front of a rock, where it can be seen, and saves a picture.
+        private IEnumerator Look(int number)
+        {
+            string line = Read("host", "LOOK1 " + number);
+            if (line == null) yield break;
+            var at = Parse(line);
+            var deposit = Spawned<IOreDeposit>().OrderBy(d => Vector3.Distance(((Component)d).transform.position, at)).First();
+            var rock = ((Component)deposit).transform;
+            var front = Vector3.ProjectOnPlane(rock.forward, Vector3.up).normalized;
+            foreach (float away in new[] { 4.5f, 5.5f, 3.8f, 3.2f, 2.6f })
+                foreach (float turn in new[] { 0f, 25f, -25f, 50f, -50f })
+                {
+                    var from = rock.position + Quaternion.AngleAxis(turn, Vector3.up) * front * away;
+                    if (!Physics.Raycast(from + Vector3.up * 1.6f, Vector3.down, out var floor, 3.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                    var eye = floor.point + Vector3.up * 1.65f;
+                    if (Physics.CheckCapsule(floor.point + Vector3.up * .62f, floor.point + Vector3.up * 1.5f, .36f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                        !Physics.Linecast(eye, rock.position + Vector3.up * .5f, out var hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                        hit.collider.GetComponentInParent<IOreDeposit>() != deposit) continue;
+                    GameServices.LocalBody.Teleport(floor.point + Vector3.up * .08f, 0f);
+                    LookAtOre(deposit);
+                    yield return Wait(.3f);
+                    LookAtOre(deposit);
+                    yield return Wait(1.2f);
+                    yield return Snap("rock_" + number);
+                    Step("rock " + number + ": " + deposit.OreTypeId + " at " + Text(rock.position) + " seen from " + away.ToString("0.0", Plain) + " m");
+                    yield break;
+                }
+            Step("rock " + number + " at " + Text(rock.position) + ": no place to see it from a few metres");
         }
 
         private IEnumerator Hold(int number)
@@ -257,15 +308,50 @@ namespace MineYourBusiness.Core
             if (!thing) yield break;
             var cargo = thing.GetComponent<ICargo>();
             var body = GameServices.LocalBody;
-            for (int i = 0; i < 6 && !cargo.IsCarried; i++)
+            for (int i = 0; i < 8 && !cargo.IsCarried; i++)
             {
-                var d = thing.transform.position - body.Eyes.transform.position;
-                body.LookAt(Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, -Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg);
+                // An ore that fell out may have rolled away. Then the client says how it lies and goes to it.
+                if (i == 3)
+                {
+                    var eye = body.Eyes.transform.position;
+                    var to = thing.transform.position - eye;
+                    bool seen = Physics.Raycast(eye, to, out var hit, to.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                    Step("  ore " + number + " is not picked up yet: " + to.magnitude.ToString("0.00", Plain) + " m from the eyes at " + Text(thing.transform.position) +
+                         ", first in the way: " + (seen ? hit.collider.name + " at " + hit.distance.ToString("0.00", Plain) + " m" : "nothing") +
+                         ", ready: " + Ready(thing));
+                    if (Beside(thing.transform.position, out var place)) body.Teleport(place, 0f);
+                    else Step("  there is no place to stand beside it");
+                    yield return Wait(.5f);
+                }
+                LookAt(thing.transform.position);
                 yield return Wait(.3f);
                 yield return Tap(UnityEngine.InputSystem.Key.E);
                 yield return Wait(.6f);
             }
             Check(cargo.IsCarried, "ore " + number + ": the client picked it up");
+        }
+
+        // Whether the ore itself lets a player take it. Core does not know the ore class, so it asks by name.
+        private static string Ready(NetworkObject thing)
+        {
+            var part = (Component)thing.GetComponent<ICargo>();
+            return part.GetType().GetProperty("CanPickUp")?.GetValue(part)?.ToString() ?? "unknown";
+        }
+
+        // Free floor about a metre from a thing that lies in the cave.
+        private static bool Beside(Vector3 thing, out Vector3 place)
+        {
+            place = default;
+            for (int i = 0; i < 24; i++)
+            {
+                var from = thing + Quaternion.AngleAxis(i * 45f, Vector3.up) * Vector3.forward * (.9f + i / 8 * .3f);
+                if (!Physics.Raycast(from + Vector3.up * 1.2f, Vector3.down, out var floor, 2.4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                    Physics.CheckCapsule(floor.point + Vector3.up * .62f, floor.point + Vector3.up * 1.5f, .36f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                    Physics.Linecast(floor.point + Vector3.up * 1.65f, thing + Vector3.up * .25f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                place = floor.point + Vector3.up * .08f;
+                return true;
+            }
+            return false;
         }
 
         private IEnumerator Picture(string name)

@@ -15,6 +15,7 @@ GameObject:
   - component: {fileID: 5329538841349834022}
   - component: {fileID: 7511028463974860594}
   - component: {fileID: 8846592079741307841}
+  - component: {fileID: 2870572825385622355}
   m_Layer: 0
   m_Name: DayManager
   m_TagString: Untagged
@@ -139,3 +140,18 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   prefab: {fileID: 4777244257471100481, guid: b1b776756dde9504dba533c29b9f4cd4, type: 3}
   settings: {fileID: 11400000, guid: 9f3c1efaf75681e4686b249e52ca439e, type: 2}
+--- !u!114 &2870572825385622355
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7472599426853712375}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 10366b689447919428dce6dc3b6db1d6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Core.CaveOres
+  ShowTopMostFoldoutHeaderGroup: 1
+  prefab: {fileID: 2977100239430287568, guid: a4dc930ca441b3446b2a6ee227c18e5c, type: 3}
+  settings: {fileID: 11400000, guid: 4189dd1c072c7f54faa41cdec8a04fad, type: 2}

@@ -22,6 +22,9 @@ namespace MineYourBusiness.Core
         private const int Ways = 8;                 // directions tried for the side the ore looks to
         private const int Patience = 40;            // rolls that may be too expensive before the rest is made to fit
         private const float BodyRadius = .36f;      // of a player who stands in front of a rock
+        private const int Around = 16;              // places looked at round a rock, to see whether it stands in a way
+        private const float AroundRock = 1.3f;      // metres from the middle of a rock where a player gets past it
+        private const float HighestStep = .5f;     // metres up or down a player walks without a jump
         private const float MonsterRoom = 3f;       // metres kept free around the monster's lair
 
         public struct Ore
@@ -158,7 +161,7 @@ namespace MineYourBusiness.Core
             var ores = Roll(catalog, multiplier, settings.tolerance, random);
             Choose(settings, spots, random, monster, ores.Count, into);
             if (into.Count == 0) return;
-            Merge(catalog, ores, into.Count);
+            Merge(catalog, ores, into.Count, catalog.PoolFor(multiplier));
             into.Sort((a, b) => a.Spot.Distance.CompareTo(b.Spot.Distance));
 
             // The value says how deep an ore lies, mixed up a little so nobody can read the cave from the train.
@@ -202,15 +205,19 @@ namespace MineYourBusiness.Core
             return ores;
         }
 
-        // More ores than places: the two cheapest become one of the same value.
-        private static void Merge(OreCatalog catalog, List<Ore> ores, int most)
+        // More ores than places: the two cheapest become one of the same value. Weights are round numbers, so each time
+        // a few dollars get lost or won; the new ore also makes up for half of what the cave is off its pool.
+        private static void Merge(OreCatalog catalog, List<Ore> ores, int most, float pool)
         {
             var random = new System.Random(most);
+            foreach (var ore in ores) pool -= ore.Value;
             while (ores.Count > most && ores.Count > 1)
             {
                 ores.Sort((a, b) => b.Value.CompareTo(a.Value));
                 int last = ores.Count - 1;
-                if (!Worth(catalog, ores[last].Value + ores[last - 1].Value, random, out var both)) return;
+                int value = ores[last].Value + ores[last - 1].Value;
+                if (!Worth(catalog, value + pool * .5f, random, out var both) && !Worth(catalog, value, random, out both)) return;
+                pool -= both.Value - value;
                 ores.RemoveRange(last - 1, 2);
                 ores.Add(both);
             }
@@ -257,7 +264,7 @@ namespace MineYourBusiness.Core
                 var spot = spots[index];
                 if (monster.HasValue && Vector3.Distance(monster.Value, spot.Position) < MonsterRoom || !Apart(into, spot, settings.spacing)) continue;
                 var room = middles[spot.Room];
-                if (!Facing(spot, room.sum / room.count, out var way, out var stand)) continue;
+                if (InTheWay(spot.Position) || !Facing(spot, room.sum / room.count, out var way, out var stand)) continue;
                 var up = Vector3.Slerp(Vector3.up, spot.Normal, .5f);
                 into.Add(new Place
                 {
@@ -271,6 +278,32 @@ namespace MineYourBusiness.Core
             foreach (var place in places)
                 if ((place.Spot.Position - spot.Position).sqrMagnitude < spacing * spacing) return false;
             return true;
+        }
+
+        // A rock may stand against a wall or in the open, but never so that it cuts the floor round it in two: free
+        // floor on two sides with no way past the rock between them is a passage it would close.
+        private static bool InTheWay(Vector3 middle)
+        {
+            // Stretches of the round a player can walk along; a step up or down that is too high ends one.
+            int stretches = 0;
+            bool standing = Standing(middle, 0, out float height);
+            for (int i = 1; i <= Around; i++)
+            {
+                bool next = Standing(middle, i % Around, out float other);
+                if (standing && !(next && Mathf.Abs(other - height) <= HighestStep)) stretches++;
+                standing = next;
+                height = other;
+            }
+            return stretches > 1;
+        }
+
+        private static bool Standing(Vector3 middle, int side, out float height)
+        {
+            var at = middle + Quaternion.AngleAxis(side * (360f / Around), Vector3.up) * Vector3.forward * AroundRock;
+            bool ground = Physics.Raycast(at + Vector3.up * 1.1f, Vector3.down, out var floor, 2.2f, Layers, QueryTriggerInteraction.Ignore);
+            height = floor.point.y;
+            return ground && !Physics.CheckCapsule(floor.point + Vector3.up * (BodyRadius + .25f), floor.point + Vector3.up * (1.8f - BodyRadius),
+                BodyRadius, Layers, QueryTriggerInteraction.Ignore);
         }
 
         // The side the ore looks to: the middle of the room when there is free floor to stand on, else the first
