@@ -88,7 +88,8 @@ namespace CaveTest
         void Shared(bool on)
         {
             var l = GameServices.Lift; if (l == null) { Free(); return; } float from = l.From, to = l.Goal, D = Mathf.Abs(to - from), d = Travel(D, Mathf.Max(0, (float)(l.Now - l.Start)), out v); bool was = go; goal = to; go = d < D - .0005f;
-            Set(go ? from + Mathf.Sign(to - from) * d : to);
+            // a platform that stands is left alone: nothing is moved and physics is not asked to catch up
+            float level = go ? from + Mathf.Sign(to - from) * d : to; if (level != y) Set(level);
             // whoever stands on the platform counts as riding it, also while it stands: the other machines then keep drawing the body on their own platform when it stops, instead of on a position that is still on its way
             if (on && !pl.fly) { if (pl.Mount != deck) pl.Ride(deck); } else Free();
             if (was && !go) { pl.shake = Mathf.Max(pl.shake, .22f); if (on) lobby.game.Note(goal < 0 ? "Management floor. Wipe your boots." : "Main square.", 3.5f); }
