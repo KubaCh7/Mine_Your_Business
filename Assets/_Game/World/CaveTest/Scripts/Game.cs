@@ -113,8 +113,8 @@ namespace CaveTest
             {
                 if (live && lobby.Lost(p) && !train.Aboard && !player.fly) { player.Teleport(home, homeYaw); Note("That was close. Mind the gap.", 3); }
                 // network mode: the order goes to the host, and until its timetable has arrived on this machine the desk stays quiet
-                bool near = live && (p - Lobby.Desk).magnitude < 2.9f, ask = (train.stage == Train.Stage.Away || train.stage == Train.Stage.Open && !train.hasGoal) && (net == null || GameServices.Train != null); if (near && ask) { hint = "[E] Order a train"; act = () => { menu = true; }; if (menu) hint = null; } else { menu = false; if (near) hint = train.Status; }
-                if (act == null && !menu && !lobby.screens.dress && !train.Aboard && !(lobby.lift && lobby.lift.Busy)) { string x = lobby.lift ? lobby.lift.Hint(out act) : null; if (x == null) x = lobby.life.Hint(out act); if (x != null) hint = x; }
+                bool near = live && (p - Lobby.Desk).magnitude < 2.9f, ask = (train.stage == Train.Stage.Away || train.stage == Train.Stage.Open && !train.hasGoal) && (net == null || GameServices.Train != null); if (near && ask) { var bill = GameServices.Quota; hint = bill != null && bill.Open ? "[E] Order a train  (QUOTA NOT PAID: GAME OVER)" : "[E] Order a train"; act = () => { menu = true; }; if (menu) hint = null; } else { menu = false; if (near) hint = train.Status; }
+                if (act == null && !menu && !lobby.screens.dress && !train.Aboard && !(lobby.lift && lobby.lift.Busy)) { string x = lobby.lift ? lobby.lift.Hint(out act) : null; if (x == null && lobby.lift) x = lobby.lift.room.Hint(out act); if (x == null) x = lobby.life.Hint(out act); if (x != null) hint = x; }
                 if (menu) { act = null; hint = null; int k = lobby.screens.Keys(); if (k >= 0 && train.CanOrder((CaveType)k)) { menu = false; train.Order((CaveType)k); } }
             }
             else

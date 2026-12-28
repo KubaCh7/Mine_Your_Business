@@ -143,7 +143,7 @@ namespace MineYourBusiness.Player
                 item && item.Mix != 0 ? "Pick up ???" :
                 item && item.IsShot ? "Pick up vodka" :
                 item && item.IsDrink ? "Pick up beer" : item ? "Take rattle" :
-                join ? "Help carry" : isOre && ore.Heavy ? "Drag  0/2" : isOre ? "Pick up ore" : "Use";
+                join ? "Help carry" : isOre && ore.Heavy ? "Drag  0/2" : isOre ? (ore.Amount > 0 ? "Pick up cash" : "Pick up ore") : "Use";
             if (take ? input.Grab : input.Use) InteractRpc(target.NetworkObjectId, eyes.forward);
             return true;
         }

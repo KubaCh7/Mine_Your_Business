@@ -9,7 +9,7 @@ namespace MineYourBusiness.Economy
     // The host owns the stock, the prices and the crew's cash. The front of the shop is local -Z.
     public sealed class Shop : NetworkBehaviour
     {
-        private enum Line : byte { Next, Thanks, TooPoor, Thief, Empty }
+        private enum Line : byte { Next, Thanks, TooPoor, Thief, Empty, Cash }
 
         [SerializeField] private ShopSettings settings;
         [SerializeField] private Transform[] shelfSpots, counterSpots;
@@ -44,7 +44,6 @@ namespace MineYourBusiness.Economy
                 counter = new IGoods[counterSpots.Length];
                 cash.Value = settings.startingCash;
                 GameEvents.RunStarted += ResetCash;
-                GameEvents.OreDelivered += Earn;
             }
             Changed(0, 0);
         }
@@ -54,13 +53,12 @@ namespace MineYourBusiness.Economy
             cash.OnValueChanged -= Changed;
             total.OnValueChanged -= Changed;
             GameEvents.RunStarted -= ResetCash;
-            GameEvents.OreDelivered -= Earn;
         }
 
         private ShopSettings.Offer OfferAt(int spot) => settings.offers[spot % settings.offers.Length];
         private void ResetCash() => cash.Value = settings.startingCash;
-        // Delivered ore counts towards the quota and fills the crew's purse by the same amount.
-        private void Earn(OreDeliveredInfo info) => cash.Value += Mathf.Max(0, info.Value);
+        // Host only. Ore pays the quota (QuotaManager). The crew's purse grows by the stacks of cash put on the counter.
+        public void ServerEarn(int amount) => cash.Value += Mathf.Max(0, amount);
         private void Changed(int before, int now) => PaintRegister();
 
         // ---------- signs, in the look of the game's terminals ----------
@@ -145,6 +143,37 @@ namespace MineYourBusiness.Economy
             if (!IsSpawned || !IsServer) return;
             TickShelves();
             TickCounter();
+            if (Time.time < cashAt) return;
+            cashAt = Time.time + .2f;
+            TakeCash();
+        }
+
+        private float cashAt;
+        private readonly List<ICash> stacks = new();
+
+        // A stack of cash that somebody let go of over the counter goes into the purse.
+        private void TakeCash()
+        {
+            stacks.Clear();
+            foreach (var thing in NetworkManager.SpawnManager.SpawnedObjectsList)
+                if (thing.TryGetComponent<ICash>(out var stack) && stack.Amount > 0 &&
+                    !(thing.TryGetComponent<ICargo>(out var cargo) && cargo.IsCarried) && OnCounter(thing.transform.position)) stacks.Add(stack);
+            foreach (var stack in stacks)
+            {
+                ServerEarn(stack.Amount);
+                stack.ServerTake();
+                SayRpc(Line.Cash);
+            }
+        }
+
+        private bool OnCounter(Vector3 point)
+        {
+            foreach (var spot in counterSpots)
+            {
+                var away = point - spot.position;
+                if (away.y > -.15f && away.y < .6f && away.x * away.x + away.z * away.z < .45f * .45f) return true;
+            }
+            return false;
         }
 
         private void TickShelves()
@@ -252,6 +281,7 @@ namespace MineYourBusiness.Economy
                 Line.Thanks => "Thanks. No refunds.",
                 Line.TooPoor => "Not enough cash.\nBack to the mine.",
                 Line.Thief => "Hey! Pay first!",
+                Line.Cash => "Real money. Nice.",
                 _ => "Grab something off the shelf\nand put it on the counter."
             });
             speechUntil = Time.time + 3.5f;

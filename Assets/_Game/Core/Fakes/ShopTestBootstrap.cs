@@ -89,7 +89,7 @@ namespace MineYourBusiness.Core.Fakes
 
         private IPlayer Local => manager.LocalClient.PlayerObject.GetComponent<IPlayer>();
         private DayInfo Info => new() { DayNumber = day, DayInQuota = DayInQuota, IsQuotaDay = DayInQuota == 3 };
-        private static void Deliver(int value) => GameEvents.RaiseOreDelivered(new OreDeliveredInfo { OreTypeId = 1, Value = value });
+        private void Deliver(int value) => shop.ServerEarn(value);
 
         private void StartRaid()
         {

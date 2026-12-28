@@ -100,7 +100,8 @@ namespace MineYourBusiness.Core
                     page.Mood = TermTone.Warn;
                     break;
                 case TrainStage.Waiting:
-                    page.Line = "TRAIN WAITS";
+                    page.Line = GameServices.Quota is { Open: true } ? "PAY THE BOSS FIRST" : "TRAIN WAITS";
+                    if (GameServices.Quota is { Open: true }) page.Mood = TermTone.Warn;
                     break;
                 default:
                     page.Line = "ON THE RAILS";

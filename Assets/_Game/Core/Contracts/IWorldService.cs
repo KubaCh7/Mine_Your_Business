@@ -17,6 +17,7 @@ namespace MineYourBusiness.Core
     {
         public const string Shop = "Shop";                  // 6.3 x 1.9 m, 2.9 m high, free floor in front of its local -Z side
         public const string StorageRack = "StorageRack";    // 3.46 x 0.45 m, 2.29 m high
+        public const string QuotaBoard = "QuotaBoard";      // 4.6 x 0.5 m, 6.5 m high, the world's own screen
     }
 
     // The world as Core sees it. Implemented by World, present in scene Main from scene start.
@@ -46,6 +47,15 @@ namespace MineYourBusiness.Core
         // A named place in the lobby (LobbyPlaces): the middle of the thing's footprint on the floor and the way it faces.
         // False for a name the lobby does not know. Valid before the world is built.
         bool GetLobbyPlace(string name, out Vector3 position, out float yaw);
+
+        // The ore intake in the boss's room: the point above its opening, and whether something lies in its reach.
+        // Both work while the lobby stands on this machine.
+        Vector3 Intake { get; }
+        bool InIntake(Vector3 position);
+
+        // The mouth of the pipe that gives out cash, and the velocity with which a stack leaves it so that it lands
+        // on the lift platform when that stands at the bottom (LiftStops[1]).
+        void GetCashPipe(out Vector3 mouth, out Vector3 velocity);
 
         // How much the cave on this machine pays (1.5 = Rusty Vein), 0 outside a cave. Decides how much ore it holds
         // (OreCatalog.PoolFor). Never multiply the value of an ore by it.

@@ -44,6 +44,12 @@ namespace CaveTest
         static Vector3 P(float a, float r, float y) { return new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r); }
         /// Sciana walca albo stozka wokol pionu; inside = widac ja od srodka
         public void Tube(Vector3 p, float r0, float r1, float y0, float y1, int k, Mt m, bool inside = false) { for (int i = 0; i < k; i++) { float a = i * Mathf.PI * 2 / k, b = (i + 1) * Mathf.PI * 2 / k; Poly(P((a + b) / 2, inside ? -1 : 1, 0), m, p + P(a, r0, y0), p + P(b, r0, y0), p + P(b, r1, y1), p + P(a, r1, y1)); } }
+        /// Kawalek rury od a do b, dowolnie pochylony; inside = widac go od srodka
+        public void Pipe(Vector3 a, Vector3 b, float ra, float rb, int k, Mt m, bool inside = false)
+        {
+            var d = (b - a).normalized; var x = Vector3.Cross(Mathf.Abs(d.y) > .9f ? Vector3.forward : Vector3.up, d).normalized; var y = Vector3.Cross(d, x);
+            for (int i = 0; i < k; i++) { float s = i * Mathf.PI * 2 / k, e = (i + 1) * Mathf.PI * 2 / k; Vector3 p = x * Mathf.Cos(s) + y * Mathf.Sin(s), q = x * Mathf.Cos(e) + y * Mathf.Sin(e); Poly((p + q) * (inside ? -1 : 1), m, a + p * ra, a + q * ra, b + q * rb, b + p * rb); }
+        }
         /// Plaski pierscien; up = 1 widac z gory, -1 z dolu
         public void Ring(Vector3 p, float r0, float r1, int k, Mt m, float up = 1) { for (int i = 0; i < k; i++) { float a = i * Mathf.PI * 2 / k, b = (i + 1) * Mathf.PI * 2 / k; if (r0 <= 0) Poly(Vector3.up * up, m, p, p + P(a, r1, 0), p + P(b, r1, 0)); else Poly(Vector3.up * up, m, p + P(a, r0, 0), p + P(a, r1, 0), p + P(b, r1, 0), p + P(b, r0, 0)); } }
         /// Obrecz stojaca pionowo (os wzdluz Z)
@@ -72,8 +78,14 @@ namespace CaveTest
         public const float X = 13, Z0 = -9, Z1 = 44, H = 13, Hole = 5.78f, Shaft = 6.36f, Top = 18.4f, Front = 29, Dais = 1.6f;
         /// Miejsce pracownika, punkt sprzedazy (na pozniej), stopy pracodawcy
         public static readonly Vector3 Mark = new Vector3(0, 0, 24), Tray = new Vector3(0, 1.0f, 28.55f), Seat = new Vector3(0, 1.75f, 33.9f), Halo = new Vector3(0, 6.6f, 43.2f), Holo = new Vector3(0, 9.0f, 12.3f);
+        /// Wylot rury z gotowka i predkosc, z jaka wypada z niej stos: laduje na platformie windy, ktora stoi na dole
+        public static readonly Vector3 Mouth = new Vector3(0, 6.2f, -6.35f), Blow = new Vector3(0, -.5f, 3.6f);
+        /// Pokrywa szuflady na urobek: zamknieta i schowana w podescie
+        public static readonly Vector3 LidShut = new Vector3(0, .965f, 28.55f), LidOpen = new Vector3(0, .965f, 29.42f);
+        /// Czy szuflada zabiera rzecz z tego miejsca: z otworu albo z pola na podlodze tuz przed nia
+        public static bool Takes(Vector3 p) { return Mathf.Abs(p.x) < 1.05f && (p.z > 28 && p.z < 29.15f && p.y > .2f && p.y < 1.45f || p.z > 26.9f && p.z <= 28 && p.y > -.3f && p.y < .8f); }
         public struct Solid { public Vector3 p, s; } public struct Bulb { public Vector3 p; public Color c; public float i, r, glow; public bool spot; public Vector3 to; } public struct Panel { public string name; public Vector3 p, right, up; public float w, h; public int pw, ph; }
-        public readonly Slab room = new Slab(), glass = new Slab(), floor = new Slab(), pit = new Slab(), holo = new Slab(), head = new Slab(); public readonly List<Solid> solid = new List<Solid>(); public readonly List<Bulb> bulb = new List<Bulb>(); public readonly List<Panel> panel = new List<Panel>(); public readonly List<Vector3> heads = new List<Vector3>(); public Vector3 duck;
+        public readonly Slab room = new Slab(), glass = new Slab(), floor = new Slab(), pit = new Slab(), holo = new Slab(), head = new Slab(), lid = new Slab(); public readonly List<Solid> solid = new List<Solid>(); public readonly List<Bulb> bulb = new List<Bulb>(); public readonly List<Panel> panel = new List<Panel>(); public readonly List<Vector3> heads = new List<Vector3>(); public Vector3 duck;
 
         static readonly Mt Wall = new Mt(0x6A6C70, .55f, .1f), Dark = new Mt(0x434548, .8f, .1f), Black = new Mt(0x222325, .92f, .1f), Mid = new Mt(0x898C90, .6f, .3f), Steel = new Mt(0x8C929A, .72f, .9f), Gold = new Mt(0xE0A848, .78f, 1), GoldD = new Mt(0xA8772A, .6f, 1), Lit = new Mt(0xF4F6FA, .5f, 0, 2.6f), Soft = new Mt(0xDDE3EA, .5f, 0, .9f), Warm = new Mt(0xFFC978, .5f, 0, 1.6f), Red = new Mt(0xFF3A28, .5f, 0, 2.2f), Pane = new Mt(0x9FB4C8, .95f, 0);
 
@@ -83,7 +95,7 @@ namespace CaveTest
         static Color Srgb(int h) { return new Color((h >> 16 & 255) / 255f, (h >> 8 & 255) / 255f, (h & 255) / 255f); }
         static Vector3 V(float x, float y, float z) { return new Vector3(x, y, z); }
 
-        public BossPlan() { Pit(); Floor(); Shell(); Walk(); Halls(); Vault(); Counter(); Throne(); Sky(); Lamps(); }
+        public BossPlan() { Pit(); Floor(); Shell(); Walk(); Halls(); Vault(); Counter(); Throne(); Sky(); Lamps(); Payout(); }
 
         // ---------- zjazd ----------
         void Pit()
@@ -193,8 +205,11 @@ namespace CaveTest
             // podest: za wysoki, zeby na niego wejsc
             Block(room, V(0, Dais / 2, (Front + Z1) / 2), V(X * 2, Dais, Z1 - Front), Dark); room.Box(V(0, Dais - .05f, Front + .02f), V(X * 2, .14f, .16f), Mid, .03f); room.Box(V(0, .05f, Front - .02f), V(X * 2, .05f, .05f), Lit); solid.Add(new Solid { p = V(0, Dais + 5, Front + .3f), s = V(X * 2, 10, .4f) });
             for (int i = 0; i < 12; i++) { float x = -X + 1.1f + i * 2.16f; if (Mathf.Abs(x) < 2) continue; room.Box(V(x, .8f, Front - .03f), V(1.9f, 1.2f, .08f), Black, .03f); }
-            // szuflada, do ktorej kiedys trafi urobek; na razie zamknieta
-            Block(room, V(0, .48f, Front - .45f), V(1.9f, .96f, .9f), Mid, .07f); room.Box(V(0, .97f, Front - .47f), V(1.5f, .04f, .6f), Black, .01f); room.Box(V(0, .995f, Front - .47f), V(1.36f, .02f, .03f), Red); room.Box(V(0, .80f, Front - .905f), V(1.6f, .025f, .02f), Gold);
+            // szuflada na urobek: skrzynia otwarta od gory, z pokrywa, ktora chowa sie w podescie (BossRoom), i polem na podlodze dla rzeczy zbyt ciezkich, zeby je podniesc
+            Block(room, V(0, .15f, Front - .45f), V(1.9f, .3f, .9f), Black); Block(room, V(0, .48f, Front - .85f), V(1.9f, .96f, .1f), Mid, .03f); Block(room, V(0, .48f, Front - .05f), V(1.9f, .96f, .1f), Mid, .03f); foreach (float s in new[] { -1f, 1f }) Block(room, V(s * .9f, .48f, Front - .45f), V(.1f, .96f, .9f), Mid, .03f);
+            room.Box(V(0, .32f, Front - .45f), V(1.6f, .02f, .03f), Red); lid.Box(Vector3.zero, V(1.72f, .05f, .72f), Black, .01f); lid.Box(V(0, .03f, 0), V(1.36f, .02f, .03f), Red);
+            foreach (float s in new[] { -1f, 1f }) room.Box(V(s * 1.05f, .02f, 27.5f), V(.05f, .03f, 1.2f), Warm); room.Box(V(0, .02f, 26.9f), V(2.15f, .03f, .05f), Warm);
+            room.Box(V(0, .80f, Front - .905f), V(1.6f, .025f, .02f), Gold);
             panel.Add(new Panel { name = "tray", p = V(0, .47f, Front - .915f), right = Vector3.right, up = Vector3.up, w = 1.44f, h = .48f, pw = 144, ph = 48 });
             // dwaj straznicy; glowy sa osobno, bo patrza za graczem
             foreach (float s in new[] { -1f, 1f })
@@ -217,6 +232,15 @@ namespace CaveTest
             for (int i = 0; i < 9; i++) { float x = 5.9f + i * .82f; foreach (float s in new[] { -1f, 1f }) { float h = 11.5f - i * .75f; room.Box(V(s * x, Dais + h / 2 - .4f, Z1 - .45f), V(.42f, h, .5f), i % 2 == 0 ? Dark : Wall, .07f); if (i % 3 == 0) room.Box(V(s * x, Dais + h / 2 - .4f, Z1 - .71f), V(.04f, h - 1, .02f), Soft); } }
             // rzezby z rudy po bokach podestu
             foreach (float s in new[] { -1f, 1f }) { room.Box(V(s * 9.2f, Dais + .3f, 34), V(2.2f, .6f, 2.2f), Black, .1f); room.Box(V(s * 9.2f, Dais + .61f, 34), V(1.9f, .03f, 1.9f), Warm); for (int i = 0; i < 6; i++) { float a = i * 1.05f + s, r = i == 0 ? 0 : .55f; room.Gem(V(s * 9.2f + Mathf.Cos(a) * r, Dais + .9f + (i == 0 ? .5f : 0), 34 + Mathf.Sin(a) * r), i == 0 ? .5f : .28f, (i == 0 ? 2.6f : 1.1f + i * .14f), .7f, 5, i % 2 == 0 ? Gold : GoldD, a); } }
+        }
+        /// Rura z gotowka za winda: schodzi z sufitu po tylnej scianie i celuje w srodek platformy
+        void Payout()
+        {
+            var a = V(0, H, -8.15f); var p = new[] { V(0, 7.7f, -8.15f), V(0, 7.05f, -7.85f), V(0, 6.6f, -7.25f), V(0, 6.3f, -6.5f) }; room.Pipe(a, p[0], .55f, .55f, 20, Steel); for (int i = 0; i < 3; i++) room.Pipe(p[i], p[i + 1], .55f, .55f, 20, Steel);
+            foreach (float y in new[] { 12.2f, 10.1f, 8.0f }) { room.Tube(V(0, 0, a.z), .64f, .64f, y - .09f, y + .09f, 20, Dark); room.Ring(V(0, y + .09f, a.z), .55f, .64f, 20, Dark); room.Ring(V(0, y - .09f, a.z), .55f, .64f, 20, Dark, -1); room.Box(V(0, y, -8.55f), V(.3f, .16f, .5f), Dark, .02f); }
+            // kolnierz i ciemne wnetrze wylotu
+            var d = (p[3] - p[2]).normalized; room.Pipe(p[3] - d * .22f, p[3], .66f, .66f, 20, Gold); room.Pipe(p[3], p[3] + d * .001f, .66f, .46f, 20, Gold); room.Pipe(p[3] - d * .22f, p[3] - d * .221f, .66f, .55f, 20, Gold); room.Pipe(p[3], p[3] - d * .6f, .46f, .46f, 20, Black, true); room.Pipe(p[3] - d * .6f, p[3] - d * .601f, .46f, .001f, 20, Black, true);
+            room.Box(V(2.5f, 6.6f, Z0 + .42f), V(2.7f, 1.5f, .16f), Black, .04f); panel.Add(new Panel { name = "pipe", p = V(2.5f, 6.6f, Z0 + .51f), right = Vector3.left, up = Vector3.up, w = 2.4f, h = 1.2f, pw = 96, ph = 48 }); Light_(0, 6.4f, -5.4f, 0xFFD9A0, 5, 7);
         }
         void Lamps()
         {

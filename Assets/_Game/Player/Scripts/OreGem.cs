@@ -13,6 +13,7 @@ namespace MineYourBusiness.Player
         int Value { get; }
         float Condition { get; }
         Vector3 LabelPoint { get; }
+        int Cash => 0;                // dollars, for a stack of cash
     }
 
     // Type, weight, look, value and damage of an ore. The host decides, everybody sees the same.
@@ -35,11 +36,12 @@ namespace MineYourBusiness.Player
         public int OreTypeId => kind.Value;
         public float WeightKg => weight.Value;
         public float Condition => condition.Value;
-        public int Value => broken.Value ? 0 : OreCatalog.Main.ValueOf(kind.Value, weight.Value, condition.Value);
+        public int Value => broken.Value || IsCash ? 0 : OreCatalog.Main.ValueOf(kind.Value, weight.Value, condition.Value);
         public bool Broken => broken.Value;
         internal Material Template => model.sharedMaterial;
         // Chips in the colour of this ore. The heavy crystal keeps the look of its own model.
-        private Material ChipLook => Heavy || kind.Value == 0 ? null : OreShapes.Materials(kind.Value, Template)[0];
+        private Material ChipLook => Heavy || kind.Value == 0 ? null :
+            IsCash ? CashStack.Materials(Template)[0] : OreShapes.Materials(kind.Value, Template)[0];
         bool IOreInfo.HasInfo => IsSpawned && !broken.Value && kind.Value != 0;
         Vector3 IOreInfo.LabelPoint => shape.bounds.center + Vector3.up * shape.bounds.extents.y;
 
@@ -78,6 +80,7 @@ namespace MineYourBusiness.Player
                     }
                     else catalog.Roll(random, catalog.worstMultiplier, out setupType, out setupKg);
                 }
+                amount.Value = setupCash;
                 kind.Value = (byte)setupType;
                 weight.Value = setupKg;
                 shapeSeed.Value = setupSeed;
@@ -86,6 +89,7 @@ namespace MineYourBusiness.Player
                 removeAt = 0;
             }
             kind.OnValueChanged += KindChanged;
+            amount.OnValueChanged += AmountChanged;
             condition.OnValueChanged += Damaged;
             broken.OnValueChanged += Shattered;
             Dress(true);
@@ -96,9 +100,10 @@ namespace MineYourBusiness.Player
         private void DespawnGem()
         {
             kind.OnValueChanged -= KindChanged;
+            amount.OnValueChanged -= AmountChanged;
             condition.OnValueChanged -= Damaged;
             broken.OnValueChanged -= Shattered;
-            setupType = 0;
+            setupType = setupCash = 0;
             fresh = false;
             punch = 0;
         }
@@ -106,6 +111,7 @@ namespace MineYourBusiness.Player
         public override void OnDestroy()
         {
             if (look) Destroy(look);
+            if (cashHull) Destroy(cashHull);
             base.OnDestroy();
         }
 
@@ -115,6 +121,11 @@ namespace MineYourBusiness.Player
         private void Dress(bool withCollider)
         {
             if (Heavy || kind.Value == 0) return;
+            if (IsCash)
+            {
+                DressCash(withCollider);
+                return;
+            }
             var type = OreCatalog.Main.Get(kind.Value);
             var old = look;
             look = OreShapes.Build(type.shape, shapeSeed.Value, OreCatalog.RadiusOf(weight.Value), 1f - condition.Value);
@@ -133,7 +144,7 @@ namespace MineYourBusiness.Player
 
         private void ServerDamage(float speed, Vector3 point)
         {
-            if (fresh || broken.Value) return;
+            if (fresh || broken.Value || IsCash) return;
             var limits = Limits;
             // Metals survive falls that destroy a gem.
             float hit = speed * Mathf.Lerp(.76f, 1f, OreCatalog.Main.Get(kind.Value).fragility);

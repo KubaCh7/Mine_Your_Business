@@ -3,6 +3,7 @@ using System.Collections;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using MineYourBusiness.Economy;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
@@ -50,6 +51,8 @@ namespace MineYourBusiness.Core
     //     -netsmoke host|client -model [-look <0 to 3>] [-shift <seconds>]
     //         The wardrobe miner on both players, posed for pictures: see NetSmokeModel.cs. With -ores -film <folder>
     //         one working day is played for the camera: see NetSmokeModelFilm.cs.
+    //     -netsmoke host|client -quota [-shift <seconds>]
+    //         Two quotas with three trips each: see NetSmokeQuota.cs. In all other runs nobody asks for a payment.
     //     -runtimeprefab   with any of the runs above
     //         Takes Core's own network prefab off the list this build was made with and lets ConnectionManager
     //         register it again, the way it does on a machine whose list was made before that prefab existed.
@@ -123,7 +126,9 @@ namespace MineYourBusiness.Core
             smoke.modelRun = Array.IndexOf(args, "-model") >= 0;
             smoke.oreRun = Array.IndexOf(args, "-ores") >= 0;
             smoke.handsRun = Array.IndexOf(args, "-hands") >= 0;
+            smoke.quotaRun = Array.IndexOf(args, "-quota") >= 0;
             if (!smoke.oreRun && role != "manual") CaveOres.Off = true;
+            if (!smoke.quotaRun && role != "manual") QuotaManager.Off = true;
             if (int.TryParse(Arg(args, "-days"), out int days)) smoke.days = days;
             smoke.shots = Arg(args, "-shots");
             if (int.TryParse(Arg(args, "-fps"), out int fps) && fps > 0)
@@ -172,6 +177,11 @@ namespace MineYourBusiness.Core
                     Devices();
                     StartFilm();
                     yield return Host ? ModelFilmHost() : ModelFilmClient();
+                    recording = false;
+                }
+                else if (quotaRun)
+                {
+                    yield return Host ? QuotaHost() : QuotaClient();
                     recording = false;
                 }
                 else if (handsRun)
