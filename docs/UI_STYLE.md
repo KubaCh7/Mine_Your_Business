@@ -72,7 +72,7 @@ All of these are methods of `TermPage`, called from `Draw()`. The ones ending in
 
 For your own drawing use the canvas `C` (`Box`, `Frame`, `Disc`, `Line`, `Dot`, `Text`, `Center`, `Right`, `Clip`) and the theme `T`. `Now` is the clock, `Since` the seconds since the row changed, `Blink` the shared blink.
 
-Keys work without any code in the page: W/S or the arrows move, E or Enter presses the big button, Esc calls `Exit`, the pointer chooses a row by moving onto it, a click presses what is under it. A `TermField` takes digits and dots by default; set `Allowed` for other characters. While a field takes letters, only the arrows and Enter move the page.
+Keys work without any code in the page: W/S or the arrows move, E or Enter presses the big button, Esc calls `Exit`, a click chooses the row or presses the button under the pointer. The pointer alone only lights a row up, so it can cross other rows on its way to the big button. A `TermField` takes digits and dots by default; set `Allowed` for other characters. While a field takes letters, only the arrows and Enter move the page.
 
 ## A page in about 30 lines
 
@@ -151,7 +151,9 @@ public sealed class NotePage : TermPage
 screen = new TermScreen(new NotePage(), TextAnchor.UpperRight);
 ```
 
-On a panel a row can be its own button: `RowAt(0, 6, 22, W - 12, 18, "LEAVE TO MENU", null, null, TermTone.Normal, Leave)`.
+The distance from the window edges is in page pixels: `new TermScreen(page, TextAnchor.LowerLeft, 11, 34)` is 11 from the left and 34 from the bottom.
+
+On a panel a row can be its own button: `RowAt(0, 6, 22, W - 12, 18, "LEAVE TO MENU", null, null, TermTone.Normal, Leave)`. Such a row is chosen by the pointer and pressed by a click or E.
 
 ## A screen in the world
 
@@ -163,6 +165,15 @@ page.C.Send();
 myMaterial.mainTexture = page.C.tex;
 ```
 
+## Testing a page
+
+A test does what a player does: it moves a simulated mouse and presses simulated keys of the Input System.
+
+- `TermScreen.All` lists the screens that exist. Find yours by the name of its page: `TermScreen.All.First(s => s.Page.Name == "Snack machine")`.
+- `screen.PointerAt("button", out Vector2 position)` gives the place of a part for the simulated mouse. Parts are `"row0"`, `"row1"`..., `"button"`, `"field"`, `"exit"`, and whatever name you gave to `Zone`.
+- `screen.Live` is true once the page is fully open and takes input.
+- Examples: `Core/Network/NetSmoke.cs` (the two-window test started with `-netsmoke host|client -menu`) and `Core/Editor/SmokeTestArena.cs`.
+
 ## Rules
 
 - Text the player sees is English, in capitals, short.
@@ -173,4 +184,9 @@ myMaterial.mainTexture = page.C.tex;
 
 ## Where to look
 
+- `Core/Network/ConnectPage.cs`: the crew terminal (host, join, quit), a full page with a diagram, pictures and a text field.
+- `Core/Network/PausePage.cs`: the panel in the game, a small page in a corner whose rows are their own buttons.
+- `Core/Network/ConnectMenu.cs`: the owner of both.
+- `Player/Fakes/ArenaPage.cs`: the start page of the test arena `Test_Antek`, its stopwatch and its microphone panel.
+- `Player/Scripts/StatPage.cs`: the health and stamina boxes of the player.
 - `World/CaveTest/Scripts/LiftPage.cs`, `WardrobePage.cs`, `Board.cs`: the pages this style comes from. They still use their own copy of the canvas.
