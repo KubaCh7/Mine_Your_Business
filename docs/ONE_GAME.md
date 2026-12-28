@@ -8,7 +8,7 @@ Tu jest wszystko, co zrobiliśmy do tej pory, w jednej grze. Ten branch jest do 
 - Dzień pracy: zamówienie pociągu, zmiana 10 minut, powrót do lobby.
 - Potwór w jaskini. Słyszy kroki i kopanie.
 - Sklep z kasjerem i regał na rzeczy ekipy w lobby.
-- Nowe rudy, bryły i napisy nad rudą oraz nowy zamach kilofem. Na razie tylko na scenie `Test_Antek`.
+- Nowe rudy, bryły i napisy nad rudą oraz nowy zamach kilofem. W jaskini stoją głazy z rudami za razem około 10 000 $.
 
 ## Jak to pobrać
 
@@ -46,7 +46,6 @@ Kasa jest wspólna, na start $60.
 
 ## Czego jeszcze nie ma
 
-- Nowych rud w jaskini. Są tylko na scenie testowej.
 - Oddawania rudy i normy, więc kasa sama nie rośnie.
 - Dwóch pozostałych jaskiń w grze sieciowej.
 - Rozmowy głosowej.
