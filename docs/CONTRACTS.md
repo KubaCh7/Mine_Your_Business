@@ -439,3 +439,38 @@ W `GameServices` doszły pola `Train` i `Lift`. Oba są `null`, dopóki `DayMana
 - **Jak głęboko da się dojść pieszo.** W Rusty Vein bez lin i drabin dochodzi się do wszystkich komór poza schowkami za przeszkodą (skarbiec za barykadą, komora za drabiną, czasem komora za liną): w testach 31 z 33 i 32 z 34 komór, najdalsza ponad 320 m marszu od pociągu. Punkty z `CaveSpots` leżą tylko w komorach osiągalnych pieszo.
 
 Panel zmiany w prawym górnym rogu (`ShiftPanel`, zestaw terminala) pokazuje zegar zmiany, dzień normy i co robi pociąg. Znika, gdy świat blokuje sterowanie albo gdy mysz jest wolna.
+
+## Etap 3 integracji: potwór w jaskini (gra sieciowa)
+
+Host wstawia do jaskini jednego potwora na każdą zmianę. Robi to `CaveMonster` (Core, komponent na prefabie `DayManager`): po `DayStarted` tworzy `Monsters/Prefabs/Monster.prefab`, a zabiera go, gdy drzwi pociągu zamknęły się przed drogą powrotną (zaraz po tym, jak zginęli zostawieni), oraz gdy host kończy grę. Potwór nigdy nie jedzie do lobby: `CargoKeeper` dostaje go do pominięcia (`Ignore`), więc nie jest zamrażany, chowany ani wożony pociągiem. Core nie zna klas potwora, zna tylko jego prefab sieciowy. Odwołanie do prefabu wpisuje skrypt budujący scenę po identyfikatorze z pliku `.meta`, a `ConnectionManager` rejestruje go u wszystkich tak samo jak prefab `DayManager`. Nowy model potwora przyjdzie sam po połączeniu gałęzi, o ile prefab zachowa swój plik `.meta`.
+
+Liczby są w `Core/Data/CaveMonsterSettings.asset`: co najmniej 60 m marszu od przystanku, co najmniej 30 m w linii prostej od pociągu i od każdego gracza, miejsce na ciało (promień 0,78 m, wysokość 2,3 m), środek ciała 0,46 m nad podłogą, 2 m wolnej drogi i podłogi przed nim. Host uruchomiony z `-nomonster` zostawia jaskinie puste (do testów).
+
+Wybór miejsca siedzi w jednej metodzie `CaveMonster.ChoosePlace`, żeby dało się go podmienić, na przykład na `CaveLair.Choose` z gałęzi Antka. Kandydaci to `IWorldService.CaveSpots`, czyli sucha, wolna podłoga w komorach osiągalnych pieszo. Wśród miejsc, które spełniają odległości i mają miejsce na ciało, najwięcej znaczy inny numer komory niż poprzedniego dnia, potem brak linii wzroku z pociągu i od graczy, reszta jest losowa. W za małej jaskini zasady ustępują po kolei: najpierw pas marszu, potem połowa odległości w linii prostej. Gdy i to nic nie da, tego dnia potwora nie ma, a host pisze o tym w logu.
+
+Nowe w `IWorldService`:
+
+```csharp
+// Metry litej skały na prostej między dwoma punktami jaskini: od pierwszej stałej rzeczy widzianej z jednego końca
+// do pierwszej widzianej z drugiego (albo do drugiego końca, gdy ten stoi na skale). 0, gdy droga jest wolna, i poza jaskinią.
+float RockBetween(Vector3 from, Vector3 to);
+```
+
+Używa tego `AcousticWall.Clear` (Player): skała wygenerowanej jaskini nie jest zbudowana z paneli dźwiękowych, więc do tej pory nie tłumiła niczego. Teraz 3 m skały lub więcej na prostej działa na słuch potwora jak ściana z paneli. W `Test_Antek` i w scenie solo nie ma `IWorldService`, więc tam nic się nie zmienia. Dźwięku dla graczy to nie zmienia: `AcousticWall.Play` liczy drogę tylko wtedy, gdy w scenie są panele.
+
+### Pomiary w wygenerowanej jaskini (dwa okna, Rusty Vein)
+
+- Legowisko w siedmiu jaskiniach: 64 do 334 m marszu i 53 do 234 m w linii prostej od ekipy, zawsze poza linią wzroku.
+- Dziesięć cichych sekund w pociągu na początku zmiany: potwór ani razu nie podszedł (najbliżej 58 m), złość 0.
+- Chodzi po siatce jaskini: do huku 10 do 15 m dalej w otwartej komorze doszedł na 1,0 do 1,3 m w 18 s. Ani razu nie spadł pod jaskinię i nie stał w miejscu dłużej niż 0,1 s.
+- Do huku w innej komorze (27 do 29 m w linii prostej, 20 m skały) przed zmianą słuchu raz doszedł tunelami (69 m drogi w 24 s, na 1,6 m od celu), a raz nie (55 m drogi, 24 m od celu). To granica szukania drogi w `CrawlRoute`, patrz niżej.
+- Ten sam potwór na obu komputerach: klient rysuje go najwyżej 0,16 m od miejsca u hosta, gdy potwór przechodzi 60 do 100 m.
+- Kroki i kilof klienta (prawdziwa klawiatura i mysz) dochodzą do hosta jako hałas. Złapany klient ginie z przyczyną `Monster`, ogląda żywych i wraca następnego dnia. Następnego dnia jest nowy potwór w innym miejscu.
+- Klatka u hosta z potworem: średnio 3,8 do 4,7 ms, najgorsza 18 do 29 ms (trzy okna gry naraz na jednym komputerze).
+- Słuch przez skałę przed zmianą: wszystkie 68 z 68 punktów jaskini za skałą (do 146 m skały) liczyły się jako wolna droga. Po zmianie: 0 z 74. Krok 8 m dalej za 6,5 m skały, bieg 14,5 m dalej za 13 m skały i kilof 18,5 m dalej za 17 m skały potwór słyszy już tylko słabo: nasłuchuje i skrada się w tę stronę, złość zostaje na 0.
+
+### Uwagi do kodu potwora (pliki w `Monsters`, których nie zmieniałem)
+
+1. `MonsterHearing.cs`, `OnNoise`, wiersze `bool faint = noise.Radius < .4f || distance >= range;` i dalej `Hint(...)`: słaby dźwięk nie ma żadnej granicy odległości. Uderzenie kilofa 147 do 182 m dalej, za 130 do 176 m skały, i tak przełącza potwora na `Listen`, a potem `Stalk` w stronę dźwięku. W dużej jaskini potwór przez całą zmianę powoli schodzi się do ekipy, gdziekolwiek zaczął. Propozycja: w gałęzi `faint` wyjść, gdy `distance > range * 3` albo gdy droga nie jest wolna (`!direct`), ewentualnie skalować `clarity` metrami skały z `IWorldService.RockBetween`.
+2. `CrawlRoute.cs`, `Plan`, `int limit = orbit ? ... : 2800;`: szukanie drogi kończy się po 2800 węzłach co 0,25 m, czyli po kilkunastu metrach korytarza. Gdy droga do dźwięku prowadzi dłuższym tunelem naokoło, potwór idzie do punktu najbliższego w linii prostej i tam zostaje. Propozycja: większy limit rozłożony na kilka klatek albo punkty pośrednie z grafu komór (świat zna tunele).
+3. `CrawlRoute.cs`, `Surface`: wszystko, co ma `Rigidbody`, nie jest powierzchnią, a pociąg i platforma windy mają `Rigidbody` kinematyczne. Potwór nie wejdzie więc do wagonu. Na starcie zmiany to dobrze, ale stanie w pociągu przez całą zmianę jest bezpieczne poza zasięgiem jego łap i skoków. Do decyzji, czy tak ma zostać.
