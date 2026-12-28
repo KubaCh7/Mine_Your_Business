@@ -97,6 +97,21 @@ namespace MineYourBusiness.Player.EditorTools
             GameEvents.RaiseNoiseMade(new NoiseInfo { Kind = NoiseKind.Footstep,
                 Position = new Vector3(x, .15f, z), Radius = radius, SourceClientId = source });
 
+        static float ContactDistance(Transform claw, Vector3 contact)
+        {
+            // In the articulated rig the pivot is the wrist. Measure the animated
+            // hand surface; the original claw rig has its pivot at the tip.
+            if (!claw.TryGetComponent<SkinnedMeshRenderer>(out var skin))
+                return Vector3.Distance(claw.position, contact);
+            var mesh = new Mesh();
+            skin.BakeMesh(mesh);
+            float best = float.PositiveInfinity;
+            foreach (var vertex in mesh.vertices)
+                best = Mathf.Min(best, (claw.TransformPoint(vertex) - contact).sqrMagnitude);
+            Object.Destroy(mesh);
+            return Mathf.Sqrt(best);
+        }
+
         static IEnumerator Check()
         {
             Application.targetFrameRate = 60;
@@ -195,12 +210,15 @@ namespace MineYourBusiness.Player.EditorTools
                 while (Time.time < end && monster.State == MonsterAI.Activity.Strike) yield return null;
                 yield return null;
                 var contact = player.Body.position + Vector3.up * .75f;
-                float miss = Vector3.Distance(claw.position, contact);
-                if (i == 0) Expect(miss < .2f, $"claw at impact error={miss:F3}");
+                if (i == 0)
+                {
+                    float miss = ContactDistance(claw, contact);
+                    Expect(miss < .2f, $"claw at impact error={miss:F3}");
+                }
                 yield return new WaitForSeconds(settings.recovery * .55f);
                 Expect(monster.State == MonsterAI.Activity.Recover && player.hits == (i == 0 ? 1 : 0),
                     $"hit / dodge / barrier case {i} hits={player.hits}");
-                if (i == 0) Expect(Vector3.Distance(claw.position, contact) > .55f, "claw withdrawn");
+                if (i == 0) Expect(ContactDistance(claw, contact) > .55f, "claw withdrawn");
                 if (wall) Object.Destroy(wall.gameObject);
             }
             PlayerRegistry.Unregister(player);
