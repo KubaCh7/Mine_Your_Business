@@ -418,9 +418,9 @@ namespace MineYourBusiness.Player
             float extended = arm * (1f - settle);
             float arc = 4f * arm * (1f - arm);
 
-            // The elbow lifts beside the head, then drives forward behind the blow.
-            rightElbow += new Vector3(.07f, .16f, -.12f) * Mathf.Max(raised, next)
-                        + new Vector3(-.09f, .13f, .10f) * extended;
+            // The whole arm works: the elbow stays under the raised fist, then comes up behind the blow.
+            rightElbow += new Vector3(-.13f, -.06f, .12f) * Mathf.Max(raised, next)
+                        + new Vector3(-.07f, .25f, -.04f) * extended;
             // Between the blows the forearm comes from below and lines up with the fist, so the wrist stays straight.
             rightElbow += new Vector3(-.15f, -.105f, -.06f) * (1f - Mathf.Clamp01(Mathf.Max(raised, next) + extended));
             // The free hand comes forward for balance and is pulled back by the blow.
@@ -432,28 +432,29 @@ namespace MineYourBusiness.Player
             var ready = new Vector3(-14f, -26f, -3f) + .55f * new Vector3(
                 Mathf.DeltaAngle(-5f, hand.localEulerAngles.x), Mathf.DeltaAngle(-22f, hand.localEulerAngles.y),
                 Mathf.DeltaAngle(-17f, hand.localEulerAngles.z));
-            var raisedAngle = new Vector3(-42f, -20f, -12f);
-            var contactAngle = new Vector3(31f, -13f, 13f);
+            // The head goes back over the right shoulder and comes down across the view.
+            var raisedAngle = new Vector3(-64f, -14f, -16f);
+            var contactAngle = new Vector3(38f, -12f, 26f);
             var carryAngle = Vector3.Lerp(ready, new Vector3(-14f, -24f, -3f), grasp);
             var angle = Vector3.Lerp(carryAngle, raisedAngle, load);
             angle += new Vector3(8f, 2f, 3f) * dip;
             angle = Vector3.Lerp(angle, contactAngle, whip);
             angle += new Vector3(34f, 8f, 10f) * follow + new Vector3(-30f, 15f, -12f) * deflect;
-            angle = Vector3.Lerp(angle, Vector3.Lerp(carryAngle, raisedAngle, next), settle) + new Vector3(-17f, 6f, -5f) * pry;
+            angle = Vector3.Lerp(angle, Vector3.Lerp(carryAngle, raisedAngle, next), settle) + new Vector3(-10f, 3f, -3f) * pry;
 
-            var basePivot = Vector3.Lerp(rest, new Vector3(.215f, -.165f, .57f), grasp);
-            var raisedPivot = new Vector3(.25f, -.085f, .57f);
+            var basePivot = Vector3.Lerp(rest, new Vector3(.26f, -.17f, .56f), grasp);
+            var raisedPivot = new Vector3(.31f, .02f, .45f);
             var impact = Vector3.forward * .97f - Quaternion.Euler(contactAngle) * new Vector3(0, .265f, .315f);
             var pivot = Vector3.Lerp(basePivot, raisedPivot, load);
             pivot += new Vector3(-.01f, -.03f, .03f) * dip;
-            pivot = Vector3.Lerp(pivot, impact, arm) + new Vector3(.03f, .045f, .05f) * arc;
+            pivot = Vector3.Lerp(pivot, impact, arm) + new Vector3(.02f, .10f, .05f) * arc;
             pivot += new Vector3(-.10f, -.19f, .03f) * follow + new Vector3(.07f, .08f, -.10f) * deflect;
-            pivot = Vector3.Lerp(pivot, Vector3.Lerp(basePivot, raisedPivot, next), settle) + new Vector3(.03f, .04f, -.09f) * pry;
+            pivot = Vector3.Lerp(pivot, Vector3.Lerp(basePivot, raisedPivot, next), settle) + new Vector3(.02f, .02f, -.08f) * pry;
 
             // Loose on the way up, very stiff in the blow, springy on the way back.
             bool blow = phase >= Blow && phase < (miss ? .52f : Free);
             float frequency = blow ? 24f : phase >= 1f ? 6f : phase < Blow ? 9f : 6f;
-            float damping = blow ? .9f : phase >= 1f ? .75f : phase < Blow ? .8f : .58f;
+            float damping = blow ? .9f : phase >= 1f ? .75f : phase < Blow ? .8f : .85f;
             if (Time.frameCount - lastPose > 2)
             {
                 pivotSpring.Reset(pivot);
