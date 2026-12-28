@@ -123,7 +123,8 @@ namespace MineYourBusiness.Core
         {
             into.Clear();
             foreach (var item in items.Values)
-                if (item.Place == InCave && item.Thing && item.Thing.IsSpawned && !Carried(item)) into.Add(item.Thing);
+                // Held: somebody put it down in this very frame, inside the train. Follow has not seen that yet.
+                if (item.Place == InCave && item.Thing && item.Thing.IsSpawned && !item.Held && !Carried(item)) into.Add(item.Thing);
         }
 
         // ---------- the host decides ----------
