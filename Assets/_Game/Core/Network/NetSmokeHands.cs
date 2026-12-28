@@ -376,12 +376,18 @@ namespace MineYourBusiness.Core
             yield return SameHands("after the piano");
         }
 
+        // A drink in the hand is drawn by the arms before the eyes, and the thing itself is hidden.
+        private static bool MugInView() => GameServices.LocalBody.Eyes.GetComponentsInChildren<Renderer>()
+            .Any(r => r.enabled && r.GetComponentsInParent<Transform>().Any(t => t.name == "Beer mug"));
+
         // A hard hit: the ore falls out of the hand, the tool stays in its slot, and the player gets up again.
         private IEnumerator KnockedOver(NetworkObject ore, NetworkObject tool)
         {
             var carry = Hands(Self);
             var cargo = ore.GetComponent<ICargo>();
+            Check(HasInHand(tool) && MugInView(), "fall: before the hit the beer is in the hand and to be seen");
             yield return Seize(ore, "Pick up ore");
+            Check(!MugInView(), "fall: the beer is out of sight while both hands carry");
             GameServices.LocalBody.Struck(throwWay * 4f + Vector3.up * 3f, null);
             yield return Until(() => GameServices.LocalBody.Down, 2f, "fall: the hit throws the client over");
             yield return Wait(.5f);
@@ -395,7 +401,7 @@ namespace MineYourBusiness.Core
             yield return SameHands("after the fall");
             yield return Number(Key.Digit1);
             yield return Number(Key.Digit2);
-            Check(HasInHand(tool) && Visible(tool), "fall: 2 draws the tool again");
+            Check(HasInHand(tool) && MugInView(), "fall: 2 draws the beer again and it is to be seen");
             yield return SameHands("tool after the fall");
         }
 
