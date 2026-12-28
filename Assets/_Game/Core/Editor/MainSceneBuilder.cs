@@ -12,8 +12,8 @@ namespace MineYourBusiness.Core.EditorTools
 {
     // Builds what scene Main needs for network play, so nobody writes prefab or scene files by hand:
     // the NetworkManager prefab and, in the scene, the manager, the world entry point and the menu (crew terminal).
-    // Also the pieces of the working day: the DaySettings asset (kept as it is when it already exists), the
-    // DayManager prefab the host spawns, and the PlatformRider component on the player prefab.
+    // Also the pieces of the working day: the DaySettings and CaveMonsterSettings assets (kept as they are when they
+    // already exist), the DayManager prefab the host spawns, and the PlatformRider component on the player prefab.
     // Safe to run again: it replaces its own objects and leaves everything else in the scene alone.
     // Menu: Mine Your Business > Build Main scene. Command line:
     // -executeMethod MineYourBusiness.Core.EditorTools.MainSceneBuilder.Build
@@ -26,6 +26,10 @@ namespace MineYourBusiness.Core.EditorTools
         private const string PrefabListPath = "Assets/DefaultNetworkPrefabs.asset";
         private const string SettingsPath = CoreFolder + "/Data/DaySettings.asset";
         private const string DayPath = CoreFolder + "/Prefabs/DayManager.prefab";
+        private const string MonsterSettingsPath = CoreFolder + "/Data/CaveMonsterSettings.asset";
+        // The monster prefab of Monsters, by the id in its .meta file: the reference holds whatever becomes of the
+        // prefab's content or name.
+        private const string MonsterGuid = "b1b776756dde9504dba533c29b9f4cd4";
 
         // The world brings its own camera, lights and post-processing. These template objects would change its look.
         private static readonly string[] Template = { "Main Camera", "Directional Light", "Global Volume" };
@@ -60,10 +64,24 @@ namespace MineYourBusiness.Core.EditorTools
             return settings;
         }
 
+        // Where the monster of a shift starts. An existing asset is left alone.
+        private static CaveMonsterSettings BuildMonsterSettings()
+        {
+            var settings = AssetDatabase.LoadAssetAtPath<CaveMonsterSettings>(MonsterSettingsPath);
+            if (settings) return settings;
+            if (!AssetDatabase.IsValidFolder(CoreFolder + "/Data")) AssetDatabase.CreateFolder(CoreFolder, "Data");
+            settings = ScriptableObject.CreateInstance<CaveMonsterSettings>();
+            AssetDatabase.CreateAsset(settings, MonsterSettingsPath);
+            return settings;
+        }
+
         // The host spawns this one. An existing prefab is edited in place, so its ids and with them its network
         // prefab hash stay the same.
         private static GameObject BuildDayPrefab(DaySettings settings)
         {
+            var monsterSettings = BuildMonsterSettings();
+            var monster = AssetDatabase.LoadAssetAtPath<NetworkObject>(AssetDatabase.GUIDToAssetPath(MonsterGuid));
+            if (!monster) Debug.LogWarning("Build Main scene: no monster prefab with id " + MonsterGuid + ", the caves stay empty.");
             bool exists = AssetDatabase.LoadAssetAtPath<GameObject>(DayPath);
             var root = exists ? PrefabUtility.LoadPrefabContents(DayPath) : new GameObject("DayManager");
             try
@@ -74,9 +92,15 @@ namespace MineYourBusiness.Core.EditorTools
                 if (!root.GetComponent<CargoKeeper>()) root.AddComponent<CargoKeeper>();
                 if (!root.GetComponent<LobbyFixtures>()) root.AddComponent<LobbyFixtures>();
                 if (!root.GetComponent<ShiftPanel>()) root.AddComponent<ShiftPanel>();
+                var cave = root.GetComponent<CaveMonster>();
+                if (!cave) cave = root.AddComponent<CaveMonster>();
                 var day = new SerializedObject(manager);
                 day.FindProperty("settings").objectReferenceValue = settings;
                 day.ApplyModifiedPropertiesWithoutUndo();
+                var lair = new SerializedObject(cave);
+                lair.FindProperty("prefab").objectReferenceValue = monster;
+                lair.FindProperty("settings").objectReferenceValue = monsterSettings;
+                lair.ApplyModifiedPropertiesWithoutUndo();
                 PrefabUtility.SaveAsPrefabAsset(root, DayPath);
             }
             finally

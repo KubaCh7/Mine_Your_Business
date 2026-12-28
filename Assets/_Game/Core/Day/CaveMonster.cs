@@ -1,0 +1,223 @@
+using System;
+using System.Collections.Generic;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace MineYourBusiness.Core
+{
+    // One monster for every shift. The host puts it into the cave when the shift starts (DayStarted), far from the
+    // train and out of its sight, and takes it out when the doors have closed for the way home, when a trip is
+    // called off and when the game ends. It never rides to the lobby.
+    //
+    // Core knows the monster only as a network prefab; what it does is its own business (Monsters). The prefab and
+    // the numbers come from the DayManager prefab, wired by Mine Your Business > Build Main scene.
+    // Sits on the DayManager prefab. "-nomonster" on the host's command line leaves the caves empty, for tests.
+    [RequireComponent(typeof(DayManager))]
+    public sealed class CaveMonster : NetworkBehaviour
+    {
+        private const string OffArgument = "-nomonster";
+        private const int Layers = Physics.DefaultRaycastLayers;
+        private const float EyeHeight = 1.6f;        // metres above the feet of a player or the floor of the train
+        private const int Ways = 8;                  // directions tried for the way it faces
+
+        // Where the monster of this shift was put. Host only.
+        public struct Place
+        {
+            public Vector3 Position;      // the middle of its body
+            public Quaternion Rotation;
+            public int Room;              // number of the cave room (CaveSpot.Room)
+            public float Walk;            // metres of walking from the train stop
+            public float Straight;        // metres in a straight line to the nearest player or the train
+            public bool Hidden;           // no straight line of sight from the train or from a player
+        }
+
+        [SerializeField] private NetworkObject prefab;
+        [SerializeField] private CaveMonsterSettings settings;
+
+        private DayManager day;
+        private NetworkObject monster;
+        private int lastRoom = -1;
+        private bool off;
+        private readonly List<Vector3> eyes = new();
+        private readonly RaycastHit[] hits = new RaycastHit[16];
+
+        public NetworkObject Prefab => prefab;
+        public NetworkObject Current => monster;
+        public Place Lair { get; private set; }
+
+        private void Awake() => day = GetComponent<DayManager>();
+
+        public override void OnNetworkSpawn()
+        {
+            if (!IsServer) return;
+            off = Array.IndexOf(Environment.GetCommandLineArgs(), OffArgument) >= 0;
+            if (off) Debug.Log("CaveMonster: switched off from the command line");
+            lastRoom = -1;
+            GameEvents.DayStarted += OnDayStarted;
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            GameEvents.DayStarted -= OnDayStarted;
+            Remove();
+        }
+
+        private void OnDayStarted(DayInfo info)
+        {
+            if (!off) Put();
+        }
+
+        private void Update()
+        {
+            if (!IsSpawned || !IsServer || !monster) return;
+            // It stays while the shift runs and while the doors close: who is still outside can still be caught.
+            bool wanted = day.ToCave ? day.Stage == TrainStage.Waiting && day.Phase == DayPhase.Expedition
+                                     : day.Stage == TrainStage.Closing;
+            if (!wanted) Remove();
+        }
+
+        private void Put()
+        {
+            Remove();
+            var world = GameServices.World;
+            if (!prefab || !settings || world == null || !world.CaveReady) return;
+            if (!ChoosePlace(world, out var place))
+            {
+                Debug.LogWarning("CaveMonster: day " + day.DayNumber + ", this cave has no place for a monster that is far enough from the train.");
+                return;
+            }
+            Lair = place;
+            lastRoom = place.Room;
+            monster = Instantiate(prefab, place.Position, place.Rotation);
+            monster.Spawn();
+            // It is no cargo: nothing may freeze it, hide it or carry it to the lobby in the train.
+            if (TryGetComponent<CargoKeeper>(out var keeper)) keeper.Ignore(monster);
+            Debug.Log("CaveMonster: day " + day.DayNumber + ", room " + place.Room + ", " + place.Walk.ToString("0") + " m of walking and " +
+                      place.Straight.ToString("0") + " m in a straight line from the crew, " + (place.Hidden ? "out of sight" : "in sight"));
+        }
+
+        private void Remove()
+        {
+            if (!monster) return;
+            var manager = NetworkManager;
+            if (monster.IsSpawned && manager && manager.IsListening && !manager.ShutdownInProgress) monster.Despawn();
+            else Destroy(monster.gameObject);
+            monster = null;
+        }
+
+        // ---------- where it starts ----------
+
+        // The place the monster starts the shift at. The whole choice is behind this one method, so another chooser
+        // can take its place. The rules, in the order they give way when a cave is small: far enough to walk
+        // (the band of the settings), far enough in a straight line, then half that straight line. Among the places
+        // that pass, a room other than yesterday's counts most, then a place nobody can see from the train.
+        private bool ChoosePlace(IWorldService world, out Place place)
+        {
+            place = default;
+            var spots = world.CaveSpots;
+            Watchers();
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                float nearest = attempt == 0 ? settings.nearestWalk : 0f;
+                float farthest = attempt == 0 ? settings.farthestWalk : float.MaxValue;
+                float straight = attempt < 2 ? settings.straightDistance : settings.straightDistance * .5f;
+                float best = -1f;
+                for (int i = 0; i < spots.Count; i++)
+                {
+                    var spot = spots[i];
+                    if (spot.Distance < nearest || spot.Distance > farthest) continue;
+                    var middle = spot.Position + spot.Normal * settings.floorClearance;
+                    float apart = Apart(middle);
+                    if (apart < straight || !Fits(spot.Position) || !Facing(spots, spot, middle, out var forward)) continue;
+                    bool hidden = Hidden(middle);
+                    float score = UnityEngine.Random.value + (spot.Room != lastRoom ? 8f : 0f) + (hidden ? 2f : 0f);
+                    if (score <= best) continue;
+                    best = score;
+                    place = new Place
+                    {
+                        Position = middle, Rotation = Quaternion.LookRotation(forward), Room = spot.Room,
+                        Walk = spot.Distance, Straight = apart, Hidden = hidden
+                    };
+                }
+                if (best >= 0f) return true;
+            }
+            return false;
+        }
+
+        // The points it has to keep away from and hide from: the train and everybody alive.
+        private void Watchers()
+        {
+            eyes.Clear();
+            var train = Platforms.Get(Platforms.Train);
+            if (train) eyes.Add(train.position + Vector3.up * EyeHeight);
+            foreach (var player in PlayerRegistry.All)
+                if (player.IsAlive && player.Body) eyes.Add(player.Body.position + Vector3.up * EyeHeight);
+        }
+
+        private float Apart(Vector3 point)
+        {
+            float nearest = float.MaxValue;
+            foreach (var eye in eyes) nearest = Mathf.Min(nearest, Vector3.Distance(eye, point));
+            return nearest;
+        }
+
+        private bool Hidden(Vector3 point)
+        {
+            foreach (var eye in eyes)
+                if (!Blocked(eye, point)) return false;
+            return true;
+        }
+
+        // Is there rock or something built on the straight line. The train, players and loose things do not count.
+        private bool Blocked(Vector3 from, Vector3 to)
+        {
+            var delta = to - from;
+            float length = delta.magnitude;
+            if (length < .01f) return false;
+            int count = Physics.RaycastNonAlloc(from, delta / length, hits, length, Layers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                var collider = hits[i].collider;
+                if (collider is CharacterController || collider.attachedRigidbody) continue;
+                return true;
+            }
+            return count >= hits.Length;
+        }
+
+        // Free space for its body above the floor of a spot.
+        private bool Fits(Vector3 floor)
+        {
+            float radius = settings.bodyRadius, low = radius + .13f, high = Mathf.Max(low + .01f, settings.bodyHeight - radius);
+            return !Physics.CheckCapsule(floor + Vector3.up * low, floor + Vector3.up * high, radius, Layers, QueryTriggerInteraction.Ignore);
+        }
+
+        // The way it faces: towards the middle of its room when the way there is free, else the first free way round.
+        // A way is free when nothing stands in it and there is floor at its end.
+        private bool Facing(IReadOnlyList<CaveSpot> spots, CaveSpot spot, Vector3 middle, out Vector3 forward)
+        {
+            Vector3 sum = Vector3.zero;
+            int count = 0;
+            for (int i = 0; i < spots.Count; i++)
+                if (spots[i].Room == spot.Room)
+                {
+                    sum += spots[i].Position;
+                    count++;
+                }
+            var first = Vector3.ProjectOnPlane(sum / Mathf.Max(1, count) - spot.Position, Vector3.up);
+            if (first.sqrMagnitude < .04f) first = Vector3.forward;
+            first.Normalize();
+            float ahead = settings.clearAhead;
+            for (int i = 0; i < Ways; i++)
+            {
+                // 0, +45, -45, +90, -90 ... degrees away from the first choice
+                float turn = (i + 1) / 2 * (360f / Ways) * (i % 2 == 0 ? -1f : 1f);
+                forward = Quaternion.AngleAxis(turn, Vector3.up) * first;
+                if (Physics.SphereCast(middle + Vector3.up * .35f, .4f, forward, out _, ahead, Layers, QueryTriggerInteraction.Ignore)) continue;
+                if (Physics.Raycast(middle + forward * ahead + Vector3.up, Vector3.down, out var floor, 2.2f + settings.floorClearance, Layers,
+                        QueryTriggerInteraction.Ignore) && floor.normal.y > .7f && !floor.rigidbody) return true;
+            }
+            forward = first;
+            return false;
+        }
+    }
+}

@@ -64,6 +64,7 @@ namespace MineYourBusiness.Core
         private readonly Dictionary<ulong, Item> items = new();
         private readonly Dictionary<ulong, Cover> covers = new();
         private readonly List<ulong> gone = new();
+        private readonly HashSet<ulong> ignored = new();
         private TrainStage seen;
         private float lookAt;
         private int liftFrames;
@@ -94,9 +95,18 @@ namespace MineYourBusiness.Core
             foreach (var cover in covers.Values) Show(cover);
             covers.Clear();
             items.Clear();
+            ignored.Clear();
         }
 
         private bool CrewInCave => day.ToCave ? day.Stage >= TrainStage.Loading : day.Stage == TrainStage.Closing || day.Stage == TrainStage.Leaving;
+
+        // Host: this network object is no thing to keep. It is never frozen, hidden or taken along (the monster).
+        public void Ignore(NetworkObject thing)
+        {
+            if (!thing || !IsServer) return;
+            ignored.Add(thing.NetworkObjectId);
+            if (items.Remove(thing.NetworkObjectId)) Forget(thing.NetworkObjectId);
+        }
 
         // ---------- the host decides ----------
 
@@ -131,7 +141,8 @@ namespace MineYourBusiness.Core
             foreach (var pair in spawned)
             {
                 var thing = pair.Value;
-                if (items.ContainsKey(pair.Key) || !thing || thing.IsPlayerObject || thing == NetworkObject || thing.transform.parent) continue;
+                if (items.ContainsKey(pair.Key) || ignored.Contains(pair.Key) || !thing || thing.IsPlayerObject || thing == NetworkObject ||
+                    thing.transform.parent) continue;
                 items[pair.Key] = new Item
                 {
                     Thing = thing, Cargo = thing.GetComponent<ICargo>(), Body = thing.GetComponent<Rigidbody>(),
