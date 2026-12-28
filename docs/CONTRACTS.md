@@ -374,7 +374,7 @@ public interface ILift
     float Goal { get; }
     double Start { get; }
     double Now { get; }
-    void Send(float goal);        // prośba gracza, z dowolnego komputera
+    void Send(float goal);        // prośba gracza, z dowolnego komputera; host bierze tylko poziomy z LiftStops
     void Force(float goal);       // tylko host: reguły świata, także zawraca jadącą platformę
 }
 
@@ -410,6 +410,8 @@ public static class LobbyPlaces
 bool CaveReady { get; }                       // jaskinia stoi na tym komputerze i da się po niej chodzić
 float TrainSeconds(TrainStage stage);         // ile trwa Closing, Leaving albo Arriving na torze, na którym stoi pociąg
 float LiftLevel { get; }                      // poziom platformy windy na tym komputerze
+IReadOnlyList<float> LiftStops { get; }       // poziomy, na których staje winda, plac (0) pierwszy
+bool OnLift(Vector3 position);                // czy punkt leży na platformie windy
 bool InTrain(Vector3 position);               // czy punkt leży w środku wagonów
 bool GetLobbyPlace(string name, out Vector3 position, out float yaw);   // środek podstawy i kierunek, nazwy z LobbyPlaces
 IReadOnlyList<CaveSpot> CaveSpots { get; }    // wszystkie wolne miejsca jaskini, od najbliższego; pusta lista poza jaskinią
@@ -431,7 +433,7 @@ W `GameServices` doszły pola `Train` i `Lift`. Oba są `null`, dopóki `DayMana
 - **Gdzie stawiać rudę.** Host pyta w `DayStarted`: `GameServices.World.PickCaveSpots(od, do, ile, odstęp, lista)`. Punkty leżą w komorach, do których da się dojść pieszo od pociągu (bez lin, drabin, zamkniętych przejść i nurkowania), na płaskiej wolnej podłodze. Ten sam typ jaskini i seed dają tę samą listę. `Distance` to metry marszu od przystanku, więc „głębiej = cenniej” wystarczy oprzeć o ten pas odległości.
 - **Sklep i regał.** `GetLobbyPlace(LobbyPlaces.Shop, ...)` i `GetLobbyPlace(LobbyPlaces.StorageRack, ...)` dają środek podstawy na podłodze i kierunek. Oba stoją po północnej stronie placu, przodem (strona -Z) do windy. Prefab z `NetworkObject` wystarczy dopisać do listy w komponencie `LobbyFixtures` na prefabie `DayManager`: host postawi go przy starcie gry, a `ConnectionManager` sam zarejestruje go u wszystkich.
 - **Rzeczy zostawione.** `CargoKeeper` (Core) pilnuje każdego obiektu sieciowego, który nie jest graczem. Co leży w lobby, gdy ekipa jest w jaskini, jest zamrożone u hosta i schowane u wszystkich, a po powrocie leży tam, gdzie leżało. Co leży w wagonie przy zamknięciu drzwi, jedzie razem z pociągiem. Co zostało w jaskini, zostaje schowane na dobre (ta jaskinia już nie wróci), a usunięcie tych obiektów na `DayEnded` dalej należy do systemu, który je stworzył. Skrypty rudy nie musiały się zmieniać. Rzecz niesiona przez gracza nie jest ruszana: jest tam, gdzie jej tragarz.
-- **Luźne rzeczy na windzie.** Do platformy windy przypięci są tylko gracze. Ruda leżąca na niej luzem zjeżdża dzięki fizyce hosta: w czasie jazdy przesuwa się po platformie (w testach 0,4 do 1,0 m), a na pozostałych komputerach jest w tym czasie rysowana nawet 1 do 2 m obok. Po zatrzymaniu wszyscy widzą ją w tym samym miejscu. Jeżeli ma jeździć równo, `CargoKeeper` może ją przypinać tak samo jak rzeczy w wagonie.
+- **Luźne rzeczy na windzie.** Co leży na platformie, gdy ta rusza, jedzie przypięte do niej tak samo jak rzeczy w wagonie i po zatrzymaniu znów jest zwykłą luźną rzeczą. Rzeczy niesionej przez gracza `CargoKeeper` nie rusza. To, co spadnie na platformę już w czasie jazdy, nie jest przypinane.
 - **Gracz na ruchomej podłodze.** Komponent `PlatformRider` na prefabie gracza wysyła „która podłoga i gdzie na niej”, a pozostałe komputery stawiają ciało na swojej kopii pociągu albo windy. Host z tego samego wie, kto jest w pociągu przy odjeździe.
 - **Czego jeszcze nie ma w sieci.** W jaskini wyłączone są wydarzenia (zawał, brak prądu, wózek), dynamit i klawisze testowe gry solo. Drabina przenosi gracza od razu na drugi koniec (bez wspinania szczebel po szczeblu), lina jest wyłączona i mówi, żeby szukać innej drogi, a pływanie nie działa: to etap 3. Zawory, bramy i skrzynie działają tylko u tego, kto ich użył. Upadek w otchłań odstawia gracza na ostatnie bezpieczne miejsce i zabiera 30 zdrowia przez hosta, ale nie zabija.
 - **Jak głęboko da się dojść pieszo.** W Rusty Vein bez lin i drabin dochodzi się do wszystkich komór poza schowkami za przeszkodą (skarbiec za barykadą, komora za drabiną, czasem komora za liną): w testach 31 z 33 i 32 z 34 komór, najdalsza ponad 320 m marszu od pociągu. Punkty z `CaveSpots` leżą tylko w komorach osiągalnych pieszo.

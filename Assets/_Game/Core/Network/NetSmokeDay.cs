@@ -36,7 +36,7 @@ namespace MineYourBusiness.Core
         private const float SlowPatience = 2.5f, SlowStall = 4.5f;
 
         private bool dayRun, failQuota, warningsOnTime;
-        private int started, ended, runs, days, otherCaves, slowLoads;
+        private int started, ended, runs, days, otherCaves, slowLoads, liftRefusals;
         private DayInfo lastStarted, lastEnded;
         private readonly List<PlayerDiedInfo> deaths = new List<PlayerDiedInfo>();
         private readonly List<string> warnings = new List<string>();
@@ -67,6 +67,7 @@ namespace MineYourBusiness.Core
             }
             else if (message.Contains("built a different cave")) otherCaves++;
             else if (message.Contains("is still loading after")) slowLoads++;
+            else if (message.Contains("which is not a stop of the shaft")) liftRefusals++;
         }
 
         // A line "KEY name value" from the other instance's result file, null while it is not there.
@@ -247,6 +248,7 @@ namespace MineYourBusiness.Core
             Check(GameServices.World.CaveReady && SelfAlive, "day 4: the host stands in the cave alone");
             Check(otherCaves == 1 && slowLoads == 1, "the host complained about a different cave and about slow loading only when the test asked for it (" +
                                                      otherCaves + ", " + slowLoads + ")");
+            Check(liftRefusals == 5, "the host wrote down the client's requests for lift levels that are no stop, five lines and then quiet (" + liftRefusals + ")");
 
             // ---------- the quota is missed: game over and a new game ----------
             yield return Until(() => Stage(TrainStage.Waiting, false) && Day.Phase == DayPhase.Settlement, Day.SecondsLeft + 60f, "day 4: the host rode home alone");
@@ -507,10 +509,16 @@ namespace MineYourBusiness.Core
             var piece = Ore("deck");
             var lay = piece && deck ? deck.InverseTransformPoint(piece.transform.position) : default;
             if (piece) Write("OREAT deck " + Numbers(lay));
+            lift.Send(float.NaN);
+            lift.Send(-20f);
+            yield return Wait(.4f);
+            Check(Mathf.Abs(world.LiftLevel) < .01f && Mathf.Abs(lift.Goal) < .01f, "lift: the host takes no goal that is not a number or not a stop, the platform stands");
+            Check(Keeper && Keeper.Stowed == 0, "lift: the keeper holds nothing while the platform stands");
             SayDeck("down1");
             lift.Send(LiftBottom);
             yield return Until(() => world.LiftLevel < -.5f, 3f, "lift: the host's request started the ride down");
             Check(Platforms.Riding == Platforms.Lift, "lift: the world counts the host as riding the platform");
+            Check(Keeper && Keeper.Stowed == 1, "lift: the keeper holds the piece of ore on the moving platform (" + (Keeper ? Keeper.Stowed : -1) + ")");
             yield return Until(() => Mathf.Abs(world.LiftLevel - LiftBottom) < .01f, 25f, "lift: the platform reached the bottom");
             if (failed) yield break;
             Write("LIFTDONE down1 " + Line.Now.ToString("0.000", Plain));
@@ -524,10 +532,11 @@ namespace MineYourBusiness.Core
                 for (float t = 0f; t < 3f && body && body.linearVelocity.sqrMagnitude > .0004f; t += .1f) yield return Wait(.1f);
                 yield return Wait(.3f);
                 var lies = deck.InverseTransformPoint(piece.transform.position);
-                Step("measure lift: the piece of ore on the platform came down with it and lies " + (lies - lay).magnitude.ToString("0.00", Plain) +
+                Step("measure lift: the piece of ore on the platform came down with it and lies " + (lies - lay).magnitude.ToString("0.000", Plain) +
                      " m from where it lay before the ride, " + Text(lay) + " then and " + Text(lies) + " now on the platform");
-                Check(lies.y > -.5f && lies.y < 1.5f && new Vector2(lies.x, lies.z).magnitude < 5.5f && piece.transform.position.y < LiftBottom + 2f,
-                    "lift: the ore on the platform rode down with it and still lies on it");
+                Check((lies - lay).magnitude < .05f && piece.transform.position.y < LiftBottom + 2f,
+                    "lift: the ore on the platform rode down pinned to it and lies where it lay");
+                Check(Keeper.Stowed == 0 && body && !body.isKinematic, "lift: after the ride the keeper let the ore go and it is a loose thing again (holds " + Keeper.Stowed + ")");
                 Write("OREAT deckdown " + Numbers(lies));
             }
             yield return Until(() => Marked("client", "liftsaw1"), 12f, "lift: the client finished watching the host's ride");
@@ -556,12 +565,17 @@ namespace MineYourBusiness.Core
             var deck = Platforms.Get(Platforms.Lift);
             string down = Read("host", "OREAT deckdown");
             float off = piece && deck && down != null ? (deck.InverseTransformPoint(piece.transform.position) - Parse(down)).magnitude : -1f;
-            Check(off >= 0f && off < .15f, "lift: after the ride the client sees the ore on the platform where the host has it (" + off.ToString("0.000", Plain) + " m apart)");
+            Check(off >= 0f && off < .05f, "lift: after the ride the client sees the ore on the platform where the host has it (" + off.ToString("0.000", Plain) + " m apart)");
             Mark("liftsaw1");
             yield return Until(() => Marked("host", "liftup1"), 40f, "lift: the platform is back at the square");
             Check(Mathf.Abs(world.LiftLevel) < .05f, "lift: the client sees it at the square, level " + world.LiftLevel.ToString("0.00", Plain));
             Check(Deck(-2.2f), "lift: the client stands on the platform");
             yield return Wait(1f);
+            // Requests the host must not take: no number, endless, between the stops, outside the shaft.
+            foreach (float bad in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity, -20f, 500f, -1e9f }) lift.Send(bad);
+            yield return Wait(.8f);
+            Check(Mathf.Abs(world.LiftLevel) < .01f && Mathf.Abs(lift.Goal) < .01f,
+                "lift: the host ignored six requests of the client for levels that are no stop (not a number, endless, -20, 500, -1e9), the platform stands");
             SayDeck("down2");
             lift.Send(LiftBottom);
             yield return Until(() => world.LiftLevel < -.5f, 3f, "lift: the client's request reached the host and started the ride");
@@ -618,7 +632,7 @@ namespace MineYourBusiness.Core
             var piece = ride == "down1" ? Ore("deck") : null;
             string lay = piece ? Read("host", "OREAT deck") : null;
             var pieceTruth = lay != null ? Parse(lay) : default;
-            float worst = 0f, raw = 0f, sunk = 0f, stopped = -1f, pieceOff = 0f;
+            float worst = 0f, raw = 0f, sunk = 0f, stopped = -1f, pieceOff = 0f, pieceLevel = 0f;
             double arrived = 0d;
             int frames = 0;
             var end = new WaitForEndOfFrame();
@@ -635,12 +649,24 @@ namespace MineYourBusiness.Core
                 worst = Mathf.Max(worst, (seen - truth).magnitude);
                 sunk = Mathf.Max(sunk, truth.y - seen.y);
                 if (rider) raw = Mathf.Max(raw, rider.Drift);
-                if (piece && lay != null && stopped < 0f) pieceOff = Mathf.Max(pieceOff, (deck.InverseTransformPoint(piece.transform.position) - pieceTruth).magnitude);
+                if (piece && lay != null)
+                {
+                    float off = (deck.InverseTransformPoint(piece.transform.position) - pieceTruth).magnitude;
+                    if (off > pieceOff)
+                    {
+                        pieceOff = off;
+                        pieceLevel = world.LiftLevel;
+                    }
+                }
                 frames++;
             }
             if (ride == "down1")
-                Step(lay != null ? "measure " + label + ": the piece of ore on the platform is drawn up to " + pieceOff.ToString("0.00", Plain) +
-                                   " m from where it lay, while the platform moves" : "measure " + label + ": no piece of ore on the platform to watch");
+            {
+                Step(lay != null ? "measure " + label + ": the piece of ore on the platform is drawn up to " + pieceOff.ToString("0.000", Plain) +
+                                   " m from where it lay during the ride and the second after it (largest with the platform at level " +
+                                   pieceLevel.ToString("0.00", Plain) + ")" : "measure " + label + ": no piece of ore on the platform to watch");
+                Check(lay != null && pieceOff < .05f, label + ": the ore on the platform stays at its place for the watcher");
+            }
             Step("measure " + label + ": the rider is drawn at most " + worst.ToString("0.000", Plain) + " m from its place over " + frames +
                  " frames, at most " + sunk.ToString("0.000", Plain) + " m into the floor, NetworkTransform alone was up to " +
                  raw.ToString("0.00", Plain) + " m off");
