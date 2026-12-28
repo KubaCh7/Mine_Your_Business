@@ -1,0 +1,116 @@
+using UnityEngine;
+using UnityEngine.AI;
+using Phase = MineYourBusiness.Monsters.SkinwalkerMind.Phase;
+
+namespace MineYourBusiness.Monsters
+{
+    public sealed partial class Skinwalker
+    {
+        // Relative exposure, not a GPU readback. A wall also blocks a lamp with shadows disabled.
+        private float Brightness(Vector3 head)
+        {
+            float sum = 0;
+            foreach (var light in lamps)
+            {
+                if (!light || !light.isActiveAndEnabled || light.intensity <= 0) continue;
+                if (light.type == LightType.Directional)
+                {
+                    if (Clear(head, head - light.transform.forward * 25)) sum += .16f;
+                    continue;
+                }
+                var delta = head - light.transform.position;
+                float d = delta.magnitude;
+                if (d >= light.range) continue;
+                float alignment = 1;
+                if (light.type == LightType.Spot)
+                {
+                    float angle = Vector3.Angle(light.transform.forward, delta);
+                    alignment = Mathf.InverseLerp(light.spotAngle * .5f, light.innerSpotAngle * .5f, angle);
+                }
+                if (alignment <= 0 || !Clear(head, light.transform.position)) continue;
+                sum += alignment * Mathf.Clamp01(light.intensity / (1 + d * d)) * (1 - d / light.range);
+            }
+            return Mathf.Clamp01(sum);
+        }
+
+        private readonly Vector3[] corners = new Vector3[32];
+        private void Navigate(float now)
+        {
+            var state = mind.State;
+            bool escape = state == Phase.Retreat || state == Phase.Tear;
+            bool lure = state == Phase.Beckon;
+            if (state == Phase.Change || state == Phase.Reveal || state == Phase.Seize ||
+                (lure && target != null && D(Position, target.known) < 4))
+            {
+                agent.ResetPath();
+                return;
+            }
+            if (people.Count == 0) { agent.ResetPath(); return; }
+            bool stalk = solo && target != null && target.study >= rules.studySeconds && !escape;
+            Vector3 focus = target?.known ?? Position;
+            if (stalk && target.visible)
+            {
+                agent.speed = rules.walk;
+                agent.SetDestination(focus);
+                return;
+            }
+
+            // Prefer a dark corner with a view over a completely blind recess. During
+            // the lure, step into view, then draw the miner further away from the party.
+            float best = float.NegativeInfinity;
+            Vector3 destination = Position;
+            atCover = false;
+            for (int i = 0; i < 29; i++)
+            {
+                float angle = i * 137.508f + 21 * Mathf.Floor(now / 5);
+                float radius = i == 0 ? 0 : (escape ? 5 + i % 6 : 1.5f + i % 5 * 1.7f);
+                Vector3 p = Position + Quaternion.Euler(0, angle, 0) * Vector3.forward * radius;
+                if (!NavMesh.SamplePosition(p, out var hit, 1.35f, agent.areaMask)) continue;
+                p = hit.position;
+                Vector3 head = p + Vector3.up * 1.7f;
+                if (!Clear(p + Vector3.up * .25f, head + Vector3.up * .56f)) continue;
+                float gap = D(p, focus);
+                bool sight = target != null && Clear(head, focus + Vector3.up * 1.45f);
+                bool seen = false;
+                float closest = 40;
+                foreach (var t in people)
+                {
+                    float d = D(t.Head, head);
+                    closest = Mathf.Min(closest, d);
+                    if (d < rules.sight && Watching(t, head) && Clear(t.Head, head)) seen = true;
+                }
+                float score = -Brightness(head) * (lure ? 1 : 5);
+                if (escape) score += Mathf.Min(16, closest) - (seen ? 11 : 0) - (sight ? 3 : 0);
+                else if (target == null) score += (seen ? -8 : 0) + Mathf.Min(5, radius);
+                else if (lure)
+                {
+                    if (model == null || D(head, model.Head) <= rules.voiceRange + .4f) continue;
+                    score += (sight ? 9 : 0) - Mathf.Abs(gap - 5) * 1.4f;
+                }
+                else
+                {
+                    score += (sight ? 5 : 0) - (seen ? 9 : 0) - Mathf.Abs(gap - (stalk ? 1 : 7));
+                    if (model != null && D(head, model.Head) <= rules.voiceRange + .4f) score -= 7;
+                }
+                if (score <= best || !agent.CalculatePath(p, path) || path.status != NavMeshPathStatus.PathComplete)
+                    continue;
+                int count = path.GetCornersNonAlloc(corners);
+                float cost = 0;
+                for (int k = 1; k < count; ++k)
+                {
+                    cost += D(corners[k - 1], corners[k]);
+                    if (!lure && !escape && target != null && Watching(target, corners[k] + Vector3.up) &&
+                        Clear(target.Head, corners[k] + Vector3.up)) cost += 5;
+                }
+                score -= cost * .28f;
+                if (score <= best) continue;
+                best = score;
+                destination = p;
+                atCover = !seen && gap > rules.touch + 1 && gap < rules.voiceRange && sight;
+            }
+            agent.speed = escape ? rules.flee : rules.walk;
+            if (D(destination, Position) < .45f) agent.ResetPath();
+            else agent.SetDestination(destination);
+        }
+    }
+}

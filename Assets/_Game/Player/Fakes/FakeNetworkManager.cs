@@ -19,6 +19,8 @@ namespace MineYourBusiness.Player.Fakes
         private readonly AudioSource[] voices = new AudioSource[8];
         private SoundVariation strikes, blocks, breaks;
         private NetworkManager manager;
+        private GameObject skinwalker;
+        private bool hunt;
         private readonly FakeMiningTimer miningTimer = new();
 
         // Test_Antek only. The shared game's audio system listens to the same event.
@@ -85,12 +87,17 @@ namespace MineYourBusiness.Player.Fakes
             BuildMugTable();
             BuildAidCase();
             BuildJumpPlatforms();
+            skinwalker = Resources.Load<GameObject>("Skinwalker");
+            if (skinwalker && !manager.NetworkConfig.Prefabs.Contains(skinwalker)) manager.AddNetworkPrefab(skinwalker);
             foreach (var prefab in new[] { depositPrefab, orePrefab, heavyPrefab, monsterPrefab, lurePrefab })
                 if (!manager.NetworkConfig.Prefabs.Contains(prefab)) manager.AddNetworkPrefab(prefab);
             manager.OnServerStarted += SpawnTestObjects;
-            GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", 7777, "127.0.0.1");
+            var args = System.Environment.GetCommandLineArgs();
+            bool trial = System.Array.IndexOf(args, "-skinHost") >= 0 || System.Array.IndexOf(args, "-skinClient") >= 0;
+            GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", (ushort)(trial ? 17846 : 7777), "127.0.0.1");
             manager.ConnectionApprovalCallback = Approve;
             manager.OnClientDisconnectCallback += Disconnected;
+            FakeSkinwalkerTrial.Attach(this);
         }
 
         private static readonly Vector3 TableTop = new(-1.4f, .9f, -5.72f);
@@ -252,7 +259,8 @@ namespace MineYourBusiness.Player.Fakes
             crystal.transform.position += Vector3.up * (.003f - bottom);
             Physics.SyncTransforms();
             crystal.GetComponent<NetworkObject>().Spawn(true);
-            var monster = Instantiate(monsterPrefab, new Vector3(.65f, 4.74f, -1.45f),
+            var monster = hunt && skinwalker ? Instantiate(skinwalker, new Vector3(5, .15f, 4), Quaternion.identity) :
+                Instantiate(monsterPrefab, new Vector3(.65f, 4.74f, -1.45f),
                 Quaternion.LookRotation(Vector3.back, Vector3.down));
             monster.GetComponent<NetworkObject>().Spawn(true);
             for (int i = 0; i < 3; i++)
@@ -334,8 +342,17 @@ namespace MineYourBusiness.Player.Fakes
             waiting = false;
             var keyboard = Keyboard.current;
             if (keyboard == null) return;
-            if (keyboard.hKey.wasPressedThisFrame) Begin(true);
+            if (keyboard.f6Key.wasPressedThisFrame) BeginHunt();
+            else if (keyboard.hKey.wasPressedThisFrame) Begin(true);
             else if (keyboard.cKey.wasPressedThisFrame) Begin(false);
+        }
+
+        public void BeginHunt()
+        {
+            if (!skinwalker || manager.IsListening) return;
+            hunt = true;
+            Begin(true);
+            hunt = false;
         }
 
         public void Begin(bool host)
@@ -355,7 +372,7 @@ namespace MineYourBusiness.Player.Fakes
                 return;
             }
             float w = Mathf.Min(460, Screen.width - 20);
-            GUILayout.BeginArea(new Rect((Screen.width-w)/2, Screen.height*.5f-140, w, 284), GUI.skin.window);
+            GUILayout.BeginArea(new Rect((Screen.width-w)/2, Screen.height*.5f-165, w, 330), GUI.skin.window);
             GUILayout.Label("POLIGON  /  AKUSTYKA", new GUIStyle(GUI.skin.label)
                 { fontSize = 17, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter });
             if (waiting || manager.IsListening)
@@ -366,6 +383,7 @@ namespace MineYourBusiness.Player.Fakes
             else
             {
                 GUILayout.Space(6);
+                if (skinwalker && GUILayout.Button("Skinwalker   [F6]     •     Host testowy", GUILayout.Height(34))) BeginHunt();
                 if (GUILayout.Button("Host   [H]     •     Graj sam lub załóż sesję", GUILayout.Height(34))) Begin(true);
                 if (GUILayout.Button("Klient   [C]     •     Dołącz w drugim oknie", GUILayout.Height(32))) Begin(false);
                 GUILayout.Label(error ?? "WASD   •   Shift  bieg   •   Ctrl  kucanie   •   Spacja  skok");
