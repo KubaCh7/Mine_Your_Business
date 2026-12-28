@@ -13,7 +13,7 @@ namespace MineYourBusiness.Player
         private string prompt;
         private bool useKey;
         private readonly RaycastHit[] hits = new RaycastHit[8];
-        private GUIStyle label;
+        private PromptPlate plate;
 
         private void Awake() => carry = GetComponent<PlayerCarry>();
 
@@ -26,8 +26,8 @@ namespace MineYourBusiness.Player
             if (carry.HasDrink)
             {
                 if (carry.Lure.Recalling) return;
-                prompt = (carry.Lure.Empty ? "Throw glass" : "Drink") + "   \u00b7   [E] Drop";
-                if (carry.Lure.Cracked) prompt += "   (cracked)";
+                prompt = (carry.Lure.Empty ? "Throw glass" : "Drink") + "  /  E: Drop";
+                if (carry.Lure.Cracked) prompt += "  (cracked)";
                 if (pressed) UseDrinkRpc(carry.Lure.NetworkObjectId, true, eyes.localRotation);
                 else if (toss && carry.Lure.Empty) ThrowRpc(carry.Lure.NetworkObjectId, eyes.forward);
                 else if (toss) UseDrinkRpc(carry.Lure.NetworkObjectId, false, eyes.localRotation);
@@ -41,7 +41,7 @@ namespace MineYourBusiness.Player
             }
             if (carry.Holding)
             {
-                prompt = carry.Heavy ? (carry.Dragging ? "Let go  •  1/2" : "Let go  •  2/2") : "Drop ore";
+                prompt = carry.Heavy ? (carry.Dragging ? "Let go  1/2" : "Let go  2/2") : "Drop ore";
                 if (pressed) DropRpc(carry.Held.NetworkObjectId, eyes.localRotation, carry.ViewGrip);
                 return;
             }
@@ -62,7 +62,7 @@ namespace MineYourBusiness.Player
             if (item && item.IsBandage && item.IsPaid)
             {
                 int count = GetComponent<PlayerHealth>().Bandages;
-                prompt = count >= 3 ? "No room   3/3" : "Bandage    " + count + "/3";
+                prompt = count >= 3 ? "No room  3/3" : "Bandage  " + count + "/3";
                 if (pressed && count < 3) InteractRpc(target.NetworkObjectId, eyes.forward);
                 return;
             }
@@ -73,7 +73,7 @@ namespace MineYourBusiness.Player
                 item && item.Mix != 0 ? "Pick up ???" :
                 item && item.IsShot ? "Pick up vodka" :
                 item && item.IsDrink ? "Pick up beer" : item ? "Take rattle" :
-                join ? "Help carry" : isOre && ore.Heavy ? "Drag  •  0/2" : isOre ? "Pick up ore" : "Use";
+                join ? "Help carry" : isOre && ore.Heavy ? "Drag  0/2" : isOre ? "Pick up ore" : "Use";
             if (pressed) InteractRpc(target.NetworkObjectId, eyes.forward);
         }
 
@@ -85,7 +85,7 @@ namespace MineYourBusiness.Player
             string offer = (spot as IGoodsReceiver)?.HandoverPrompt(carry.Lure);
             if (offer == null && carry.Lure.IsPaid) return false;
             useKey = true;
-            prompt = offer ?? "Put back   (unpaid)";
+            prompt = offer ?? "Put back  (unpaid)";
             if (!pressed) return true;
             if (offer != null) HandoverRpc(carry.Lure.NetworkObjectId, eyes.forward);
             else PutBackRpc(carry.Lure.NetworkObjectId);
@@ -186,26 +186,14 @@ namespace MineYourBusiness.Player
         {
             if (!IsSpawned || !IsOwner || prompt == null || Event.current.type != EventType.Repaint ||
                 !GetComponent<PlayerHealth>().IsAlive) return;
-            label ??= new GUIStyle(GUI.skin.label)
-            {
-                alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, fontSize = 15
-            };
-            var saved = GUI.color;
-            float x = Screen.width * .5f, y = carry.Occupied ? Screen.height - 70f : Screen.height * .63f;
-            float width = carry.HasDrink ? (carry.Lure.Cracked ? 372 : 280) : carry.Lure ? 216 : 210;
-            bool mouse = carry.Lure && !useKey;
-            float key = mouse ? 48 : 26;
-            width = Mathf.Max(width, label.CalcSize(new GUIContent(prompt)).x + key + 28);
-            GUI.color = new Color(.04f, .09f, .14f, .89f);
-            GUI.DrawTexture(new Rect(x - width / 2, y, width, 36), Texture2D.whiteTexture);
-            GUI.color = new Color(1f, .75f, .18f);
-            GUI.DrawTexture(new Rect(x - width / 2 + 6, y + 5, key, 26), Texture2D.whiteTexture);
-            GUI.color = Color.white;
-            label.normal.textColor = Color.black;
-            GUI.Label(new Rect(x - width / 2 + 6, y + 5, key, 26), mouse ? "LMB" : "E", label);
-            label.normal.textColor = Color.white;
-            GUI.Label(new Rect(x - width / 2 + key + 6, y, width - key - 6, 36), prompt, label);
-            GUI.color = saved;
+            plate ??= new PromptPlate();
+            plate.Draw(carry.Lure && !useKey ? "LMB" : "E", prompt, carry.Occupied ? Screen.height - 70f : Screen.height * .63f);
+        }
+
+        public override void OnDestroy()
+        {
+            plate?.Free();
+            base.OnDestroy();
         }
     }
 }

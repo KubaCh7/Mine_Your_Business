@@ -1,5 +1,5 @@
+using System.Collections.Generic;
 using MineYourBusiness.Core;
-using TMPro;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -13,11 +13,9 @@ namespace MineYourBusiness.Economy
 
         [SerializeField] private ShopSettings settings;
         [SerializeField] private Transform[] shelfSpots, counterSpots;
-        [SerializeField] private TMP_Text[] priceTags;
-        [SerializeField] private TMP_Text register, speech;
+        [SerializeField] private PixelPlate[] priceTags;
+        [SerializeField] private PixelPlate register, speech;
         [SerializeField] private GameObject speechBubble;
-        [SerializeField] private Transform speechPanel, speechFrame;
-        [SerializeField] private Color amountColor, alarmColor;
 
         private readonly NetworkVariable<int> cash = new();
         private readonly NetworkVariable<int> total = new();       // unpaid goods on the counter
@@ -34,7 +32,7 @@ namespace MineYourBusiness.Economy
             for (int i = 0; i < priceTags.Length; i++)
             {
                 var offer = OfferAt(i);
-                priceTags[i].text = offer.name + "\n" + Money(offer.price, amountColor);
+                PaintPrice(priceTags[i], offer.name, offer.price);
             }
             speechBubble.SetActive(false);
             cash.OnValueChanged += Changed;
@@ -63,11 +61,77 @@ namespace MineYourBusiness.Economy
         private void ResetCash() => cash.Value = settings.startingCash;
         // Delivered ore counts towards the quota and fills the crew's purse by the same amount.
         private void Earn(OreDeliveredInfo info) => cash.Value += Mathf.Max(0, info.Value);
-        private void Changed(int before, int now) =>
-            register.text = "Total " + Money(total.Value, total.Value > cash.Value ? alarmColor : amountColor) +
-                "\nCrew cash " + Money(cash.Value, amountColor);
-        private static string Money(int amount, Color color) =>
-            "<color=#" + ColorUtility.ToHtmlStringRGB(color) + ">$" + amount + "</color>";
+        private void Changed(int before, int now) => PaintRegister();
+
+        // ---------- signs, in the look of the game's terminals ----------
+
+        private static void PaintPrice(PixelPlate plate, string goods, int price)
+        {
+            var c = plate.C;
+            var ice = TermTheme.Ice;
+            c.Clear(ice.Back);
+            c.Frame(0, 0, c.W, c.H, ice.Mid);
+            c.Mid(3, goods, ice.Ink);
+            c.Mid(11, "$" + price, ice.Warn, 2);
+            plate.Show();
+        }
+
+        private void PaintRegister()
+        {
+            var c = register.C;
+            var amber = TermTheme.Amber;
+            bool tooPoor = total.Value > cash.Value;
+            string amount = "$" + total.Value;
+            c.Clear(amber.Back);
+            c.Box(0, 0, c.W, 12, amber.Deep);
+            c.Text(5, 3, "CHECKOUT", amber.Pale);
+            c.Text(5, 22, tooPoor ? "SHORT" : "TOTAL", tooPoor ? amber.Bad : amber.Ink);
+            c.Right(c.W - 5, amount.Length > 4 ? 19 : 16, amount, tooPoor ? amber.Bad : amber.Pale, amount.Length > 4 ? 2 : 3);
+            c.Box(5, 42, c.W - 10, 1, amber.Mid);
+            c.Text(5, 48, "CREW CASH", amber.Ink);
+            c.Right(c.W - 5, 48, "$" + cash.Value, amber.Pale);
+            c.Frame(0, 0, c.W, c.H, amber.Mid);
+            register.Show();
+        }
+
+        // The bubble is as large as the line. Its bottom edge stays on the tail.
+        private void PaintSpeech(string line)
+        {
+            const float pixel = .0095f;
+            var rows = Wrap(line, 26);
+            int longest = 0;
+            foreach (string row in rows) longest = Mathf.Max(longest, TermCanvas.Wide(row));
+            speech.Resize(longest + 14, rows.Count * 10 + 9);
+            var c = speech.C;
+            var ice = TermTheme.Ice;
+            c.Clear(ice.Back);
+            c.Frame(0, 0, c.W, c.H, ice.Mid);
+            for (int i = 0; i < rows.Count; i++) c.Mid(6 + i * 10, rows[i], ice.Pale);
+            speech.Show();
+            var place = speech.transform;
+            place.localScale = new Vector3(c.W * pixel, c.H * pixel, 1);
+            place.localPosition = new Vector3(0, c.H * pixel / 2, place.localPosition.z);
+        }
+
+        private static List<string> Wrap(string text, int letters)
+        {
+            var rows = new List<string>();
+            foreach (string part in text.Split('\n'))
+            {
+                string row = "";
+                foreach (string word in part.Split(' '))
+                {
+                    if (row != "" && row.Length + 1 + word.Length > letters)
+                    {
+                        rows.Add(row);
+                        row = "";
+                    }
+                    row += row == "" ? word : " " + word;
+                }
+                rows.Add(row);
+            }
+            return rows;
+        }
 
         private static bool Alive(IGoods goods) => goods is NetworkBehaviour item && item && item.IsSpawned;
 
@@ -178,21 +242,15 @@ namespace MineYourBusiness.Economy
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
         private void SayRpc(Line line)
         {
-            speech.text = line switch
+            speechBubble.SetActive(true);
+            PaintSpeech(line switch
             {
                 Line.Next => "Anything else?",
                 Line.Thanks => "Thanks. No refunds.",
                 Line.TooPoor => "Not enough cash.\nBack to the mine.",
                 Line.Thief => "Hey! Pay first!",
                 _ => "Grab something off the shelf and put it on the counter."
-            };
-            speechBubble.SetActive(true);
-            // Fit the panel to the line. Its bottom edge stays on the tail.
-            var size = speech.GetPreferredValues(speech.text, speech.rectTransform.rect.width, 0);
-            speechPanel.localScale = new Vector3(size.x + .14f, size.y + .09f, speechPanel.localScale.z);
-            speechFrame.localScale = speechPanel.localScale + new Vector3(.02f, .02f, 0);
-            foreach (var part in new[] { speechPanel, speechFrame, speech.transform })
-                part.localPosition = new Vector3(0, speechPanel.localScale.y / 2, part.localPosition.z);
+            });
             speechUntil = Time.time + 3.5f;
         }
     }
