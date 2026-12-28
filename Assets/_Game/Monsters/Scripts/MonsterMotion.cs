@@ -11,31 +11,45 @@ namespace MineYourBusiness.Monsters
         private class Limb
         {
             public Transform upper, lower, claw;
+            public Transform[] fingers;
             [System.NonSerialized] public Vector3 planted, from, to, probeTip;
+            [System.NonSerialized] public float stagger;
             [System.NonSerialized] public float progress, probing;
             [System.NonSerialized] public bool stepping;
             [System.NonSerialized] public Collider support;
         }
 
         [System.Serializable]
+        private class Eye
+        {
+            public Transform eye, lid;
+        }
+
+        [System.Serializable]
         private class Ear
         {
-            public Transform root, fold, tip, vein, trail, drop;
-            [System.NonSerialized] public Vector3 velocity, direction;
+            public Transform root, fold, tip, drop;
+            public SkinnedMeshRenderer shell;
+            [System.NonSerialized] public MaterialPropertyBlock stains;
+            [System.NonSerialized] public float bend, speed;
         }
 
         [System.Serializable]
         private class BodyEar
         {
-            public Transform root, fold;
+            public Transform root;
             public float angle;
-            [System.NonSerialized] public float lift, tipLift;
+            public MeshRenderer shell;
+            [System.NonSerialized] public float lift, tipLift, lastStain;
         }
 
         [SerializeField] private Transform spine, head, jaw;
         [SerializeField] private BodyEar[] bodyEars;
         private MonsterAI.ProbePose probe;
-        private float gaze, gazeSpeed, twist, shift;
+        private static readonly int Bleed = Shader.PropertyToID("_Bleed");
+        private float gaze, gazeSpeed, twist, shift, flinch, pulse;
+        private MaterialPropertyBlock bodyStain;
+        [SerializeField] private Eye[] eyes;
         [SerializeField] private Limb[] limbs;
         [SerializeField] private Ear[] ears;
         private MonsterAI brain;
@@ -60,6 +74,7 @@ namespace MineYourBusiness.Monsters
         private void Awake()
         {
             brain = GetComponent<MonsterAI>();
+            bodyStain = new MaterialPropertyBlock();
             sounds = new MonsterFoley(brain.Settings);
             rest = spine.localPosition;
             skullRest = head.localPosition;
@@ -202,6 +217,12 @@ namespace MineYourBusiness.Monsters
             stealth = Mathf.Lerp(stealth, state == MonsterAI.Activity.Stalk ? 1 : 0, blend);
             lunge = Mathf.Lerp(lunge, pouncing ? .85f * Mathf.Sin(Mathf.PI * flight) : release, 1 - Mathf.Exp(-32 * dt));
             blood = Mathf.Lerp(blood, brain.Anger, 1 - Mathf.Exp(-6 * dt));
+            float age = brain.CueAge;
+            var cue = brain.EarCue;
+            float intensity = Mathf.Abs(cue.w);
+            float snap = intensity * Mathf.Exp(-age * 3.8f) * Mathf.Sin(Mathf.Min(age, .32f) * 19);
+            flinch = Mathf.Lerp(flinch, snap, 1 - Mathf.Exp(-29 * dt));
+            pulse = Mathf.Lerp(pulse, brain.Bleeding, 1 - Mathf.Exp(-12 * dt));
             float breath = sounds.Breathe(jaw.position, blood, dt) * (1 + .38f * blood);
             swing = Mathf.Sin(phase) * Mathf.Sqrt(pace);
             float roll = Mathf.Cos(phase) * Mathf.Sqrt(pace);
@@ -215,9 +236,20 @@ namespace MineYourBusiness.Monsters
             spine.localRotation = Quaternion.Euler(-54f * upright + 12 * pace + 13 * search + 17 * lunge + 13 * tuck - 14 * Mathf.Sin(2 * Mathf.PI * flight),
                 twist - 13 * swing + side * (24 * coil - 29 * release),
                 6 * roll - 7 * turn - 5 * shift - side * (10 * coil - 8 * release));
-            head.localRotation = Quaternion.Euler(-66 * grasp - 8 * bite + 52 * upright + 3 * breath - 6 * focus - 9 * pace,
+            head.localRotation = Quaternion.Euler(-66 * grasp - 8 * bite + 58 * upright + 2 * breath - 7 * focus - 9 * pace,
                 11 * swing + 21 * turn, 12 * focus - 12 * turn + 2 * breath + 8 * shift);
-            head.localPosition = skullRest;
+            // Snap toward the sound, then let the neck recoil more slowly than the face.
+            float cock = focus * Mathf.Clamp(cue.x, -1, 1);
+            // A slow lean that freezes mid-motion, then releases in a fraction of a second.
+            float tiltTime = Mathf.Repeat((float)brain.NetworkManager.ServerTime.Time, 6.72f);
+            float lean = Mathf.SmoothStep(0, 1, (tiltTime - .72f) / 1.07f) *
+                (1 - Mathf.SmoothStep(0, 1, (tiltTime - 2.43f) / .16f)) *
+                (1 - focus) * (1 - pace) * (1 - grasp) * (1 - brace);
+            head.localRotation *= Quaternion.Euler(3.5f * lean, -3 * lean, -12 * lean);
+            head.localRotation *= Quaternion.Euler(-16 * flinch, 32 * flinch * cue.x + 14 * cock,
+                -25 * flinch * cue.x - 19 * cock + 2.4f * Mathf.Sin(phase * 1.5f));
+            head.localPosition = skullRest + new Vector3(0, -.085f, .046f) * upright +
+                Vector3.forward * (.065f * focus + .055f * flinch);
             head.localScale = Vector3.one;
             if (waiting)
             {
@@ -225,14 +257,40 @@ namespace MineYourBusiness.Monsters
                 head.localRotation *= Quaternion.Euler(16 - 4 * listen, 6 * listen, 4 * Mathf.Sin(brain.Age * 2.4f));
             }
             head.rotation = Quaternion.AngleAxis(Mathf.Clamp(gaze - twist, -78, 78), transform.up) * head.rotation;
-            jaw.localRotation = Quaternion.Euler(6 + 3 * breath + 26 * blood + 26 * lunge + 22 * Mathf.Sin(Mathf.PI * flight) +
-                sounds.Gape * (34 - 19 * lunge) * (1 - grasp) + 31 * grasp + (groundMeal ? 36 : 0) - 53 * bite, 0, 0);
+            jaw.localRotation = Quaternion.Euler(6.5f + 2.4f * breath + 5 * pulse + 25 * blood + 26 * lunge + 22 * Mathf.Sin(Mathf.PI * flight) +
+                sounds.Gape * (34 - 19 * lunge) * (1 - grasp) + 31 * grasp + (groundMeal ? 36 : 0) - 46 * bite, 1.4f * breath, -.9f - 2.6f * flinch);
             if (groundMeal && captive) OpenMaw(dragging);
             else if (throat && throat.gameObject.activeSelf) SetGullet(0);
             for (int i = 0; i < ears.Length; i++) AnimateEar(ears[i], i == 0 ? -1 : 1, dt, breath);
             AnimateBodyEars(dt, breath);
+            AnimateEyes(cue, age, dt);
             for (int i = 0; i < limbs.Length; i++) AnimateLimb(limbs[i], i, dt);
             placed = true;
+        }
+
+        private void AnimateEyes(Vector4 cue, float age, float dt)
+        {
+            // Aim only at the last audible bearing. A silent player never attracts the gaze.
+            float attention = Mathf.Abs(cue.w) * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.32f, 1.4f, age)));
+            float clock = (float)brain.NetworkManager.ServerTime.Time;
+            float dart = Mathf.Floor(clock * .81f + .29f * Mathf.Sin(clock * 2.12f));
+            float yaw = Mathf.Lerp(2.2f * Mathf.Sin(dart * 3.84f), 21 * cue.x, attention);
+            float pitch = Mathf.Lerp(-3.1f * upright + 1.2f * Mathf.Sin(dart * 5.37f), -11 * cue.y, attention);
+            float cycle = Mathf.Repeat(clock + 1.67f + .26f * Mathf.Sin(clock * 1.47f), 6.93f);
+            for (int i = 0; i < eyes.Length; i++)
+            {
+                var socket = eyes[i];
+                float side = i == 0 ? -1 : 1;
+                socket.eye.localRotation = Quaternion.Slerp(socket.eye.localRotation,
+                    Quaternion.Euler(pitch, yaw - side * (1.7f + attention), 0), 1 - Mathf.Exp(-dt * (32 + 3 * side)));
+                float t = cycle - i * .027f;
+                float blink = Mathf.SmoothStep(0, 1, t / .07f) * (1 - Mathf.SmoothStep(0, 1, (t-.092f) / .16f));
+                float recoil = Mathf.Max(0, 1 - Mathf.Abs(age-.079f-.012f*side) * 11) * attention;
+                float close = Mathf.Max(blink, recoil * .84f);
+                float droop = 20 + 1.2f * side + 1.6f * Mathf.Sin(clock * 1.82f) - 12 * attention;
+                socket.lid.localRotation = Quaternion.AngleAxis(side * 12, Vector3.forward) *
+                    Quaternion.Euler(Mathf.Lerp(droop, 78, close), 0, 0);
+            }
         }
 
         private void OpenMaw(bool dragging)
@@ -271,7 +329,7 @@ namespace MineYourBusiness.Monsters
         private void BuildGullet()
         {
             foreach (Transform child in head)
-                if (child.name == "Gullet" && child.localScale.x > .4f) palate = child.GetComponent<Renderer>();
+                if (child.name == "Gullet") palate = child.GetComponent<Renderer>();
             if (!palate) return;
             var root = new GameObject("Gardziel");
             root.layer = head.gameObject.layer;
@@ -369,45 +427,57 @@ namespace MineYourBusiness.Monsters
                 if (!placed) ear.tipLift = ear.lift = 0;
                 ear.lift = Mathf.Lerp(ear.lift, target, 1 - Mathf.Exp(-(target > ear.lift ? 16 : 5) * dt));
                 ear.tipLift = Mathf.Lerp(ear.tipLift, ear.lift, 1 - Mathf.Exp(-12 * dt));
-                // The membrane unfolds after its base and sags against the ribs in silence.
-                float tilt = Mathf.Lerp(157, 24, ear.lift) + 3 * breath + 5 * swing;
-                ear.root.rotation = transform.rotation * Quaternion.Euler(tilt, ear.angle + twist, 0);
-                ear.fold.localRotation = Quaternion.Euler(19 - 28 * ear.tipLift + 72 * (ear.lift - ear.tipLift),
-                    0, 4 * breath + 8 * turn);
+                // Gravity stays in world space even when the spine turns upside down.
+                var p = ear.root.localPosition;
+                var outward = spine.TransformDirection(new Vector3(p.x, p.y - .055f, p.z * .37f).normalized);
+                var down = Vector3.down;
+                float inward = Mathf.Min(0, Vector3.Dot(down, outward));
+                var resting = (down + outward * (.31f - inward) - spine.forward * .24f).normalized;
+                var listen = (outward + transform.up * .74f + transform.TransformDirection(
+                    new Vector3(cue.x, cue.y, cue.z)) * .39f).normalized;
+                float lift = Mathf.Clamp01(ear.lift * .65f + ear.tipLift * .35f);
+                // Staining starts in the ears facing a loud pulse. Clear the override once healed.
+                float stain = Mathf.InverseLerp(.32f, 1, pulse) * (.44f + .56f * lift);
+                if (Mathf.Abs(stain - ear.lastStain) > .026f || (stain == 0 && ear.lastStain > 0))
+                {
+                    bodyStain.SetFloat(Bleed, stain);
+                    ear.shell.SetPropertyBlock(stain > 0 ? bodyStain : null);
+                    ear.lastStain = stain;
+                }
+                var axis = Vector3.Slerp(resting, listen, lift);
+                var face = Vector3.ProjectOnPlane(outward + transform.forward * .52f, axis);
+                if (face.sqrMagnitude < .0001f) face = Vector3.Cross(axis, transform.right);
+                ear.root.rotation = Quaternion.LookRotation(face, axis) *
+                    Quaternion.Euler(3 * breath + 5 * swing + 7 * lift * flick, 0, 0);
             }
         }
 
         private void AnimateEar(Ear ear, float side, float dt, float breath)
         {
-            // The base orients towards a pulse. The long loose end lags turns and hangs in world gravity.
-            ear.root.localRotation = Quaternion.Euler(-28 + 19 * focus + 4 * breath,
-                side * 12, -side * (55 - 26 * focus + 8 * pace) - 7 * turn);
-            Vector3 down = Vector3.down + transform.right * (side * .27f + turn * .48f)
-                - transform.forward * (.21f + .82f * pace) + transform.up * .12f;
-            // Keep the fold outside the wall when inverted or climbing sideways.
-            if (Vector3.Dot(down, transform.up) < -.8f)
-                down = Vector3.ProjectOnPlane(down, transform.up) - transform.up * .8f;
-            if (!placed) { ear.direction = down.normalized; ear.velocity = Vector3.zero; }
-            ear.velocity += (down.normalized - ear.direction) * (130 * dt);
-            ear.velocity *= Mathf.Exp(-12 * dt);
-            ear.direction = (ear.direction + ear.velocity * dt).normalized;
-            ear.fold.rotation = Quaternion.FromToRotation(ear.root.up, ear.direction) * ear.root.rotation;
-            ear.tip.localRotation = Quaternion.Euler(14 + 10 * breath + 15 * pace, 0, side * 8 + 22 * turn);
+            var cue = brain.EarCue;
+            float attention = Mathf.Abs(cue.w) * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(
+                brain.Settings.earHold, brain.Settings.earHold + brain.Settings.earRelax, brain.CueAge)));
+            float lift = Mathf.Clamp01(.68f * focus + attention * (.84f + side * cue.x * .45f));
+            var rotation = Quaternion.Euler(-12 + 11 * lift + 3 * breath - pace * 11,
+                side * 16 + cue.x * 32 * attention, -side * (27 - 17 * lift + 8 * pace) - 7 * turn);
+            ear.root.localRotation = Quaternion.Slerp(ear.root.localRotation, rotation, 1 - Mathf.Exp(-17 * dt));
+            float sag = Vector3.Dot(ear.root.up, Vector3.up);
+            float target = -7 - sag * 8 - pace * 11 + lift * 15 + 10 * flinch;
+            ear.bend = Mathf.SmoothDamp(ear.bend, target, ref ear.speed, .115f, 290, dt);
+            ear.fold.localRotation = Quaternion.Euler(ear.bend, 0, -6 - 4 * breath);
+            ear.tip.localRotation = Quaternion.Euler(ear.bend * .56f - ear.speed * .034f, 0, 3 * breath + side * 9 * turn);
 
-            // Reveal the blood from the fold to the tip, then retract in the reverse order.
-            float flow = Mathf.InverseLerp(.05f, .24f, blood);
-            float drip = Mathf.InverseLerp(.19f, .33f, blood);
-            Reveal(ear.vein, flow);
-            Reveal(ear.trail, drip);
-            Reveal(ear.drop, Mathf.InverseLerp(.23f, .62f, blood) * (1.1f + .2f * breath), true);
+            ear.stains ??= new MaterialPropertyBlock();
+            ear.stains.SetFloat(Bleed, pulse);
+            ear.shell.SetPropertyBlock(ear.stains);
+            // Drip from the lowest end, including when suspended from the ceiling.
+            var low = ear.root.TransformPoint(0, .048f, .074f);
+            var high = ear.tip.TransformPoint(.084f, .22f, -.086f);
+            ear.drop.position = high.y < low.y ? high : low;
             ear.drop.rotation = Quaternion.identity;
-        }
-
-        private static void Reveal(Transform part, float amount, bool uniform = false)
-        {
-            bool visible = amount > .005f;
-            if (part.gameObject.activeSelf != visible) part.gameObject.SetActive(visible);
-            if (visible) part.localScale = uniform ? Vector3.one * amount : new Vector3(1, amount, 1);
+            float amount = Mathf.InverseLerp(.29f, .9f, pulse) * (1.1f + .2f * breath);
+            if (ear.drop.gameObject.activeSelf != (amount > .005f)) ear.drop.gameObject.SetActive(amount > .005f);
+            if (amount > .005f) ear.drop.localScale = Vector3.one * amount;
         }
 
         private bool Probe(Vector3 origin, Vector3 direction, float reach, out Vector3 result, out Collider surface)
@@ -443,12 +513,18 @@ namespace MineYourBusiness.Monsters
         {
             int row = i / 2;
             float side = i % 2 == 0 ? -1 : 1;
-            float z = .72f - row * .49f;
-            Vector3 socket = spine.TransformPoint(side * .30f, .04f, z * .49f);
+            // The first eight sockets keep their original sweep sectors. Two extra pairs
+            // brace the flanks independently between the feelers.
+            limb.stagger = row * 1.15f + side * .68f;
+            float z = row < 4 ? .8f - row * .54f : (row == 4 ? .53f : -.55f);
+            float radius = .285f - .07f * Mathf.Abs(z - .18f);
+            Vector3 socket = spine.TransformPoint(side * radius, row < 4 ? .085f : .155f, z * .51f - .106f);
             bool arm = row < 2;
             float gait = upright * (arm ? 1 : .75f);
-            Vector3 neutral = transform.TransformPoint(side * Mathf.Lerp(1.05f, row == 2 ? .54f : .38f, gait),
-                0, Mathf.Lerp(z, row == 2 ? .28f : -.39f, gait));
+            float span = row >= 4 ? 1.44f : 1.16f;
+            float stance = row == 4 ? 1.19f : row == 5 ? .96f : row == 2 ? .59f : .46f;
+            Vector3 neutral = transform.TransformPoint(side * Mathf.Lerp(span, stance, gait),
+                0, z * 1.26f);
             bool swipe = brain.State == MonsterAI.Activity.Strike;
             if (arm && captive && captive.FallenBy(brain.NetworkObjectId) && i == 1)
             {
@@ -506,7 +582,7 @@ namespace MineYourBusiness.Monsters
                 limb.stepping = false;
             }
             float error = (limb.planted - (neutral - transform.up * .46f)).magnitude;
-            float cycle = Mathf.Sin(phase + (row % 2 == 0 ? 0 : .46f)) * side;
+            float cycle = Mathf.Sin(phase + row * 2.39f) * side;
             if (!limb.stepping && ((error > .23f && cycle > 0) || error > .54f) &&
                 (pace > .025f || Mathf.Abs(turn) > .04f))
             {
@@ -535,6 +611,14 @@ namespace MineYourBusiness.Monsters
                 var hand = transform.TransformPoint(side * (.76f + .22f * row + .32f * brace),
                     .21f + .22f * row + .13f * Mathf.Abs(swing) + .58f * brace,
                     .36f - row * .68f - side * .56f * swing - .46f * brace);
+                // The four hands hang at different heights, then reach in sequence toward a pulse.
+                float age = brain.CueAge - .076f * (row * 2 + (brain.EarCue.x * side < 0 ? 1 : 0));
+                float wake = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0, .13f, age)) *
+                    (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.21f, .82f, age)));
+                float feel = Mathf.Abs(brain.EarCue.w) * wake * (1 - brace);
+                var direction = new Vector3(brain.EarCue.x, brain.EarCue.y, brain.EarCue.z);
+                hand += transform.TransformDirection(direction) * (.55f * feel) +
+                    transform.up * (.32f * feel + .072f * Mathf.Sin(limb.stagger + Time.time * 2.3f));
                 foot = Vector3.Lerp(foot, hand, upright);
                 if (lunge > .01f)
                     foot = Vector3.Lerp(foot, transform.TransformPoint(side * (.26f + row * .28f),
@@ -578,22 +662,63 @@ namespace MineYourBusiness.Monsters
             var pole = arm ? outward - transform.forward * .62f + transform.up * .32f :
                 outward * .48f + transform.forward * .88f + transform.up;
             Vector3 bend = Vector3.ProjectOnPlane(pole, axis).normalized;
-            float length = arm ? 1.07f : .91f;
+            // Shorten on landing; the tendons uncoil in sequence during a search or lunge.
+            float ripple = Mathf.Sin(phase * 1.42f + limb.stagger + Time.time * 1.55f);
+            float tremor = Mathf.Pow(Mathf.Max(0, Mathf.Cos(limb.stagger + Time.time * 1.23f)), 26);
+            bend = Quaternion.AngleAxis(side * (7 * ripple + 14 * tremor * focus), axis) * bend;
+            float length = (arm ? 1.25f : 1.09f) + .092f * ripple + .21f * focus +
+                .29f * limb.probing + .18f * flinch - .24f * tuck;
             float height = Mathf.Sqrt(Mathf.Max(.035f, length * length - axis.sqrMagnitude * .25f));
             // A long feeler bows on the way out and straightens at full extension.
             height += .34f * limb.probing * Mathf.Sin(probe.weight * Mathf.PI);
             var elbow = (socket + foot) * .5f + bend * height;
             if (airborne || captive || tuck > .01f || limb.probing > .01f) elbow = brain.ClampArm(elbow);
             Segment(limb.upper, socket, elbow);
+            if (arm && limb.fingers.Length == 5)
+            {
+                PoseHand(limb, elbow, foot, side, ripple);
+                return;
+            }
             Segment(limb.lower, elbow, foot);
             limb.claw.SetPositionAndRotation(foot, Quaternion.FromToRotation(transform.up, (elbow - foot).normalized) * transform.rotation);
+        }
+
+        private void PoseHand(Limb limb, Vector3 elbow, Vector3 contact, float side, float ripple)
+        {
+            float reach = Mathf.Max(limb.probing, lunge, grasp, airborne ? 1 : 0);
+            var axis = (elbow - contact).normalized;
+            var up = Vector3.Slerp(transform.up, axis, Mathf.Lerp(.32f * upright, 1, reach)).normalized;
+            if (up.sqrMagnitude < .001f) up = transform.up;
+            var facing = Vector3.ProjectOnPlane(transform.forward + transform.right * (.38f * side), up);
+            if (facing.sqrMagnitude < .001f) facing = Vector3.Cross(transform.right, up);
+            float grasping = captive ? 1 : 0;
+            float curl = Mathf.Clamp01((.27f + .11f * ripple + .27f * pulse) * upright * (1 - reach) +
+                .86f * grasping + .28f * tuck);
+            // The fingertip is the IK target. Shorten the radius to make room for the wrist.
+            var wrist = Vector3.MoveTowards(contact, contact + up, Mathf.Min(.39f - .093f * curl,
+                (elbow - contact).magnitude * .67f));
+            Segment(limb.lower, elbow, wrist);
+            limb.claw.SetPositionAndRotation(wrist, Quaternion.LookRotation(facing, up) *
+                Quaternion.AngleAxis(side * (14 * ripple * upright + 23 * reach), Vector3.up));
+            for (int i = 0; i < limb.fingers.Length; i++)
+            {
+                float strain = Mathf.Sin(Time.time * 3.26f + limb.stagger - i * .93f);
+                float t = brain.CueAge - .036f * i - .022f * (1 + side);
+                float snap = Mathf.Max(0, 1 - Mathf.Abs(t - .17f) * 5) * Mathf.Abs(brain.EarCue.w);
+                float fold = Mathf.Clamp01(curl + .12f * strain * upright + snap * .44f);
+                float fan = (i - 1.5f) * (6 * reach + 6 * pulse - 8 * curl);
+                limb.fingers[i].localRotation = i == 4 ? Quaternion.Euler(29 * fold, -40 * fold, 34 * fold) :
+                    Quaternion.Euler(56 * fold, 0, fan + 3 * strain);
+            }
         }
 
         private static void Segment(Transform t, Vector3 start, Vector3 end)
         {
             t.position = start;
             t.rotation = Quaternion.FromToRotation(Vector3.up, end - start);
-            t.localScale = new Vector3(1.31f, Vector3.Distance(start, end), 1.31f);
+            float length = Mathf.Max(.001f, Vector3.Distance(start, end));
+            float width = Mathf.Clamp(.97f / Mathf.Sqrt(length), .65f, 1.14f);
+            t.localScale = new Vector3(width, length, width);
         }
     }
 }

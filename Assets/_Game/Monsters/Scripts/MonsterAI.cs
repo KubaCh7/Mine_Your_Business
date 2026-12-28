@@ -54,6 +54,25 @@ namespace MineYourBusiness.Monsters
         }
         private readonly NetworkVariable<Vector4> earCue = new();
         private readonly NetworkVariable<double> cueTime = new(-1000);
+        // A loud pulse injures the ears even if the hunter is calm. A silent attack
+        // may orient them but should never start a fresh bleed.
+        private readonly NetworkVariable<Vector2> acousticPeak = new();
+        public float Bleeding
+        {
+            get
+            {
+                var peak = acousticPeak.Value;
+                float age = (float)NetworkManager.ServerTime.Time - peak.y;
+                return peak.x * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(settings.earHold,
+                    settings.earHold + settings.earRelax, age)));
+            }
+        }
+
+        internal void RecordLoudness(float level)
+        {
+            if (level > .025f && level >= Bleeding)
+                acousticPeak.Value = new Vector2(Mathf.Clamp01(level), (float)NetworkManager.ServerTime.Time);
+        }
         internal Vector4 EarCue => earCue.Value;
         internal float CueAge => Mathf.Max(0, (float)(NetworkManager.ServerTime.Time - cueTime.Value));
         public Activity State => state.Value;
@@ -110,6 +129,7 @@ namespace MineYourBusiness.Monsters
             anger.Value = 0;
             earCue.Value = Vector4.zero;
             cueTime.Value = -1000;
+            acousticPeak.Value = Vector2.zero;
             speed = nextVault = nextPounce = nextPlan = glance = nextLeap = nextScan = 0;
             stalkUntil = 0;
             leading = false;
