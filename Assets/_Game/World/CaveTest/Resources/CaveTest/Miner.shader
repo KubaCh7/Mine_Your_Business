@@ -32,6 +32,7 @@ Shader "CaveTest/Miner"
             #define _ENVIRONMENTREFLECTIONS_OFF 1
             #include "CaveCommon.hlsl"
             MINER_DATA
+            float _MinerTrue; // 1 = network game: a lamp in the face does not turn dark skin into light skin
             struct VIn { float4 p : POSITION; float3 n : NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct VOut { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID UNITY_VERTEX_OUTPUT_STEREO };
             VOut Vert(VIn i)
@@ -42,7 +43,11 @@ Shader "CaveTest/Miner"
             half4 Frag(VOut i) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(i); UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
-                return CaveShade(i.ws, i.cs, normalize(i.n), _BaseColor.rgb, _Metal * .6, _Smooth * .8, 1, _Emission.rgb);
+                half4 c = CaveShade(i.ws, i.cs, normalize(i.n), _BaseColor.rgb, _Metal * .6, _Smooth * .8, 1, _Emission.rgb);
+                // CaveShade holds every colour under the same brightness. Here the limit follows the colour itself, so dark stays darker than light.
+                float own = max(_BaseColor.r, max(_BaseColor.g, _BaseColor.b)) * 1.3 + .03 + max(_Emission.r, max(_Emission.g, _Emission.b)), top = max(c.r, max(c.g, c.b)), knee = own * .6;
+                if (_MinerTrue > .5 && top > knee) c.rgb *= (knee + (own - knee) * (1 - exp(-(top - knee) / (own - knee)))) / top;
+                return c;
             }
             ENDHLSL
         }
