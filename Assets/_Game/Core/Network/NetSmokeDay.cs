@@ -16,8 +16,8 @@ namespace MineYourBusiness.Core
     // client is alive again, then both die and the day ends at once. Day 4: the client quits in the tunnel and the
     // host still arrives. With -days 1 both stop after day 1, for a run with a long shift.
     // Before day 1 both ride the lift and watch each other on the platform, with a piece of ore on it. Two pieces of
-    // ore travel through the days: one lies on the square of the lobby, one in the train. A third one stands in for
-    // the shop: the test puts it on the list of lobby fixtures before the game starts.
+    // ore travel through the days: one lies on the square of the lobby, one in the train. The storage rack stands for
+    // the lobby fixtures; the shop, the rack and the goods on the shelves are counted along (Furniture).
     // What must not stop a day is tried on purpose: on day 2 the client reports a cave the host did not build, and
     // on the way home of day 3 it stands still for longer than the host waits for slow machines.
     // Each side measures where it sees the other one inside the moving train, against the place that player wrote
@@ -105,7 +105,6 @@ namespace MineYourBusiness.Core
             };
             GameEvents.PlayerDied += info => deaths.Add(info);
 
-            bool listed = AddFixture();
             var hosting = connection.HostAsync();
             yield return new WaitUntil(() => hosting.IsCompleted);
             Check(hosting.Result, "the host started on port " + port);
@@ -122,7 +121,6 @@ namespace MineYourBusiness.Core
             yield return Wait(.7f);
             Check(Line.Stage == TrainStage.Away, "an order for a sealed cave is ignored");
             CheckPlaces();
-            Check(listed, "fixture: the test put a piece of ore on the list of lobby fixtures, for the storage rack's place");
             FindFixture();
             yield return HostLift();
             if (failed) yield break;
@@ -399,7 +397,7 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             Check(Platforms.Riding == Platforms.Train && SelfAlive, "day " + day + ": this player rides it");
             SaySeat(day + "out");
-            if (day == 1) StartCoroutine(Cargo("leaving", 3));
+            if (day == 1) StartCoroutine(Cargo("leaving", 2 + Furniture()));
             yield return WatchSeat(TrainStage.Leaving, day + "out", "day " + day + " out of the lobby");
             float loading = Time.realtimeSinceStartup;
             yield return Until(() => Stage(TrainStage.Arriving, true) || Stage(TrainStage.Waiting, true), 90f, "day " + day + ": every machine built the cave");
@@ -419,7 +417,7 @@ namespace MineYourBusiness.Core
             Check(mine != null && mine == theirs, "day " + day + ": both machines built the same cave, checksum " + mine + " and " + theirs);
             if (day != 1) yield break;
             yield return Wait(1.5f);
-            yield return Cargo("cave", 2);
+            yield return Cargo("cave", 1 + Furniture());
             CheckSpots();
         }
 
@@ -695,32 +693,29 @@ namespace MineYourBusiness.Core
             return prefab;
         }
 
-        // Host, before the game starts: what the shop will do on the DayManager prefab, done in memory. One piece of
-        // ore goes on the list of lobby fixtures, for the storage rack's place.
-        private static bool AddFixture()
+        // How many network objects stand in the lobby by themselves: the shop, the rack and the goods.
+        private static int Furniture()
         {
-            var list = Resources.FindObjectsOfTypeAll<LobbyFixtures>().FirstOrDefault();
-            var prefab = OrePrefab();
-            var field = typeof(LobbyFixtures).GetField("fixtures", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-            if (!list || !prefab || field == null) return false;
-            field.SetValue(list, new[] { new LobbyFixtures.Fixture { prefab = prefab.GetComponent<NetworkObject>(), place = LobbyPlaces.StorageRack } });
-            return true;
+            int count = 0;
+            foreach (var thing in NetworkManager.Singleton.SpawnManager.SpawnedObjectsList)
+                if (thing.GetComponent<IGoods>() != null || thing.GetComponentInChildren<IGoodsReceiver>(true) != null) count++;
+            return count;
         }
 
-        // Host, in the lobby before any other ore exists: the thing LobbyFixtures stood there when the game started.
+        // Host, in the lobby: the rack that LobbyFixtures stood there when the game started.
         private void FindFixture()
         {
             GameServices.World.GetLobbyPlace(LobbyPlaces.StorageRack, out var place, out _);
             NetworkObject found = null;
             int count = 0;
             foreach (var thing in NetworkManager.Singleton.SpawnManager.SpawnedObjectsList)
-                if (thing.GetComponent<ICargo>() != null)
+                if (thing.GetComponent<IGoodsReceiver>() != null)
                 {
                     found = thing;
                     count++;
                 }
-            Check(count == 1 && Flat(found.transform.position, place) < 1.5f && found.transform.position.y > place.y - .5f,
-                "fixture: the host stood the listed thing at the storage rack's place " + Text(place) + ": " + count + " thing(s)" +
+            Check(count == 1 && Flat(found.transform.position, place) < .1f && found.transform.position.y > place.y - .5f,
+                "fixture: the host stood the storage rack at its place " + Text(place) + ": " + count + " thing(s)" +
                 (found ? ", at " + Text(found.transform.position) : ""));
             if (found) Write("ORE fixture " + found.NetworkObjectId);
         }
