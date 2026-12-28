@@ -47,6 +47,9 @@ namespace MineYourBusiness.Core
     //     -netsmoke host|client -day -ores [-shift <seconds>]
     //         Two working days in a cave with ore: see NetSmokeOres.cs. All other runs have no ore in their caves,
     //         because they use the free spots themselves.
+    //     -netsmoke host|client -model [-look <0 to 3>] [-shift <seconds>]
+    //         The wardrobe miner on both players, posed for pictures: see NetSmokeModel.cs. With -ores -film <folder>
+    //         one working day is played for the camera: see NetSmokeModelFilm.cs.
     //     -runtimeprefab   with any of the runs above
     //         Takes Core's own network prefab off the list this build was made with and lets ConnectionManager
     //         register it again, the way it does on a machine whose list was made before that prefab existed.
@@ -117,6 +120,7 @@ namespace MineYourBusiness.Core
             smoke.shopRun = Array.IndexOf(args, "-shop") >= 0;
             smoke.runtimePrefab = Array.IndexOf(args, "-runtimeprefab") >= 0;
             smoke.monsterRun = Array.IndexOf(args, "-monster") >= 0;
+            smoke.modelRun = Array.IndexOf(args, "-model") >= 0;
             smoke.oreRun = Array.IndexOf(args, "-ores") >= 0;
             if (!smoke.oreRun && role != "manual") CaveOres.Off = true;
             if (int.TryParse(Arg(args, "-days"), out int days)) smoke.days = days;
@@ -161,6 +165,14 @@ namespace MineYourBusiness.Core
                 else if (mode == "photo") yield return PhotoScript();
                 else if (mode == "probe") yield return ProbeScript();
                 else if (mode == "world") yield return WorldScript();
+                else if (modelRun && film == null) yield return Host ? ModelHost() : ModelClient();
+                else if (modelRun)
+                {
+                    Devices();
+                    StartFilm();
+                    yield return Host ? ModelFilmHost() : ModelFilmClient();
+                    recording = false;
+                }
                 else if (shopRun && film == null) yield return Host ? ShopHost() : ShopClient();
                 else if (shopRun)
                 {
