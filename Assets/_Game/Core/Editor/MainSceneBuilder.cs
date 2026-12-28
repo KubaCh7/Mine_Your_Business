@@ -10,7 +10,7 @@ using Object = UnityEngine.Object;
 namespace MineYourBusiness.Core.EditorTools
 {
     // Builds what scene Main needs for network play, so nobody writes prefab or scene files by hand:
-    // the NetworkManager prefab and, in the scene, the manager, the world entry point and the temporary menu.
+    // the NetworkManager prefab and, in the scene, the manager, the world entry point and the menu (crew terminal).
     // Safe to run again: it replaces its own objects and leaves everything else in the scene alone.
     // Menu: Mine Your Business > Build Main scene. Command line:
     // -executeMethod MineYourBusiness.Core.EditorTools.MainSceneBuilder.Build
@@ -98,10 +98,10 @@ namespace MineYourBusiness.Core.EditorTools
             camera.cullingMask = 0;
             eye.AddComponent<AudioListener>();
 
-            var temp = new SerializedObject(menu.AddComponent<TempMenu>());
-            temp.FindProperty("connection").objectReferenceValue = manager.GetComponent<ConnectionManager>();
-            temp.FindProperty("menuCamera").objectReferenceValue = camera;
-            temp.ApplyModifiedPropertiesWithoutUndo();
+            var terminal = new SerializedObject(menu.AddComponent<ConnectMenu>());
+            terminal.FindProperty("connection").objectReferenceValue = manager.GetComponent<ConnectionManager>();
+            terminal.FindProperty("menuCamera").objectReferenceValue = camera;
+            terminal.ApplyModifiedPropertiesWithoutUndo();
 
             EditorSceneManager.MarkSceneDirty(scene);
             if (!EditorSceneManager.SaveScene(scene)) throw new InvalidOperationException("Could not save " + ScenePath);
