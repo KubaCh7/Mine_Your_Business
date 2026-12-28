@@ -50,7 +50,7 @@ namespace CaveTest
 
         public static void Apply()
         {
-            if (!game) return; game.player.cam.fieldOfView = Fov;
+            if (!game || !game.player || !game.player.cam) return; game.player.cam.fieldOfView = Fov;
             ColorAdjustments ca; if (game.post.TryGet(out ca)) ca.postExposure.Override(exposure + Bright); FilmGrain fg; if (game.post.TryGet(out fg)) fg.active = Grain; Hear();
         }
         /// Co klatke, bo zalezy tez od tego, czy okno gry jest na wierzchu
