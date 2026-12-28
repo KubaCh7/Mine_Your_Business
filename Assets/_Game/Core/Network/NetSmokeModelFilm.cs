@@ -224,9 +224,10 @@ namespace MineYourBusiness.Core
             for (int i = 0; i < 6 && !ore.IsCarried; i++)
             {
                 if (i == 3 && Beside(thing.transform.position, out var place)) GameServices.LocalBody.Teleport(place, 0f);
-                yield return Gaze(() => thing.transform.position, () => false, .5f);
+                LookAt(thing.transform.position);
+                yield return Wait(.3f);
                 yield return Tap(Key.E);
-                yield return Wait(.5f);
+                yield return Wait(.6f);
             }
             Check(ore.IsCarried, "film: the client carries the ore");
             float free = Open(Self.position);
