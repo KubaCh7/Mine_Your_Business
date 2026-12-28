@@ -538,4 +538,5 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **Wygląd po sieci.** Właściciel wysyła tekst `MinerLook.Saved` (`NetworkVariable`, pisze właściciel). Zmiana w garderobie idzie do wszystkich od razu. Kto nic nie wybrał, dostaje jeden z 4 gotowych strojów według numeru gracza.
 - **Własne ręce** (`MinerArms.cs`) to rękawy i dłonie tego samego górnika, ustawiane na punktach `Hand_*` i `Sleeve_*` z `FirstPersonRig.prefab`. Ruch rąk dalej liczy `FirstPersonRig.cs`. Patrząc w dół widać własny tułów i nogi, tak jak w scenie solo.
 - **Dwa okna na jednym komputerze** mają wspólny zapis wyglądu. Do testów: `-look 0` do `-look 3`.
+- **Testy.** `-netsmoke host|client -model` ustawia obu graczy do zdjęć: zamach, chód, schody, ruda, piwo, upadek, śmierć, winda, pociąg, jaskinia (`NetSmokeModel.cs`). `-model -ores -film <folder>` nagrywa jeden dzień pracy (`NetSmokeModelFilm.cs`).
 - **Zmiany w plikach Gabulozy:** `Miner.cs` (`MinerLook.Changed`, `Default`, `Try`, parametr `cave` w `Create`, `MinerBody.Heads`), `MinerPose.cs` (tablica `arm`), `CrewLamps.cs` (lampa zaczyna się przed kaskiem). Scena solo wygląda jak przedtem.
