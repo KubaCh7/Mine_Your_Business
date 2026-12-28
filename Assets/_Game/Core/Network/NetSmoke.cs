@@ -53,6 +53,7 @@ namespace MineYourBusiness.Core
     //         one working day is played for the camera: see NetSmokeModelFilm.cs.
     //     -netsmoke host|client -quota [-shift <seconds>]
     //         Two quotas with three trips each: see NetSmokeQuota.cs. In all other runs nobody asks for a payment.
+    //         With -film <folder> one quota is paid for the camera: see NetSmokeQuotaFilm.cs.
     //     -runtimeprefab   with any of the runs above
     //         Takes Core's own network prefab off the list this build was made with and lets ConnectionManager
     //         register it again, the way it does on a machine whose list was made before that prefab existed.
@@ -181,7 +182,13 @@ namespace MineYourBusiness.Core
                 }
                 else if (quotaRun)
                 {
-                    yield return Host ? QuotaHost() : QuotaClient();
+                    if (film != null)
+                    {
+                        Devices();
+                        StartFilm();
+                    }
+                    if (film != null) yield return Host ? QuotaFilmHost() : QuotaFilmClient();
+                    else yield return Host ? QuotaHost() : QuotaClient();
                     recording = false;
                 }
                 else if (handsRun)

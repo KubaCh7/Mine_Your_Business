@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using MineYourBusiness.Core;
@@ -72,17 +73,24 @@ namespace CaveTest
 
         // ---------- places kept for other systems ----------
         /// Flat floor under the whole footprint and the strip in front of it, and nothing standing in either
-        static bool Fits(Vector3 p, float yaw, Vector3 size, float front, out float floor)
+        static bool Fits(Vector3 p, float yaw, Vector3 size, float front, out float floor) { string why; return Fits(p, yaw, size, front, out floor, false, out why); }
+        /// tell = say in why what is wrong, for the places that are really in use
+        static bool Fits(Vector3 p, float yaw, Vector3 size, float front, out float floor, bool tell, out string why)
         {
-            int ground = ~((1 << Loose.Man) | (1 << Loose.Small) | (1 << 2)), solid = ~((1 << Loose.Man) | (1 << 2)); var q = Quaternion.Euler(0, yaw, 0); RaycastHit hit; float lo = 1e9f, hi = -1e9f; floor = p.y;
-            for (int i = -1; i <= 1; i++) for (int k = -1; k <= 2; k++) { var o = q * new Vector3(i * size.x * .5f, 0, k <= 1 ? k * size.z * .5f : -(size.z * .5f + front)); if (!Physics.Raycast(p + o + Vector3.up * 1.2f, Vector3.down, out hit, 2.2f, ground, QueryTriggerInteraction.Ignore) || hit.normal.y < .95f) return false; lo = Mathf.Min(lo, hit.point.y); hi = Mathf.Max(hi, hit.point.y); }
-            if (hi - lo > .06f) return false; floor = lo; var mid = new Vector3(p.x, lo, p.z);
-            if (Physics.CheckBox(mid + Vector3.up * (size.y * .5f + .1f), new Vector3(size.x * .5f + .1f, size.y * .5f - .05f, size.z * .5f + .1f), q, solid, QueryTriggerInteraction.Ignore)) return false;
-            return !Physics.CheckBox(mid + q * new Vector3(0, 1.1f, -(size.z * .5f + front * .5f)), new Vector3(size.x * .5f, .95f, front * .5f), q, solid, QueryTriggerInteraction.Ignore);
+            int ground = ~((1 << Loose.Man) | (1 << Loose.Small) | (1 << 2)), solid = ~((1 << Loose.Man) | (1 << 2)); var q = Quaternion.Euler(0, yaw, 0); RaycastHit hit; float lo = 1e9f, hi = -1e9f; floor = p.y; why = "";
+            for (int i = -1; i <= 1; i++) for (int k = -1; k <= 2; k++) { var o = q * new Vector3(i * size.x * .5f, 0, k <= 1 ? k * size.z * .5f : -(size.z * .5f + front)); if (!Physics.Raycast(p + o + Vector3.up * 1.2f, Vector3.down, out hit, 2.2f, ground, QueryTriggerInteraction.Ignore) || hit.normal.y < .95f) { why = "no flat floor"; return false; } lo = Mathf.Min(lo, hit.point.y); hi = Mathf.Max(hi, hit.point.y); }
+            if (hi - lo > .06f) { why = "the floor is uneven by " + N(hi - lo) + " m"; return false; } floor = lo; var mid = new Vector3(p.x, lo, p.z);
+            Vector3 c1 = mid + Vector3.up * (size.y * .5f + .1f), h1 = new Vector3(size.x * .5f + .1f, size.y * .5f - .05f, size.z * .5f + .1f), c2 = mid + q * new Vector3(0, 1.1f, -(size.z * .5f + front * .5f)), h2 = new Vector3(size.x * .5f, .95f, front * .5f);
+            if (!Physics.CheckBox(c1, h1, q, solid, QueryTriggerInteraction.Ignore) && !Physics.CheckBox(c2, h2, q, solid, QueryTriggerInteraction.Ignore)) return true;
+            if (tell) { foreach (var c in Physics.OverlapBox(c1, h1, q, solid, QueryTriggerInteraction.Ignore)) why += " inside: " + c.name + " " + c.bounds.min.ToString("0.0") + " to " + c.bounds.max.ToString("0.0"); foreach (var c in Physics.OverlapBox(c2, h2, q, solid, QueryTriggerInteraction.Ignore)) why += " in front: " + c.name + " " + c.bounds.min.ToString("0.0") + " to " + c.bounds.max.ToString("0.0"); }
+            return false;
         }
         IEnumerator Places()
         {
-            foreach (var b in g.lobby.GetComponentsInChildren<QuotaBoard>()) b.gameObject.SetActive(false); yield return new WaitForSeconds(.5f); const float X0 = -56, Z0 = -34, S = .2f; const int PW = 460, PH = 340; var px = new Color32[PW * PH]; int ground = ~((1 << Loose.Man) | (1 << Loose.Small) | (1 << 2)), solid = ~((1 << Loose.Man) | (1 << 2)); RaycastHit hit;
+            foreach (var b in g.lobby.GetComponentsInChildren<QuotaBoard>()) b.gameObject.SetActive(false); yield return new WaitForSeconds(.5f);
+            // the shop and the rack stand on their places already: the question is whether the lobby itself leaves them free
+            var placed = new List<Collider>(); foreach (var c in FindObjectsByType<Collider>(FindObjectsSortMode.None)) if (c.enabled && c.GetComponentInParent<Unity.Netcode.NetworkObject>()) { c.enabled = false; placed.Add(c); }
+            const float X0 = -56, Z0 = -34, S = .2f; const int PW = 460, PH = 340; var px = new Color32[PW * PH]; int ground = ~((1 << Loose.Man) | (1 << Loose.Small) | (1 << 2)), solid = ~((1 << Loose.Man) | (1 << 2)); RaycastHit hit;
             // the lobby from above, one pixel per 20 cm: green = floor with room to stand (brighter = higher), red = something stands there, black = no floor
             for (int j = 0; j < PH; j++) for (int i = 0; i < PW; i++)
                 {
@@ -95,22 +103,22 @@ namespace CaveTest
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-placesearch") >= 0) foreach (string name in Lobby.Places)
                 {
                     Vector3 p0, size; float yaw0, front, floor; Lobby.Place(name, out p0, out yaw0, out size, out front); int found = 0;
-                    for (float yaw = 0; yaw < 360; yaw += 45) for (float x = -48; x <= 30; x += .5f) for (float z = -30; z <= 30; z += .5f)
+                    for (int turn = 0; turn < 9; turn++) for (float x = -48; x <= 30; x += .5f) for (float z = -30; z <= 30; z += .5f)
                             {
-                                if (x * x + z * z < 64 || !Physics.Raycast(new Vector3(x, 2.4f, z), Vector3.down, out hit, 6, ground, QueryTriggerInteraction.Ignore)) continue; var p = new Vector3(x, hit.point.y, z); if (!Fits(p, yaw, size, front, out floor)) continue;
+                                if (x * x + z * z < 64 || !Physics.Raycast(new Vector3(x, 2.4f, z), Vector3.down, out hit, 6, ground, QueryTriggerInteraction.Ignore)) continue; float yaw = turn < 8 ? turn * 45 : yaw0; var p = new Vector3(x, hit.point.y, z); if (!Fits(p, yaw, size, front, out floor)) continue;
                                 found++; W("CAND " + name + " " + N(x) + " " + N(floor) + " " + N(z) + " yaw " + yaw.ToString("0")); dot(p, name == MineYourBusiness.Core.LobbyPlaces.Shop ? new Color32(60, 120, 255, 255) : new Color32(255, 220, 60, 255));
                             }
                     W("candidates for " + name + ": " + found);
                 }
             foreach (string name in Lobby.Places)
             {
-                Vector3 p, size; float yaw, front, floor; Lobby.Place(name, out p, out yaw, out size, out front); bool fits = Fits(p, yaw, size, front, out floor);
+                Vector3 p, size; float yaw, front, floor; Lobby.Place(name, out p, out yaw, out size, out front); string why; bool fits = Fits(p, yaw, size, front, out floor, true, out why); if (!fits) W("in the way:" + why);
                 Ok(fits, "the place kept for " + name + " at (" + N(p.x) + ", " + N(p.y) + ", " + N(p.z) + ") facing " + yaw.ToString("0") + " is flat and free, with " + N(front) + " m of free floor in front"); Ok(Mathf.Abs(floor - p.y) < .06f, "its height is the floor's: " + N(p.y) + " against " + N(floor));
                 bool away = p.x * p.x + p.z * p.z > 49 && Vector3.Distance(p, Lobby.Spawn) > 4 && Vector3.Distance(p, Lobby.Desk) > 5; Ok(away, "it keeps clear of the lift, the lobby places of the players and the train terminal");
                 // the outline in white, the served side in orange
                 var q = Quaternion.Euler(0, yaw, 0); for (float u = -.5f; u <= .5f; u += .01f) { dot(p + q * new Vector3(u * size.x, 0, size.z * .5f), new Color32(255, 255, 255, 255)); dot(p + q * new Vector3(u * size.x, 0, -size.z * .5f), new Color32(255, 150, 40, 255)); dot(p + q * new Vector3(size.x * .5f, 0, u * size.z), new Color32(255, 255, 255, 255)); dot(p + q * new Vector3(-size.x * .5f, 0, u * size.z), new Color32(255, 255, 255, 255)); dot(p + q * new Vector3(u * size.x, 0, -size.z * .5f - front), new Color32(255, 150, 40, 255)); }
             }
-            var tex = new Texture2D(PW, PH, TextureFormat.RGBA32, false); tex.SetPixels32(px); tex.Apply(false); File.WriteAllBytes(Path.Combine(AutoTest.Dir, "net_places.png"), tex.EncodeToPNG()); Destroy(tex); foreach (var b in g.lobby.GetComponentsInChildren<QuotaBoard>(true)) b.gameObject.SetActive(true); End();
+            var tex = new Texture2D(PW, PH, TextureFormat.RGBA32, false); tex.SetPixels32(px); tex.Apply(false); File.WriteAllBytes(Path.Combine(AutoTest.Dir, "net_places.png"), tex.EncodeToPNG()); Destroy(tex); foreach (var b in g.lobby.GetComponentsInChildren<QuotaBoard>(true)) b.gameObject.SetActive(true); foreach (var c in placed) if (c) c.enabled = true; End();
         }
 
         IEnumerator Ride()

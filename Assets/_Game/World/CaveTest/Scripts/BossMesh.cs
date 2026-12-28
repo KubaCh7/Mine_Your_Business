@@ -210,7 +210,7 @@ namespace CaveTest
             room.Box(V(0, .32f, Front - .45f), V(1.6f, .02f, .03f), Red); lid.Box(Vector3.zero, V(1.72f, .05f, .72f), Black, .01f); lid.Box(V(0, .03f, 0), V(1.36f, .02f, .03f), Red);
             foreach (float s in new[] { -1f, 1f }) room.Box(V(s * 1.05f, .02f, 27.5f), V(.05f, .03f, 1.2f), Warm); room.Box(V(0, .02f, 26.9f), V(2.15f, .03f, .05f), Warm);
             room.Box(V(0, .80f, Front - .905f), V(1.6f, .025f, .02f), Gold);
-            panel.Add(new Panel { name = "tray", p = V(0, .47f, Front - .915f), right = Vector3.right, up = Vector3.up, w = 1.44f, h = .48f, pw = 144, ph = 48 });
+            room.Box(V(0, .47f, Front - .902f), V(1.52f, .56f, .02f), Black); panel.Add(new Panel { name = "tray", p = V(0, .47f, Front - .92f), right = Vector3.right, up = Vector3.up, w = 1.44f, h = .48f, pw = 144, ph = 48 });
             // dwaj straznicy; glowy sa osobno, bo patrza za graczem
             foreach (float s in new[] { -1f, 1f })
             {
@@ -240,7 +240,7 @@ namespace CaveTest
             foreach (float y in new[] { 12.2f, 10.1f, 8.0f }) { room.Tube(V(0, 0, a.z), .64f, .64f, y - .09f, y + .09f, 20, Dark); room.Ring(V(0, y + .09f, a.z), .55f, .64f, 20, Dark); room.Ring(V(0, y - .09f, a.z), .55f, .64f, 20, Dark, -1); room.Box(V(0, y, -8.55f), V(.3f, .16f, .5f), Dark, .02f); }
             // kolnierz i ciemne wnetrze wylotu
             var d = (p[3] - p[2]).normalized; room.Pipe(p[3] - d * .22f, p[3], .66f, .66f, 20, Gold); room.Pipe(p[3], p[3] + d * .001f, .66f, .46f, 20, Gold); room.Pipe(p[3] - d * .22f, p[3] - d * .221f, .66f, .55f, 20, Gold); room.Pipe(p[3], p[3] - d * .6f, .46f, .46f, 20, Black, true); room.Pipe(p[3] - d * .6f, p[3] - d * .601f, .46f, .001f, 20, Black, true);
-            room.Box(V(2.5f, 6.6f, Z0 + .42f), V(2.7f, 1.5f, .16f), Black, .04f); panel.Add(new Panel { name = "pipe", p = V(2.5f, 6.6f, Z0 + .51f), right = Vector3.left, up = Vector3.up, w = 2.4f, h = 1.2f, pw = 96, ph = 48 }); Light_(0, 6.4f, -5.4f, 0xFFD9A0, 5, 7);
+            room.Box(V(2.5f, 6.6f, Z0 + .42f), V(2.7f, 1.5f, .16f), Black, .04f); panel.Add(new Panel { name = "pipe", p = V(2.5f, 6.6f, Z0 + .51f), right = Vector3.left, up = Vector3.up, w = 2.4f, h = 1.2f, pw = 96, ph = 48 }); Light_(0, 6.4f, -5.4f, 0xFFD9A0, 5, 7); /* the cash on the platform, for eyes that come from the room */ Light_(0, 3.8f, 3.4f, 0xFFE6C4, 7, 8);
         }
         void Lamps()
         {

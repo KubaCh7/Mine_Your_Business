@@ -10,7 +10,7 @@ using UnityEngine.InputSystem;
 namespace MineYourBusiness.Core
 {
     // The quota test of NetSmoke: two quotas with three trips each, the second one is not paid.
-    //     -netsmoke host|client -quota [-shift <seconds>] [-shots <folder>] [-film <folder>]     (host with -nomonster)
+    //     -netsmoke host|client -quota [-shift <seconds>] [-shots <folder>]     (host with -nomonster)
     // Quota 1: ore for $2730 lies in the lobby, one piece of it on the closed intake. The trips are short, because the
     // host kills everybody in the cave. After the third one the intake opens. The client is refused while money is
     // short, then the rest goes in and the client pays with E. The pipe has to give 3 stacks of $500 and one of $230,
@@ -62,6 +62,17 @@ namespace MineYourBusiness.Core
             LookAt(Room + lookAt);
         }
 
+        // The board from the side it faces, a little left of the middle, so the pickaxe does not stand in front of it.
+        private IEnumerator LookAtBoard(string picture)
+        {
+            GameServices.World.GetLobbyPlace(LobbyPlaces.QuotaBoard, out var board, out float yaw);
+            var turn = Quaternion.Euler(0f, yaw, 0f);
+            Stand(board + turn * new Vector3(0f, 0f, -7f), board);
+            LookAt(board + turn * new Vector3(1.3f, 3.6f, 0f));
+            yield return Wait(.6f);
+            yield return Snap(picture);
+        }
+
         // Out and back at once: with nobody alive the train leaves the cave.
         private IEnumerator QuickTrip(int number)
         {
@@ -81,7 +92,6 @@ namespace MineYourBusiness.Core
         private IEnumerator QuotaHost()
         {
             Devices();
-            if (film != null) StartFilm();
             int met = 0, missed = 0, runsNow = 0;
             GameEvents.QuotaMet += info => met++;
             GameEvents.RunFailed += info => missed++;
@@ -93,17 +103,15 @@ namespace MineYourBusiness.Core
             yield return Until(() => InLobby() && Players == 2 && Bill != null && TheShop, 90f, "the host sees 2 players and the quota");
             if (failed) yield break;
             Check(Purse && Purse.CashPrefab, "quota: the day manager carries the prefab of the cash");
-            GameServices.World.GetLobbyPlace(LobbyPlaces.QuotaBoard, out var board, out float yaw);
-            var face = Quaternion.Euler(0f, yaw, 0f) * Vector3.back;
+            GameServices.World.GetLobbyPlace(LobbyPlaces.QuotaBoard, out var board, out _);
 
             // ---------- quota 1 ----------
             caption = "The quota board";
             yield return SameBill("at the start", "target 1000 earned 0 stash 0 days 3 open False paid False change 0");
-            Stand(board + face * 7f, board + Vector3.up * 4f);
-            LookAt(board + Vector3.up * 3.6f);
-            yield return Wait(.6f);
-            yield return Snap("board_empty");
+            yield return LookAtBoard("board_empty");
             var gold = PutOre(GoldType, 10f, OreOnSquare);
+            yield return Wait(1.5f);
+            yield return LookAtBoard("board_part");
             var gem = PutOre(DiamondType, 1830f / 620f, OreOnSquare + Vector3.right * 1.2f);
             var early = PutOre(GoldType, 5f, GameServices.World.Intake + Vector3.up * .5f);
             yield return Wait(1.5f);
@@ -111,6 +119,14 @@ namespace MineYourBusiness.Core
             yield return SameBill("with ore in the lobby", "target 1000 earned 0 stash 2730 days 3 open False paid False change 0");
             yield return Wait(1f);
             yield return Snap("board_full");
+            // The two places the crew comes from.
+            foreach (var (from, name) in new[] { (new Vector3(-34f, 0f, 1.5f), "board_from_train"), (new Vector3(1f, 0f, 12f), "board_from_shop") })
+            {
+                Stand(from, board);
+                LookAt(board + Vector3.up * 3.6f);
+                yield return Wait(.6f);
+                yield return Snap(name);
+            }
             Below(BossPlanMark, new Vector3(0f, .6f, 28.3f));
             yield return Wait(2f);
             yield return Snap("intake_closed");
@@ -123,10 +139,7 @@ namespace MineYourBusiness.Core
             }
             yield return SameBill("after trip 3 the intake opens", "target 1000 earned 300 stash 2430 days 0 open True paid False change 0");
             Check(!early || !early.IsSpawned, "quota: the ore on the lid fell in and was taken");
-            Stand(board + face * 7f, board + Vector3.up * 4f);
-            LookAt(board + Vector3.up * 3.6f);
-            yield return Wait(.6f);
-            yield return Snap("board_due");
+            yield return LookAtBoard("board_due");
             // The client stands at the intake and tries to pay.
             Mark("tryshort");
             yield return Until(() => Marked("client", "short"), 30f, "quota: the client tried to pay too early");
@@ -143,7 +156,7 @@ namespace MineYourBusiness.Core
             yield return SameBill("the diamond is in", "target 1000 earned 2730 stash 0 days 0 open True paid False change 0");
             yield return Until(() => Mathf.Abs(GameServices.World.LiftLevel - LiftBottom) < .02f, 40f, "quota: the lift has come down for the crew");
             caption = "Paid. The change comes out of the pipe";
-            Below(new Vector3(3.4f, 0f, 8.6f), new Vector3(0f, 4.6f, -5f));
+            Below(new Vector3(2.6f, 0f, 4f), new Vector3(1.2f, 4.2f, -5f));
             Mark("pay");
             yield return Until(() => Bill.Paid, 20f, "quota: the client paid with E");
             if (failed) yield break;
@@ -169,7 +182,7 @@ namespace MineYourBusiness.Core
             int purse = TheShop.Cash;
             var spot = Part<Transform[]>(TheShop, "counterSpots")[1];
             Cash[1].ServerTeleport(spot.position + Vector3.up * .35f);
-            yield return Until(() => TheShop.Cash == purse + 500 && Cash.Count == 3, 5f, "cash: a stack on the counter fills the purse of the crew, $" + purse + " and now $" + TheShop.Cash);
+            yield return Until(() => TheShop.Cash == purse + 500 && Cash.Count == 3, 5f, "cash: a stack on the counter adds $500 to the purse of the crew, $" + purse + " before");
             GameServices.LocalBody.Teleport(Room + new Vector3(2.2f, .1f, 2.2f), 0f);
             yield return Wait(.6f);
             var riding = Cash.Where(c => GameServices.World.OnLift(c.transform.position)).ToList();
@@ -177,10 +190,7 @@ namespace MineYourBusiness.Core
             yield return Until(() => Mathf.Abs(GameServices.World.LiftLevel) < .02f, 40f, "cash: the lift is on the square");
             yield return Wait(1.5f);
             Check(riding.Count > 0 && riding.All(c => c && c.transform.position.y > -.3f && GameServices.World.OnLift(c.transform.position)), "cash: " + riding.Count + " stack(s) rode up with it");
-            Stand(board + face * 7f, board + Vector3.up * 4f);
-            LookAt(board + Vector3.up * 3.6f);
-            yield return Wait(.6f);
-            yield return Snap("board_paid");
+            yield return LookAtBoard("board_paid");
             caption = "";
             Mark("up");
 
@@ -202,10 +212,7 @@ namespace MineYourBusiness.Core
             Line.Order(0);
             yield return Wait(1f);
             Check(missed == 1 && Day.Phase == DayPhase.GameOver && Stage(TrainStage.Waiting, false), "game over: the order without paying ended the game:" + DayText);
-            Stand(board + face * 7f, board + Vector3.up * 4f);
-            LookAt(board + Vector3.up * 3.6f);
-            yield return Wait(.6f);
-            yield return Snap("board_missed");
+            yield return LookAtBoard("board_missed");
             int before = runsNow;
             Line.Order(0);
             yield return Wait(1f);
@@ -221,7 +228,6 @@ namespace MineYourBusiness.Core
         private IEnumerator QuotaClient()
         {
             Devices();
-            if (film != null) StartFilm();
             yield return Join("join");
             if (failed) yield break;
             yield return Until(() => InLobby() && Players == 2 && Bill != null && TheShop, 30f, "the client stands in the lobby");
