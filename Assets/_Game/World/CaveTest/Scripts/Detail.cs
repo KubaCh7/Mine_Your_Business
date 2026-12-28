@@ -22,6 +22,7 @@ namespace CaveTest
 
         public static void Add(Renderer r) { items.Add(new Item { r = r, f = r.GetComponent<MeshFilter>(), t = r.transform }); }
         public static Detail Create(GameObject g, Camera c) { var d = g.AddComponent<Detail>(); d.cam = c; return d; }
+        public void Watch(Camera c) { cam = c; }
         public void Use(bool on) { if (active && !on) foreach (var a in items) if (a.r) Restore(a); active = on; }
         void OnDestroy()
         {

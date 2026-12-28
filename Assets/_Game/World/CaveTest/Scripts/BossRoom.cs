@@ -84,7 +84,7 @@ namespace CaveTest
         void LateUpdate()
         {
             var pl = lobby.game.player; var eye = pl.cam.transform.position; float dt = Time.deltaTime, t = Time.time, k = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(Floor + 20, Floor + 12, eye.y)); if (!Inside(new Vector3(eye.x, Floor, eye.z))) k = 0; Wake(eye.y < Floor + 34 && eye.y > Floor - 4 && Mathf.Abs(eye.x) < 30); Air(k); if (!on) return;
-            post.weight = k; holo.localRotation = holo2.localRotation = Quaternion.Euler(0, t * 16, 0); var p = pl.transform.position;
+            post.weight = k; holo.localRotation = holo2.localRotation = Quaternion.Euler(0, t * 16, 0); var p = pl.Spot;
             // straznicy odwracaja glowy za graczem, powoli i razem
             for (int i = 0; i < heads.Count; i++) { var d = transform.InverseTransformPoint(p) - heads[i].localPosition; float a = Mathf.Clamp(Mathf.DeltaAngle(180, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg), -75, 75); var q = Quaternion.Euler(0, a, 0); heads[i].localRotation = Quaternion.RotateTowards(heads[i].localRotation, q, dt * 55); under.transform.GetChild(i + 2).localRotation = heads[i].localRotation; }
             foreach (var s in screens) if (BossArt.Live(s.name) && t > s.next && (s.p - eye).sqrMagnitude < 1600) { s.next = t + .1f; BossArt.Draw(s.c, s.name, t); s.c.Send(); }

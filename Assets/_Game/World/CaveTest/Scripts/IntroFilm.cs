@@ -1,6 +1,8 @@
 using System;
 using System.Collections;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace CaveTest
 {
@@ -20,8 +22,31 @@ namespace CaveTest
         /// Wejscie z menu. done oddaje sterowanie graczowi i jest wolane dokladnie raz
         public static void Play(Game g, Action done)
         {
-            if (Now) return; var x = new GameObject("Intro").AddComponent<IntroFilm>(); Now = x; x.g = g; x.done = done; x.pl = g.player; x.lobby = g.lobby; x.lift = g.lobby.lift; x.fov = x.pl.cam.fieldOfView; x.lamp = x.pl.lamp.enabled; x.spill = x.pl.spill.enabled; x.pl.lamp.enabled = x.pl.spill.enabled = false;
+            if (Now) return; var x = new GameObject("Intro").AddComponent<IntroFilm>(); Now = x; x.g = g; x.done = done; x.pl = g.player; x.lobby = g.lobby; x.lift = g.lobby.lift; x.fov = x.pl.cam.fieldOfView; x.lamp = x.pl.lamp.enabled; x.spill = x.pl.spill.enabled; x.pl.lamp.enabled = x.pl.spill.enabled = false; if (g.Net) x.Part();
         }
+
+        // ---------- gra sieciowa ----------
+        // Winda i cialo gracza naleza tam do wszystkich, wiec film ich nie rusza: ma wlasna platforme (Lift.Twin), wlasne miejsce aktora i wlasna kamere, a cialo czeka w lobby.
+        Lift.Twin twin; Transform stand; Camera real; readonly System.Collections.Generic.List<Renderer> veiled = new System.Collections.Generic.List<Renderer>(), all = new System.Collections.Generic.List<Renderer>();
+        Transform Body { get { return stand ? stand : pl.transform; } } float LiftY { get { return twin != null ? twin.Y : lift.Y; } } int LiftMoving { get { return twin != null ? twin.Moving : lift.Moving; } }
+        void Part()
+        {
+            transform.SetParent(g.transform, false); stand = pl.stand = new GameObject("Miejsce aktora").transform; stand.SetParent(transform, false); if (lift) twin = new Lift.Twin(lift);
+            real = pl.cam; var c = new GameObject("Kamera filmu") { tag = "MainCamera" }.AddComponent<Camera>(); c.CopyFrom(real); c.layerCullDistances = real.layerCullDistances; c.transform.SetParent(transform, true); var d = c.GetUniversalAdditionalCameraData(); d.renderPostProcessing = true; d.requiresDepthTexture = true; real.enabled = false; pl.cam = c; Gfx.Watch(c);
+            RenderPipelineManager.beginCameraRendering += Veil; RenderPipelineManager.endCameraRendering += Unveil;
+        }
+        /// Rece przed oczami i wlasne cialo gracza nie wchodza w kadr. Chowa je tylko na czas rysowania filmu, bo kod gracza tez wlacza i wylacza swoje czesci
+        void Veil(ScriptableRenderContext x, Camera c) { if (!pl || c != pl.cam || c == real) return; pl.GetComponentsInChildren(true, all); foreach (var r in all) if (!r.forceRenderingOff) { r.forceRenderingOff = true; veiled.Add(r); } }
+        void Unveil(ScriptableRenderContext x, Camera c) { if (veiled.Count == 0) return; foreach (var r in veiled) if (r) r.forceRenderingOff = false; veiled.Clear(); }
+        /// Oddaje graczowi jego kamere i cialo, a wszystkim prawdziwa winde
+        void Rejoin()
+        {
+            if (!stand) return; RenderPipelineManager.beginCameraRendering -= Veil; RenderPipelineManager.endCameraRendering -= Unveil; if (twin != null) twin.Free(); twin = null; if (pl) { if (pl.cam && pl.cam != real) Destroy(pl.cam.gameObject); pl.stand = null; if (real) { real.enabled = true; pl.cam = real; Gfx.Watch(real); } } Destroy(stand.gameObject); stand = null;
+        }
+        void OnDisable() { Rejoin(); }
+        void Move(Vector3 p, float yaw) { if (stand) { stand.SetParent(transform, true); stand.SetPositionAndRotation(p, Quaternion.Euler(0, yaw, 0)); } else pl.Teleport(p, yaw); }
+        void Lower() { if (twin != null) twin.Put(true); else lift.Put(true); }
+        void Raise() { if (twin != null) { stand.SetParent(twin.deck, true); twin.Send(false); } else lift.Send(false); }
         IEnumerator Start()
         {
             // jedna klatka czerni, zanim wczytaja sie modele
@@ -40,24 +65,26 @@ namespace CaveTest
         /// Zmiana miejsca akcji na poczatku ujecia
         void Cut()
         {
-            if (shot == Shot.Office) { pl.Teleport(lift.room.transform.TransformPoint(BossPlan.Mark) + Vector3.up * .03f, 0); lift.Put(true); Seat(lift.room.transform, BossPlan.Mark, 0); set.gameObject.SetActive(false); }
-            else if (shot == Shot.Leave) { pl.Teleport(new Vector3(0, BossRoom.Floor + .05f, 0), 0); Seat(pl.transform, Vector3.zero, 0); lift.Send(false); Shaft(); }
+            if (shot == Shot.Office) { Move(lift.room.transform.TransformPoint(BossPlan.Mark) + Vector3.up * .03f, 0); Lower(); Seat(lift.room.transform, BossPlan.Mark, 0); set.gameObject.SetActive(false); }
+            else if (shot == Shot.Leave) { Move(new Vector3(0, BossRoom.Floor + .05f, 0), 0); Seat(Body, Vector3.zero, 0); Raise(); Shaft(); }
             // na platformie odwraca sie w strone, w ktora bedzie patrzyl gracz
-            else if (shot == Shot.Ride) { pl.Face(Vector3.left); pl.transform.rotation = Quaternion.Euler(0, -90, 0); front.intensity = 2; }
+            else if (shot == Shot.Ride) { if (!stand) pl.Face(Vector3.left); Body.rotation = Quaternion.Euler(0, -90, 0); front.intensity = 2; }
         }
         /// Jazda winda: lampka z przodu, zeby Janusza bylo widac, i bez poswiaty lamp na osi szybu, bo kamera przejezdza prosto przez nie
         void Shaft()
         {
-            front = new GameObject("Swiatlo filmowe").AddComponent<Light>(); front.transform.SetParent(pl.transform, false); front.transform.localPosition = new Vector3(-1.1f, 2.5f, 2.6f); front.type = LightType.Point; front.color = new Color(1, .90f, .76f); front.intensity = 5; front.range = 6; front.shadows = LightShadows.None;
+            front = new GameObject("Swiatlo filmowe").AddComponent<Light>(); front.transform.SetParent(Body, false); front.transform.localPosition = new Vector3(-1.1f, 2.5f, 2.6f); front.type = LightType.Point; front.color = new Color(1, .90f, .76f); front.intensity = 5; front.range = 6; front.shadows = LightShadows.None;
             foreach (var a in lobby.look.lamps) if (a.p.x * a.p.x + a.p.z * a.p.z < 1 && a.p.y < 0 && a.p.y > BossRoom.Floor + 6) { haze.Add(a); was.Add(a.glow); a.glow = 0; }
         }
         void LateUpdate()
         {
-            if (ended || !Ready) return; float dt = Mathf.Min(Time.deltaTime, .05f); clock += dt; t += dt;
+            // siec: pociag odjechal z ekipa albo cos stalo sie z cialem, wiec film sie konczy
+            if (!ended && stand && (g.busy || g.world || !g.Alive)) { Finish(true); return; }
+            if (ended || !Ready) return; float dt = Mathf.Min(Time.deltaTime, .05f); clock += dt; t += dt; if (twin != null) twin.Tick(dt);
             held = Inp.Jump ? held + dt : 0; if (held > Hold) Skip(); if (leaveAt >= 0) { leaveAt += dt; dark = Mathf.Max(dark, leaveAt / .35f); if (leaveAt > .45f) { Finish(true); return; } }
             else Fade(dt);
             float end = IntroPlan.Length(shot); if (IntroPlan.Paper(shot) && t > 1.2f && t < end - .35f && Inp.Use) t = end - .35f; Sounds();
-            if (shot == Shot.Eyes) { if (lift.Moving == 0) { if (topAt < 0) topAt = 0; topAt += dt; if (topAt > .25f && t > IntroPlan.IntoEyes) { Finish(false); return; } } if (t > end) { Finish(true); return; } } else if (t >= end) Next();
+            if (shot == Shot.Eyes) { if (LiftMoving == 0) { if (topAt < 0) topAt = 0; topAt += dt; if (topAt > .25f && t > IntroPlan.IntoEyes) { /* cialo z sieci stoi w lobby, nie na windzie: krotka czern zamiast plynnego przejscia */ if (stand) Skip(); else { Finish(false); return; } } } if (t > end) { Finish(true); return; } } else if (t >= end) Next();
             Shoot(); if (fresh) { fresh = false; lobby.look.Tick(pl.cam.transform.position, true); }
         }
         /// Czern miedzy miejscami akcji: na starcie, przed pokojem pracodawcy i przed winda
@@ -77,7 +104,7 @@ namespace CaveTest
         // ---------- kadr ----------
         void Shoot()
         {
-            var cam = pl.cam; bool home = IntroPlan.AtHome(shot); float up = lift.Y - BossRoom.Floor; var v = IntroPlan.Camera(shot, t, up); Vector3 zero = home ? set.transform.position : IntroPlan.InOffice(shot) || shot == Shot.Leave ? lift.room.transform.position : new Vector3(0, lift.Y, 0);
+            var cam = pl.cam; bool home = IntroPlan.AtHome(shot); float up = LiftY - BossRoom.Floor; var v = IntroPlan.Camera(shot, t, up); Vector3 zero = home ? set.transform.position : IntroPlan.InOffice(shot) || shot == Shot.Leave ? lift.room.transform.position : new Vector3(0, LiftY, 0);
             if (shot == Shot.Eyes) Enter(cam); else { cam.fieldOfView = v.fov; cam.transform.position = zero + v.p; cam.transform.rotation = Quaternion.LookRotation(v.at - v.p); }
             if (home)
             {
@@ -88,9 +115,9 @@ namespace CaveTest
         /// Kamera wchodzi zza plecow do glowy gracza i juz tam zostaje
         void Enter(Camera cam)
         {
-            float k = IntroPlan.Ease(t / IntroPlan.IntoEyes); var eye = pl.transform.position + Vector3.up * 1.62f; var from = pl.transform.position + IntroPlan.Behind; cam.fieldOfView = Mathf.Lerp(50, fov, k); if (k >= 1) { cam.transform.localPosition = new Vector3(0, 1.62f, 0); cam.transform.localRotation = Quaternion.identity; } else { cam.transform.position = Vector3.Lerp(from, eye, k); cam.transform.rotation = Quaternion.Slerp(Quaternion.LookRotation(new Vector3(-1.75f, -.35f, .55f)), pl.transform.rotation, k); }
+            float k = IntroPlan.Ease(t / IntroPlan.IntoEyes); var eye = Body.position + Vector3.up * 1.62f; var from = Body.position + IntroPlan.Behind; cam.fieldOfView = Mathf.Lerp(50, fov, k); if (k >= 1 && stand) cam.transform.SetPositionAndRotation(eye, stand.rotation); else if (k >= 1) { cam.transform.localPosition = new Vector3(0, 1.62f, 0); cam.transform.localRotation = Quaternion.identity; } else { cam.transform.position = Vector3.Lerp(from, eye, k); cam.transform.rotation = Quaternion.Slerp(Quaternion.LookRotation(new Vector3(-1.75f, -.35f, .55f)), Body.rotation, k); }
             // zanim kamera dotknie wlosow, znika aktor, a zostaje cialo gracza bez glowy
-            front.intensity = 2 * (1 - k); if (actor.gameObject.activeSelf && (cam.transform.position - eye).magnitude < .75f) { actor.gameObject.SetActive(false); pl.lamp.enabled = lamp; pl.spill.enabled = spill; }
+            front.intensity = 2 * (1 - k); if (actor.gameObject.activeSelf && (cam.transform.position - eye).magnitude < .75f) { actor.gameObject.SetActive(false); if (!stand) { pl.lamp.enabled = lamp; pl.spill.enabled = spill; } }
         }
 
         // ---------- pozy ----------
@@ -113,8 +140,8 @@ namespace CaveTest
         /// cut = film przerwany: gracz staje na zwyklym miejscu startu. Inaczej stoi na windzie i gra plynnie przejmuje jego oczy
         void Finish(bool cut)
         {
-            if (ended) return; ended = true; if (front) Destroy(front.gameObject); for (int i = 0; i < haze.Count; i++) haze[i].glow = was[i]; var c = pl.cam.transform; if (actor) actor.gameObject.SetActive(false); if (set) set.gameObject.SetActive(false); if (lift && (cut || lift.Moving != 0)) { cut = true; lift.Put(false); } pl.cam.fieldOfView = fov; pl.lamp.enabled = lamp; pl.spill.enabled = spill;
-            if (cut) { pl.Teleport(Lobby.Spawn, -90); g.fade = 1; } c.localPosition = new Vector3(0, 1.62f, 0); c.localRotation = Quaternion.identity; lobby.look.Apply(lobby.spec); pl.cam.backgroundColor = lobby.spec.fog; lobby.look.Tick(c.position, true); var f = done; done = null; Destroy(gameObject); if (f != null) f();
+            if (ended) return; ended = true; bool shared = stand; Rejoin(); if (front) Destroy(front.gameObject); for (int i = 0; i < haze.Count; i++) haze[i].glow = was[i]; var c = pl.cam.transform; if (actor) actor.gameObject.SetActive(false); if (set) set.gameObject.SetActive(false); if (!shared && lift && (cut || lift.Moving != 0)) { cut = true; lift.Put(false); } pl.cam.fieldOfView = fov; pl.lamp.enabled = lamp; pl.spill.enabled = spill;
+            if (shared) { if (!g.world && !g.busy) g.fade = 1; } else { if (cut) { pl.Teleport(Lobby.Spawn, -90); g.fade = 1; } c.localPosition = new Vector3(0, 1.62f, 0); c.localRotation = Quaternion.identity; } if (!g.world) { lobby.look.Apply(lobby.spec); pl.cam.backgroundColor = lobby.spec.fog; lobby.look.Tick(c.position, true); } var f = done; done = null; Destroy(gameObject); if (f != null) f();
         }
 
         // ---------- ekran ----------

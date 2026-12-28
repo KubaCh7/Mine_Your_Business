@@ -320,14 +320,19 @@ namespace MineYourBusiness.Player
 
         private void OnGUI()
         {
-            barScreen?.Draw();
-            if (!IsSpawned || !IsOwner || Event.current.type != EventType.Repaint || !health.IsAlive) return;
+            if (!Core.Hud.Hidden) barScreen?.Draw();
+            if (!IsSpawned || !IsOwner || Core.Hud.Hidden || Event.current.type != EventType.Repaint || !health.IsAlive) return;
             if (prompt == null && windStart < 0f) return;
             plate ??= new PromptPlate();
             float top = Screen.height * .63f;
             if (windStart >= 0f) plate.Meter(Wind, top);
-            else plate.Draw(key, prompt, top);
+            else plate.Draw(Chosen(key), prompt.Replace("Q: ", Chosen("Q") + ": "), top);
         }
+
+        // The name of the key the player chose for E or Q in the settings.
+        private static string Chosen(string button) =>
+            button == "E" ? CaveTest.Binds.Name(UnityEngine.InputSystem.Key.E) :
+            button == "Q" ? CaveTest.Binds.Name(UnityEngine.InputSystem.Key.Q) : button;
 
         public override void OnNetworkDespawn()
         {

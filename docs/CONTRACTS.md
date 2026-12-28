@@ -349,13 +349,13 @@ Nowe pola w `GameServices`: `LocalBody` (ze zdarzeniem `LocalBodyChanged`, któr
 
 Kolejność: host akceptuje gracza i stawia go w `GetLobbySpawn(slot)`. Gdy obiekt gracza pojawi się u właściciela, `PlayerMovement` ustawia `LocalBody`, a `NetWorld` od razu buduje lobby wokół niego. Po wyjściu albo utracie połączenia `LocalBody` wraca do `null` i lobby znika.
 
-Wygląd menu i ekranów: nowe menu i panele rysuje się wspólnym zestawem terminala z `Assets/_Game/Core/Terminal` (styl komputera windy). Opis i przykład są w `docs/UI_STYLE.md`.
+Panele w grze i ekrany terminali rysuje się wspólnym zestawem terminala z `Assets/_Game/Core/Terminal` (styl komputera windy). Opis i przykład są w `docs/UI_STYLE.md`.
 
 ## Etap 2 integracji: pociąg, dzień i winda w sieci
 
 Lobby i jaskinia powstają w tych samych współrzędnych i na jednym komputerze istnieje tylko jedno z nich. Dlatego cała ekipa jeździ razem, także martwi (oglądają żywych), a host trzyma jeden wspólny rozkład jazdy.
 
-`DayManager` (Core, prefab `Core/Prefabs/DayManager.prefab`) nie stoi w scenie. Host tworzy go zaraz po starcie z prefabu wpisanego w `ConnectionManager`. Wpisuje się do `GameServices.Day`, `GameServices.Train` i `GameServices.Lift`. Liczby dnia są w `Core/Data/DaySettings.asset`: zmiana 600 s, 3 dni na normę, 15 s czekania na pociąg, 10 s na wsiadanie, 30 s czekania na wolniejsze komputery, ostrzeżenia 60 s i 10 s przed odjazdem, lista otwartych jaskiń. Do testów host może dostać krótszą zmianę z linii poleceń: `-shift 60`.
+`DayManager` (Core, prefab `Core/Prefabs/DayManager.prefab`) nie stoi w scenie. Host tworzy go zaraz po starcie z prefabu wpisanego w `ConnectionManager`. Wpisuje się do `GameServices.Day`, `GameServices.Train` i `GameServices.Lift`. Liczby dnia są w `Core/Data/DaySettings.asset`: zmiana 600 s, 3 dni na normę, 15 s czekania na pociąg, 10 s na wsiadanie, 30 s czekania na wolniejsze komputery, 6 s przerwy między przejazdami pociągu towarowego, ostrzeżenia 60 s i 10 s przed odjazdem, lista otwartych jaskiń. Do testów host może dostać krótszą zmianę z linii poleceń: `-shift 60`.
 
 ### Przebieg dnia w kodzie
 
@@ -389,6 +389,9 @@ public interface ITrain
     bool CanOrder(int caveType);
     void Order(int caveType);         // z dowolnego komputera, decyduje host
     void WorldReady(int checksum);    // ten komputer zbudował miejsce, do którego jedzie pociąg
+    double FreightStart { get; }  // czas serwera, w którym ruszył ostatni pociąg towarowy w lobby
+    int FreightWay { get; }       // 1 = jedzie tak jak zwykły pociąg, -1 = w drugą stronę, 0 = jeszcze nie jechał
+    void CallFreight(int way);    // z dowolnego komputera, gdy ktoś stoi na torach; decyduje host
 }
 
 // Platforma windy widziana przez każdy komputer. Poziomy w metrach od placu: 0 = plac, ujemne = niżej.
@@ -535,11 +538,30 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 
 - **`Player/Scripts/PlayerMiner.cs`** siedzi na prefabie gracza. Dodaje go Mine Your Business > Build Main scene.
 - **Klockowa postać „Miner" w `Player.prefab` zostaje, ale jest niewidoczna.** `Pickaxe`, `MinerStride` i kufel dalej ustawiają jej ręce. Górnik z garderoby kładzie dłonie tam, gdzie ona ma rękawice, a kilof przesuwa się do jego dłoni. Nie zmieniaj nazw `Shoulder_R`, `Glove`, `Head`, `Pickaxe`, `Leg`, `Boot`, `Sleeve`, `Helmet`, `Brim`.
-- **Wygląd po sieci.** Właściciel wysyła tekst `MinerLook.Saved` (`NetworkVariable`, pisze właściciel). Zmiana w garderobie idzie do wszystkich od razu. Kto nic nie wybrał, dostaje jeden z 4 gotowych strojów według numeru gracza.
+- **Wygląd po sieci.** Właściciel wysyła tekst `MinerLook.Saved` (`NetworkVariable`, pisze właściciel). Zmiana w garderobie idzie do wszystkich od razu. Kto nic nie wybrał, jest Januszem (`MinerLook.Default`, czyli `Presets[0]`).
 - **Własne ręce** (`MinerArms.cs`) to rękawy i dłonie tego samego górnika, ustawiane na punktach `Hand_*` i `Sleeve_*` z `FirstPersonRig.prefab`. Ruch rąk dalej liczy `FirstPersonRig.cs`. Patrząc w dół widać własny tułów i nogi, tak jak w scenie solo.
 - **Dwa okna na jednym komputerze** mają wspólny zapis wyglądu. Do testów: `-look 0` do `-look 3`.
 - **Testy.** `-netsmoke host|client -model` ustawia obu graczy do zdjęć: zamach, chód, schody, ruda, piwo, upadek, śmierć, winda, pociąg, jaskinia (`NetSmokeModel.cs`). `-model -ores -film <folder>` nagrywa jeden dzień pracy (`NetSmokeModelFilm.cs`).
 - **Zmiany w plikach Gabulozy:** `Miner.cs` (`MinerLook.Changed`, `Default`, `Try`, parametr `cave` w `Create`, `MinerBody.Heads`), `MinerPose.cs` (tablica `arm`), `CrewLamps.cs` (lampa zaczyna się przed kaskiem). Scena solo wygląda jak przedtem.
+- **Chodzenie.** `PlayerMiner` używa `MinerWalk` Gabulozy zamiast klipów Walk i Run, u właściciela i u innych, także na jadącym pociągu i windzie.
+- **Lustra.** Własne ciało nie ma głowy, żeby nie zasłaniała oczu. Dlatego lustro rysuje drugiego górnika (`MinerReflection.cs`), którego nie widzi żadna inna kamera.
+
+## Upadki i ragdoll w sieci
+
+- Upadek liczy host (`Player/Scripts/PlayerFall.cs`). Liczby są w `PlayerSettings`: od ilu metrów jest ragdoll (`ragdollFall`), od ilu obrażenia (`harmlessFall`, `fallDamagePerMetre`) i jak długo leży ciało (`corpseSeconds`).
+- Host ogłasza rzut wszystkim. Każdy komputer sam liczy, jak leci ciało (`MinerTumble.cs`), więc ręce i nogi mogą się trochę różnić. Miejsce wstania jest jedno i to samo u wszystkich.
+- Śmierć od potwora ma dalej swoje zakończenie z `MonsterAI`. Ragdoll jest po upadku i po innych śmierciach.
+
+## Menu główne i intro w scenie Main
+
+- **`NetMenu`** (World) siedzi na obiekcie `Menu` w scenie `Main` i ma podpięte `ConnectionManager` oraz kamerę menu. Wstawia go Mine Your Business > Build Main scene. To jest to samo `MainMenu` co w scenie solo, część sieciowa jest w `MainMenuNet.cs`.
+- **Przed połączeniem** nie ma gracza ani lobby, więc menu ma własną scenę (`MenuStage`): kamerę, światło, efekty obrazu i grafikę. Znika tuż przed budową lobby (`NetWorld.Opening`) i wraca po wyjściu.
+- **PLAY i HOST GAME** wołają `HostAsync`, potem jest intro, potem gra. **JOIN GAME** woła `JoinAsync` i nie ma intra. Bezpośrednie `HostAsync()` z testu też pomija intro.
+- **Intro jest tylko u tego, kto je ogląda.** Ma swoją kopię platformy windy (`Lift.Twin`), swoją kamerę i swoje miejsce aktora. Prawdziwa winda i ciało gracza stoją w tym czasie w lobby i film ich nie rusza. Gdy ekipa odjedzie pociągiem, film się kończy.
+- **Pauza jest jedna.** `Hud.EscMenu` mówi, że Esc należy do menu, a `ILocalBody.EscTaken`, że Esc zamyka teraz kartę zdrowia. `Hud.Hidden` chowa małe napisy innych systemów pod menu i filmem.
+- **Ustawienia** (`Options`, `Binds`) działają na gracza sieciowego: czułość, odwrócenie myszy, pole widzenia, wstrząsy kamery i klawisze. Nowy klawisz w kodzie gracza czytaj przez `CaveTest.Binds.Of(Key.X)`.
+- `ConnectMenu`, `ConnectPage` i `PausePage` zostają w repo, ale scena `Main` ich nie używa.
+- **Test.** `-netsmoke host|client -menu` to menu, ustawienia, intro z dołączeniem w trakcie, pauza, wyjście i błędy połączenia.
 
 ## Ręka, rzut i sloty
 

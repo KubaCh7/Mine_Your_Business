@@ -239,7 +239,12 @@ namespace CaveTest
         /// Miejsce do stania: ziemia pod biodrami, a gdy tam ciasno, najblizsze wolne miejsce obok
         Vector3 Spot()
         {
-            var h = rag.Hips.position + player.Facing * new Vector3(0, 0, -Back); Vector3 p; if (Fits(h, out p)) return p; for (int r = 1; r <= 4; r++) for (int i = 0; i < 8; i++) if (Fits(h + Quaternion.Euler(0, i * 45, 0) * Vector3.forward * (r * .35f), out p)) return p; return start;
+            return Spot(rag.Hips.position + player.Facing * new Vector3(0, 0, -Back), start);
+        }
+        /// To samo dla gracza sieciowego. h = nad tym punktem szukamy ziemi, start = gdy nigdzie nie ma miejsca
+        public static Vector3 Spot(Vector3 h, Vector3 start)
+        {
+            Vector3 p; if (Fits(h, out p)) return p; for (int r = 1; r <= 4; r++) for (int i = 0; i < 8; i++) if (Fits(h + Quaternion.Euler(0, i * 45, 0) * Vector3.forward * (r * .35f), out p)) return p; return start;
         }
         static bool Fits(Vector3 h, out Vector3 p)
         {

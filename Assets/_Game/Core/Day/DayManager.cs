@@ -45,6 +45,12 @@ namespace MineYourBusiness.Core
             public int Cave, Seed;
         }
 
+        private struct Freight : INetworkSerializeByMemcpy
+        {
+            public double Start;
+            public int Way;
+        }
+
         private struct Shaft : INetworkSerializeByMemcpy
         {
             public float From, Goal;
@@ -53,6 +59,7 @@ namespace MineYourBusiness.Core
 
         private readonly NetworkVariable<Day> day = new(new Day { Phase = DayPhase.Lobby, Number = 1, InQuota = 1 });
         private readonly NetworkVariable<Rail> rail = new();
+        private readonly NetworkVariable<Freight> freight = new();
         private readonly NetworkVariable<Shaft> shaft = new();
 
         // Host only: what each machine reported after building the place the train is heading for.
@@ -101,6 +108,8 @@ namespace MineYourBusiness.Core
         public int Seed => rail.Value.Seed;
         public float WaitSeconds => settings.trainWaitSeconds;
         public float BoardSeconds => settings.boardingSeconds;
+        public double FreightStart => freight.Value.Start;
+        public int FreightWay => freight.Value.Way;
         public bool CanOrder(int caveType) => Array.IndexOf(settings.openCaves, caveType) >= 0;
 
         // ---------- ILift ----------
@@ -246,6 +255,28 @@ namespace MineYourBusiness.Core
             r.ToCave = true;
             rail.Value = r;
             Go(standing ? TrainStage.Boarding : TrainStage.Coming);
+        }
+
+        public void CallFreight(int way)
+        {
+            if (!IsSpawned) return;
+            if (IsServer) ServerFreight(way);
+            else FreightRpc(way);
+        }
+
+        [Rpc(SendTo.Server)]
+        private void FreightRpc(int way) => ServerFreight(way);
+
+        // The rail has to be free: no passenger train at the platform, and the last freight train is through.
+        private void ServerFreight(int way)
+        {
+            var stage = rail.Value.Stage;
+            if (stage != TrainStage.Away && stage != TrainStage.Coming) return;
+            var f = freight.Value;
+            if (f.Way != 0 && Now < f.Start + settings.freightGapSeconds) return;
+            // An ordered train is right behind, so the freight train goes ahead of it and never against it.
+            if (stage == TrainStage.Coming) way = 1;
+            freight.Value = new Freight { Start = Now + Lead, Way = way < 0 ? -1 : 1 };
         }
 
         public void WorldReady(int checksum)

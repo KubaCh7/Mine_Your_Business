@@ -18,6 +18,10 @@ namespace CaveTest
 
         Game game;
 
+        /// Just before the lobby is built around a new body, and right after. The menu clears its stage and lets the player in.
+        public static event System.Action Opening;
+        public static event System.Action<Game> Opened;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset() { Body = null; }
 
@@ -35,6 +39,7 @@ namespace CaveTest
 
         public float TrainSeconds(TrainStage stage) { return game && game.train ? game.train.Seconds(stage) : 0; }
 
+        public float WaterLevel { get { return game ? game.WaterY : -999; } }
         public float LiftLevel { get { return game && game.lobby && game.lobby.lift ? game.lobby.lift.Y : 0; } }
 
         static readonly float[] Stops = { 0, BossRoom.Floor };
@@ -106,11 +111,13 @@ namespace CaveTest
             var body = GameServices.LocalBody;
             if (body == null || !body.Root) return;
             Inp.down = Inp.test = false;
+            Opening?.Invoke();
             var root = new GameObject("Szyb 09 (network)");
             Body = body;
             try { game = root.AddComponent<Game>(); }
             finally { Body = null; }
             Physics.SyncTransforms();
+            Opened?.Invoke(game);
         }
 
         void Stop()

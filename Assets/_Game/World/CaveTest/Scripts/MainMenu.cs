@@ -10,9 +10,9 @@ namespace CaveTest
     /// Play wola Game.Intro, a gdy intra nie ma, od razu oddaje sterowanie graczowi.
     /// Menu w trakcie gry nie zatrzymuje swiata, bo w co-opie tez nie bedzie moglo.
     [DefaultExecutionOrder(-200)]
-    public class MainMenu : MonoBehaviour
+    public partial class MainMenu : MonoBehaviour
     {
-        public enum Page { None, Title, Pause, Settings }
+        public enum Page { None, Title, Pause, Settings, Join }
         public enum Cmd { Up, Down, Left, Right, Enter, Back, Next, Previous }
 
         const float FadeOut = .6f, FadeIn = 1.4f;
@@ -26,26 +26,29 @@ namespace CaveTest
         Vector2 mouse; int dragged = -1; float again;
 
         /// Jeden wiersz menu. bar = suwak 0-1, step = zmiana strzalkami, act = Enter albo klikniecie
-        class Row { public string name, help; public float lit, deny = -9; public bool soon; public Func<string> value; public Func<float> bar; public Action<float> drag; public Action<int> step; public Action act; public Func<bool> off; public Rect at; public bool Dead { get { return off != null && off(); } } }
+        class Row { public string name, help; /* napis zamiast nazwy i pasek postepu 0-1 na tabliczce */ public Func<string> text; public Func<float> full; public float lit, deny = -9; public bool soon; public Func<string> value; public Func<float> bar; public Action<float> drag; public Action<int> step; public Action act; public Func<bool> off; public Rect at; public bool Dead { get { return off != null && off(); } } }
 
         public static MainMenu Create(Game g)
         {
-            var m = g.gameObject.AddComponent<MainMenu>(); m.game = g; Inp.shut = false; Options.Begin(g);
-            m.voice = new GameObject("Dzwiek menu").AddComponent<AudioSource>(); m.voice.transform.SetParent(g.transform, false); m.voice.playOnAwake = false; m.tick = Synth.Knock("Menu ruch", 900, .008f, .4f); m.press = Synth.Knock("Menu wybor", 320, .03f, .3f); return m;
+            var m = g.gameObject.AddComponent<MainMenu>(); m.game = g; Options.Begin(g.post, g.player.cam); m.Setup(g.transform); return m;
         }
-        void OnDestroy() { Inp.shut = false; Options.End(); if (shade) Destroy(shade); if (plate) Destroy(plate); if (link) Destroy(link); if (hat) Destroy(hat); if (scene) Destroy(scene.gameObject); Destroy(tick); Destroy(press); }
+        void Setup(Transform t)
+        {
+            var m = this; Inp.shut = false; m.voice = new GameObject("Dzwiek menu").AddComponent<AudioSource>(); m.voice.transform.SetParent(t, false); m.voice.playOnAwake = false; m.tick = Synth.Knock("Menu ruch", 900, .008f, .4f); m.press = Synth.Knock("Menu wybor", 320, .03f, .3f);
+        }
+        void OnDestroy() { Typing(false); Inp.shut = false; Options.End(); if (shade) Destroy(shade); if (plate) Destroy(plate); if (link) Destroy(link); if (hat) Destroy(hat); if (scene) Destroy(scene.gameObject); Destroy(tick); Destroy(press); }
 
         // ---------- otwieranie i zamykanie ----------
         /// Ekran startowy. Gracz czeka w lobby, a jego kamera oglada scenke z pociagiem
         public void Title()
         {
-            title = true; game.cut = true; leave = -1; shown = Time.unscaledTime; game.player.locked = true; game.player.lamp.enabled = game.player.spill.enabled = false; Show(Page.Title); if (!scene) scene = MenuScene.Create(game); scene.View(game.player.cam);
+            if (net) { NetTitle(); return; } title = true; game.cut = true; leave = -1; shown = Time.unscaledTime; game.player.locked = true; game.player.lamp.enabled = game.player.spill.enabled = false; Show(Page.Title); if (!scene) scene = MenuScene.Create(game.lobby.look); scene.View(game.player.cam);
         }
-        void Show(Page p) { page = p; pick = 0; catching = Key.None; dragged = -1; Fill(); if (p == Page.None) return; Inp.shut = true; Game.Lock(false); mouse = Point(); }
+        void Show(Page p) { Typing(p == Page.Join); page = p; pick = 0; catching = Key.None; dragged = -1; Fill(); if (p == Page.None) return; Inp.shut = true; Game.Lock(false); mouse = Point(); }
         public void Open(int tab) { if (page != Page.Settings) back = page; this.tab = tab; Show(Page.Settings); }
 
         /// Czy Esc nalezy teraz do menu, a nie do komputera, mapy, bilardu, windy...
-        bool Calm { get { var l = game.lobby; return !game.cut && !game.busy && !game.menu && !game.map && !Inp.down && !Inp.test && !l.screens.dress && l.screens.Full <= 0 && !(l.lift && l.lift.Busy) && !(l.parlor && l.parlor.Busy); } }
+        bool Calm { get { if (net && (!Playing || Reading)) return false; var l = game.lobby; return !game.cut && !game.busy && !game.menu && !game.map && !Inp.down && !Inp.test && !l.screens.dress && l.screens.Full <= 0 && !(l.lift && l.lift.Busy) && !(l.parlor && l.parlor.Busy); } }
         public bool Pause() { if (On || !Calm) return false; Show(Page.Pause); return true; }
         /// Inp.shut znika dopiero w nastepnej klatce, zeby klikniecie "Resume" nie rzucilo rzecza z reki
         public void Resume() { Show(Page.None); Game.Lock(true); }
@@ -54,15 +57,16 @@ namespace CaveTest
         /// Koniec menu: kamera wraca do glowy gracza, dalej prowadzi intro
         void Leave(bool intro)
         {
+            if (net) { NetStart(); return; }
             title = false; leave = -1; if (scene) Destroy(scene.gameObject); scene = null; Options.Apply(); Show(Page.None); Inp.shut = false; var p = game.player; p.cam.transform.localPosition = new Vector3(0, 1.62f, 0); p.cam.transform.localRotation = Quaternion.identity; p.lamp.enabled = p.spill.enabled = true; Game.Lock(true);
             bool once = false; Action done = () => { if (once) return; once = true; game.cut = false; p.locked = false; Game.Lock(true); };
             if (!intro) { done(); return; } if (Game.Intro == null) { game.fade = 1; done(); return; }
             try { Game.Intro(game, done); } catch (Exception e) { Debug.LogException(e); done(); }
         }
-        void ToTitle() { game.Hub(); Title(); }
-        static void Quit()
+        void ToTitle() { if (net) { NetLeave(); return; } game.Hub(); Title(); }
+        void Quit()
         {
-            Options.Save();
+            Options.Save(); if (net) net.Leave();
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
 #else
@@ -73,7 +77,7 @@ namespace CaveTest
         // ---------- zawartosc stron ----------
         void Fill()
         {
-            rows.Clear(); if (page == Page.Title) { Button("PLAY", Play); Soon("HOST GAME", "Open your own shaft. Up to 3 friends can join."); Soon("JOIN GAME", "Go down with a crew that is already digging."); Button("SETTINGS", () => Open(0)); Button("EXIT", Quit); }
+            rows.Clear(); if (net) NetRows(); else if (page == Page.Title) { Button("PLAY", Play); Soon("HOST GAME", "Open your own shaft. Up to 3 friends can join."); Soon("JOIN GAME", "Go down with a crew that is already digging."); Button("SETTINGS", () => Open(0)); Button("EXIT", Quit); }
             if (page == Page.Pause) { Button("RESUME", Resume); Button("SETTINGS", () => Open(0)); Button("MAIN MENU", ToTitle); Button("EXIT", Quit); }
             if (page != Page.Settings) return;
             if (tab == 0)
@@ -103,7 +107,7 @@ namespace CaveTest
             {
                 Slider("MOUSE SENSITIVITY", "How fast you look around.", .2f, 3, .1f, () => Options.Sense, v => Options.Sense = v, v => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
                 Toggle("INVERT MOUSE Y", "Mouse up looks down.", () => Options.Invert, v => Options.Invert = v);
-                foreach (var b in Binds.List) { var k = b.Key; rows.Add(new Row { name = b.Value, help = "Enter or click, then press the new key. If the key is taken, the two swap.", value = () => catching == k ? "PRESS A KEY..." : Binds.Name(k), act = () => catching = k }); }
+                foreach (var b in net ? Binds.Net : Binds.List) { var k = b.Key; rows.Add(new Row { name = b.Value, help = "Enter or click, then press the new key. If the key is taken, the two swap.", value = () => catching == k ? "PRESS A KEY..." : Binds.Name(k), act = () => catching = k }); }
             }
             rows.Add(new Row { name = "RESET THIS PAGE", help = tab == 1 ? "Back to the original settings on this page. Quality stays as you chose it." : "Back to the original settings on this page.", act = () => { Options.Reset(tab); want = null; int at = pick; Show(page); pick = at; } });
             rows.Add(new Row { name = "BACK", help = "", act = Back });
@@ -137,7 +141,7 @@ namespace CaveTest
         // ---------- sterowanie menu ----------
         void Back()
         {
-            if (page == Page.Settings) { Options.Save(); want = null; Show(back); Find("SETTINGS"); } else if (page == Page.Pause) Resume();
+            if (page == Page.Settings) { Options.Save(); want = null; Show(back); Find("SETTINGS"); } else if (page == Page.Pause) Resume(); else if (page == Page.Join) Hang();
         }
         /// Jedno polecenie z klawiatury (albo z testu)
         public void Do(Cmd c)
@@ -156,13 +160,13 @@ namespace CaveTest
 
         void Update()
         {
-            Options.Hear(); for (int i = 0; i < rows.Count; i++) rows[i].lit = Mathf.MoveTowards(rows[i].lit, i == pick ? 1 : 0, Time.unscaledDeltaTime * 7); if (!On) { if (Inp.shut) Inp.shut = false; var k = Keyboard.current; if (k != null && k.escapeKey.wasPressedThisFrame) Pause(); return; }
+            Options.Hear(); if (net && !title && !Playing) { if (On) Show(Page.None); Inp.shut = false; return; } for (int i = 0; i < rows.Count; i++) rows[i].lit = Mathf.MoveTowards(rows[i].lit, i == pick ? 1 : 0, Time.unscaledDeltaTime * 7); if (!On) { if (Inp.shut) Inp.shut = false; var k = Keyboard.current; if (k != null && k.escapeKey.wasPressedThisFrame) Pause(); return; }
             // testy z menu Szyb 09 zaczynaja od razu w lobby
-            if (title && (Inp.test || Time.unscaledTime - shown < 5 && FindAnyObjectByType<AutoTest>())) { Leave(false); return; }
+            if (title && !net && (Inp.test || Time.unscaledTime - shown < 5 && FindAnyObjectByType<AutoTest>())) { Leave(false); return; }
             if (leave >= 0) { if (Time.unscaledTime - leave > FadeOut) Leave(true); return; }
-            if (game.busy) return; if (catching != Key.None) Catch(); else { Keys(); if (On) Mouse_(); }
+            if (game && game.busy) return; if (page == Page.Join) Edit(); if (catching != Key.None) Catch(); else { Keys(); if (On) Mouse_(); }
         }
-        void LateUpdate() { if (title && scene) scene.View(game.player.cam); }
+        void LateUpdate() { if (net) MineYourBusiness.Core.Hud.Hidden = On || Playing && game.cut; if (title && scene) scene.View(net ? net.Stage.cam : game.player.cam); }
         void Catch()
         {
             var k = Keyboard.current; if (k == null) { catching = Key.None; return; } if (k.escapeKey.wasPressedThisFrame) { catching = Key.None; return; }
@@ -188,7 +192,7 @@ namespace CaveTest
         }
 
         // ---------- uklad: wysokosc ekranu to zawsze 900 ----------
-        const float H = 900, ValueW = 380, RowH = 38, PlateW = 430; static float W { get { return Screen.width * H / Screen.height; } }
+        const float H = 900, ValueW = 380, PlateW = 430; float RowH { get { return rows.Count > 15 ? 36 : 38; } } static float W { get { return Screen.width * H / Screen.height; } }
         static Vector2 Point() { var p = Inp.Point; float k = H / Screen.height; return new Vector2(p.x * k, (Screen.height - p.y) * k); }
         static float Wide { get { return Mathf.Min(W - 120, 1000); } } static float Left { get { return (W - Wide) / 2; } }
         static Rect TabAt(int i) { float w = Wide / Tabs.Length; return new Rect(Left + i * w, 140, w - 8, 46); }
@@ -204,7 +208,7 @@ namespace CaveTest
         GUIStyle big, item, small, head, text, right, mid; Texture2D shade, plate, link, hat;
         void OnGUI()
         {
-            GUI.depth = 5; if (!On || Event.current.type != EventType.Repaint) return; float k = Screen.height / H, w = W; GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1)); if (big == null) Styles(); Lay();
+            GUI.depth = 5; if (Event.current.type != EventType.Repaint || !On && !(net && Time.unscaledTime < shoutTo)) return; float k = Screen.height / H, w = W; GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1)); if (big == null) Styles(); if (!On) { Announce(w); return; } Lay();
             if (page == Page.Settings) Settings(w); else Front(w);
             float dark = title ? Mathf.Clamp01(1 - (Time.unscaledTime - shown - .3f) / FadeIn) : 0; if (leave >= 0) dark = Mathf.Max(dark, Mathf.Clamp01((Time.unscaledTime - leave) / (FadeOut * .85f))); if (dark > 0) Box(new Rect(0, 0, w, H), new Color(0, 0, 0, dark));
         }
@@ -212,24 +216,24 @@ namespace CaveTest
         {
             if (!title) Box(new Rect(0, 0, w, H), new Color(0, 0, 0, .35f)); GUI.color = Ink; GUI.DrawTexture(new Rect(0, 0, Mathf.Min(w, 900), H), shade); GUI.color = Color.white;
             // szyld z tytulem
-            Txt(new Rect(68, 84, 900, 84), "MINE YOUR", big, Cream); Txt(new Rect(68, 160, 900, 84), "BUSINESS", big, Amber); Hazard(new Rect(72, 258, PlateW, 12)); Txt(new Rect(72, 280, 600, 34), title ? "SHAFT 09 IS HIRING. NOBODY ASKS WHY." : "PAUSED. THE MINE IS NOT.", text, Dim);
+            Txt(new Rect(68, 84, 900, 84), "MINE YOUR", big, Cream); Txt(new Rect(68, 160, 900, 84), "BUSINESS", big, Amber); Hazard(new Rect(72, 258, PlateW, 12)); Txt(new Rect(72, 280, 600, 34), page == Page.Join ? "WHERE IS YOUR CREW?" : title ? "SHAFT 09 IS HIRING. NOBODY ASKS WHY." : "PAUSED. THE MINE IS NOT.", text, Dim);
             // tabliczki wisza jedna pod druga na dwoch lancuchach
             float from = 322; foreach (var r in rows) { for (int i = 0; i < 2; i++) for (float y = from; y < r.at.y + 6; y += 16) Tex(new Rect((i == 0 ? r.at.x + 44 : r.at.x + PlateW - 56), y, 12, 20), link, new Color(.62f, .55f, .46f)); from = r.at.yMax - 6; }
             foreach (var r in rows) Plate(r);
             var now = rows[pick]; float foot = rows[rows.Count - 1].at.yMax + 22;
-            if (now.soon) { Crew(new Rect(74, foot, 46, 46)); Txt(new Rect(300, foot - 2, 700, 26), now.help, text, Cream); Txt(new Rect(300, foot + 24, 700, 26), "Co-op is not ready yet.", text, Time.unscaledTime - now.deny < 1.2f ? Amber : Dim); }
-            Txt(new Rect(72, H - 50, 800, 30), title ? "W/S choose     Enter select" : "W/S choose     Enter select     Esc back to the game", text, Dim);
+            if (net) Below(now, foot); else if (now.soon) { Crew(new Rect(74, foot, 46, 46), 1); Txt(new Rect(300, foot - 2, 700, 26), now.help, text, Cream); Txt(new Rect(300, foot + 24, 700, 26), "Co-op is not ready yet.", text, Time.unscaledTime - now.deny < 1.2f ? Amber : Dim); }
+            Txt(new Rect(72, H - 50, 800, 30), page == Page.Join ? "0-9 and . type     Ctrl+V paste     Enter join     Esc back" : title ? "W/S choose     Enter select" : "W/S choose     Enter select     Esc back to the game", text, Dim);
         }
         /// Stalowa tabliczka z nitami. Wybrana wysuwa sie w prawo i robi sie zolta, a niedostepna odmawia potrzasnieciem
         void Plate(Row r)
         {
             float k = r.lit * r.lit * (3 - 2 * r.lit), no = Time.unscaledTime - r.deny, shake = no < .35f ? Mathf.Sin(no * 60) * 7 * (1 - no / .35f) : 0; bool main = r == rows[0]; var at = new Rect(r.at.x + 20 * k + shake, r.at.y, r.at.width, r.at.height);
             Tex(new Rect(at.x + 5, at.y + 7, at.width, at.height), plate, new Color(0, 0, 0, .55f)); var steel = r.soon ? new Color(.25f, .25f, .27f) : main ? new Color(.56f, .34f, .13f) : new Color(.38f, .35f, .32f); Tex(at, plate, Color.Lerp(steel, r.soon ? new Color(.62f, .50f, .32f) : Amber, k));
-            var c = Color.Lerp(r.soon ? new Color(Cream.r, Cream.g, Cream.b, .62f) : Cream, Ink, k); var t = new Rect(at.x + 40, at.y, at.width - 60, at.height); if (k > .5f) Flat(t, r.name, main ? head : item, c); else Txt(t, r.name, main ? head : item, c);
+            var c = Color.Lerp(r.soon ? new Color(Cream.r, Cream.g, Cream.b, .62f) : Cream, Ink, k); var t = new Rect(at.x + 40, at.y, at.width - 60, at.height); string say = r.text != null ? r.text() : r.name; float done = r.full != null ? Mathf.Clamp01(r.full()) : 0; if (done > 0) Hazard(new Rect(at.x + 40, at.yMax - 17, (at.width - 80) * done, 7)); if (k > .5f) Flat(t, say, main ? head : item, c); else Txt(t, say, main ? head : item, c);
             if (r.soon) { var b = new Rect(at.xMax - 124, at.center.y - 14, 84, 28); Box(b, k > .5f ? Ink : new Color(0, 0, 0, .45f)); Flat(b, "SOON", small, Amber); } else if (k > .02f) Hazard(new Rect(at.xMax - 40 - 74 * k, at.center.y - 7, 74 * k, 14));
         }
-        /// Cztery kaski: pelna ekipa. Na razie zapalony jest tylko pierwszy
-        void Crew(Rect r) { for (int i = 0; i < 4; i++) { Tex(new Rect(r.x + 2, r.y + 3, r.width, r.height), hat, new Color(0, 0, 0, .6f)); Tex(r, hat, i == 0 ? Amber : new Color(.42f, .40f, .38f, .75f)); r.x += r.width + 8; } }
+        /// Cztery kaski: pelna ekipa. Zapalonych jest tyle, ilu gornikow
+        void Crew(Rect r, int n) { for (int i = 0; i < 4; i++) { Tex(new Rect(r.x + 2, r.y + 3, r.width, r.height), hat, new Color(0, 0, 0, .6f)); Tex(r, hat, i < n ? Amber : new Color(.42f, .40f, .38f, .75f)); r.x += r.width + 8; } }
         void Settings(float w)
         {
             Box(new Rect(0, 0, w, H), new Color(Ink.r, Ink.g, Ink.b, .86f)); float x = Left, wide = Wide; Txt(new Rect(x, 58, wide, 60), "SETTINGS", head, Cream); Hazard(new Rect(x, 122, wide - 8, 6));

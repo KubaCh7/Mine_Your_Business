@@ -56,6 +56,7 @@ namespace MineYourBusiness.Player
         {
             if (!active && !monochrome.active) return;
             if (!monochrome.active) normalFov = view.fieldOfView;
+            if (CaveTest.Options.Live) normalFov = CaveTest.Options.Fov;
             monochrome.active = active;
             view.fieldOfView = active ? normalFov * (1f - zoom) : normalFov;
         }
@@ -75,7 +76,7 @@ namespace MineYourBusiness.Player
             float beer, float shot, float shotRoll)
         {
             float dt = Mathf.Clamp(Time.deltaTime, .0001f, .1f);
-            float strength = settings.cameraMotion;
+            float strength = CaveTest.Options.Live && !CaveTest.Options.Shake ? 0f : settings.cameraMotion;
             float speed = new Vector2(velocity.x, velocity.z).magnitude;
             float blend = 1f - Mathf.Exp(-15f * dt);
             float turnRate = turn.magnitude / dt;

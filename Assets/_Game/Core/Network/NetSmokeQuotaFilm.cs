@@ -34,7 +34,7 @@ namespace MineYourBusiness.Core
             if (!hosting.Result) yield break;
             yield return Until(() => InLobby() && Players == 2 && Bill != null && TheShop, 90f, "film: two players and the quota");
             if (failed) yield break;
-            menu = FindFirstObjectByType<ConnectMenu>();
+            menu = FindFirstObjectByType<CaveTest.NetMenu>();
             if (menu) menu.SampleAddress = SampleAddress;
             var world = GameServices.World;
             world.GetLobbyPlace(LobbyPlaces.QuotaBoard, out var board, out float yaw);
@@ -158,7 +158,7 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             yield return Until(() => InLobby() && Players == 2 && Bill != null && TheShop, 30f, "film: the client stands in the lobby");
             if (failed) yield break;
-            menu = FindFirstObjectByType<ConnectMenu>();
+            menu = FindFirstObjectByType<CaveTest.NetMenu>();
             if (menu) menu.SampleAddress = SampleAddress;
             StartCoroutine(FollowCaptions());
 

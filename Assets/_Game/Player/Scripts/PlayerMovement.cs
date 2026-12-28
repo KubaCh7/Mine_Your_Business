@@ -38,6 +38,9 @@ namespace MineYourBusiness.Player
         private Pickaxe pickaxe;
         private Vector3 planarVelocity;
         private float verticalSpeed, grace, pendingJump;
+        private float legs = 1f;   // weak after getting up, back to 1 in a moment
+        private PlayerMiner figure;
+        private System.Action afterStruck;
 
         // ILocalBody: the world (lobby, its screens) reads and drives the local player through these.
         public Transform Root => transform;
@@ -52,6 +55,7 @@ namespace MineYourBusiness.Player
         // Owner side. Same steps as PlayerHealth.PlaceRpc, plus the view direction.
         public void Teleport(Vector3 position, float yaw)
         {
+            if (figure) figure.Drop();
             var rotation = Quaternion.Euler(0, yaw, 0);
             body.enabled = false;
             ResetMotion(position);
@@ -64,6 +68,38 @@ namespace MineYourBusiness.Player
         }
 
         public void LookAt(float yaw, float pitch) => view.SetLook(yaw, pitch);
+
+        public bool EscTaken => health && (health.Examining || health.Wrapping);
+        public bool Down => health && (health.Tumbling || health.Down || health.Grabbed);
+
+        public void Reflect(System.Action draw)
+        {
+            if (figure) figure.Reflect(draw);
+        }
+
+        public void Struck(Vector3 velocity, System.Action after)
+        {
+            if (!IsSpawned || !IsOwner || !health.IsAlive || Down) return;
+            afterStruck = after;
+            health.KnockoutRpc(velocity);
+        }
+
+        // The eyes have closed after a hit: the world takes over. False when nobody waits for that.
+        internal bool StruckOver()
+        {
+            var after = afterStruck;
+            afterStruck = null;
+            after?.Invoke();
+            return after != null;
+        }
+
+        // Up again after a fall, slowly at first.
+        internal void GetUp(Vector3 position, float yaw, float pitch)
+        {
+            Teleport(position, yaw);
+            view.SetLook(yaw, pitch);
+            legs = .3f;
+        }
 
         // Health that a hit from the world leaves when it is not allowed to kill.
         private const int SpareHealth = 10;
@@ -91,6 +127,7 @@ namespace MineYourBusiness.Player
             interactor = GetComponent<PlayerInteractor>();
             carry = GetComponent<PlayerCarry>();
             rider = GetComponent<PlatformRider>();
+            figure = GetComponent<PlayerMiner>();
             body.enabled = false;
         }
 
@@ -130,7 +167,9 @@ namespace MineYourBusiness.Player
             }
             var delta = measured - lastStepPosition;
             lastStepPosition = measured;
-            if (delta.sqrMagnitude > 1.5f * 1.5f)
+            // A teleport. A long fall covers more than that in one slow frame.
+            float drops = Mathf.Max(1.5f, 2f * settings.terminalSpeed * Time.deltaTime);
+            if (new Vector2(delta.x, delta.z).sqrMagnitude > 1.5f * 1.5f || delta.y > 1.5f || delta.y < -drops)
             {
                 walked = stepSpeed = ungrounded = 0;
                 ServerVelocity = Vector3.zero;
@@ -140,13 +179,15 @@ namespace MineYourBusiness.Player
             }
             delta.y = 0;
             ServerVelocity = Vector3.Lerp(ServerVelocity, delta / Time.deltaTime, 1 - Mathf.Exp(-11 * Time.deltaTime));
-            if (health && health.Down)
+            if (health && (health.Down || health.Tumbling))
             {
                 walked = stepSpeed = ungrounded = 0;
                 peak = point.y;
                 onFloor = true;
                 return;
             }
+            var world = GameServices.World;
+            if (world != null && point.y + .5f < world.WaterLevel) peak = point.y;
             float distance = delta.magnitude;
             stepSpeed = Mathf.Lerp(stepSpeed, distance / Time.deltaTime, 1 - Mathf.Exp(-10 * Time.deltaTime));
             if (!Physics.Raycast(point + Vector3.up * .15f, Vector3.down,
@@ -170,6 +211,7 @@ namespace MineYourBusiness.Player
                 walked = 0;
                 EmitStep(hit.point, surface, settings.landingNoiseRadius * Mathf.Clamp(Mathf.Sqrt(fall), .75f, 1.5f),
                     1f, .77f);
+                health.ServerFall(fall, ServerVelocity);
                 return;
             }
             if (distance < .0001f) return;
@@ -269,6 +311,8 @@ namespace MineYourBusiness.Player
                 grab = actions.FindAction("Grab", true);
                 toss = actions.FindAction("Throw", true);
                 for (int i = 0; i < slots.Length; i++) slots[i] = actions.FindAction("Slot" + (i + 1), true);
+                bindsSeen = -1;
+                Rebind();
                 actions.Enable();
             }
             else
@@ -316,11 +360,32 @@ namespace MineYourBusiness.Player
             standBlend = health.FloorPose;
             pickaxe.Stow();
             interactor.TickOwner(false, default);
-            if (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame) health.StruggleRpc();
+            if (Keyboard.current != null && Keyboard.current[CaveTest.Binds.Of(Key.Space)].wasPressedThisFrame && !InputLocked) health.StruggleRpc();
+        }
+
+        // The keys chosen in the settings of the menu. The asset keeps the default ones.
+        private int bindsSeen;
+        private void Rebind()
+        {
+            var keys = Keyboard.current;
+            if (bindsSeen == CaveTest.Binds.Stamp || keys == null) return;
+            bindsSeen = CaveTest.Binds.Stamp;
+            const string device = "<Keyboard>/";
+            foreach (var action in actions.actions)
+                for (int i = 0; i < action.bindings.Count; i++)
+                {
+                    string path = action.bindings[i].path;
+                    if (path == null || !path.StartsWith(device) ||
+                        !(keys.TryGetChildControl(path.Substring(device.Length)) is UnityEngine.InputSystem.Controls.KeyControl key)) continue;
+                    var chosen = CaveTest.Binds.Of(key.keyCode);
+                    if (chosen != key.keyCode) action.ApplyBindingOverride(i, device + keys[chosen].name);
+                    else if (action.bindings[i].overridePath != null) action.RemoveBindingOverride(i);
+                }
         }
 
         private void Update()
         {
+            if (actions != null) Rebind();
             if (!IsSpawned || !IsOwner || actions == null || !health.IsAlive) return;
             if (health.Down || health.Grabbed)
             {
@@ -334,7 +399,22 @@ namespace MineYourBusiness.Player
                 health.MoveInGrip(view);
                 return;
             }
+            if (figure ? figure.Tumbling : health.Tumbling)
+            {
+                vaultImpact = default;
+                planarVelocity = Velocity = Vector3.zero;
+                grace = pendingJump = verticalSpeed = standBlend = 0;
+                if (low.Value) low.Value = false;
+                drop = 0;
+                body.height = height;
+                body.center = Vector3.up * (height * .5f);
+                health.CloseChart();
+                pickaxe.Stow();
+                interactor.TickOwner(false, default);
+                return;
+            }
             if (!body.enabled) return;
+            legs = Mathf.MoveTowards(legs, 1f, Time.deltaTime * .55f);
             Stamina = Mathf.Min(Stamina, MaxStamina);
             if (health.Down) { CrawlBack(); return; }
             float beer = health.BeerStrength;
@@ -421,7 +501,7 @@ namespace MineYourBusiness.Player
         private void ShowStamina()
         {
             bool show = IsSpawned && IsOwner && !InputLocked &&
-                !(health && (!health.IsAlive || health.Down || health.Grabbed || health.Examining));
+                !(health && (!health.IsAlive || health.Down || health.Grabbed || health.Tumbling || health.Examining));
             if (staminaBox == null)
             {
                 if (!show) return;
@@ -444,7 +524,7 @@ namespace MineYourBusiness.Player
         {
             bool grounded = body.isGrounded && verticalSpeed <= 0f;
             float speed = low.Value ? settings.crouchSpeed : running ? settings.sprintSpeed : settings.walkSpeed;
-            speed *= (1f + speedBonus) * health.Mobility;
+            speed *= (1f + speedBonus) * health.Mobility * legs;
             if (carry.Dragging) speed *= carry.Heavy.DragSpeed;
             else if (carry.Holding) speed *= settings.oreSpeedMultiplier;
             input = Vector2.ClampMagnitude(input, 1f);

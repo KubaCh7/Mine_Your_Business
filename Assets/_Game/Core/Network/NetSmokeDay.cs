@@ -369,6 +369,8 @@ namespace MineYourBusiness.Core
             yield return Until(() => manager && manager.NoticeBad && manager.Notice.StartsWith("SLOW LOADING"), 5f,
                 "day 3: the host's line about slow loading reached this player");
             if (manager) Step("  the line says: " + manager.Notice);
+            // The line and the stage of the train leave the host together but travel apart: the stage may be a tick later.
+            for (float end = Time.realtimeSinceStartup + .5f; Stage(TrainStage.Loading, false) && Time.realtimeSinceStartup < end;) yield return null;
             Check(!Stage(TrainStage.Loading, false), "day 3: the train did not wait for this machine, it is " + (Line != null ? Line.Stage.ToString() : "gone"));
         }
 

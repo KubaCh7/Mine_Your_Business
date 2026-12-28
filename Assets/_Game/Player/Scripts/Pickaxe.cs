@@ -193,7 +193,12 @@ namespace MineYourBusiness.Player
         private bool hiddenHead;
         private void LateUpdate()
         {
-            if (!IsSpawned || IsOwner) return;
+            if (IsSpawned && !IsOwner) PoseFigure();
+        }
+
+        // The block figure takes the pose the other players see. For the owner only when it stands at a mirror.
+        internal void PoseFigure()
+        {
             stride ??= new MinerStride(shoulder.parent, transform.position);
             float swing = stride.Step(transform, Time.deltaTime);
             bool bitten = health.Grabbed && health.Ending == PlayerHealth.Finish.Drag && health.GripAge >= health.BiteAt + .07f;
@@ -243,7 +248,7 @@ namespace MineYourBusiness.Player
             if (carry.Lure)
             {
                 shoulder.localRotation = Quaternion.Euler(-62 + swing * 2, 0, -7);
-                mug.InHand(carry.Lure, drinking);
+                mug?.InHand(carry.Lure, drinking);
                 float gesture = carry.HasDrink ? carry.Lure.SnapGesture : 0;
                 float flick = carry.HasDrink ? carry.Lure.Flick : 0;
                 SetLeftArm(Vector3.Lerp(new Vector3(-.34f, .74f, .12f),
@@ -277,8 +282,11 @@ namespace MineYourBusiness.Player
                 SetLeftArm(new Vector3(-.335f, .71f + .035f * Mathf.Abs(swing), .19f * swing));
                 return;
             }
-            phase = Mathf.Min(1f, phase + Time.deltaTime / swingDuration);
-            UpdateGrip(phase < 1f);
+            if (!IsOwner)
+            {
+                phase = Mathf.Min(1f, phase + Time.deltaTime / swingDuration);
+                UpdateGrip(phase < 1f);
+            }
             float grip = Ease(0, 1, gripAmount);
             float raise = Ease(.04f, Top, phase);
             float strike = Mathf.InverseLerp(Blow - .02f, Contact, phase);
@@ -296,6 +304,8 @@ namespace MineYourBusiness.Player
                 .19f * swing + grip * (.16f * raise * (1f - strike) - .13f * strike * (1f - recover)));
             SetLeftArm(palm);
         }
+
+        internal void HideGlass() => mug?.Hide();
 
         private void SetLeftArm(Vector3 palm)
         {

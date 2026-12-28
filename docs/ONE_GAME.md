@@ -1,4 +1,4 @@
-# Jedna gra: branch kuba/one-game
+# Jedna gra: branch kuba/polaczona-gra
 
 Tu jest wszystko, co zrobiliśmy do tej pory, w jednej grze. Ten branch jest do oglądania i testowania. Na `main` jeszcze tego nie ma.
 
@@ -6,8 +6,11 @@ Tu jest wszystko, co zrobiliśmy do tej pory, w jednej grze. Ten branch jest do 
 
 - Lobby, pociąg, winda i jaskinia Rusty Vein dla 2 do 4 graczy.
 - Dzień pracy: zamówienie pociągu, zmiana 10 minut, powrót do lobby.
-- Postać z garderoby: inni widzą Twoje ubranie, a Ty swoje rękawy i dłonie.
-- Potwór w jaskini. Słyszy kroki i kopanie.
+- Menu główne z Januszem w jadącym pociągu, ustawienia, pauza i intro (mieszkanie, list, umowa, winda).
+- Nowe lobby Gabulozy: pociąg z nowymi wagonami, pociąg towarowy, bilard, pianino, garderoba, lustra, pył.
+- Postać z garderoby. Kto nic nie wybrał, jest Januszem. Inni widzą Twoje ubranie, a Ty swoje rękawy i dłonie. W lustrze widać całą postać z kilofem.
+- Ragdoll po dużym upadku i po śmierci. Widzą go wszyscy.
+- Jeden potwór w jaskini. Słyszy kroki i kopanie, poluje i skacze.
 - Sklep z kasjerem i regał na rzeczy ekipy w lobby.
 - Rudy w jaskini. Stoją w głazach, na Rusty Vein razem za około $10 000, droższe raczej głębiej. Kilka uderzeń i ruda wypada, a nad nią widać nazwę, wagę i cenę. Póki siedzi w skale, widać tylko nazwę i rzadkość.
 - Nowy zamach kilofem.
@@ -18,7 +21,7 @@ W folderze repo:
 
 ```
 git fetch origin
-git switch kuba/one-game
+git switch kuba/polaczona-gra
 git lfs pull
 ```
 
@@ -30,12 +33,13 @@ Potem otwórz projekt w Unity **6000.3.31f1**. Pierwsze otwarcie trwa kilka minu
 
 Otwórz scenę `Assets/_Game/Scenes/Main` i wciśnij Play.
 
-- **Host:** wybierz HOST GAME i kliknij OPEN THE SHAFT. Gra pokaże adres, który podajesz drugiej osobie.
-- **Drugi gracz:** wybierz JOIN GAME, wpisz adres hosta i kliknij CALL THE HOST. Obaj musicie być w tej samej sieci.
-- **Dwóch graczy na jednym komputerze:** w Unity kliknij menu Mine Your Business > Build test player (Windows). Gra trafi do folderu `MYB_builds/test` obok repo. Uruchom tam dwa razy `start-okno.cmd`. Jedno okno jest hostem, w drugim zostaw adres pusty.
+- **Sam:** PLAY. Najpierw jest intro, potem lobby. Przytrzymaj spację, żeby pominąć film.
+- **Host:** HOST GAME. To samo co PLAY, ale gra pokazuje adres dla znajomych. Adres jest też w menu pod Esc.
+- **Drugi gracz:** JOIN GAME, wpisz adres hosta i wciśnij Enter. Trafiasz prosto do lobby, bez intro. Obaj musicie być w tej samej sieci.
+- **Dwóch graczy na jednym komputerze:** w Unity kliknij menu Mine Your Business > Build test player (Windows). Gra trafi do folderu `MYB_builds/test` obok repo. Uruchom tam dwa razy `start-okno.cmd`. W jednym oknie wybierz HOST GAME, w drugim JOIN GAME z adresem `127.0.0.1`.
 - **Krótka zmiana:** `start-okno-krotka-zmiana.cmd` daje hostowi zmianę 3 minut zamiast 10.
 
-Ważne klawisze: prawy przycisk myszy (trzymaj) trzyma rzecz w ręce, puszczenie ją upuszcza, lewy przycisk kopie i pije, Q (przytrzymaj) rzuca, 1/2/3 sloty na narzędzia, E dźwignie, lada i kasjer, B bandaże, F lampa, M mapa w jaskini, Esc menu.
+Ważne klawisze: prawy przycisk myszy (trzymaj) trzyma rzecz w ręce, puszczenie ją upuszcza, lewy przycisk kopie i pije, Q (przytrzymaj) rzuca, 1/2/3 sloty na narzędzia, E dźwignie, lada i kasjer, B bandaże, F lampa, M mapa w jaskini, Ctrl kucanie, Esc menu. Klawisze i czułość myszy zmienisz w SETTINGS.
 
 ## Sklep
 

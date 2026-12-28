@@ -18,5 +18,12 @@ namespace MineYourBusiness.Core
         // The world hurt this player (a fall into the abyss, the train). The owner asks the host, who takes the health
         // away. With canKill false the player always keeps a little health.
         void Hurt(int amount, bool canKill);
+        bool EscTaken { get; }           // a screen of the player's own (the health chart) is open and closes on Esc
+        bool Down { get; }               // thrown off its feet or held: nothing of the world should hit it now
+        // Something of the world hit this player and throws it away with that velocity. Everybody sees the body fly.
+        // It does not kill: once the eyes have closed, after is called, and the world puts the player somewhere safe.
+        void Struck(Vector3 velocity, System.Action after);
+        // A mirror of the world draws now: during the call the player is shown whole, as the others see it.
+        void Reflect(System.Action draw);
     }
 }

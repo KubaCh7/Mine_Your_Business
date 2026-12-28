@@ -112,10 +112,31 @@ namespace CaveTest
             if (!below && above && (go ? goal < 0 : y < -1)) l.Force(0); else if (below && !go && y > -1) l.Force(BossRoom.Floor);
         }
 
+        /// Network mode: the platform of the intro. It exists only on the machine that plays the film and only as a picture; the real one, which the host moves for everybody, is hidden there meanwhile.
+        public class Twin
+        {
+            readonly Lift lift; readonly List<Renderer> veiled = new List<Renderer>(); Transform beams; float v, goal, bars; bool go; public Transform deck; public float Y { get; private set; } public int Moving { get { return go ? (goal < Y ? 1 : -1) : 0; } }
+            public Twin(Lift l)
+            {
+                lift = l; deck = Instantiate(l.deck.gameObject, l.transform).transform; deck.name = "Platforma windy (film)"; foreach (var c in deck.GetComponentsInChildren<Collider>(true)) DestroyImmediate(c); foreach (var b in deck.GetComponentsInChildren<Rigidbody>(true)) DestroyImmediate(b); beams = deck.Find(l.beams.name);
+                foreach (var r in l.deck.GetComponentsInChildren<Renderer>(true)) if (!r.forceRenderingOff) { r.forceRenderingOff = true; veiled.Add(r); } Put(false);
+            }
+            public void Put(bool down) { go = false; v = 0; Y = down ? BossRoom.Floor : 0; Set(Y); }
+            public void Send(bool down) { goal = down ? BossRoom.Floor : 0; go = Mathf.Abs(goal - Y) > .01f; }
+            public void Tick(float dt)
+            {
+                if (go) { float left = Mathf.Abs(goal - Y); v = Mathf.Min(Mathf.MoveTowards(v, Speed, Acc * dt), Mathf.Max(.12f, Mathf.Sqrt(2 * Acc * left))); float step = Mathf.Min(left, v * dt); Y += Mathf.Sign(goal - Y) * step; if (left - step < .001f) { Y = goal; go = false; v = 0; } }
+                bars = Mathf.MoveTowards(bars, go ? 1 : 0, dt * 2.5f); if (beams) { beams.gameObject.SetActive(bars > 0); beams.localScale = new Vector3(1, Mathf.Max(.02f, bars), 1); } Set(Y);
+            }
+            void Set(float at) { deck.localPosition = new Vector3(0, at, 0); lift.Hang(at); }
+            public void Free() { if (deck) Destroy(deck.gameObject); if (!lift) return; foreach (var r in veiled) if (r) r.forceRenderingOff = false; lift.Hang(lift.y); }
+        }
+        void Hang(float at) { for (int i = 0; i < weights.Count; i++) if (weights[i]) weights[i].localPosition = home[i] + Vector3.up * -at * .5f; }
+
         /// Gracz jest dzieckiem platformy, wiec moze chodzic i skakac w czasie jazdy
         void Ride(bool on) { if (on && !pl.Mount && !pl.fly) pl.Ride(deck); else if (!on || pl.fly) Free(); }
         void Free() { if (pl.Mount == deck) pl.Ride(null); }
-        void Set(float to) { y = to; deck.localPosition = new Vector3(0, y, 0); for (int i = 0; i < weights.Count; i++) weights[i].localPosition = home[i] + Vector3.up * -y * .5f; Physics.SyncTransforms(); }
+        void Set(float to) { y = to; deck.localPosition = new Vector3(0, y, 0); Hang(y); Physics.SyncTransforms(); }
         /// Stawia platforme od razu na dole albo na gorze (intro)
         public void Put(bool down) { Place(down ? BossRoom.Floor : 0); }
         void Place(float to) { Free(); go = false; v = 0; wait = -1; page.sent = -1; Set(to); }

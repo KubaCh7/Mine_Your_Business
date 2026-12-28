@@ -26,11 +26,13 @@ namespace CaveTest
             float[] k; p = size = Vector3.zero; yaw = front = 0; if (name == null || !Kept.TryGetValue(name, out k)) return false; p = new Vector3(k[0], k[1], k[2]); yaw = k[3]; size = new Vector3(k[4], k[6], k[5]); front = k[7]; return true;
         }
 
+        /// Powietrze lobby; to samo ma scenka menu
+        public static CaveSpec Weather() { var s = CaveSpec.Get(CaveType.RustyVein); s.Skin(1); s.fog = new Color(.004f, .013f, .014f); s.fogDensity = .0042f; s.ambTop = new Color(.105f, .118f, .108f); s.ambLow = new Color(.062f, .048f, .036f); s.ambSide = new Color(.024f, .008f, -.008f); return s; }
         public static Lobby Create(Game g)
         {
             Props.Load(); LobbyLife life; var o = new GameObject("Lobby"); var l = o.AddComponent<Lobby>(); l.game = g; var t = o.transform;
             // powietrze: chlodny, ciemny turkus z oddali i cieple lampy na placu
-            var s = l.spec = CaveSpec.Get(CaveType.RustyVein); s.Skin(1); s.fog = new Color(.004f, .013f, .014f); s.fogDensity = .0042f; s.ambTop = new Color(.105f, .118f, .108f); s.ambLow = new Color(.062f, .048f, .036f); s.ambSide = new Color(.024f, .008f, -.008f);
+            var s = l.spec = Weather();
             // skala: te same scianki i kolory co w jaskiniach
             var stone = Props.Rock(s, false); Props.stone = Props.Rock(s, true); foreach (var m in Props.Stone("lobbyrock")) { var k = new GameObject("Skala"); k.transform.SetParent(t, false); k.AddComponent<MeshFilter>().sharedMesh = m; k.AddComponent<MeshRenderer>().sharedMaterial = stone; k.AddComponent<MeshCollider>().sharedMesh = m; }
             l.screens = o.AddComponent<Screens>(); l.screens.game = g; if (!g.Net) l.body = MinerBody.Create(g.player); l.screens.closet = Wardrobe.Create(t); life = LobbyLife.Create(l, g.player); l.life = life; Transform last = null;

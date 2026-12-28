@@ -21,12 +21,12 @@ namespace CaveTest
         const float Doze = 21;
 
         class Passing { public Lamp lamp; public float x; }
-        Game game; Transform tunnel, car, hang; Lamp lantern; Miner miner; Transform pick; Quaternion[] rest; AudioSource voice; AudioClip clack; readonly List<Mesh> made = new List<Mesh>(); readonly List<Passing> passing = new List<Passing>();
+        Look look; Transform tunnel, car, hang; Lamp lantern; Miner miner; Transform pick; Quaternion[] rest; AudioSource voice; AudioClip clack; readonly List<Mesh> made = new List<Mesh>(); readonly List<Passing> passing = new List<Passing>();
         float way, bump, next, nod, nodV, swing, swingV, age; bool second;
 
-        public static MenuScene Create(Game g)
+        public static MenuScene Create(Look look)
         {
-            var o = new GameObject("Scenka menu"); o.transform.position = Place; var m = o.AddComponent<MenuScene>(); m.game = g; m.Build(); return m;
+            var o = new GameObject("Scenka menu"); o.transform.position = Place; var m = o.AddComponent<MenuScene>(); m.look = look; m.Build(); return m;
         }
         void OnDestroy() { foreach (var m in made) Destroy(m); if (clack) Destroy(clack); }
 
@@ -58,7 +58,7 @@ namespace CaveTest
         Lamp Lit(Transform t, Vector3 at, Color c, float power, float range, float glow, Flick f = Flick.Steady)
         {
             var l = new GameObject("Swiatlo").AddComponent<Light>(); l.transform.SetParent(t, false); l.transform.localPosition = at; l.type = LightType.Point; l.color = c; l.intensity = power; l.range = range; l.shadows = LightShadows.None; l.shadowBias = .06f; l.shadowNormalBias = .5f; l.enabled = false;
-            var a = new Lamp { l = l, i = power, p = l.transform.position, glow = glow, f = f, phase = at.x * 3.1f }; game.lobby.look.lamps.Add(a); return a;
+            var a = new Lamp { l = l, i = power, p = l.transform.position, glow = glow, f = f, phase = at.x * 3.1f }; look.lamps.Add(a); return a;
         }
         /// Kosci, ktore scenka ustawia sama. Co klatke wracaja do pozy z modelu, bo nie kazda rusza animacja (szyi zadna) i obroty by sie dodawaly
         const int Bones = 17; static Transform Bone(MinerPose b, int i) { return i == 16 ? b.hips : i == 12 ? b.spine : i == 13 ? b.chest : i == 14 ? b.neck : i == 15 ? b.head : (i < 2 ? b.ua : i < 4 ? b.la : i < 6 ? b.ha : i < 8 ? b.th : i < 10 ? b.sh : b.ft)[i % 2]; }

@@ -13,7 +13,7 @@ using Object = UnityEngine.Object;
 namespace MineYourBusiness.Core.EditorTools
 {
     // Builds what scene Main needs for network play, so nobody writes prefab or scene files by hand:
-    // the NetworkManager prefab and, in the scene, the manager, the world entry point and the menu (crew terminal).
+    // the NetworkManager prefab and, in the scene, the manager, the world entry point and the menu (NetMenu).
     // Also the pieces of the working day: the DaySettings, CaveMonsterSettings and CaveOreSettings assets (kept as they
     // are when they already exist), the DayManager prefab the host spawns with the shop and the storage rack on its list
     // of lobby fixtures, and the PlatformRider and PlayerMiner components on the player prefab.
@@ -272,7 +272,7 @@ namespace MineYourBusiness.Core.EditorTools
             if (!manager || !world || !menu) return false;
             if (PrefabUtility.GetCorrespondingObjectFromSource(manager) != managerPrefab) return false;
             if (!world.GetComponent<CaveTest.NetWorld>()) return false;
-            var terminal = menu.GetComponent<ConnectMenu>();
+            var terminal = menu.GetComponent<CaveTest.NetMenu>();
             if (!terminal) return false;
             var wired = new SerializedObject(terminal);
             return wired.FindProperty("connection").objectReferenceValue == manager.GetComponent<ConnectionManager>() &&
@@ -340,7 +340,7 @@ namespace MineYourBusiness.Core.EditorTools
             camera.cullingMask = 0;
             eye.AddComponent<AudioListener>();
 
-            var terminal = new SerializedObject(menu.AddComponent<ConnectMenu>());
+            var terminal = new SerializedObject(menu.AddComponent<CaveTest.NetMenu>());
             terminal.FindProperty("connection").objectReferenceValue = manager.GetComponent<ConnectionManager>();
             terminal.FindProperty("menuCamera").objectReferenceValue = camera;
             terminal.ApplyModifiedPropertiesWithoutUndo();
