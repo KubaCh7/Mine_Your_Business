@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -10,10 +11,13 @@ namespace MineYourBusiness.Core
     // Both open like an old tube: a bright line that widens and then grows in height. Scanlines and a faint band of
     // light run over the picture.
     // Use: set Open, call Tick() from Update or LateUpdate and Draw() from OnGUI. Call Free() when the owner goes away.
-    // Keys and mouse are read from the Input System (Keyboard.current, Mouse.current), never from IMGUI events:
-    // with only the new Input System active, a built game gets no IMGUI input events at all.
+    // Keys and mouse are read from the Input System (Keyboard.current, Mouse.current), the same way the game reads
+    // them everywhere else. OnGUI is used for drawing only, so a page never depends on IMGUI input events.
     public sealed class TermScreen
     {
+        // Every screen that exists right now. Tests find a screen here by the name of its page.
+        public static IReadOnlyList<TermScreen> All => all;
+
         public readonly TermPage Page;
         // What the owner wants. The screen opens and closes by itself, with the tube animation.
         public bool Open;
@@ -27,7 +31,7 @@ namespace MineYourBusiness.Core
 
         private readonly bool panel;
         private readonly TextAnchor corner;
-        private readonly int margin;
+        private readonly int marginX, marginY;
         private Texture2D lines;
         private byte linesScan;
         private RenderTexture fitted;
@@ -38,15 +42,18 @@ namespace MineYourBusiness.Core
         public TermScreen(TermPage page)
         {
             Page = page;
+            all.Add(this);
             Hook();
         }
 
-        // A panel in a corner of the window. margin is the distance from the window edge, in page pixels.
-        public TermScreen(TermPage page, TextAnchor corner, int margin = 6) : this(page)
+        // A panel in a corner of the window. margin is the distance from the window edges in page pixels;
+        // give marginY as well when the distance from the top or bottom edge is a different one.
+        public TermScreen(TermPage page, TextAnchor corner, int margin = 6, int marginY = -1) : this(page)
         {
             panel = true;
             this.corner = corner;
-            this.margin = margin;
+            marginX = margin;
+            this.marginY = marginY < 0 ? margin : marginY;
         }
 
         // Once per frame: animation, input, and a new picture 25 times a second.
@@ -104,6 +111,7 @@ namespace MineYourBusiness.Core
 
         public void Free()
         {
+            all.Remove(this);
             if (lines) Object.Destroy(lines);
             if (fitted)
             {
@@ -141,12 +149,13 @@ namespace MineYourBusiness.Core
                 Area = new Rect(Mathf.Round((sw - w) / 2f), Mathf.Round((sh - h) / 2f), w, h);
                 return;
             }
-            // The same pixel size a full page has in this window, rounded to a whole number.
-            int k = Mathf.Max(1, Mathf.RoundToInt(Mathf.Min(sw / TermPage.FullW, sh / TermPage.FullH)));
-            float pw = Page.W * k, ph = Page.H * k, edge = margin * k;
+            // About the pixel size a full page has in this window, as a whole number. In between it leans to the larger
+            // one: a panel that is a little big reads better than one that is too small.
+            int k = Mathf.Max(1, Mathf.FloorToInt(Mathf.Min(sw / TermPage.FullW, sh / TermPage.FullH) + .6f));
+            float pw = Page.W * k, ph = Page.H * k;
             int column = (int)corner % 3, line = (int)corner / 3;
-            float x = column == 0 ? edge : column == 1 ? (sw - pw) / 2f : sw - pw - edge;
-            float y = line == 0 ? edge : line == 1 ? (sh - ph) / 2f : sh - ph - edge;
+            float x = column == 0 ? marginX * k : column == 1 ? (sw - pw) / 2f : sw - pw - marginX * k;
+            float y = line == 0 ? marginY * k : line == 1 ? (sh - ph) / 2f : sh - ph - marginY * k;
             Area = new Rect(Mathf.Round(x), Mathf.Round(y), pw, ph);
         }
 
@@ -241,6 +250,7 @@ namespace MineYourBusiness.Core
         // Every keyboard reports the characters it types. They are kept in a small ring; each screen takes the ones
         // that arrived since it last looked, and skips what was typed while it was closed.
 
+        private static readonly List<TermScreen> all = new List<TermScreen>();
         private static readonly char[] ring = new char[64];
         private static long count;
         private static bool hooked;
@@ -249,6 +259,7 @@ namespace MineYourBusiness.Core
         private static void Reset()
         {
             hooked = false;
+            all.Clear();
         }
 
         private static void Hook()

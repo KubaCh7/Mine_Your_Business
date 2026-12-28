@@ -44,6 +44,8 @@ namespace MineYourBusiness.Core
         public bool Type(char ch)
         {
             ch = char.ToUpperInvariant(ch);
+            // The number pad of many keyboard layouts types a comma where a dot is meant.
+            if (ch == ',' && Allowed != null && Allowed.IndexOf(',') < 0 && Allowed.IndexOf('.') >= 0) ch = '.';
             if (ch < ' ' || ch > 'Z' || Text.Length >= Max) return false;
             if (Allowed != null && Allowed.IndexOf(ch) < 0) return false;
             Text += ch;
@@ -82,6 +84,7 @@ namespace MineYourBusiness.Core
         // Lift layout: the list column and the pane on the right.
         public const int ListX = 16, ListW = 186, RowH = 27, RowStep = 37, PaneX = 340, PaneW = 284;
 
+        public readonly string Name;
         public readonly TermCanvas C;
         public readonly int W, H;
         public TermTheme T;
@@ -111,9 +114,11 @@ namespace MineYourBusiness.Core
         private Action primary;
         private TermField field;
         private bool fresh = true;
+        private Vector2 rest;
 
         protected TermPage(string name, TermTheme theme, int w = FullW, int h = FullH)
         {
+            Name = name;
             C = new TermCanvas(name, w, h);
             W = w;
             H = h;
@@ -169,9 +174,14 @@ namespace MineYourBusiness.Core
 
         public void Keys(TermKeys k)
         {
-            var was = Mouse;
             Mouse = k.Pointer;
-            if (!fresh && (Mouse - was).sqrMagnitude > 1f) Hover();
+            // The pointer chooses only when it has really moved since it last did, however slowly.
+            if (fresh) rest = Mouse;
+            else if ((Mouse - rest).sqrMagnitude > 1f)
+            {
+                rest = Mouse;
+                Hover();
+            }
             fresh = false;
             bool letters = field != null && field.Letters;
             if (k.UpArrow || (k.W && !letters)) Step(-1);
@@ -257,7 +267,7 @@ namespace MineYourBusiness.Core
         }
 
         // Registers a rectangle that reacts to a click and says whether the pointer is over it right now.
-        // hover runs when the pointer moves onto it (rows of a list choose themselves that way).
+        // hover runs when the pointer moves onto it or inside it.
         protected bool Zone(int x, int y, int w, int h, Action act, string name = null, Action hover = null)
         {
             var area = new RectInt(x, y, w, h);
@@ -319,8 +329,9 @@ namespace MineYourBusiness.Core
 
         // A row of the list on the left. tag is a short word on the right of the row: with tone Warn it blinks
         // (like HERE on the lift), with tone Bad the row is sealed. True when this row is the chosen one.
-        // A click chooses the row, and so does the pointer moving onto it. With press, the row is its own button:
-        // a click on it, or E while it is chosen, runs press. Pages with one big button leave press out.
+        // Without press a click chooses the row and the big button of the page does the work. The pointer alone
+        // only lights the row up, so it can cross other rows on its way to the button.
+        // With press the row is its own button: the pointer chooses it, a click or E runs press.
         protected bool ListRow(int index, string name, string sub = null, string tag = null, TermTone tone = TermTone.Normal,
             Action press = null)
         {
@@ -332,7 +343,9 @@ namespace MineYourBusiness.Core
         {
             bool on = index == Row;
             Action choose = () => Select(index);
-            bool hover = Zone(x, y, w, h, press == null ? choose : () => { Select(index); press(); }, "row" + index, choose);
+            bool hover = press == null
+                ? Zone(x, y, w, h, choose, "row" + index)
+                : Zone(x, y, w, h, () => { Select(index); press(); }, "row" + index, choose);
             if (on && press != null) primary = press;
             if (on)
             {
