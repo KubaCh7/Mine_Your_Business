@@ -16,6 +16,8 @@ namespace CaveTest
         static readonly Dictionary<string, float[]> Kept = new Dictionary<string, float[]> {
             { MineYourBusiness.Core.LobbyPlaces.Shop, new[] { 1f, .02f, 15f, 0f, 6.3f, 1.9f, 2.9f, 1.6f } },
             { MineYourBusiness.Core.LobbyPlaces.StorageRack, new[] { 11f, 0f, 15.5f, 0f, 3.46f, .45f, 2.29f, 1f } } };
+        /// The UPGRADES sign on the house behind the shop. In the network game the shop stands in front of it and has a sign of its own; upgrades are not in the game yet.
+        const string OldSign = "L_N9.Szyld_2";
         public static IEnumerable<string> Places { get { return Kept.Keys; } }
         /// size = footprint x, height, footprint z; front = metres of free floor in front of the -Z side
         public static bool Place(string name, out Vector3 p, out float yaw, out Vector3 size, out float front)
@@ -35,6 +37,7 @@ namespace CaveTest
             var tite = Props.Rock(s, true); for (int i = 0; i < 5; i++) { var c = World.Hex(s.rock[i]); tite.SetColor("_C" + i, new Color(c.r * .50f, c.g * .54f, c.b * .66f)); }
             foreach (var i in Props.scene)
             {
+                if (g.Net && i.mesh == OldSign) continue;
                 bool gl = i.mesh.EndsWith("~g"); string tag = i.tag; var p = Props.Put(i.mesh, i.p, i.q, i.s, t, !gl); if (gl) p.GetComponent<MeshRenderer>().sharedMaterial = Props.glass; if (i.mesh.StartsWith("tite")) p.GetComponent<MeshRenderer>().sharedMaterial = tite; if ((i.flags & 2) != 0) { Props.Solid(p, false); if (p.layer == 28) p.layer = 29; } else if ((i.flags & 1) != 0) Props.Box(p); if ((i.flags & 4) != 0) l.far = p.transform;
                 // szklana czesc jezdzi razem z reszta przedmiotu
                 if (tag.StartsWith("+")) { if (last) p.transform.SetParent(last, true); continue; } last = p.transform; if (tag.Length > 0) life.Tag(p, tag);
