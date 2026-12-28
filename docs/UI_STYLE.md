@@ -189,4 +189,5 @@ A test does what a player does: it moves a simulated mouse and presses simulated
 - `Core/Network/ConnectMenu.cs`: the owner of both.
 - `Player/Fakes/ArenaPage.cs`: the start page of the test arena `Test_Antek`, its stopwatch and its microphone panel.
 - `Player/Scripts/StatPage.cs`: the health and stamina boxes of the player.
+- `Core/Day/ShiftPage.cs`: the shift box in the top right corner (clock, day of the quota, what the train does) and the one-line notice across the top. `Core/Day/ShiftPanel.cs` fills and shows them.
 - `World/CaveTest/Scripts/LiftPage.cs`, `WardrobePage.cs`, `Board.cs`: the pages this style comes from. They still use their own copy of the canvas.
