@@ -10,7 +10,12 @@ namespace MineYourBusiness.Player
         [SerializeField] private Transform eyes, shoulder;
         [SerializeField] private ParticleSystem chips;
         [SerializeField] private Transform worldTool, leftSleeve, leftGlove;
-        private const float Contact = .51f;
+        // Parts of one swing: wind up, a short hang at the top, a fast blow, a stop in the rock, return.
+        private const float Top = .25f, Blow = .29f, Contact = .40f, Free = .49f;
+        private SwingSpring pivotSpring, angleSpring;
+        private float jolt, ringAge = 1f, ringForce;
+        private bool solid;
+        private int lastPose = -10;
         public enum ContactKind : byte { Miss, Blocked, Ore, Break }
         public static event System.Action<ContactKind, Vector3> SurfaceHit;
         private ContactKind contact;
@@ -66,7 +71,12 @@ namespace MineYourBusiness.Player
         // Called after movement and mouse look so a hit uses this frame's aim.
         public void TickOwner(bool active, bool pressed, bool down)
         {
-            if (!IsSpawned || !IsOwner || carry.Occupied) return;
+            if (!IsSpawned || !IsOwner) return;
+            if (!carry.PickaxeOut)
+            {
+                aiming = false;
+                return;
+            }
             aiming = active && Trace(eyes.position, eyes.forward, out var aim)
                      && aim.collider.GetComponentInParent<OreDeposit>();
             if (!active) struck = true;
@@ -78,14 +88,16 @@ namespace MineYourBusiness.Player
                 repeating = gripAmount > .99f;
                 phase = 0f;
                 contact = ContactKind.Miss;
-                struck = false;
+                struck = solid = false;
                 StartSwingRpc();
             }
             phase = Mathf.Min(1f, phase + Time.deltaTime / swingDuration);
-            UpdateGrip(phase < .79f || held);
+            UpdateGrip(phase < .86f || held);
             if (!struck && phase >= Contact)
             {
                 struck = true;
+                // Stop the head at once. The host's answer reaches a remote player only later.
+                solid = Trace(eyes.position, eyes.forward, out _);
                 StrikeRpc(eyes.forward);
             }
         }
@@ -96,16 +108,24 @@ namespace MineYourBusiness.Player
             gripAmount = Mathf.MoveTowards(gripAmount, engaged ? 1f : 0f, Time.deltaTime / duration);
         }
 
+        private static readonly RaycastHit[] traced = new RaycastHit[32];
+
         private bool Trace(Vector3 origin, Vector3 direction, out RaycastHit hit)
         {
-            return Physics.Raycast(origin, direction, out hit, settings.reach,
-                       Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            // Looking down, the eyes can leave the player's own capsule. Never hit yourself.
+            hit = default;
+            int count = Physics.RaycastNonAlloc(origin, direction, traced, settings.reach,
+                            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+                if (!traced[i].collider.transform.IsChildOf(transform) && (!hit.collider || traced[i].distance < hit.distance))
+                    hit = traced[i];
+            return hit.collider;
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void StartSwingRpc()
         {
-            if (carry.Occupied || !health.IsAlive || health.Busy || health.Drinking) return;
+            if (!carry.PickaxeOut || !health.IsAlive || health.Busy || health.Drinking) return;
             double now = Time.timeAsDouble;
             if (now - lastStart < serverDuration * .9f) return;
             serverDuration = SwingDuration;
@@ -126,7 +146,7 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void StrikeRpc(Vector3 direction)
         {
-            if (!pending || carry.Occupied || !health.IsAlive || health.Busy || health.Drinking) return;
+            if (!pending || !carry.PickaxeOut || !health.IsAlive || health.Busy || health.Drinking) return;
             pending = false;
             double elapsed = Time.timeAsDouble - lastStart;
             if (elapsed < serverDuration * .18f || elapsed > serverDuration ||
@@ -139,7 +159,7 @@ namespace MineYourBusiness.Player
             if (deposit)
             {
                 if (deposit.Depleted) return;
-                kind = deposit.ServerHit(hit.point) ? ContactKind.Break : ContactKind.Ore;
+                kind = deposit.ServerHit(hit.point, direction, deposit.IsCore(hit.collider)) ? ContactKind.Break : ContactKind.Ore;
             }
             GameEvents.RaiseNoiseMade(new NoiseInfo
             {
@@ -153,11 +173,14 @@ namespace MineYourBusiness.Player
         private void ImpactRpc(Vector3 point, Vector3 normal, ContactKind kind)
         {
             contact = kind;
+            if (IsOwner) jolt = kind == ContactKind.Break ? 1.5f : 1f;
             SurfaceHit?.Invoke(kind, point);
             if (kind == ContactKind.Blocked) return;
             if (IsOwner) GetComponent<PlayerLook>().OnPickaxeImpact();
             chips.transform.SetPositionAndRotation(point + normal * .025f, Quaternion.LookRotation(normal));
-            chips.Emit(kind == ContactKind.Break ? 28 : 16);
+            // Small sparks of steel on stone. The stone itself flies out of OreDeposit.
+            for (int i = kind == ContactKind.Break ? 26 : 16; i > 0; i--)
+                chips.Emit(new ParticleSystem.EmitParams { startSize = Random.Range(.010f, .022f) }, 1);
             LocalSounds.Play(SoundId.PickaxeHit, point);
         }
 
@@ -165,12 +188,17 @@ namespace MineYourBusiness.Player
             Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(a, b, t));
 
         private float Deflection => contact == ContactKind.Blocked
-            ? Ease(Contact, .59f, phase) * (1f - Ease(.59f, .8f, phase)) : 0f;
+            ? Ease(Contact, .47f, phase) * (1f - Ease(.47f, .72f, phase)) : 0f;
 
         private bool hiddenHead;
         private void LateUpdate()
         {
-            if (!IsSpawned || IsOwner) return;
+            if (IsSpawned && !IsOwner) PoseFigure();
+        }
+
+        // The block figure takes the pose the other players see. For the owner only when it stands at a mirror.
+        internal void PoseFigure()
+        {
             stride ??= new MinerStride(shoulder.parent, transform.position);
             float swing = stride.Step(transform, Time.deltaTime);
             bool bitten = health.Grabbed && health.Ending == PlayerHealth.Finish.Drag && health.GripAge >= health.BiteAt + .07f;
@@ -196,7 +224,7 @@ namespace MineYourBusiness.Player
             }
             else miner.localRotation = Quaternion.identity;
             bool drinking = health.Drinking;
-            bool showTool = !carry.Occupied && !drinking && !health.Busy;
+            bool showTool = carry.PickaxeOut && !drinking && !health.Busy;
             if (worldTool.gameObject.activeSelf != showTool)
                 worldTool.gameObject.SetActive(showTool);
             if (drinking || carry.HasDrink)
@@ -220,7 +248,7 @@ namespace MineYourBusiness.Player
             if (carry.Lure)
             {
                 shoulder.localRotation = Quaternion.Euler(-62 + swing * 2, 0, -7);
-                mug.InHand(carry.Lure, drinking);
+                mug?.InHand(carry.Lure, drinking);
                 float gesture = carry.HasDrink ? carry.Lure.SnapGesture : 0;
                 float flick = carry.HasDrink ? carry.Lure.Flick : 0;
                 SetLeftArm(Vector3.Lerp(new Vector3(-.34f, .74f, .12f),
@@ -247,24 +275,37 @@ namespace MineYourBusiness.Player
                 ore.localScale = Vector3.one;
                 return;
             }
-            phase = Mathf.Min(1f, phase + Time.deltaTime / swingDuration);
-            // Keep the off hand on the handle between consecutive network swings.
-            UpdateGrip(phase < 1f);
+            if (!carry.PickaxeOut)
+            {
+                // Empty hands: both arms hang and swing with the steps.
+                shoulder.localRotation = Quaternion.Euler(18 * swing, 0, -4);
+                SetLeftArm(new Vector3(-.335f, .71f + .035f * Mathf.Abs(swing), .19f * swing));
+                return;
+            }
+            if (!IsOwner)
+            {
+                phase = Mathf.Min(1f, phase + Time.deltaTime / swingDuration);
+                UpdateGrip(phase < 1f);
+            }
             float grip = Ease(0, 1, gripAmount);
-            float raise = Ease(.10f, .34f, phase);
-            float strike = Mathf.InverseLerp(.34f, Contact, phase);
+            float raise = Ease(.04f, Top, phase);
+            float strike = Mathf.InverseLerp(Blow - .02f, Contact, phase);
             strike *= strike;
-            float recover = Ease(.59f, 1f, phase);
-            shoulder.localRotation = Quaternion.Euler(-49f - 98f * raise + 87f * strike + 11f * recover - 22f * Deflection,
-                                                      7f * raise * (1f - strike), -17f * grip);
+            float recover = Ease(Free, .90f, phase);
+            // The body rocks back past the rest pose once before it settles.
+            recover += .09f * Mathf.Sin(Mathf.PI * Mathf.InverseLerp(.78f, 1f, phase));
+            shoulder.localRotation = Quaternion.Euler(-49f - 98f * raise + 116f * strike - 18f * recover - 22f * Deflection,
+                                                      12f * raise * (1f - strike), 9f * raise * (1f - strike) - 5f * grip);
             shoulder.localRotation *= Quaternion.Euler(-10 * swing * (1 - grip), 0, 0);
-            worldTool.localRotation = Quaternion.Euler(68f + 15f * (strike - recover), -10f, 7f * grip);
+            worldTool.localRotation = Quaternion.Euler(68f - 22f * raise * (1f - strike) + 46f * (strike - recover), -10f, 7f * grip);
 
-            var model = shoulder.parent;
-            var target = model.InverseTransformPoint(worldTool.TransformPoint(Vector3.up * .19f));
-            var palm = Vector3.Lerp(new Vector3(-.335f, .71f + .035f * Mathf.Abs(swing), .19f * swing), target, grip);
+            // Only the right hand works. The left arm hangs and counters the blow.
+            var palm = new Vector3(-.335f, .71f + .035f * Mathf.Abs(swing) + .05f * raise * (1f - strike),
+                .19f * swing + grip * (.16f * raise * (1f - strike) - .13f * strike * (1f - recover)));
             SetLeftArm(palm);
         }
+
+        internal void HideGlass() => mug?.Hide();
 
         private void SetLeftArm(Vector3 palm)
         {
@@ -275,84 +316,109 @@ namespace MineYourBusiness.Player
             leftSleeve.localScale = new Vector3(.14f, (joint - palm).magnitude * .9f, .24f);
         }
 
-        // Move the arms through a shared arc. The tool stays rigid between the palms.
+        // Camera pitch and roll in degrees. Back to zero at the moment of the blow, so it never moves the aim.
+        internal Vector2 CameraSwing
+        {
+            get
+            {
+                if (phase >= Contact || !carry.PickaxeOut) return Vector2.zero;
+                float lean = Ease(.05f, Top, phase) * (1f - Ease(Blow - .02f, Contact - .02f, phase));
+                return new Vector2(-1.3f, -1f) * lean;
+            }
+        }
+
+        // One-handed swing. The right arm moves the tool, the left hand only balances the body.
         public void Pose(Transform hand, Transform support, Transform tool,
                          ref Vector3 rightElbow, ref Vector3 leftElbow)
         {
             float grasp = Ease(0, 1, gripAmount);
-            // Lead with the elbows. The head finishes travelling back as the hands start down.
-            float load = Ease(repeating ? 0f : .08f, .335f, phase);
-            float drive = Mathf.InverseLerp(.305f, Contact, phase);
-            float drop = drive * drive * (1.65f - .65f * drive);
-            float head = Mathf.InverseLerp(.345f, Contact, phase);
-            head = head * head * (1.4f - .4f * head);
-            float rebound = Ease(.56f, .71f, phase);
-            float settle = Ease(.665f, .985f, phase);
+            float dt = Mathf.Min(Time.deltaTime, .05f);
+            bool hit = contact == ContactKind.Ore || contact == ContactKind.Break;
+            bool miss = contact == ContactKind.Miss && !solid;
+            // With the button held, the next wind-up starts at the end of the return.
+            const float early = .45f;
+            float load = repeating ? Mathf.Lerp(early, 1f, Ease(-.12f, Top, phase)) : Ease(.02f, Top, phase);
+            float next = held ? early * Ease(.70f, 1f, phase) : 0f;
+            float dip = repeating ? 0f : Mathf.Sin(Mathf.PI * Mathf.InverseLerp(0f, .10f, phase));
+            float drive = Mathf.InverseLerp(Blow, Contact, phase);
+            // The arm goes first and the head whips over at the end of the blow.
+            float arm = Mathf.Pow(drive, 1.5f), whip = drive * drive * drive;
+            // The head sticks in the rock for a moment. A blow into the air swings through instead.
+            float settle = miss ? Ease(.58f, .88f, phase) : Ease(Free, .82f, phase);
+            float follow = miss ? Ease(Contact, .52f, phase) * (1f - settle) : 0f;
             float deflect = Deflection;
-            float through = Mathf.InverseLerp(Contact, .608f, phase);
-            float follow = contact != ContactKind.Miss ? 0f :
-                through * (2f - through) * (1f - Ease(.608f, .79f, phase));
-            float raised = load * (1f - drop);
-            float extended = drop * (1f - settle);
-            float arc = 4f * drop * (1f - drop);
-            float pull = Mathf.Sin(Mathf.PI * load) * (1f - drop);
-            // Brief compression against solid ore, then pull the head free in one motion.
-            float brace = contact == ContactKind.Ore || contact == ContactKind.Break
-                ? Ease(Contact, .54f, phase) * (1f - Ease(.54f, .615f, phase)) : 0f;
-            float returnArc = Mathf.Sin(Mathf.PI * settle);
+            float pry = hit ? Mathf.Sin(Mathf.PI * Mathf.InverseLerp(Free, .68f, phase)) : 0f;
+            float raised = load * (1f - arm);
+            float extended = arm * (1f - settle);
+            float arc = 4f * arm * (1f - arm);
 
-            // Elbows lift outward on the backswing, then drive down and forward.
-            rightElbow += new Vector3(.035f, .23f, -.065f) * raised
-                        + new Vector3(-.11f, .085f, -.025f) * extended
-                        + new Vector3(.06f, -.018f, .085f) * arc
-                        + new Vector3(.055f, -.04f, -.05f) * returnArc;
-            leftElbow += new Vector3(-.105f, .22f, -.07f) * raised
-                       + new Vector3(.055f, -.055f, .145f) * extended
-                       + new Vector3(.035f, -.035f, .055f) * arc
-                       + new Vector3(.025f, -.02f, .025f) * brace;
+            // The elbow lifts beside the head, then drives forward behind the blow.
+            rightElbow += new Vector3(.07f, .16f, -.12f) * Mathf.Max(raised, next)
+                        + new Vector3(-.09f, .13f, .10f) * extended;
+            // The free hand comes forward for balance and is pulled back by the blow.
+            support.localPosition += new Vector3(.03f, .035f, .05f) * raised + new Vector3(-.035f, -.05f, -.10f) * extended;
+            support.localRotation *= Quaternion.Euler(8f * raised - 14f * extended, 0, 0);
 
             var palmOffset = new Vector3(0, -.012f, .056f);
             var rest = hand.localPosition + new Vector3(-.014f, -.014f, .061f);
             var ready = new Vector3(-5f, -36f, 7f) + .55f * new Vector3(
                 Mathf.DeltaAngle(-5f, hand.localEulerAngles.x), Mathf.DeltaAngle(-22f, hand.localEulerAngles.y),
                 Mathf.DeltaAngle(-17f, hand.localEulerAngles.z));
-            var carry = Vector3.Lerp(ready, new Vector3(-9f, -12f, 33f), grasp);
-            var angle = Vector3.Lerp(carry, new Vector3(-42f, -3f, 41f), load);
-            var contactAngle = new Vector3(16f, -3f, 32f);
-            angle = Vector3.Lerp(angle, contactAngle, head);
-            angle += new Vector3(-8f, -2f, -3f) * rebound + Vector3.right * (10f * follow);
-            angle += new Vector3(-19f, 11f, -8f) * deflect;
-            angle += new Vector3(-3f, 4f, 3f) * pull + new Vector3(1.3f, 0, -.5f) * brace;
-            var rotation = Quaternion.Euler(Vector3.Lerp(angle, carry, settle));
+            var raisedAngle = new Vector3(-42f, -20f, -12f);
+            var contactAngle = new Vector3(31f, -13f, 13f);
+            var carryAngle = Vector3.Lerp(ready, new Vector3(-7f, -24f, 8f), grasp);
+            var angle = Vector3.Lerp(carryAngle, raisedAngle, load);
+            angle += new Vector3(8f, 2f, 3f) * dip;
+            angle = Vector3.Lerp(angle, contactAngle, whip);
+            angle += new Vector3(34f, 8f, 10f) * follow + new Vector3(-30f, 15f, -12f) * deflect;
+            angle = Vector3.Lerp(angle, Vector3.Lerp(carryAngle, raisedAngle, next), settle) + new Vector3(-17f, 6f, -5f) * pry;
 
             var idlePivot = rest + Quaternion.Euler(ready) * Quaternion.Euler(0, 0, -90) * palmOffset;
-            var basePivot = Vector3.Lerp(idlePivot, new Vector3(.065f, -.145f, .60f), grasp);
-            var pivot = Vector3.Lerp(basePivot, new Vector3(.038f, .215f, .525f), load);
+            var basePivot = Vector3.Lerp(idlePivot, new Vector3(.215f, -.165f, .57f), grasp);
+            var raisedPivot = new Vector3(.25f, -.085f, .57f);
             var impact = Vector3.forward * .97f - Quaternion.Euler(contactAngle) * new Vector3(0, .265f, .315f);
-            pivot = Vector3.Lerp(pivot, impact, drop);
-            pivot += new Vector3(.02f, .03f, -.11f) * rebound + Vector3.down * (.13f * follow);
-            pivot += new Vector3(.075f, .095f, -.085f) * deflect;
-            pivot += new Vector3(.056f, -.026f, -.045f) * pull
-                   + new Vector3(.024f, -.008f, .078f) * arc
-                   + new Vector3(-.003f, -.011f, .007f) * brace;
-            pivot = Vector3.Lerp(pivot, basePivot, settle);
-            pivot += new Vector3(.044f, -.046f, -.028f) * returnArc;
+            var pivot = Vector3.Lerp(basePivot, raisedPivot, load);
+            pivot += new Vector3(-.01f, -.03f, .03f) * dip;
+            pivot = Vector3.Lerp(pivot, impact, arm) + new Vector3(.03f, .045f, .05f) * arc;
+            pivot += new Vector3(-.10f, -.19f, .03f) * follow + new Vector3(.07f, .08f, -.10f) * deflect;
+            pivot = Vector3.Lerp(pivot, Vector3.Lerp(basePivot, raisedPivot, next), settle) + new Vector3(.03f, .04f, -.09f) * pry;
+
+            // Loose on the way up, very stiff in the blow, springy on the way back.
+            bool blow = phase >= Blow && phase < (miss ? .52f : Free);
+            float frequency = blow ? 24f : phase >= 1f ? 6f : phase < Blow ? 9f : 6f;
+            float damping = blow ? .9f : phase >= 1f ? .75f : phase < Blow ? .8f : .58f;
+            if (Time.frameCount - lastPose > 2)
+            {
+                pivotSpring.Reset(pivot);
+                angleSpring.Reset(angle);
+                jolt = 0f;
+            }
+            lastPose = Time.frameCount;
+            if (jolt > 0f)
+            {
+                ringForce = jolt * (Random.value < .5f ? -1f : 1f);
+                ringAge = jolt = 0f;
+            }
+            pivot = pivotSpring.Step(pivot, frequency, damping, dt);
+            angle = angleSpring.Step(angle, frequency, damping, dt);
+            if (ringAge < .3f)
+            {
+                // The head is stuck, so the blow shakes the handle and the hand around it.
+                float fade = Mathf.Exp(-15f * ringAge), shake = Mathf.Cos(150f * ringAge) * fade;
+                angle += new Vector3(-5.5f * Mathf.Abs(ringForce) * shake, 2.6f * ringForce * shake, 4.5f * ringForce * shake);
+                pivot += new Vector3(.006f * ringForce * shake, .012f * shake, -.022f * fade) * Mathf.Abs(ringForce);
+                ringAge += dt;
+            }
+            var rotation = Quaternion.Euler(angle);
 
             var shaft = rotation * Vector3.up;
             var lower = pivot - shaft * (.118f * grasp);
-            // The guide hand slides towards the lower grip on the downswing.
-            float slide = Ease(.353f, Contact, phase) * (1f - Ease(.61f, .91f, phase));
-            var upper = pivot + shaft * (.139f + .012f * raised - .058f * slide);
             var restingHand = rotation * Quaternion.Euler(0, 0, -90);
             hand.localRotation = Quaternion.Slerp(restingHand, GripRotation(lower, rightElbow, -shaft), grasp);
             hand.localPosition = lower - hand.localRotation * palmOffset;
             var inverse = Quaternion.Inverse(hand.localRotation);
             tool.localRotation = inverse * rotation;
             tool.localPosition = inverse * (pivot - hand.localPosition);
-
-            var guideRotation = GripRotation(upper, leftElbow, shaft);
-            support.localRotation = Quaternion.Slerp(support.localRotation, guideRotation, grasp);
-            support.localPosition = Vector3.Lerp(support.localPosition, upper - guideRotation * palmOffset, grasp);
         }
 
         // Align the fingers across the handle and the wrist with the approaching forearm.

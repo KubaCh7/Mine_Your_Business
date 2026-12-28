@@ -649,6 +649,8 @@ GameObject:
   - component: {fileID: 6814768507344922643}
   - component: {fileID: 7059552059588923851}
   - component: {fileID: 1929267413827030352}
+  - component: {fileID: 2929383698048366380}
+  - component: {fileID: 4275074197100243547}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -879,6 +881,32 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.PlayerVoice
   ShowTopMostFoldoutHeaderGroup: 1
   settings: {fileID: 11400000, guid: 699bbd99dc824604088b49ee4e7da18b, type: 2}
+--- !u!114 &2929383698048366380
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4525553092613477521}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 14c8b74b6d137c0459f9f2347144728a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Core.PlatformRider
+  ShowTopMostFoldoutHeaderGroup: 1
+--- !u!114 &4275074197100243547
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4525553092613477521}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 88098574107b59d4f847d770f8c5f8fd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.PlayerMiner
+  ShowTopMostFoldoutHeaderGroup: 1
 --- !u!1 &5073049597345726775
 GameObject:
   m_ObjectHideFlags: 0

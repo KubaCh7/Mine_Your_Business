@@ -1,0 +1,49 @@
+using UnityEngine;
+using CaveTest;
+using Unity.Netcode;
+using System.Collections.Generic;
+
+namespace MineYourBusiness.Player
+{
+    public sealed class CaveEncounterSettings : ScriptableObject
+    {
+        public GameObject monsterPrefab;
+        [Tooltip("Monster prefabs available in each cave. Empty pools use the legacy prefab.")]
+        public GameObject[] rustyVeinMonsters = new GameObject[0];
+        public GameObject[] fungalHollowMonsters = new GameObject[0];
+        public GameObject[] floodedShaftMonsters = new GameObject[0];
+        [Min(30)] public float safeDistance = 30;
+        [Min(2)] public int minTunnels = 2;
+        [Min(1)] public float stepDistance = 1.65f;
+        public float walkRadius = 6;
+        public float runRadius = 12;
+
+        public IEnumerable<GameObject> MonstersFor(CaveType type)
+        {
+            GameObject[] pool = type switch
+            {
+                CaveType.RustyVein => rustyVeinMonsters,
+                CaveType.FungalHollow => fungalHollowMonsters,
+                CaveType.FloodedShaft => floodedShaftMonsters,
+                _ => null
+            };
+            var seen = new HashSet<GameObject>();
+            if (pool != null)
+                foreach (var prefab in pool)
+                    if (IsMonsterPrefab(prefab) && seen.Add(prefab)) yield return prefab;
+            if (seen.Count == 0 && IsMonsterPrefab(monsterPrefab)) yield return monsterPrefab;
+        }
+
+        private static bool IsMonsterPrefab(GameObject prefab) =>
+            prefab && prefab.GetComponent<NetworkObject>();
+
+        public GameObject RollMonster(CaveType type)
+        {
+            GameObject chosen = null;
+            int count = 0;
+            foreach (var prefab in MonstersFor(type))
+                if (Random.Range(0, ++count) == 0) chosen = prefab;
+            return chosen;
+        }
+    }
+}

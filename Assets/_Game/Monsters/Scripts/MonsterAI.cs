@@ -9,7 +9,7 @@ namespace MineYourBusiness.Monsters
     public sealed partial class MonsterAI : NetworkBehaviour
     {
         // Keep the existing network IDs: Brace is the kneel, Charge is now airborne.
-        public enum Activity : byte { Idle, Listen, Crawl, Probe, Strike, Brace, Charge, Recover, Stalk, Crouch, Leap, Land, Creep, Reach, Lift, Bite, Roam, ListenDown, Stab, Toss, Drag, Maw, Trail }
+        public enum Activity : byte { Idle, Listen, Crawl, Probe, Strike, Brace, Charge, Recover, Stalk, Crouch, Leap, Land, Creep, Reach, Lift, Bite, Roam, ListenDown, Stab, Toss, Drag, Maw, Trail, VaultWindup, Vault }
         [SerializeField] private MonsterSettings settings;
         private readonly NetworkVariable<Activity> state = new();
         private readonly NetworkVariable<byte> anger = new();
@@ -54,6 +54,25 @@ namespace MineYourBusiness.Monsters
         }
         private readonly NetworkVariable<Vector4> earCue = new();
         private readonly NetworkVariable<double> cueTime = new(-1000);
+        // A loud pulse injures the ears even if the hunter is calm. A silent attack
+        // may orient them but should never start a fresh bleed.
+        private readonly NetworkVariable<Vector2> acousticPeak = new();
+        public float Bleeding
+        {
+            get
+            {
+                var peak = acousticPeak.Value;
+                float age = (float)NetworkManager.ServerTime.Time - peak.y;
+                return peak.x * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(settings.earHold,
+                    settings.earHold + settings.earRelax, age)));
+            }
+        }
+
+        internal void RecordLoudness(float level)
+        {
+            if (level > .025f && level >= Bleeding)
+                acousticPeak.Value = new Vector2(Mathf.Clamp01(level), (float)NetworkManager.ServerTime.Time);
+        }
         internal Vector4 EarCue => earCue.Value;
         internal float CueAge => Mathf.Max(0, (float)(NetworkManager.ServerTime.Time - cueTime.Value));
         public Activity State => state.Value;
@@ -67,7 +86,9 @@ namespace MineYourBusiness.Monsters
         private float nextArc;
         private int direction;
         private float glance;
-        private float stalkUntil, confidence;
+        private float stalkUntil, confidence, stalkPauseAt;
+        private int flankSide;
+        private bool leading;
         private float startAt, speed, heardAt, nextPounce, nextPlan;
         private bool plan, tracking;
         private bool pendingCrash, heardDuringStrike;
@@ -76,6 +97,7 @@ namespace MineYourBusiness.Monsters
         private Vector3 previousStep, stepVelocity;
         private float distractedUntil, crashUntil;
         private PlayerHealth victim;
+        private IPlayer strikeTarget;
         private Vector3 takeoff, landing;
         private Quaternion launchRotation, landingRotation;
         private float arch, nextLeap, nextScan, flightSeconds;
@@ -84,7 +106,10 @@ namespace MineYourBusiness.Monsters
         private Vector3 previousRoam;
         private float perchAt, creepUntil, grabAfter;
         private bool Feeding => State == Activity.Reach || State == Activity.Lift || State == Activity.Bite;
-        private bool Jumping => State == Activity.Brace || State == Activity.Charge ||
+        private float nextVault, vaultProgress;
+        private bool vaultHit;
+        private bool Jumping => State == Activity.VaultWindup || State == Activity.Vault ||
+            State == Activity.Brace || State == Activity.Charge ||
             State == Activity.Crouch || State == Activity.Leap || State == Activity.Land;
         private readonly RaycastHit[] hits = new RaycastHit[20];
 
@@ -104,8 +129,10 @@ namespace MineYourBusiness.Monsters
             anger.Value = 0;
             earCue.Value = Vector4.zero;
             cueTime.Value = -1000;
-            speed = nextPounce = nextPlan = glance = nextLeap = nextScan = 0;
+            acousticPeak.Value = Vector2.zero;
+            speed = nextVault = nextPounce = nextPlan = glance = nextLeap = nextScan = 0;
             stalkUntil = 0;
+            leading = false;
             plan = tracking = false;
             heardDuringStrike = pendingCrash = false;
             huntUntil = nextContact = 0;
@@ -124,10 +151,12 @@ namespace MineYourBusiness.Monsters
             if (hearing) hearing.Forget();
             route = null;
             victim = null;
+            strikeTarget = null;
         }
 
         private void Change(Activity next)
         {
+            if (next != Activity.Crawl) leading = false;
             if (next != Activity.Strike && !(State == Activity.Strike && next == Activity.Recover))
                 thrustZone.Value = PlayerHealth.Zone.None;
             glance = 0;
@@ -144,8 +173,8 @@ namespace MineYourBusiness.Monsters
             if (next == Activity.Strike)
             {
                 heardDuringStrike = false;
-                thrustZone.Value = ChooseZone(victim);
-                sweepPoint.Value = ContactPoint(victim);
+                thrustZone.Value = victim ? ChooseZone(victim) : PlayerHealth.Zone.None;
+                sweepPoint.Value = victim ? ContactPoint(victim) : strikeTarget.Body.position + Vector3.up * .75f;
             }
             route.Clear();
             stalkUntil = 0;
@@ -195,11 +224,50 @@ namespace MineYourBusiness.Monsters
             {
                 Change(Activity.Listen);
                 startAt = Time.time + settings.stalkDelay;
+                stalkPauseAt = startAt + settings.stalkMemory * .32f;
+                flankSide = Vector3.Dot(transform.right, guess) > 0 ? -1 : 1;
             }
             confidence = Mathf.Clamp01(clarity);
             stalkUntil = Time.time + settings.stalkMemory;
             target = transform.position + Vector3.ClampMagnitude(guess, settings.stalkSpeed * settings.stalkMemory);
             plan = true;
+        }
+
+        // Keep the side stable across repeated hints. Prefer a screened approach on the same floor.
+        private Vector3 StalkPoint()
+        {
+            var delta = Vector3.ProjectOnPlane(target - transform.position, Vector3.up);
+            if (transform.up.y < .9f || delta.magnitude < settings.probeReach) return target;
+            var side = Vector3.Cross(Vector3.up, delta.normalized) * flankSide;
+            var mid = transform.position + delta * .74f;
+            var offset = side * Mathf.Min(settings.stalkOffset, delta.magnitude * .5f);
+            var choice = target;
+            for (int i = 0; i < 2; i++)
+            {
+                var point = mid + (i == 0 ? offset : -offset);
+                if (!Support(point, out var floor)) continue;
+                point = floor.point + floor.normal * .46f;
+                if (!route.ClearStep(transform.position, point)) continue;
+                if (choice == target) choice = point;
+                if (!route.ClearStep(point, transform.position + delta)) return point;
+            }
+            return choice;
+        }
+
+        // Extrapolate a short crossing, never the miner's live position. Discard a guess
+        // that would send the hunter through a wall, over a drop or back past the sound.
+        private Vector3 InterceptPoint()
+        {
+            if (Time.time >= huntUntil || Time.time - stepTime >= settings.strideMemory ||
+                transform.up.y < .85f || stepVelocity.sqrMagnitude < 1) return target;
+            var gap = Vector3.ProjectOnPlane(target - transform.position, Vector3.up);
+            float horizon = Mathf.Min(settings.interceptSeconds, gap.magnitude / settings.jump.chaseSpeed);
+            var offset = Vector3.ClampMagnitude(stepVelocity * horizon, settings.interceptDistance);
+            if (Vector3.Dot(gap, gap + offset) <= 0 || offset.sqrMagnitude < .04f) return target;
+            var start = target + Vector3.up * .46f;
+            if (!FloorBelow(start + offset + Vector3.up * .35f, 1.25f, out var floor)) return target;
+            var goal = floor.point + floor.normal * .46f;
+            return route.ClearStep(start, goal) ? goal : target;
         }
 
         private void Pursue()
@@ -227,7 +295,7 @@ namespace MineYourBusiness.Monsters
             crashUntil = Time.time + settings.crashMemory;
             pendingCrash = true;
             // A crash can redirect the wind-up, but never bend a jump in mid-air.
-            if (State == Activity.Brace || (!Jumping && State != Activity.Strike && State != Activity.Recover))
+            if (State == Activity.VaultWindup || State == Activity.Brace || (!Jumping && State != Activity.Strike && State != Activity.Recover))
                 Pursue();
         }
 
@@ -354,14 +422,14 @@ namespace MineYourBusiness.Monsters
                 BeginCreep();
                 return;
             }
-            if (tracking && (route.Done || (lastPlan - point).sqrMagnitude > .16f)) plan = true;
+            if (tracking && (leading || route.Done || (lastPlan - point).sqrMagnitude > .16f)) plan = true;
         }
 
         private bool AimPounce()
         {
             // Lead only footsteps from the same source. Keep a safe landing if the new arc is blocked.
             float lead = settings.jump.pounceFlight + .15f;
-            var prediction = Time.time - stepTime < .55f ?
+            var prediction = Time.time - stepTime < settings.strideMemory ?
                 Vector3.ClampMagnitude(stepVelocity * lead, 2.8f) : Vector3.zero;
             var savedLanding = landing;
             var savedRotation = landingRotation;
@@ -386,6 +454,59 @@ namespace MineYourBusiness.Monsters
                     TryArc(aim - shift, true, shift.magnitude)) return true;
             }
             return false;
+        }
+
+        // Roll once per opportunity, not every frame. Commit to a recent audible
+        // stride and leave enough space for the miner to slide before we land.
+        private bool TryVault()
+        {
+            var cfg = settings.jump;
+            if ((State != Activity.Crawl && State != Activity.Listen) || Time.time < nextVault || Time.time < nextPounce ||
+                Time.time >= huntUntil || Time.time - stepTime > settings.strideMemory ||
+                transform.up.y < .9f || cfg.vaultChance <= 0) return false;
+            var offset = Vector3.ProjectOnPlane(InterceptPoint() - transform.position, Vector3.up);
+            float distance = offset.magnitude;
+            if (distance < 2.65f || distance > 5.25f || Mathf.Abs(target.y - transform.position.y) > 1.2f)
+                return false;
+            var heading = offset / distance;
+            if (Vector3.Dot(transform.forward, heading) < .6f || !Support(transform.position, out _)) return false;
+            nextVault = Time.time + cfg.vaultInterval;
+            if (Random.value > cfg.vaultChance) return false;
+            takeoff = transform.position;
+            var beyond = takeoff + offset + heading * (cfg.vaultPush + 1.25f);
+            if (!FloorBelow(beyond + Vector3.up * .7f, 1.85f, out var floor)) return false;
+            landing = floor.point + floor.normal * .46f;
+            var side = Vector3.Cross(Vector3.up, heading);
+            arch = 1.75f;
+            if (!SupportedEdge(heading) || !SupportedEdge(-heading) || !SupportedEdge(side) ||
+                !SupportedEdge(-side) || !ClearArc()) return false;
+            ascending = roamingJump = vaultHit = false;
+            vaultProgress = 0;
+            normal = transform.up;
+            facing = heading;
+            landingRotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(heading, floor.normal), floor.normal);
+            route.Clear();
+            nextPounce = nextVault;
+            Change(Activity.VaultWindup);
+            return true;
+        }
+
+        private void VaultContact(float t)
+        {
+            // Sweep the claws between frames so even a short flight hits at most once.
+            float from = Mathf.Max(.32f, vaultProgress);
+            float to = Mathf.Min(.82f, t);
+            vaultProgress = t;
+            if (vaultHit || to <= from) return;
+            Vector3 reach = Vector3.down * .86f;
+            var hit = Touch(FlightPoint(from) + reach, FlightPoint(to) + reach, .68f);
+            if (hit == null) return;
+            vaultHit = true;
+            var cfg = settings.jump;
+            var push = Vector3.ProjectOnPlane(landing - takeoff, Vector3.up).normalized * cfg.vaultPush;
+            hit.ServerTakeDamage(settings.strikeDamage, DeathCause.Monster);
+            if (hit.IsAlive && hit is IVaultReceiver receiver)
+                receiver.ServerPush(push, cfg.vaultRecoil, cfg.vaultPitch);
         }
 
         private bool TryPounce()
@@ -422,10 +543,12 @@ namespace MineYourBusiness.Monsters
             return contact.collider ? Mathf.Max(0, length - .025f) : length;
         }
 
-        private bool Reachable(PlayerHealth p)
+        private static float Chest(IPlayer p) => p is PlayerHealth player ? player.ChestHeight : 1.04f;
+
+        private bool Reachable(IPlayer p)
         {
             Vector3 from = transform.position + transform.up * .32f;
-            Vector3 delta = p.Body.position + Vector3.up * p.ChestHeight - from;
+            Vector3 delta = p.Body.position + Vector3.up * Chest(p) - from;
             return FreeSpace(from, delta, .075f) >= delta.magnitude - .001f;
         }
 
@@ -480,19 +603,19 @@ namespace MineYourBusiness.Monsters
             return from + delta.normalized * FreeSpace(from, delta, .095f, out contact);
         }
 
-        private PlayerHealth Touch(Vector3 from, Vector3 to, float radius)
+        private IPlayer Touch(Vector3 from, Vector3 to, float radius)
         {
             Vector3 line = to - from;
             float best = float.MaxValue;
-            PlayerHealth result = null;
-            foreach (var item in PlayerRegistry.All)
+            IPlayer result = null;
+            foreach (var p in PlayerRegistry.All)
             {
-                if (item is not PlayerHealth p || !p.CanSweep) continue;
+                if (!p.IsAlive || (p is PlayerHealth player && !player.CanSweep)) continue;
                 // Remote controllers are disabled. Test the replicated standing/crouched capsule.
-                Vector3 center = p.Body.position + Vector3.up * p.ChestHeight;
+                Vector3 center = p.Body.position + Vector3.up * Chest(p);
                 float u = Mathf.Clamp01(Vector3.Dot(center - from, line) / Mathf.Max(.0001f, line.sqrMagnitude));
                 Vector3 contact = from + u * line;
-                center.y = Mathf.Clamp(contact.y, p.Body.position.y + .32f, p.Body.position.y + p.ChestHeight + .38f);
+                center.y = Mathf.Clamp(contact.y, p.Body.position.y + .32f, center.y + .38f);
                 if ((center - contact).sqrMagnitude > radius * radius || u >= best || !Reachable(p)) continue;
                 best = u;
                 result = p;
@@ -544,26 +667,30 @@ namespace MineYourBusiness.Monsters
             var pose = Probe;
             if (pose.weight < .42f) return;
             Vector3 start = transform.position + transform.up * .36f;
-            victim = Touch(Vector3.Lerp(start, pose.tip, .17f), pose.tip, .49f);
-            if (victim)
-            {
-                facing = victim.Body.position - transform.position;
-                SignalEars(facing, 1, true);
-                Stop(Activity.Strike);
-            }
+            BeginStrike(Touch(Vector3.Lerp(start, pose.tip, .17f), pose.tip, .49f));
         }
 
         private void Strike()
         {
             if (Age < settings.strikeWindup)
             {
-                if (victim && victim.IsSpawned && Age < settings.strikeWindup * .77f)
+                if (victim && victim.IsSpawned && Age < settings.strikeWindup * settings.strikeCommit)
                 {
                     var contact = ContactPoint(victim);
                     if ((contact - sweepPoint.Value).sqrMagnitude > .018f && Reachable(victim)) sweepPoint.Value = contact;
                     facing = sweepPoint.Value - transform.position;
                 }
                 return;
+            }
+            // A player without a grapple rig can still dodge the committed swing.
+            var hit = strikeTarget;
+            strikeTarget = null;
+            if (hit != null && hit is not PlayerHealth && hit.IsAlive && Reachable(hit) &&
+                (hit.Body.position + Vector3.up * .75f - SweepPoint).sqrMagnitude <= 1f &&
+                (SweepPoint - transform.position).magnitude <= settings.tentacleReach)
+            {
+                PunctureRpc(SweepPoint);
+                hit.ServerTakeDamage(settings.strikeDamage, DeathCause.Monster);
             }
             if (victim && victim.IsSpawned && victim.IsAlive)
             {
@@ -576,10 +703,10 @@ namespace MineYourBusiness.Monsters
                     var from = transform.position + (Thrusting ? Vector3.up * .42f : Vector3.zero);
                     var path = contact - from;
                     // Commit to the last aim before impact so a sidestep or duck can evade the point.
-                    if ((!Thrusting || (contact - SweepPoint).sqrMagnitude <= .48f * .48f) &&
+                    float tolerance = Thrusting ? .48f : 1f;
+                    if ((contact - SweepPoint).sqrMagnitude <= tolerance * tolerance &&
                         FreeSpace(from, path, .085f) >= path.magnitude - .02f)
                     {
-                        sweepPoint.Value = contact;
                         if (!Thrusting && Sweep(victim)) return;
                         if (Thrusting && victim.CanSweep && victim.Pierce(thrustZone.Value))
                         {
@@ -609,9 +736,14 @@ namespace MineYourBusiness.Monsters
             // Physical contact works in silence. A fresh sound guides a longer swipe.
             if (Time.time < huntUntil && State != Activity.Roam && State != Activity.Idle)
                 reach = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(target - from, Vector3.up), 1.45f);
-            var hit = Touch(from, from + reach, 1.03f);
-            if (!hit) return false;
-            victim = hit;
+            return BeginStrike(Touch(from, from + reach, 1.03f));
+        }
+
+        private bool BeginStrike(IPlayer hit)
+        {
+            if (hit == null) return false;
+            strikeTarget = hit;
+            victim = hit as PlayerHealth;
             facing = hit.Body.position - transform.position;
             SignalEars(facing, 1, true);
             Stop(Activity.Strike);
@@ -622,9 +754,10 @@ namespace MineYourBusiness.Monsters
         {
             var centre = transform.position + Vector3.up * .32f;
             var hit = Touch(centre, centre, settings.jump.impactRadius);
-            if (!hit) return;
+            if (hit == null) return;
             sweepPoint.Value = hit.Body.position + Vector3.up * .23f;
-            Sweep(hit);
+            if (hit is PlayerHealth player) Sweep(player);
+            else hit.ServerTakeDamage(settings.chargeDamage, DeathCause.Monster);
         }
 
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
@@ -664,11 +797,13 @@ namespace MineYourBusiness.Monsters
                     }
                     if (Time.time >= roamAt && hearing.Silent) ChooseRoam();
                     return;
+                case Activity.VaultWindup:
                 case Activity.Brace:
                 case Activity.Crouch:
                     Turn(dt);
                     bool attacking = State == Activity.Brace;
-                    if (Age >= (attacking ? settings.jump.kneelSeconds : settings.jump.windup))
+                    bool vault = State == Activity.VaultWindup;
+                    if (Age >= (vault ? settings.jump.vaultWindup : attacking ? settings.jump.kneelSeconds : settings.jump.windup))
                     {
                         if (!ClearArc() || !StillSupported())
                         {
@@ -679,11 +814,12 @@ namespace MineYourBusiness.Monsters
                             return;
                         }
                         launchRotation = transform.rotation;
-                        flightSeconds = attacking ? settings.jump.pounceFlight : settings.jump.flight;
-                        Change(attacking ? Activity.Charge : Activity.Leap);
+                        flightSeconds = vault ? settings.jump.vaultFlight : attacking ? settings.jump.pounceFlight : settings.jump.flight;
+                        Change(vault ? Activity.Vault : attacking ? Activity.Charge : Activity.Leap);
                         if (attacking) RoarRpc();
                     }
                     return;
+                case Activity.Vault:
                 case Activity.Charge:
                 case Activity.Leap: Fly(); return;
                 case Activity.Land:
@@ -744,18 +880,34 @@ namespace MineYourBusiness.Monsters
             if (tracking && Time.time >= startAt && Time.time >= nextLeap && Time.time >= nextScan)
             {
                 nextScan = Time.time + .22f;
-                if (TryPounce()) return;
+                if (TryVault() || TryPounce()) return;
                 if (Time.time >= perchAt && Time.time >= huntUntil && Time.time >= crashUntil && facing.magnitude > 3.5f &&
                     transform.up.y > .85f && TryPerch(true)) return;
                 if ((transform.up.y < -.8f || Time.time >= huntUntil || Mathf.Abs(facing.y) > 1.35f) &&
                     TryLeap()) return;
+            }
+            if (cautious && Time.time >= stalkPauseAt && Time.time < stalkPauseAt + settings.stalkPause)
+            {
+                speed = Mathf.MoveTowards(speed, 0, dt * settings.acceleration);
+                return;
+            }
+            if (leading && Time.time - stepTime >= settings.strideMemory)
+            {
+                leading = false;
+                plan = true;
             }
             if (plan && Time.time >= startAt && Time.time >= nextPlan)
             {
                 plan = false;
                 nextPlan = Time.time + (cautious ? .46f : .12f);
                 lastPlan = target;
-                if (!route.Plan(transform.position, target)) route.Clear();
+                var goal = cautious ? StalkPoint() : InterceptPoint();
+                leading = !cautious && goal != target;
+                if (!route.PlanApproach(transform.position, goal) && goal != target)
+                {
+                    leading = false;
+                    route.Plan(transform.position, target);
+                }
                 if (route.Done) { Stop(cautious ? Activity.Idle : Activity.Probe); return; }
                 Change(cautious ? Activity.Stalk : Activity.Crawl);
             }
@@ -771,7 +923,11 @@ namespace MineYourBusiness.Monsters
                 nextPlan = Time.time + .12f;
             }
             else if (route.Done && cautious) Stop(Activity.Idle);
-            else if (route.Done && Vector3.Distance(transform.position, target) > 2.2f) plan = true;
+            else if (route.Done && (leading || Vector3.Distance(transform.position, target) > 2.2f))
+            {
+                leading = false;
+                plan = true;
+            }
             else if (route.Done) Stop(Activity.Probe);
         }
 
@@ -1096,6 +1252,7 @@ namespace MineYourBusiness.Monsters
                     var below = floor.point + floor.normal * .46f;
                     if (route.ClearStep(transform.position, below))
                     {
+                        if (State == Activity.Vault) huntUntil = 0;
                         ascending = false;
                         takeoff = transform.position;
                         launchRotation = transform.rotation;
@@ -1117,11 +1274,12 @@ namespace MineYourBusiness.Monsters
             }
             transform.SetPositionAndRotation(point, Quaternion.Slerp(launchRotation, landingRotation,
                 Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.08f, .84f, t))));
+            if (State == Activity.Vault) VaultContact(t);
             if (t < 1) return;
             normal = transform.up;
             facing = transform.forward;
             nextLeap = Time.time + settings.jump.cooldown;
-            if (State == Activity.Charge || (!roamingJump && !ascending && !pendingCrash && Time.time < huntUntil))
+            if (State == Activity.Charge || (State == Activity.Leap && !roamingJump && !ascending && !pendingCrash && Time.time < huntUntil))
                 Impact();
             if (!OnGroundHunt) Change(Activity.Land);
         }

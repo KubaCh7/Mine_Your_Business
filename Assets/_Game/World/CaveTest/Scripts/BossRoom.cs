@@ -6,14 +6,14 @@ using UnityEngine.Rendering.Universal;
 namespace CaveTest
 {
     /// Pokoj pracodawcy na dnie szybu windy: gladki, ciemny i bogaty, zupelnie inny niz reszta kopalni.
-    /// Na razie sam pokoj. Sprzedaz ma sie kiedys dziac przy ladzie: gracz stoi w BossPlan.Mark, urobek trafia do BossPlan.Tray.
+    /// Przy ladzie oddaje sie urobek (BossPlan.Tray, norma: IQuotaState), a reszta wypada z rury za winda.
     [DefaultExecutionOrder(50)]
     public class BossRoom : MonoBehaviour
     {
         /// Wysokosc podlogi pokoju w lobby
         public const float Floor = -52;
         const string Boss = "Eyes_Angry,Mouth_Grumpy,Hair_Balding,Beard_Mustache,,,Top_Suit,,Bottom_TrackPants,Shoes_DressShoes,,,,Neck_GoldChain;B9BDC2;E2A27C;0.5||0";
-        public Miner boss; public BossPlan plan; Lobby lobby; Volume post; Material solid, mirror, glass, pane; Transform holo, holo2; GameObject under; readonly List<Transform> heads = new List<Transform>(); readonly List<Lamp> lamps = new List<Lamp>(); readonly List<Lamp> shaft = new List<Lamp>(); readonly List<Object> made = new List<Object>(); ParticleSystem mist;
+        public Miner boss; public BossPlan plan; Lobby lobby; Volume post; Material solid, mirror, glass, pane; Transform holo, holo2, lid; GameObject under; readonly List<Transform> heads = new List<Transform>(); readonly List<Lamp> lamps = new List<Lamp>(); readonly List<Lamp> shaft = new List<Lamp>(); readonly List<Object> made = new List<Object>(); ParticleSystem mist;
         class Screen_ { public string name; public Canvas c; public Material m; public Vector3 p; public float next; } readonly List<Screen_> screens = new List<Screen_>(); bool on = true, tinted, met; float gaze, nod;
 
         public static BossRoom Create(Lobby l)
@@ -34,6 +34,7 @@ namespace CaveTest
             under = new GameObject("Odbicie"); under.transform.SetParent(t, false); under.transform.localScale = new Vector3(1, -1, 1); Put("Sciany", room, mirror, under.transform, Vector3.zero, false); holo2 = Put("Hologram", gem, mirror, under.transform, BossPlan.Holo, false).transform; holo = Put("Hologram", gem, solid, t, BossPlan.Holo, false).transform; foreach (var p in b.heads) { heads.Add(Put("Glowa straznika", head, solid, t, p, true).transform); Put("Glowa straznika", head, mirror, under.transform, p, false); }
             var walls = new GameObject("Kolizje"); walls.transform.SetParent(t, false); foreach (var s in b.solid) { var c = walls.AddComponent<BoxCollider>(); c.center = s.p; c.size = s.s; }
             Mesh duck; if (Props.mesh.TryGetValue("L_N9.P_gduck", out duck)) { float k = .92f / duck.bounds.size.y; var q = Quaternion.Euler(0, 45, 0); var c = duck.bounds.center; c.y = duck.bounds.min.y; Props.Put("L_N9.P_gduck", b.duck - q * c * k, q, Vector3.one * k, t, false).layer = 0; }
+            lid = Put("Pokrywa", Keep(b.lid.Build("Pokrywa")), solid, t, BossPlan.LidShut, false).transform; lid.gameObject.AddComponent<BoxCollider>(); lid.gameObject.AddComponent<Rigidbody>().isKinematic = true;
             foreach (var p in b.panel) Panel(p); Lights(); Person(); Post();
             foreach (var a in lobby.look.lamps) if (a.p.x * a.p.x + a.p.z * a.p.z < 1 && a.p.y < -20) shaft.Add(a); foreach (var x in lobby.GetComponentsInChildren<ParticleSystem>()) if (x.name == "Mgielka przy ziemi") mist = x;
         }
@@ -63,6 +64,17 @@ namespace CaveTest
         }
         void OnDestroy() { foreach (var x in made) if (x) Destroy(x); }
 
+        /// Pokrywa jest otwarta, dopoki szuflada przyjmuje urobek. Rusza sie takze wtedy, gdy na tej maszynie nikogo tu nie ma: na niej moga lezec rudy.
+        void Update()
+        {
+            var q = MineYourBusiness.Core.GameServices.Quota; var to = q != null && q.Open ? BossPlan.LidOpen : BossPlan.LidShut; if (lid && lid.localPosition != to) lid.localPosition = Vector3.MoveTowards(lid.localPosition, to, Time.deltaTime * .9f);
+        }
+        /// Podpowiedz przy szufladzie, gdy przyjmuje urobek
+        public string Hint(out System.Action act)
+        {
+            act = null; var q = MineYourBusiness.Core.GameServices.Quota; if (q == null || !q.Open) return null; var pl = lobby.game.player; var d = transform.TransformPoint(BossPlan.Tray) - pl.cam.transform.position; if (new Vector2(d.x, d.z).sqrMagnitude > 5 || Mathf.Abs(d.y) > 2.2f || Vector3.Dot(pl.cam.transform.forward, d.normalized) < .6f) return null;
+            if (q.Earned < q.Target) return "$" + (q.Target - q.Earned) + " short. Drop ore into the intake"; act = q.Settle; return "[E] Pay the quota" + (q.Earned > q.Target ? "  (change $" + (q.Earned - q.Target) + ")" : "");
+        }
         /// Czy ten punkt jest w pokoju (albo w czarnym szybie nad nim)
         public static bool Inside(Vector3 p) { return p.y < Floor + BossPlan.Top && p.y > Floor - 4 && Mathf.Abs(p.x) < BossPlan.X + 1 && p.z > BossPlan.Z0 - 1 && p.z < BossPlan.Z1 + 1; }
         void Wake(bool k)
@@ -72,7 +84,7 @@ namespace CaveTest
         void LateUpdate()
         {
             var pl = lobby.game.player; var eye = pl.cam.transform.position; float dt = Time.deltaTime, t = Time.time, k = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(Floor + 20, Floor + 12, eye.y)); if (!Inside(new Vector3(eye.x, Floor, eye.z))) k = 0; Wake(eye.y < Floor + 34 && eye.y > Floor - 4 && Mathf.Abs(eye.x) < 30); Air(k); if (!on) return;
-            post.weight = k; holo.localRotation = holo2.localRotation = Quaternion.Euler(0, t * 16, 0); var p = pl.transform.position;
+            post.weight = k; holo.localRotation = holo2.localRotation = Quaternion.Euler(0, t * 16, 0); var p = pl.Spot;
             // straznicy odwracaja glowy za graczem, powoli i razem
             for (int i = 0; i < heads.Count; i++) { var d = transform.InverseTransformPoint(p) - heads[i].localPosition; float a = Mathf.Clamp(Mathf.DeltaAngle(180, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg), -75, 75); var q = Quaternion.Euler(0, a, 0); heads[i].localRotation = Quaternion.RotateTowards(heads[i].localRotation, q, dt * 55); under.transform.GetChild(i + 2).localRotation = heads[i].localRotation; }
             foreach (var s in screens) if (BossArt.Live(s.name) && t > s.next && (s.p - eye).sqrMagnitude < 1600) { s.next = t + .1f; BossArt.Draw(s.c, s.name, t); s.c.Send(); }

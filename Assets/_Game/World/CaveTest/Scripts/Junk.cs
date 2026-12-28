@@ -40,7 +40,7 @@ namespace CaveTest
         void LetFall(Vector3 v) { if (!hand) return; var h = hand; hand = null; h.Hold(false); h.rb.linearVelocity = v.sqrMagnitude > .1f ? v : Vector3.ClampMagnitude(h.rb.linearVelocity, 1.5f); if (v.sqrMagnitude > .1f) h.rb.angularVelocity = Random.insideUnitSphere * 5; }
         string Lift(out System.Action act)
         {
-            act = null; if (hand) { act = () => LetFall(Vector3.zero); return "[E] Put down   [LMB] Throw"; } var c = game.player.cam.transform; RaycastHit h; if (!Physics.SphereCast(c.position, .10f, c.forward, out h, 2.5f)) return null; var l = h.rigidbody ? h.rigidbody.GetComponent<Loose>() : null; if (!l || l.rb.mass > 19) return null; act = () => { hand = l; l.Hold(true); }; return "[E] Pick up " + l.nice;
+            act = null; if (hand) { act = () => LetFall(Vector3.zero); return "[E] Put down   [LMB] Throw"; } var c = game.player.cam.transform; RaycastHit h; if (!Physics.SphereCast(c.position, .10f, c.forward, out h, 2.5f)) return null; var l = h.rigidbody ? h.rigidbody.GetComponent<Loose>() : null; if (!l || l.rb.isKinematic || l.rb.mass > 19 || game.player.HandsFull) return null; act = () => { hand = l; l.Hold(true); }; return "[E] Pick up " + l.nice;
         }
 
         // ---------- znak rozpoznawczy hali ----------

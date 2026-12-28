@@ -7,8 +7,8 @@ namespace MineYourBusiness.Player
     // The miner faces us. His right arm is on the left side of the diagram.
     internal sealed class TraumaView
     {
-        private static readonly string[] Names = { "", "Głowa", "Tułów", "Lewa ręka", "Prawa ręka", "Lewa noga", "Prawa noga" };
-        private static readonly string[] Effects = { "", "Widzenie", "Regeneracja", "Praca rąk", "Praca rąk", "Kondycja", "Kondycja" };
+        private static readonly string[] Names = { "", "Head", "Torso", "Left arm", "Right arm", "Left leg", "Right leg" };
+        private static readonly string[] Effects = { "", "Vision", "Regeneration", "Arm strength", "Arm strength", "Stamina", "Stamina" };
         private static readonly Rect[] Parts = {
             default, new(306,79,68,74), new(295,155,90,116),
             new(389,158,43,145), new(248,158,43,145),
@@ -96,7 +96,7 @@ namespace MineYourBusiness.Player
                     Fill(new Rect(22,y,192,26),Ink);
                     Fill(new Rect(31,y+11,12,4),miner.Injured ? Red : Mint);
                     Fill(new Rect(35,y+7,4,12),miner.Injured ? Red : Mint);
-                    Text(new Rect(52,y,143,26),"BANDAŻE    " + miner.Bandages + " / 3",12,Paper);
+                    Text(new Rect(52,y,143,26),"BANDAGES    " + miner.Bandages + " / 3",12,Paper);
                 }
                 if (miner.Wrapping)
                 {
@@ -117,11 +117,11 @@ namespace MineYourBusiness.Player
             Fill(new Rect(0,0,680,4),Amber);
             Fill(new Rect(24,61,632,1),Panel);
             Fill(new Rect(24,436,632,1),Panel);
-            Text(new Rect(30,12,320,43),"STAN GÓRNIKA",21,Paper);
+            Text(new Rect(30,12,320,43),"MINER STATUS",21,Paper);
             Text(new Rect(395,12,252,43),miner.Health + " / " + miner.MaxHealth + " HP",19,
                 miner.Injured ? Red : Mint,true,true);
-            Text(new Rect(32,444,220,38),"BANDAŻE   " + miner.Bandages + " / 3",15,miner.Bandages == 0 ? Muted : Mint);
-            Text(new Rect(442,444,205,38),"[ B ]   ZAMKNIJ",13,Muted,true,true);
+            Text(new Rect(32,444,220,38),"BANDAGES   " + miner.Bandages + " / 3",15,miner.Bandages == 0 ? Muted : Mint);
+            Text(new Rect(442,444,205,38),"[ B ]   CLOSE",13,Muted,true,true);
             for (int i = 1; i < Parts.Length; i++)
             {
                 var part = (Zone)i;
@@ -136,7 +136,7 @@ namespace MineYourBusiness.Player
                 Fill(tag, over ? new Color(.23f,.22f,.15f) : hurt ? new Color(.26f,.105f,.11f) : Panel);
                 Fill(new Rect(tag.x,tag.y,3,tag.height),accent);
                 Text(new Rect(tag.x+13,tag.y+3,141,23),Names[i],16,over ? Amber : Paper);
-                Text(new Rect(tag.x+13,tag.y+25,141,19),hurt ? "Krwawienie" : "Bez obrażeń",13,accent,false);
+                Text(new Rect(tag.x+13,tag.y+25,141,19),hurt ? "Bleeding" : "No injuries",13,accent,false);
                 var tone = hurt ? Color.Lerp(new Color(.65f,.095f,.1f),Red,.56f+.19f*Mathf.Sin(Time.time*6))
                     : new Color(.33f,.46f,.49f);
                 if (over) tone = Color.Lerp(tone,Amber,.46f);
@@ -149,7 +149,7 @@ namespace MineYourBusiness.Player
             }
             if (miner.Wounded(hover))
             {
-                Text(new Rect(240,444,230,38), miner.Bandages == 0 ? "Brak bandaży" : "LPM   OPATRZ",14,Amber);
+                Text(new Rect(240,444,230,38), miner.Bandages == 0 ? "No bandages" : "LMB   TREAT",14,Amber);
                 Text(new Rect(240,12,212,43), "↓  " + Effects[(int)hover], 14, Red);
             }
         }

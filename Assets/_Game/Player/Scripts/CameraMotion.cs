@@ -10,17 +10,19 @@ namespace MineYourBusiness.Player
         private readonly Transform eyes;
         private readonly Vector3 origin;
         private readonly Camera view;
+        private readonly Pickaxe pickaxe;
         private readonly ColorAdjustments monochrome;
         private float normalFov;
         private readonly MotionBlur blur;
         private readonly DepthOfField focus;
         private float hitAge = HitDuration;
-        private const float HitDuration = .17f;
+        private const float HitDuration = .34f;
         private float phase, stride, roll, rise, fallSpeed, impact, timeSinceImpact;
 
         public CameraMotion(Camera camera)
         {
             view = camera;
+            pickaxe = camera.GetComponentInParent<Pickaxe>(true);
             eyes = camera.transform;
             origin = eyes.localPosition;
             var data = camera.GetUniversalAdditionalCameraData();
@@ -54,6 +56,7 @@ namespace MineYourBusiness.Player
         {
             if (!active && !monochrome.active) return;
             if (!monochrome.active) normalFov = view.fieldOfView;
+            if (CaveTest.Options.Live) normalFov = CaveTest.Options.Fov;
             monochrome.active = active;
             view.fieldOfView = active ? normalFov * (1f - zoom) : normalFov;
         }
@@ -73,7 +76,7 @@ namespace MineYourBusiness.Player
             float beer, float shot, float shotRoll)
         {
             float dt = Mathf.Clamp(Time.deltaTime, .0001f, .1f);
-            float strength = settings.cameraMotion;
+            float strength = CaveTest.Options.Live && !CaveTest.Options.Shake ? 0f : settings.cameraMotion;
             float speed = new Vector2(velocity.x, velocity.z).magnitude;
             float blend = 1f - Mathf.Exp(-15f * dt);
             float turnRate = turn.magnitude / dt;
@@ -117,14 +120,16 @@ namespace MineYourBusiness.Player
             float y = .012f * stride * Mathf.Sin(2f * phase) + rise + bounce;
             // A short, damped tool impulse. Never feed kick back into the player's aim.
             float envelope = 1f - hitAge / HitDuration;
-            float kick = envelope * envelope * Mathf.Cos(85f * hitAge);
-            float lateral = envelope * envelope * Mathf.Sin(109f * hitAge);
+            envelope *= envelope;
+            float kick = envelope * envelope * Mathf.Cos(46f * hitAge);
+            float lateral = envelope * envelope * Mathf.Sin(58f * hitAge);
             hitAge = Mathf.Min(hitAge + dt, HitDuration);
             eyes.localPosition = origin - Vector3.up * crouch +
-                new Vector3(x + .006f * lateral, y - .012f * kick, -.009f * kick) * strength;
+                new Vector3(x + .009f * lateral, y - .034f * kick, -.046f * kick) * strength;
+            var swing = pickaxe ? pickaxe.CameraSwing : Vector2.zero;
             float wobble = beer * (1.8f * Mathf.Sin(Time.time * 1.65f) + .65f * wave);
-            eyes.localRotation = Quaternion.Euler(pitch + (.38f * kick + .8f * beer * wave) * strength,
-                0, shotRoll + (roll + .23f * lateral + wobble) * strength);
+            eyes.localRotation = Quaternion.Euler(pitch + (3.3f * kick + swing.x + .8f * beer * wave) * strength,
+                0, shotRoll + (roll + 1.35f * lateral + swing.y + wobble) * strength);
         }
     }
 }

@@ -25,7 +25,8 @@ namespace CaveTest
         void Update()
         {
             if (Time.time > bannerEnd) banner = sub = ""; Choke(); if (rise > 0) w.waterTarget = Mathf.Min(w.waterTarget + rise * Time.deltaTime, Top);
-            if (Time.time > next) { next = Time.time + Random.Range(35f, 60f); int k = Random.Range(0, 3); for (int i = 0; i < 3 && busy[k]; i++) k = (k + 1) % 3; Fire(k); }
+            // network mode: no cave events yet, every machine would roll its own
+            if (!w.game.Net && Time.time > next) { next = Time.time + Random.Range(35f, 60f); int k = Random.Range(0, 3); for (int i = 0; i < 3 && busy[k]; i++) k = (k + 1) % 3; Fire(k); }
         }
         /// Najwyzszy poziom wody: hale da sie jeszcze przejsc w brod albo przeplynac
         float Top { get { return Mathf.Min(w.cave.waterline + 2.3f, w.cave.station.pos.y - 1.2f); } }
@@ -47,7 +48,7 @@ namespace CaveTest
         public static ParticleSystem Spray(Transform fx, string n, Vector3 p, Color c, float rate, float life, float size, float speed, float grav, Vector3 box, bool world = true, int kind = 0)
         {
             var g = new GameObject(n); g.transform.SetParent(fx, false); g.transform.position = p; var ps = g.AddComponent<ParticleSystem>(); var m = ps.main; m.startLifetime = new ParticleSystem.MinMaxCurve(life * .6f, life * 1.2f); m.startSize = new ParticleSystem.MinMaxCurve(size * .5f, size * 1.4f); m.startSpeed = speed; m.startColor = c; m.gravityModifier = grav; m.maxParticles = 1500; m.startRotation = new ParticleSystem.MinMaxCurve(0, 6.28f); if (world) m.simulationSpace = ParticleSystemSimulationSpace.World;
-            var e = ps.emission; e.rateOverTime = rate; var s = ps.shape; s.shapeType = ParticleSystemShapeType.Box; s.scale = box; var o = ps.colorOverLifetime; o.enabled = true; var gr = new Gradient(); gr.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) }, new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(1, .2f), new GradientAlphaKey(1, .6f), new GradientAlphaKey(0, 1) }); o.color = gr;
+            var e = ps.emission; e.rateOverTime = rate * Gfx.Haze; var s = ps.shape; s.shapeType = ParticleSystemShapeType.Box; s.scale = box; var o = ps.colorOverLifetime; o.enabled = true; var gr = new Gradient(); gr.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) }, new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(1, .2f), new GradientAlphaKey(1, .6f), new GradientAlphaKey(0, 1) }); o.color = gr;
             var no = ps.noise; no.enabled = grav < .2f; no.strength = size > 2 ? .12f : .35f; no.frequency = size > 2 ? .08f : .3f; var r = g.GetComponent<ParticleSystemRenderer>(); r.sharedMaterial = Mat(kind); r.shadowCastingMode = ShadowCastingMode.Off; r.maxParticleSize = 3; return ps;
         }
         /// Pyl w swietle lamp i niska mgla wokol gracza

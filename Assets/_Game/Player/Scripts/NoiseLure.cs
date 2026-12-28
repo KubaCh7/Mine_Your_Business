@@ -58,7 +58,7 @@ namespace MineYourBusiness.Player
     }
 
     [RequireComponent(typeof(NetworkObject), typeof(NetworkTransform), typeof(SphereCollider))]
-    public sealed class NoiseLure : NetworkBehaviour, IInteractable
+    public sealed class NoiseLure : NetworkBehaviour, IInteractable, IGoods
     {
         private const ulong Ready = ulong.MaxValue, Flying = Ready - 1, Spent = Ready - 2, Falling = Ready - 3;
         [SerializeField] private MiningSettings settings;
@@ -76,8 +76,9 @@ namespace MineYourBusiness.Player
         private readonly NetworkVariable<double> pickedUpAt = new(-1d);
         private Rigidbody glassBody;
         private BoxCollider solid;
-        private double fallAt, lastSupport, nextImpact;
-        private bool snapped;
+        private double lastSupport, nextImpact;
+        private Vector3 push;
+        private bool snapped, hovering;
         internal bool Available => state.Value == Ready;
         internal bool Empty => empty.Value;
         internal bool Cracked => cracked.Value;
@@ -97,6 +98,7 @@ namespace MineYourBusiness.Player
         internal bool IsBandage => kind.Value == Kind.Bandage;
         internal bool IsDrink => kind.Value != Kind.Lure && !IsBandage;
         private Material gauze, ribbon, core;
+        private Transform roll;
 
         private void BuildRoll()
         {
@@ -104,10 +106,12 @@ namespace MineYourBusiness.Player
             gauze = new Material(sample) { color = new Color(.97f, .94f, .8f) };
             ribbon = new Material(sample) { color = new Color(.81f, .13f, .075f) };
             core = new Material(sample) { color = new Color(.32f, .22f, .15f) };
+            roll = new GameObject("Bandaż").transform;
+            roll.SetParent(transform, false);
             void Ring(float y, float diameter, float height, Material material)
             {
                 var part = new GameObject("Gaza");
-                part.transform.SetParent(transform, false);
+                part.transform.SetParent(roll, false);
                 part.transform.localPosition = Vector3.up * y;
                 part.transform.localScale = new Vector3(diameter * .77f, height * .5f, diameter * .77f);
                 part.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Cylinder.fbx");
@@ -121,11 +125,93 @@ namespace MineYourBusiness.Player
             Ring(.068f, .208f, .008f, ribbon);
         }
         internal Kind ItemKind => kind.Value;
+        internal string ShortName => Empty ? "GLASS" : ItemKind switch
+        {
+            Kind.Beer => "BEER", Kind.Vodka => "VODKA", Kind.Whisky => "WHISKY", Kind.Mystery => "???", Kind.Bandage => "BANDAGE", _ => "RATTLE"
+        };
         internal bool IsShot => kind.Value == Kind.Vodka;
         internal void Configure(Kind value, int recipe = 0)
         {
             spawnKind = value;
             spawnMix = recipe;
+        }
+
+        // ---------- Shop goods (IGoods) ----------
+        private readonly NetworkVariable<bool> paid = new(true);
+        private bool spawnPaid = true;
+        private bool travels;             // came from the shop or the storage, so it has no home table
+        private bool stored, hasShelf;
+        private Vector3 shelf;
+        private Quaternion shelfRotation;
+        private ulong lastHolder = Goods.Nobody;
+
+        internal static int IdOf(Kind value) => (int)value + 1;
+        public int ItemId => IdOf(kind.Value);
+        public bool IsPaid => paid.Value;
+        public bool IsCarried => state.Value < Falling;
+        public bool IsStored => stored;
+        public bool IsUsedUp => Empty || state.Value == Flying || state.Value == Spent;
+        public ulong LastCarrierId => lastHolder;
+
+        private float RestHeight => ItemKind switch
+        {
+            Kind.Beer => .125f, Kind.Vodka => .063f, Kind.Whisky => .081f,
+            Kind.Mystery => .096f, Kind.Bandage => .09f, _ => .138f
+        };
+
+        public void ServerSetup(int itemId, bool isPaid)
+        {
+            int used = 0;
+            var value = (Kind)(itemId - 1);
+            Configure(value, value == Kind.Mystery ? MysteryMix.Roll(ref used) : 0);
+            spawnPaid = isPaid;
+            travels = true;
+        }
+
+        public void ServerPlace(Vector3 surface, Quaternion rotation)
+        {
+            if (!IsServer || !IsSpawned || IsUsedUp) return;
+            if (!paid.Value && !hasShelf)
+            {
+                hasShelf = true;
+                shelf = surface;
+                shelfRotation = rotation;
+            }
+            Rest(surface, rotation);
+            stored = true;
+        }
+
+        public void ServerPutBack()
+        {
+            if (hasShelf) ServerPlace(shelf, shelfRotation);
+        }
+
+        public void ServerMarkPaid()
+        {
+            if (IsServer && IsSpawned) paid.Value = true;
+        }
+
+        public void ServerRemove()
+        {
+            if (IsServer && IsSpawned) NetworkObject.Despawn();
+        }
+
+        // Lies still on a surface until somebody picks it up. A spilled drink is full again.
+        private void Rest(Vector3 surface, Quaternion rotation)
+        {
+            travels = true;
+            var point = surface + Vector3.up * RestHeight;
+            if (glassBody)
+            {
+                glassBody.isKinematic = true;
+                glassBody.position = point;
+                glassBody.rotation = rotation;
+                solid.enabled = false;
+            }
+            spilled.Value = false;
+            pickedUpAt.Value = -1;
+            state.Value = Ready;
+            GetComponent<NetworkTransform>().Teleport(point, rotation, Vector3.one);
         }
 
         private readonly NetworkVariable<ulong> state = new(Ready);
@@ -138,7 +224,7 @@ namespace MineYourBusiness.Player
         private double launchedAt = -1;
         private ulong thrower;
         private float expires;
-        internal Transform Visual => model;
+        internal Transform Visual => roll ? roll : model;
         internal bool InFlight => state.Value == Flying;
 
         public override void OnNetworkSpawn()
@@ -147,6 +233,7 @@ namespace MineYourBusiness.Player
             {
                 kind.Value = spawnKind;
                 mix.Value = spawnMix;
+                paid.Value = spawnPaid;
             }
             if (IsDrink) tableGlass = new DrinkGlass(transform, model.GetComponentInChildren<Renderer>(true), ItemKind, Mix);
             shape = GetComponent<SphereCollider>();
@@ -159,12 +246,14 @@ namespace MineYourBusiness.Player
             if (Mix != 0 || ItemKind == Kind.Whisky) shape.radius = .092f;
             home = transform.position;
             state.OnValueChanged += Changed;
+            stowed.OnValueChanged += Tucked;
             Changed(Ready, state.Value);
         }
 
         public override void OnNetworkDespawn()
         {
             state.OnValueChanged -= Changed;
+            stowed.OnValueChanged -= Tucked;
             if (gauze) Destroy(gauze);
             if (ribbon) Destroy(ribbon);
             if (core) Destroy(core);
@@ -176,17 +265,54 @@ namespace MineYourBusiness.Player
         private void Detach()
         {
             if (holder && holder.Lure == this) holder.Lure = null;
+            if (holder && IsServer) holder.ServerForget(this);
             holder = null;
+        }
+
+        // Carried in a tool slot, but not in the hand right now. Nobody sees it then.
+        private readonly NetworkVariable<bool> stowed = new();
+        private bool Away => stowed.Value && state.Value < Falling;
+
+        internal void ServerStow(bool away)
+        {
+            if (IsServer && state.Value < Falling && stowed.Value != away) stowed.Value = away;
+        }
+
+        private void Tucked(bool before, bool now)
+        {
+            if (state.Value >= Falling || !holder) return;
+            if (now && holder.Lure == this) holder.Lure = null;
+            // The tool it replaces may be put away a moment later, so it does not wait for an empty hand.
+            else if (!now) TakeInHand();
+            ShowModel();
+        }
+
+        private void TakeInHand()
+        {
+            holder.Lure = this;
+            holder.GetComponent<Pickaxe>().Stow();
+        }
+
+        private void ShowModel()
+        {
+            model.gameObject.SetActive(ItemKind == Kind.Lure && state.Value != Spent && !Away);
+            if (roll) roll.gameObject.SetActive(!Away);
         }
 
         private void Changed(ulong old, ulong next)
         {
             if (next == Flying && holder) holder.ThrowTime = Time.time;
             Detach();
+            if (IsServer) stowed.Value = false;
             shape.enabled = next == Ready;
             model.localScale = Vector3.one;
             model.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-            model.gameObject.SetActive(ItemKind == Kind.Lure && next != Spent);
+            if (roll)
+            {
+                roll.localScale = Vector3.one;
+                roll.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            }
+            ShowModel();
             tableGlass?.SetOnTable(next == Ready || next == Falling || next == Flying);
             ResolveHolder();
         }
@@ -196,8 +322,7 @@ namespace MineYourBusiness.Player
             if (state.Value >= Falling || holder ||
                 !NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(state.Value, out var owner)) return;
             if (!owner.TryGetComponent(out holder)) return;
-            holder.Lure = this;
-            holder.GetComponent<Pickaxe>().Stow();
+            if (!Away) TakeInHand();
         }
 
         public void ServerInteract(ulong clientId)
@@ -206,9 +331,9 @@ namespace MineYourBusiness.Player
             if (!IsServer || !IsSpawned || state.Value != Ready ||
                 !NetworkManager.ConnectedClients.TryGetValue(clientId, out var client) ||
                 !client.PlayerObject || !client.PlayerObject.TryGetComponent<PlayerCarry>(out var carry) ||
-                carry.Occupied || !carry.GetComponent<PlayerHealth>().IsAlive ||
+                carry.Loose || !carry.GetComponent<PlayerHealth>().IsAlive ||
                 Vector3.Distance(carry.transform.position, transform.position) > settings.reach + .3f) return;
-            if (IsBandage)
+            if (IsBandage && IsPaid)
             {
                 if (carry.GetComponent<PlayerHealth>().StoreBandage()) NetworkObject.Despawn();
                 return;
@@ -223,24 +348,47 @@ namespace MineYourBusiness.Player
                 pickedUpAt.Value = NetworkManager.ServerTime.Time;
                 snapped = false;
             }
+            stored = false;
+            lastHolder = clientId;
             state.Value = carry.NetworkObjectId;
         }
 
         internal void ReturnUnused(PlayerCarry player)
         {
             if (!IsServer || holder != player) return;
+            if (!IsPaid)
+            {
+                ServerPutBack();
+                return;
+            }
             if (IsDrink)
             {
-                ReleaseGlass(player, player.WorldGrip, player.transform.rotation, false);
+                ReleaseGlass(player, player.WorldGrip, player.transform.rotation);
+                return;
+            }
+            if (travels)
+            {
+                // A bought decoy stays where its owner fell.
+                SetDown(player, player.transform.position + Vector3.up * .5f);
                 return;
             }
             state.Value = Ready;
             GetComponent<NetworkTransform>().Teleport(home, Quaternion.identity, Vector3.one);
         }
 
-        internal void ReleaseGlass(PlayerCarry player, Vector3 point, Quaternion rotation, bool hover)
+        // Stands on whatever is below that point.
+        internal void SetDown(PlayerCarry player, Vector3 from)
         {
-            if (!IsServer || !IsDrink || holder != player) return;
+            if (!IsServer || holder != player) return;
+            var place = player.transform.position;
+            if (Physics.Raycast(from, Vector3.down, out var ground, 6f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) place = ground.point;
+            Rest(place, Quaternion.Euler(0, player.transform.eulerAngles.y, 0));
+        }
+
+        internal void ReleaseGlass(PlayerCarry player, Vector3 point, Quaternion rotation, Vector3 speed = default)
+        {
+            if (!IsServer || !IsDrink || !IsPaid || holder != player) return;
             if (!glassBody)
             {
                 // The prefab's trigger remains the forgiving pickup target. Only the server
@@ -264,7 +412,8 @@ namespace MineYourBusiness.Player
                     Physics.IgnoreCollision(solid, cc);
             lastSupport = double.NegativeInfinity;
             nextImpact = 0;
-            fallAt = Time.timeAsDouble + (hover ? OreItem.HoverSeconds : 0);
+            hovering = true;
+            push = speed;
         }
 
         private void StepDrop()
@@ -272,9 +421,12 @@ namespace MineYourBusiness.Player
             double now = Time.fixedTimeAsDouble;
             if (glassBody.isKinematic)
             {
-                if (now < fallAt) return;
+                // Let go once, in the next physics step. Held still at any other time, it stays so (CargoKeeper).
+                if (!hovering) return;
+                hovering = false;
                 glassBody.isKinematic = false;
-                glassBody.linearVelocity = glassBody.angularVelocity = Vector3.zero;
+                glassBody.linearVelocity = push;
+                glassBody.angularVelocity = Vector3.Cross(Vector3.up, push) * .6f;
                 glassBody.WakeUp();
             }
             if (glassBody.position.y < -100f) { NetworkObject.Despawn(); return; }
@@ -341,18 +493,26 @@ namespace MineYourBusiness.Player
 
         internal void Drink(PlayerCarry player)
         {
-            if (!IsServer || !IsDrink || holder != player || state.Value != player.NetworkObjectId) return;
+            if (!IsServer || !IsDrink || !IsPaid || holder != player || state.Value != player.NetworkObjectId) return;
             if (!player.GetComponent<PlayerHealth>().ServerDrink(this)) return;
             empty.Value = true;
         }
 
-        internal void Throw(PlayerCarry player, Vector3 origin, Vector3 aim)
+        // power 0-1. A full glass flies like any other thing and spills. The rattle and an empty glass burst.
+        internal void Throw(PlayerCarry player, Vector3 origin, Vector3 release, Vector3 aim, float power)
         {
-            if (!IsServer || holder != player || state.Value != player.NetworkObjectId
-                || (IsDrink && !Empty) || player.GetComponent<PlayerHealth>().Drinking) return;
+            if (!IsServer || !IsPaid || holder != player || state.Value != player.NetworkObjectId
+                || Recalling || player.GetComponent<PlayerHealth>().Drinking) return;
+            float strength = Mathf.Lerp(.3f, 1f, power);
+            if (IsDrink && !Empty)
+            {
+                ReleaseGlass(player, release, Quaternion.LookRotation(aim) * PlayerCarry.GripRotation,
+                    aim * (settings.throwSpeed * strength) + Vector3.up * settings.throwLift);
+                return;
+            }
             thrower = player.OwnerClientId;
             state.Value = Flying;
-            velocity = aim * settings.throwSpeed + Vector3.up * settings.throwLift;
+            velocity = aim * (settings.throwSpeed * strength) + Vector3.up * settings.throwLift;
             expires = Time.time + 8;
             GetComponent<NetworkTransform>().Teleport(origin, Quaternion.identity, Vector3.one);
             Advance(aim * .55f);
@@ -403,7 +563,7 @@ namespace MineYourBusiness.Player
             if (!IsServer) return;
             if (state.Value == Falling || state.Value == Ready)
             {
-                if (glassBody) StepDrop();
+                if (glassBody && !stored) StepDrop();
                 return;
             }
             if (Time.time >= expires) { NetworkObject.Despawn(); return; }

@@ -62,6 +62,20 @@ namespace MineYourBusiness.Player
             }
         }
 
+        // The body falls and the camera goes with it (MinerTumble). The arms in front of it are away until it stands.
+        internal void SetTumbling(bool on)
+        {
+            remainingTurn = turn = Vector2.zero;
+            falling = false;
+            if (on)
+            {
+                if (firstPerson) firstPerson.gameObject.SetActive(false);
+                return;
+            }
+            motion?.Reset();
+            if (spectator == null && firstPerson) firstPerson.SetView(view.transform, GetComponent<CharacterController>());
+        }
+
         private Vector3 fallStart;
         private Quaternion fallRotation;
         private bool falling;
@@ -175,7 +189,13 @@ namespace MineYourBusiness.Player
         {
             beer = beerStrength;
             turn = Vector2.zero;
-            if (release.WasPressedThisFrame()) SetCapture(false);
+            if (!Core.Hud.EscMenu && release.WasPressedThisFrame()) SetCapture(false);
+            else if (controlling != (Cursor.lockState == CursorLockMode.Locked))
+            {
+                // The world locked or freed the cursor for one of its screens. Follow it and skip this frame, like a capture click.
+                SetCapture(!controlling);
+                return false;
+            }
             if (!controlling)
             {
                 if (capture.WasPressedThisFrame()) SetCapture(true);
@@ -184,6 +204,11 @@ namespace MineYourBusiness.Player
 
             // Mouse delta already represents the displacement for this frame.
             Vector2 delta = look.ReadValue<Vector2>() * settings.degreesPerPixel;
+            if (CaveTest.Options.Live)
+            {
+                delta *= CaveTest.Options.Sense;
+                if (CaveTest.Options.Invert) delta.y = -delta.y;
+            }
             // Defer part of the mouse displacement, conserving the total angle even at low FPS.
             float extra = Mathf.Max(0, beer - 1f);
             float inertia = Mathf.Clamp01(beer) * (.63f + .13f * extra);
@@ -196,6 +221,24 @@ namespace MineYourBusiness.Player
             pitch = Mathf.Clamp(pitch - delta.y, -settings.pitchLimit, settings.pitchLimit);
             turn = new Vector2(delta.x, pitch - previous);
             return true;
+        }
+
+        private Camera eyes;
+        public Camera Eyes => eyes ? eyes : eyes = view.GetComponent<Camera>();
+
+        // Lets the world turn the player, for example after a teleport.
+        public void SetLook(float yaw, float pitchAngle)
+        {
+            transform.rotation = Quaternion.Euler(0, yaw, 0);
+            pitch = Mathf.Clamp(pitchAngle, -89f, 89f);
+            turn = remainingTurn = Vector2.zero;
+        }
+
+        // Look input is blocked by the world. Nothing turns and the cursor state is left alone.
+        public bool Hold()
+        {
+            turn = remainingTurn = Vector2.zero;
+            return false;
         }
 
         public void OnPickaxeImpact() => motion?.OnPickaxeImpact();
@@ -217,10 +260,10 @@ namespace MineYourBusiness.Player
         }
 
         public void UpdateCamera(PlayerSettings settings, Vector3 velocity, bool grounded, float crouch, float shot, float shotRoll,
-            bool whisky, float pulse)
+            bool whisky, float pulse, float vaultPitch = 0)
         {
             motion.SetWhisky(whisky, settings.whiskyZoom * pulse);
-            motion.Apply(settings, transform.InverseTransformDirection(velocity), grounded, pitch, turn, crouch, beer, shot, shotRoll);
+            motion.Apply(settings, transform.InverseTransformDirection(velocity), grounded, pitch - vaultPitch * Mathf.Clamp01(settings.cameraMotion), turn, crouch, beer, shot, shotRoll);
             float sinceHit = Time.time - woundAt;
             if (sinceHit < .52f)
             {

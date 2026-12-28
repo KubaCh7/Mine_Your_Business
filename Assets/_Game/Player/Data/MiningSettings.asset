@@ -12,10 +12,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 18ce332456c58ff49b54c1d3d5ee77e5, type: 3}
   m_Name: MiningSettings
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.MiningSettings
-  swingSeconds: 1.04
+  swingSeconds: 0.66
   reach: 2.25
-  hitsToBreak: 3
+  biteRadius: 0.21
+  releaseAt: 0.25
   noiseRadius: 14
+  safeImpact: 6
+  shatterImpact: 13.6
+  maxLoss: 0.4
   throwSpeed: 13
   throwLift: 1.65
   breakRadius: 24

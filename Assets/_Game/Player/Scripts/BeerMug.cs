@@ -7,6 +7,9 @@ namespace MineYourBusiness.Player
     {
         private readonly Transform root, contents;
         private readonly Material glass, liquid, accent, shine;
+        // See-through walls. The material sits in Resources, so builds keep it and its shader variant.
+        private static Material clear;
+        private static Mesh tube;
         private readonly int layer;
         private Transform fracture, pool, orb, snapFlash;
         private Transform[] drops;
@@ -70,13 +73,12 @@ namespace MineYourBusiness.Player
                 float a = i * Mathf.PI / 10;
                 var point = new Vector3(.082f * Mathf.Cos(a), .113f, .082f * Mathf.Sin(a));
                 Bar(last, point, .009f, shine);
-                // Open at the top so the foam remains visible as the mug tilts.
-                var wall = Part(root, glass, PrimitiveType.Cube,
-                    .47f * (last + point) - .1f * Vector3.up, new Vector3(.003f, .212f, .0245f));
-                wall.localRotation = Quaternion.Euler(0, 9f - 18f * i, 0);
                 if (i % 2 == 0) Bar(point - .012f * Vector3.up, point - .21f * Vector3.up, .005f, glass);
                 last = point;
             }
+
+            // Open at the top so the foam remains visible as the mug tilts.
+            Wall(.084f, -.106f, .113f);
 
             contents = new GameObject("Amber and foam").transform;
             contents.SetParent(root, false);
@@ -113,6 +115,7 @@ namespace MineYourBusiness.Player
                 Bar(b - Vector3.up * .129f, edge, .004f, glass);
             }
 
+            Wall(.081f, -.054f, .073f);
             var fill = new GameObject("Whisky on the rocks").transform;
             fill.SetParent(root, false);
             fill.localPosition = Vector3.down * .052f;
@@ -141,6 +144,7 @@ namespace MineYourBusiness.Player
                 if (i % 4 == 2) Bar(point, point - .17f * Vector3.up, .003f, glass);
                 last = point;
             }
+            Wall(.07f, -.077f, .092f);
             var fill = new GameObject("Swirl").transform;
             fill.SetParent(root, false);
             fill.localPosition = Vector3.down * .075f;
@@ -183,6 +187,7 @@ namespace MineYourBusiness.Player
         private Transform BuildShot()
         {
             Part(root, glass, PrimitiveType.Cylinder, Vector3.down * .052f, new Vector3(.082f, .01f, .082f));
+            Wall(.046f, -.044f, .06f);
             var fill = new GameObject("Clear spirit").transform;
             fill.SetParent(root, false);
             fill.localPosition = Vector3.down * .042f;
@@ -222,6 +227,39 @@ namespace MineYourBusiness.Player
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return part.transform;
+        }
+
+        // A round glass wall without a lid.
+        private void Wall(float radius, float bottom, float top)
+        {
+            if (!clear) clear = Resources.Load<Material>("Glass");
+            if (!tube) tube = Tube();
+            var wall = Part(root, clear, PrimitiveType.Quad, Vector3.up * ((bottom + top) * .5f),
+                new Vector3(radius, top - bottom, radius));
+            wall.GetComponent<MeshFilter>().sharedMesh = tube;
+        }
+
+        // Open cylinder with radius 1 and height 1. The material draws both of its sides.
+        private static Mesh Tube()
+        {
+            const int sides = 24;
+            var points = new Vector3[(sides + 1) * 2];
+            var normals = new Vector3[points.Length];
+            var triangles = new int[sides * 6];
+            for (int i = 0; i <= sides; i++)
+            {
+                float a = i * 2f * Mathf.PI / sides;
+                var side = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                points[i * 2] = side + Vector3.down * .5f;
+                points[i * 2 + 1] = side + Vector3.up * .5f;
+                normals[i * 2] = normals[i * 2 + 1] = side;
+                if (i == sides) break;
+                int p = i * 2, t = i * 6;
+                (triangles[t], triangles[t + 1], triangles[t + 2]) = (p, p + 1, p + 2);
+                (triangles[t + 3], triangles[t + 4], triangles[t + 5]) = (p + 2, p + 1, p + 3);
+            }
+            return new Mesh { name = "Glass wall", hideFlags = HideFlags.HideAndDontSave,
+                vertices = points, normals = normals, triangles = triangles };
         }
 
         private void Bar(Vector3 a, Vector3 b, float width, Material material, Transform parent = null)

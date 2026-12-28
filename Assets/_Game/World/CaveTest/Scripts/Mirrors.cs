@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using MineYourBusiness.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -10,7 +11,7 @@ namespace CaveTest
     public class Mirrors : MonoBehaviour
     {
         const float W = 1, H = 1.95f, Floor = 4.24f, Seen = 6.5f; const int PW = 512, PH = 1000;
-        public readonly List<Transform> all = new List<Transform>(); public int drawn; readonly List<MeshRenderer> glass = new List<MeshRenderer>(); Lobby lobby; Camera cam; RenderTexture rt; Material live, dull, frame, strip; Mesh quad; int now = -1; readonly Plane[] planes = new Plane[6];
+        public readonly List<Transform> all = new List<Transform>(); public int drawn; readonly List<MeshRenderer> glass = new List<MeshRenderer>(); Lobby lobby; Camera cam; RenderTexture rt; Material live, dull, frame, strip; Mesh quad; int now = -1; System.Action render; readonly Plane[] planes = new Plane[6];
 
         public static Mirrors Create(Lobby l)
         {
@@ -46,7 +47,7 @@ namespace CaveTest
         void Draw(Transform m, Camera main)
         {
             var e = m.InverseTransformPoint(main.transform.position); float d = e.z, n = d + .012f, k = n / d, far = 22; cam.transform.SetPositionAndRotation(m.TransformPoint(new Vector3(e.x, e.y, -d)), m.rotation); cam.nearClipPlane = n; cam.farClipPlane = n + far; cam.aspect = W / H; cam.backgroundColor = main.backgroundColor;
-            cam.projectionMatrix = Matrix4x4.Frustum((-W / 2 - e.x) * k, (W / 2 - e.x) * k, (-H / 2 - e.y) * k, (H / 2 - e.y) * k, n, n + far); var body = lobby.body; if (body) body.Whole(true); cam.Render(); if (body) body.Whole(false); drawn++;
+            cam.projectionMatrix = Matrix4x4.Frustum((-W / 2 - e.x) * k, (W / 2 - e.x) * k, (-H / 2 - e.y) * k, (H / 2 - e.y) * k, n, n + far); var body = lobby.body; if (body) body.Whole(true); /* w sieci cale cialo pokazuje na te chwile PlayerMiner */ var net = GameServices.LocalBody; float glow = Shader.GetGlobalFloat("_CaveGlowN"); Shader.SetGlobalFloat("_CaveGlowN", Shader.GetGlobalFloat("_CaveLampN")); if (lobby.game.Net && net != null) net.Reflect(render ??= cam.Render); else cam.Render(); Shader.SetGlobalFloat("_CaveGlowN", glow); if (body) body.Whole(false); drawn++;
         }
     }
 }

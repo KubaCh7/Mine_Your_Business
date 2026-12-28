@@ -15,8 +15,9 @@ namespace MineYourBusiness.Player
         private static SoundVariation impacts, fragments;
         private float gritGain;
 
-        public void Play(float strength)
+        public void Play(float strength, Material chipLook = null)
         {
+            if (chipLook) GetComponent<ParticleSystemRenderer>().sharedMaterial = chipLook;
             var hit = GetComponent<AudioSource>();
             hit.maxDistance = Mathf.Lerp(6f, 22f, strength);
             impacts.Play(hit, hit.clip, Mathf.Lerp(1.24f, .77f, strength),

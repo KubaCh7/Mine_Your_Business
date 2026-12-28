@@ -146,7 +146,12 @@ namespace CaveTest
     {
         public World w; public Vector3 pivot, a, b; public float phase, len; public Transform rope, knot; public bool busy; float pull; Player p; Vector3 tip;
         void Start() { tip = pivot + Vector3.down * len; }
-        public void Grab(Player pl) { if (busy) return; busy = true; p = pl; pull = 0; pl.swing = this; pl.locked = false; }
+        public void Grab(Player pl)
+        {
+            // network mode: swinging on a rope needs the body's own movement, which belongs to the player code there. It comes later.
+            if (pl.Net) { w.game.Note("This rope is not safe yet. Find another way round.", 4); return; }
+            if (busy) return; busy = true; p = pl; pull = 0; pl.swing = this; pl.locked = false;
+        }
         void Update()
         {
             float dt = Mathf.Min(Time.deltaTime, .05f); if (!busy && (w.game.player.transform.position - pivot).sqrMagnitude > 3600) return; Vector3 want;

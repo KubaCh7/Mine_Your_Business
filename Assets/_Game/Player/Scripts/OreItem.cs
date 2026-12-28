@@ -5,11 +5,11 @@ using UnityEngine;
 
 namespace MineYourBusiness.Player
 {
+    // Carrying, support and impacts. Type, weight, value and damage are in OreGem.cs.
     [RequireComponent(typeof(NetworkObject), typeof(Rigidbody), typeof(NetworkTransform))]
-    public sealed class OreItem : NetworkBehaviour, ICargo, IInteractable
+    public sealed partial class OreItem : NetworkBehaviour, ICargo, IInteractable
     {
         private const ulong Free = ulong.MaxValue;
-        [SerializeField, Min(1)] private int oreTypeId = 1;
         [SerializeField] private MeshRenderer model;
         [SerializeField] private OreImpact impactEffect;
         private readonly NetworkVariable<ulong> carrierId = new(Free);
@@ -29,9 +29,8 @@ namespace MineYourBusiness.Player
         private Vector3 gripPosition, gripScale;
         private Quaternion gripRotation;
 
-        public int OreTypeId => oreTypeId;
         public bool IsCarried => carrierId.Value != Free;
-        public bool CanPickUp => IsSpawned && !IsCarried && grounded.Value;
+        public bool CanPickUp => IsSpawned && !IsCarried && !broken.Value && grounded.Value;
         public ulong LastCarrierId => lastCarrier.Value;
         internal Transform Visual => model.transform;
         internal HeavyCrystal Heavy { get; private set; }
@@ -47,6 +46,7 @@ namespace MineYourBusiness.Player
         public override void OnNetworkSpawn()
         {
             if (IsServer) ClearSupport();
+            SpawnGem();
             carrierId.OnValueChanged += ChangeCarrier;
             ChangeCarrier(Free, carrierId.Value);
         }
@@ -54,6 +54,7 @@ namespace MineYourBusiness.Player
         public override void OnNetworkDespawn()
         {
             carrierId.OnValueChanged -= ChangeCarrier;
+            DespawnGem();
             RestoreCollision();
             fallAt = 0;
             nextImpact = 0;
@@ -113,6 +114,7 @@ namespace MineYourBusiness.Player
                     Visual.localScale = Vector3.one;
                     releaseBlend = 0f;
                 }
+                Punch();
                 return;
             }
             // Ease the small first-person mesh into the released body without moving physics.
@@ -140,9 +142,12 @@ namespace MineYourBusiness.Player
         private void Update()
         {
             if (!IsSpawned) return;
+            TickBroken();
+            if (!IsSpawned) return;
             if (!IsCarried)
             {
                 if (IsServer) grounded.Value = HasSupport();
+                if (grounded.Value) fresh = false;
                 return;
             }
             if (!carrier) ResolveCarrier();
@@ -189,7 +194,7 @@ namespace MineYourBusiness.Player
             if (!IsServer || !IsSpawned ||
                 !NetworkManager.ConnectedClients.TryGetValue(clientId, out var client) ||
                 !client.PlayerObject || !client.PlayerObject.TryGetComponent<PlayerCarry>(out var player)
-                || player.Occupied) return;
+                || player.Loose) return;
 
             if (Heavy && IsCarried)
             {
@@ -217,8 +222,16 @@ namespace MineYourBusiness.Player
         {
             if (!IsServer) return;
             ClearSupport();
+            fresh = true;
             body.linearVelocity = Vector3.up * 2.65f + direction * .66f;
             body.angularVelocity = new Vector3(3.2f, 1.7f, -2.6f);
+        }
+
+        // Host, right after ServerRelease.
+        internal void Throw(Vector3 velocity)
+        {
+            body.linearVelocity = velocity;
+            body.angularVelocity = Vector3.Cross(Vector3.up, velocity) * .5f;
         }
 
         internal void ServerRelease(Vector3 position, Quaternion rotation, bool hover)
@@ -258,6 +271,7 @@ namespace MineYourBusiness.Player
             // Speculative contacts can start just above a surface.
             var point = contact.point - contact.normal * Mathf.Max(0f, contact.separation);
             ImpactRpc(point, contact.normal, strength);
+            if (!putDown) ServerDamage(speed, point);
             GameEvents.RaiseNoiseMade(new NoiseInfo
             {
                 Kind = NoiseKind.ItemDrop, Position = point,
@@ -270,7 +284,7 @@ namespace MineYourBusiness.Player
         private void ImpactRpc(Vector3 point, Vector3 normal, float strength)
         {
             if (impactEffect)
-                Instantiate(impactEffect, point, Quaternion.FromToRotation(Vector3.up, normal)).Play(strength);
+                Instantiate(impactEffect, point, Quaternion.FromToRotation(Vector3.up, normal)).Play(strength, ChipLook);
         }
 
         public void ServerTeleport(Vector3 position)

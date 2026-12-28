@@ -61,6 +61,7 @@ namespace CaveTest
         {
             var g = new GameObject("Plyta mostu"); g.transform.SetParent(s.deck.transform, false); var v = new List<Vector3>(); var t = new List<int>(); var sd = Vector3.Cross(Vector3.up, Flat(s.t.p1 - s.t.p0)) * w; int n = Mathf.Max(6, Mathf.RoundToInt((s.t.p1 - s.t.p0).magnitude / (s.t.bar == Bar.Gap ? .3f : 1.2f))); var ext = Flat(s.t.p1 - s.t.p0) * .7f;
             for (int i = 0; i <= n; i++) { var p = s.t.Deck(i / (float)n) + Vector3.up * .035f + (i == 0 ? -ext : i == n ? ext : Vector3.zero); if (i == 0 || i == n) p.y -= .12f; v.Add(p - sd); v.Add(p + sd); v.Add(p - sd + Vector3.down * .25f); v.Add(p + sd + Vector3.down * .25f); if (i == 0 || Torn(s.t, (i - 1f) / n) || Torn(s.t, i / (float)n)) continue; int b = i * 4, a = b - 4; t.AddRange(new[] { a, b, b + 1, a, b + 1, a + 1, a + 2, b + 3, b + 2, a + 2, a + 3, b + 3 }); }
+            if (t.Count == 0) return; // zerwany na calej dlugosci: nie ma po czym chodzic, a pusta siatka zglasza blad
             var m = new Mesh { name = "plyta" }; m.SetVertices(v); m.SetTriangles(t.ToArray(), 0); m.RecalculateBounds(); g.AddComponent<MeshCollider>().sharedMesh = m;
         }
         /// Most sie urywa na dobre: deski leca w dol, przejscie znika z mapy

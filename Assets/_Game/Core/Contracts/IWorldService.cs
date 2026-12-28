@@ -1,0 +1,83 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace MineYourBusiness.Core
+{
+    // A free place on the cave floor, for ore and other things the host puts into a cave.
+    public struct CaveSpot
+    {
+        public Vector3 Position;      // on the floor
+        public Vector3 Normal;        // of the floor there
+        public int Room;              // number of the cave room it lies in
+        public float Distance;        // metres of walking from the train stop
+    }
+
+    // Names of the places in the lobby kept free for things from other systems.
+    public static class LobbyPlaces
+    {
+        public const string Shop = "Shop";                  // 6.3 x 1.9 m, 2.9 m high, free floor in front of its local -Z side
+        public const string StorageRack = "StorageRack";    // 3.46 x 0.45 m, 2.29 m high
+        public const string QuotaBoard = "QuotaBoard";      // 4.6 x 0.5 m, 6.5 m high, the world's own screen
+    }
+
+    // The world as Core sees it. Implemented by World, present in scene Main from scene start.
+    public interface IWorldService
+    {
+        bool Ready { get; }   // lobby is built on this machine
+        void GetLobbySpawn(int slot, out Vector3 position, out float yaw);   // slot 0-3, valid before the world is built
+
+        // True while the cave stands on this machine and its players can walk in it. False in the lobby and while loading.
+        bool CaveReady { get; }
+
+        // Seconds the train needs for Closing, Leaving or Arriving on the rail it stands on, 0 for the other stages.
+        float TrainSeconds(TrainStage stage);
+
+        // Level of this machine's lift platform right now: 0 = the square, negative = below.
+        float LiftLevel { get; }
+
+        // The levels the lift platform stops at, the square (0) first. Valid before the world is built.
+        IReadOnlyList<float> LiftStops { get; }
+
+        // Height of the water in the cave, far below everything when there is none. It breaks a fall.
+        float WaterLevel { get; }
+
+        // Is that point on this machine's lift platform (where a rider or a thing travels along).
+        bool OnLift(Vector3 position);
+
+        // Is that point inside the cars of this machine's train (where a rider or a thing travels along).
+        bool InTrain(Vector3 position);
+
+        // A named place in the lobby (LobbyPlaces): the middle of the thing's footprint on the floor and the way it faces.
+        // False for a name the lobby does not know. Valid before the world is built.
+        bool GetLobbyPlace(string name, out Vector3 position, out float yaw);
+
+        // The ore intake in the boss's room: the point above its opening, and whether something lies in its reach.
+        // Both work while the lobby stands on this machine.
+        Vector3 Intake { get; }
+        bool InIntake(Vector3 position);
+
+        // The mouth of the pipe that gives out cash, and the velocity with which a stack leaves it so that it lands
+        // on the lift platform when that stands at the bottom (LiftStops[1]).
+        void GetCashPipe(out Vector3 mouth, out Vector3 velocity);
+
+        // How much the cave on this machine pays (1.5 = Rusty Vein), 0 outside a cave. Decides how much ore it holds
+        // (OreCatalog.PoolFor). Never multiply the value of an ore by it.
+        float CaveMultiplier { get; }
+
+        // Every free floor spot of the cave on this machine, nearest to the train stop first. The same cave type and
+        // seed give the same list. Empty while CaveReady is false.
+        IReadOnlyList<CaveSpot> CaveSpots { get; }
+
+        // Metres of solid rock on the straight line between two points of the cave on this machine: from the first
+        // solid thing seen from one end to the first seen from the other (or to the other end, when that one stands
+        // on the rock). 0 when the way is free, and outside a cave. Players, loose things, rocks with ore
+        // (IOreDeposit) and the train do not count.
+        // For hearing: rock is no wall built from sound panels.
+        float RockBetween(Vector3 from, Vector3 to);
+
+        // Picks up to count spots whose Distance lies between nearest and farthest and that keep at least spacing
+        // metres from each other, spread over that band. The same cave and the same arguments give the same spots.
+        // Adds them to into and returns how many it found.
+        int PickCaveSpots(float nearest, float farthest, int count, float spacing, List<CaveSpot> into);
+    }
+}

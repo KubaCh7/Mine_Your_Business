@@ -66,7 +66,7 @@ namespace CaveTest
         void Update()
         {
             // rysowany jest tylko ekran, ktory gracz ma szanse zobaczyc
-            var eye = game.player.cam.transform.position; float t = Time.time; foreach (var c in all.Values) { if (t < c.next) continue; float d = 1e9f; foreach (var x in c.at) d = Mathf.Min(d, (x.position - eye).sqrMagnitude); if (d > 900) { c.next = t + .5f; continue; } c.next = t + (d < 36 ? .066f : .2f); c.draw(c, t); c.Send(); }
+            var eye = game.player.cam.transform.position; float t = Time.time; foreach (var c in all.Values) { if (t < c.next) continue; float d = 1e9f; bool seen = false; foreach (var x in c.at) { d = Mathf.Min(d, (x.position - eye).sqrMagnitude); seen |= Gfx.Sees(x.position, 1); } if (!seen) continue; if (d > 900) { c.next = t + .5f; continue; } c.next = t + (d < 36 ? .066f : .2f); c.draw(c, t); c.Send(); }
         }
         // ---------- garderoba ----------
         /// Czy gracz stoi przed komputerem w kwaterze i na niego patrzy
@@ -102,16 +102,17 @@ namespace CaveTest
             var st = tr ? tr.stage : Train.Stage.Away;
             if (game.menu)
             {
-                c.Text(8, 22, "WHERE TO?", Pale); c.Text(Crt.W - 8 - Crt.Wide("15 S WAIT"), 22, "15 S WAIT", Dim);
-                for (int i = 0; i < 3; i++) { int y = 32 + i * 32; bool s = i == pick; if (s) c.Box(5, y, Crt.W - 10, 29, Pick); c.Frame(5, y, Crt.W - 10, 29, s ? Pale : Dim); var ink = s ? Pale : Amber; Icon(c, i, 20, y + 14, ink, t, s); c.Text(38, y + 5, (i + 1) + " " + CaveSpec.Get((CaveType)i).title, ink); c.Text(38, y + 17, Info[i], s ? Amber : Dim); }
+                string wait = (tr ? (int)tr.WaitTime : (int)Train.Wait) + " S WAIT"; c.Text(8, 22, "WHERE TO?", Pale); c.Text(Crt.W - 8 - Crt.Wide(wait), 22, wait, Dim);
+                // network mode: a cave that sells no tickets yet is shown as sealed
+                for (int i = 0; i < 3; i++) { int y = 32 + i * 32; bool s = i == pick, shut = tr && !tr.CanOrder((CaveType)i); if (s) c.Box(5, y, Crt.W - 10, 29, shut ? Deep : Pick); c.Frame(5, y, Crt.W - 10, 29, s ? Pale : Dim); var ink = shut ? Dim : s ? Pale : Amber; Icon(c, i, 20, y + 14, ink, t, s); c.Text(38, y + 5, (i + 1) + " " + CaveSpec.Get((CaveType)i).title, ink); c.Text(38, y + 17, shut ? "LINE SEALED" : Info[i], shut ? Red : s ? Amber : Dim); }
                 c.Mid(132, "W/S CHOOSE   E GO   ESC BACK", Dim); return;
             }
             if (st == Train.Stage.Ordered || st == Train.Stage.Coming)
             {
                 string n = CaveSpec.Get(tr.goal).title; c.Mid(24, "TRAIN TO", Dim); c.Mid(35, n, Pale); int left = Mathf.CeilToInt(Mathf.Max(0, tr.timer)); c.Mid(52, left.ToString("00"), left < 5 && blink ? Pale : Amber, 6);
-                float k = Mathf.Clamp01(1 - tr.timer / Train.Wait); Route(c, 112, k, t); c.Mid(130, left < 5 ? "STAND BACK FROM THE EDGE" : "ON ITS WAY", left < 5 ? Red : Dim); return;
+                float k = Mathf.Clamp01(1 - tr.timer / tr.WaitTime); Route(c, 112, k, t); c.Mid(130, left < 5 ? "STAND BACK FROM THE EDGE" : "ON ITS WAY", left < 5 ? Red : Dim); return;
             }
-            if (st == Train.Stage.Open && tr.hasGoal) { c.Mid(34, "ALL ABOARD", blink ? Pale : Amber, 2); c.Mid(60, CaveSpec.Get(tr.goal).title, Dim); Cars(c, 20, 96, t, false); c.Box(0, 100, Crt.W, 1, Dim); c.Mid(116, "DOORS CLOSE IN " + Mathf.CeilToInt(Mathf.Max(0, Train.Board - tr.inside)) + " S", Red); return; }
+            if (st == Train.Stage.Open && tr.hasGoal) { c.Mid(34, "ALL ABOARD", blink ? Pale : Amber, 2); c.Mid(60, CaveSpec.Get(tr.goal).title, Dim); Cars(c, 20, 96, t, false); c.Box(0, 100, Crt.W, 1, Dim); c.Mid(116, "DOORS CLOSE IN " + Mathf.CeilToInt(Mathf.Max(0, tr.BoardTime - tr.inside)) + " S", Red); return; }
             if (st == Train.Stage.Closing || st == Train.Stage.Leaving) { c.Mid(40, "DEPARTED", Amber, 2); Cars(c, 20 - (int)Mathf.Repeat(t * 40, 60), 92, t, true); c.Box(0, 96, Crt.W, 1, Dim); c.Mid(116, "TRY NOT TO DIE", Dim); return; }
             if (st == Train.Stage.Arriving || st == Train.Stage.Open) { c.Mid(40, "WELCOME HOME", Pale, 2); Cars(c, 20, 92, t, false); c.Box(0, 96, Crt.W, 1, Dim); c.Mid(116, blink ? "PRESS E TO GO AGAIN" : "", Amber); return; }
             // nic nie jedzie: mapa linii i przejezdzajacy pociag

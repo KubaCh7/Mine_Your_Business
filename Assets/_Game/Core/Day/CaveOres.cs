@@ -1,0 +1,334 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace MineYourBusiness.Core
+{
+    // The ores of every shift. When the shift starts (DayStarted) the host rolls ores until their value reaches the
+    // pool of this cave (OreCatalog.PoolFor), and stands them in rocks on free spots of the cave floor, the better
+    // ones rather deeper. The same cave gets the same ores. When the train is gone, the rocks and every ore left in
+    // the cave are removed. Ores in the lobby, in the train and in somebody's hands are never touched.
+    //
+    // Core knows a rock only as a network prefab with an IOreDeposit. The prefab and the numbers come from the
+    // DayManager prefab, wired by Mine Your Business > Build Main scene.
+    // Sits on the DayManager prefab. "-noores" on the host's command line leaves the caves without ore, for tests.
+    [RequireComponent(typeof(DayManager), typeof(CargoKeeper))]
+    public sealed class CaveOres : NetworkBehaviour
+    {
+        private const string OffArgument = "-noores";
+        private const int Layers = Physics.DefaultRaycastLayers;
+        private const int Ways = 8;                 // directions tried for the side the ore looks to
+        private const int Patience = 40;            // rolls that may be too expensive before the rest is made to fit
+        private const float BodyRadius = .36f;      // of a player who stands in front of a rock
+        private const int Around = 16;              // places looked at round a rock, to see whether it stands in a way
+        private const float AroundRock = 1.3f;      // metres from the middle of a rock where a player gets past it
+        private const float HighestStep = .5f;     // metres up or down a player walks without a jump
+        private const float MonsterRoom = 3f;       // metres kept free around the monster's lair
+
+        public struct Ore
+        {
+            public int TypeId;
+            public float Kg;
+            public int Value;
+        }
+
+        public struct Place
+        {
+            public Ore Ore;
+            public CaveSpot Spot;
+            public Quaternion Rotation;   // local +Z looks to the free side
+            public Vector3 Stand;         // on the floor in front of the ore, a player fits there
+        }
+
+        // Tests that need empty caves switch this on before the host starts.
+        public static bool Off { get; set; }
+
+        [SerializeField] private NetworkObject prefab;
+        [SerializeField] private CaveOreSettings settings;
+
+        private DayManager day;
+        private CargoKeeper keeper;
+        private Coroutine placing;
+        private bool sweep;
+        private readonly List<Place> places = new();
+        private readonly List<NetworkObject> rocks = new();
+        private readonly List<NetworkObject> left = new();
+
+        public NetworkObject Prefab => prefab;
+        // Host only: what this shift's cave was given, and whether all of it stands already.
+        public IReadOnlyList<Place> Places => places;
+        public bool Placed => places.Count > 0 && placing == null;
+        public int Pool { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void Reset() => Off = Array.IndexOf(Environment.GetCommandLineArgs(), OffArgument) >= 0;
+
+        private void Awake()
+        {
+            day = GetComponent<DayManager>();
+            keeper = GetComponent<CargoKeeper>();
+        }
+
+        public override void OnNetworkSpawn()
+        {
+            if (IsServer) GameEvents.DayStarted += OnDayStarted;
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            GameEvents.DayStarted -= OnDayStarted;
+            Remove();
+            sweep = false;
+        }
+
+        private void Update()
+        {
+            if (!IsSpawned || !IsServer || !sweep) return;
+            // Everything stays while the shift runs and until the train is in the tunnel: the crew looks out of it.
+            if (day.ToCave || day.Stage == TrainStage.Closing || day.Stage == TrainStage.Leaving) return;
+            sweep = false;
+            Remove();
+            keeper.LeftInCave(left);
+            foreach (var thing in left)
+                if (thing.TryGetComponent<ICargo>(out _)) thing.Despawn();
+            left.Clear();
+        }
+
+        private void OnDayStarted(DayInfo info)
+        {
+            Remove();
+            // What the crew loses in the cave goes, whatever it was given today.
+            sweep = true;
+            var world = GameServices.World;
+            if (Off || !prefab || !settings || world == null || !world.CaveReady) return;
+            var catalog = OreCatalog.Main;
+            float multiplier = world.CaveMultiplier;
+            Pool = Mathf.RoundToInt(catalog.PoolFor(multiplier));
+            var lair = GetComponent<CaveMonster>();
+            var monster = lair && lair.Current ? lair.Current.transform.position : (Vector3?)null;
+            var random = new System.Random(unchecked(day.Seed * 7919 + day.CaveType * 104729 + 17));
+            Plan(catalog, settings, world.CaveSpots, multiplier, random, monster, places);
+            int sum = 0;
+            foreach (var place in places) sum += place.Ore.Value;
+            string line = "CaveOres: day " + info.DayNumber + ", " + places.Count + " ores worth $" + sum + " (pool $" + Pool + ")";
+            if (Mathf.Abs(sum - Pool) > Pool * settings.tolerance) Debug.LogWarning(line + ", this cave has too few free places.");
+            else Debug.Log(line);
+            if (places.Count > 0) placing = StartCoroutine(Put(random));
+        }
+
+        // A few rocks a frame, the nearest first: every machine builds the shape of each one.
+        private IEnumerator Put(System.Random random)
+        {
+            for (int i = 0; i < places.Count; i++)
+            {
+                if (i > 0 && i % settings.spawnsPerFrame == 0) yield return null;
+                var place = places[i];
+                var rock = Instantiate(prefab, place.Spot.Position, place.Rotation);
+                rock.GetComponent<IOreDeposit>().ServerSetup(place.Ore.TypeId, place.Ore.Kg, random.Next(1, int.MaxValue));
+                rock.Spawn();
+                keeper.Ignore(rock);
+                rocks.Add(rock);
+            }
+            placing = null;
+        }
+
+        private void Remove()
+        {
+            if (placing != null) StopCoroutine(placing);
+            placing = null;
+            var manager = NetworkManager;
+            bool online = manager && manager.IsListening && !manager.ShutdownInProgress;
+            foreach (var rock in rocks)
+            {
+                if (!rock) continue;
+                if (rock.IsSpawned && online) rock.Despawn();
+                else Destroy(rock.gameObject);
+            }
+            rocks.Clear();
+            places.Clear();
+        }
+
+        // ---------- what a cave gets, and where ----------
+
+        // The ores of a cave and their places, nearest to the train first. The cave has to stand, because the places
+        // are checked against its colliders.
+        public static void Plan(OreCatalog catalog, CaveOreSettings settings, IReadOnlyList<CaveSpot> spots, float multiplier,
+            System.Random random, Vector3? monster, List<Place> into)
+        {
+            into.Clear();
+            var ores = Roll(catalog, multiplier, settings.tolerance, random);
+            Choose(settings, spots, random, monster, ores.Count, into);
+            if (into.Count == 0) return;
+            Merge(catalog, ores, into.Count, catalog.PoolFor(multiplier));
+            into.Sort((a, b) => a.Spot.Distance.CompareTo(b.Spot.Distance));
+
+            // The value says how deep an ore lies, mixed up a little so nobody can read the cave from the train.
+            ores.Sort((a, b) => a.Value.CompareTo(b.Value));
+            var order = new List<(float depth, Ore ore)>(ores.Count);
+            for (int i = 0; i < ores.Count; i++)
+                order.Add((Mathf.Lerp((i + .5f) / ores.Count, (float)random.NextDouble(), settings.mixing), ores[i]));
+            order.Sort((a, b) => a.depth.CompareTo(b.depth));
+            if (into.Count > order.Count) into.RemoveRange(order.Count, into.Count - order.Count);
+            for (int i = 0; i < into.Count; i++)
+            {
+                var place = into[i];
+                place.Ore = order[i].ore;
+                into[i] = place;
+            }
+        }
+
+        // Ores worth the pool of the cave together, give or take the tolerance.
+        public static List<Ore> Roll(OreCatalog catalog, float multiplier, float tolerance, System.Random random)
+        {
+            var ores = new List<Ore>();
+            float left = catalog.PoolFor(multiplier), slack = left * tolerance;
+            int misses = 0;
+            while (left > slack)
+            {
+                Ore ore;
+                if (misses < Patience)
+                {
+                    catalog.Roll(random, multiplier, out int typeId, out float kg);
+                    ore = Of(catalog, typeId, kg);
+                }
+                else if (!Worth(catalog, left, random, out ore)) break;
+                if (ore.Value > left + slack)
+                {
+                    misses++;
+                    continue;
+                }
+                ores.Add(ore);
+                left -= ore.Value;
+            }
+            return ores;
+        }
+
+        // More ores than places: the two cheapest become one of the same value. Weights are round numbers, so each time
+        // a few dollars get lost or won; the new ore also makes up for half of what the cave is off its pool.
+        private static void Merge(OreCatalog catalog, List<Ore> ores, int most, float pool)
+        {
+            var random = new System.Random(most);
+            foreach (var ore in ores) pool -= ore.Value;
+            while (ores.Count > most && ores.Count > 1)
+            {
+                ores.Sort((a, b) => b.Value.CompareTo(a.Value));
+                int last = ores.Count - 1;
+                int value = ores[last].Value + ores[last - 1].Value;
+                if (!Worth(catalog, value + pool * .5f, random, out var both) && !Worth(catalog, value, random, out both)) return;
+                pool -= both.Value - value;
+                ores.RemoveRange(last - 1, 2);
+                ores.Add(both);
+            }
+        }
+
+        // An ore of about that value. The big two-person crystal has its own prefab and is left out, as in OreCatalog.Roll.
+        private static bool Worth(OreCatalog catalog, float value, System.Random random, out Ore ore)
+        {
+            int found = 0;
+            ore = default;
+            for (int id = 1; id <= catalog.types.Length; id++)
+            {
+                var type = catalog.Get(id);
+                float kg = Mathf.Round(value / Mathf.Max(.01f, type.pricePerKg) * 10f) / 10f;
+                if (id == catalog.HeavyTypeId || kg < type.minKg || kg > type.maxKg || random.Next(++found) != 0) continue;
+                ore = Of(catalog, id, kg);
+            }
+            return found > 0;
+        }
+
+        private static Ore Of(OreCatalog catalog, int typeId, float kg) =>
+            new() { TypeId = typeId, Kg = kg, Value = catalog.ValueOf(typeId, kg) };
+
+        // Up to "count" spots, picked at random over the whole cave, where a rock fits and somebody can stand before it.
+        private static void Choose(CaveOreSettings settings, IReadOnlyList<CaveSpot> spots, System.Random random, Vector3? monster,
+            int count, List<Place> into)
+        {
+            var middles = new Dictionary<int, (Vector3 sum, int count)>();
+            var pick = new List<int>(spots.Count);
+            for (int i = 0; i < spots.Count; i++)
+            {
+                middles.TryGetValue(spots[i].Room, out var room);
+                middles[spots[i].Room] = (room.sum + spots[i].Position, room.count + 1);
+                if (spots[i].Distance >= settings.nearestWalk) pick.Add(i);
+            }
+            for (int i = pick.Count - 1; i > 0; i--)
+            {
+                int other = random.Next(i + 1);
+                (pick[i], pick[other]) = (pick[other], pick[i]);
+            }
+            foreach (int index in pick)
+            {
+                if (into.Count >= count) return;
+                var spot = spots[index];
+                if (monster.HasValue && Vector3.Distance(monster.Value, spot.Position) < MonsterRoom || !Apart(into, spot, settings.spacing)) continue;
+                var room = middles[spot.Room];
+                if (InTheWay(spot.Position) || !Facing(spot, room.sum / room.count, out var way, out var stand)) continue;
+                var up = Vector3.Slerp(Vector3.up, spot.Normal, .5f);
+                into.Add(new Place
+                {
+                    Spot = spot, Stand = stand, Rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(way, up), up)
+                });
+            }
+        }
+
+        private static bool Apart(List<Place> places, CaveSpot spot, float spacing)
+        {
+            foreach (var place in places)
+                if ((place.Spot.Position - spot.Position).sqrMagnitude < spacing * spacing) return false;
+            return true;
+        }
+
+        // A rock may stand against a wall or in the open, but never so that it cuts the floor round it in two: free
+        // floor on two sides with no way past the rock between them is a passage it would close.
+        private static bool InTheWay(Vector3 middle)
+        {
+            // Stretches of the round a player can walk along; a step up or down that is too high ends one.
+            int stretches = 0;
+            bool standing = Standing(middle, 0, out float height);
+            for (int i = 1; i <= Around; i++)
+            {
+                bool next = Standing(middle, i % Around, out float other);
+                if (standing && !(next && Mathf.Abs(other - height) <= HighestStep)) stretches++;
+                standing = next;
+                height = other;
+            }
+            return stretches > 1;
+        }
+
+        private static bool Standing(Vector3 middle, int side, out float height)
+        {
+            var at = middle + Quaternion.AngleAxis(side * (360f / Around), Vector3.up) * Vector3.forward * AroundRock;
+            bool ground = Physics.Raycast(at + Vector3.up * 1.1f, Vector3.down, out var floor, 2.2f, Layers, QueryTriggerInteraction.Ignore);
+            height = floor.point.y;
+            return ground && !Physics.CheckCapsule(floor.point + Vector3.up * (BodyRadius + .25f), floor.point + Vector3.up * (1.8f - BodyRadius),
+                BodyRadius, Layers, QueryTriggerInteraction.Ignore);
+        }
+
+        // The side the ore looks to: the middle of the room when there is free floor to stand on, else the first
+        // free side round.
+        private static bool Facing(CaveSpot spot, Vector3 middle, out Vector3 way, out Vector3 stand)
+        {
+            const float ahead = 1.55f;   // from the middle of the rock to the feet of the player
+            way = stand = default;
+            var above = spot.Position + Vector3.up * 1.1f;
+            if (Physics.CheckSphere(above, .5f, Layers, QueryTriggerInteraction.Ignore)) return false;
+            var first = Vector3.ProjectOnPlane(middle - spot.Position, Vector3.up);
+            if (first.sqrMagnitude < .04f) first = Vector3.forward;
+            first.Normalize();
+            for (int i = 0; i < Ways; i++)
+            {
+                // 0, +45, -45, +90, -90 ... degrees away from the first choice
+                way = Quaternion.AngleAxis((i + 1) / 2 * (360f / Ways) * (i % 2 == 0 ? -1f : 1f), Vector3.up) * first;
+                if (Physics.SphereCast(above, .3f, way, out _, ahead, Layers, QueryTriggerInteraction.Ignore)) continue;
+                if (!Physics.Raycast(above + way * ahead, Vector3.down, out var floor, 2f, Layers, QueryTriggerInteraction.Ignore) ||
+                    floor.normal.y < .7f) continue;
+                stand = floor.point;
+                if (!Physics.CheckCapsule(stand + Vector3.up * (BodyRadius + .25f), stand + Vector3.up * (1.8f - BodyRadius), BodyRadius,
+                        Layers, QueryTriggerInteraction.Ignore)) return true;
+            }
+            return false;
+        }
+    }
+}

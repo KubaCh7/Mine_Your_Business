@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using MineYourBusiness.Core;
 using UnityEngine;
 
 namespace MineYourBusiness.Player
@@ -7,6 +8,8 @@ namespace MineYourBusiness.Player
     [RequireComponent(typeof(BoxCollider))]
     public sealed class AcousticWall : MonoBehaviour
     {
+        // Metres of cave rock on a straight line that stop a sound the way a wall of panels does.
+        private const float RockLimit = 3f;
         private static readonly List<AcousticWall> walls = new();
         private static readonly AudioSource[] echoes = new AudioSource[20];
         private BoxCollider panel;
@@ -40,7 +43,9 @@ namespace MineYourBusiness.Player
             var ray = new Ray(a + dir * .015f, dir);
             foreach (var wall in walls)
                 if (wall != ignore && wall != other && wall.panel.Raycast(ray, out _, length - .03f)) return false;
-            return true;
+            // The rock of a generated cave is not built from panels. The world knows how much of it lies on the line.
+            var world = GameServices.World;
+            return world == null || world.RockBetween(a, b) < RockLimit;
         }
 
         private bool Mirror(Vector3 from, Vector3 toward, out Vector3 image, out Vector3 bounce)

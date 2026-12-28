@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace CaveTest.EditorTools
 {
-    /// Tworzy scene testowa i raz po kazdej nowej wersji robi automatyczny test. Menu: Szyb 09.
+    /// Tworzy scene testowa. Automatyczny test rusza tylko z menu: Szyb 09 > Run automatic test.
     [InitializeOnLoad]
     public static class CaveTestSetup
     {
@@ -22,11 +22,7 @@ namespace CaveTest.EditorTools
         static void First()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) { if (!stopping) EditorApplication.update -= First; return; }
-            if (EditorApplication.isCompiling || EditorApplication.isUpdating) return; EditorApplication.update -= First; stopping = false;
-            string done = Path.Combine(AutoTest.Dir, "done.txt"); // na komputerze, na ktorym test nigdy nie byl uruchamiany, nic nie wlacza sie samo; pierwszy raz: menu Szyb 09 > Run automatic test
-            if (!File.Exists(done) || File.ReadAllText(done) == AutoTest.Version) return; if (SessionState.GetString(Key + ".tried", "") == AutoTest.Version) return; SessionState.SetString(Key + ".tried", AutoTest.Version);
-            if (EditorSceneManager.GetActiveScene().isDirty) { Note("scena niezapisana"); Debug.Log("CaveTest: masz niezapisana scene. Otworz test z menu Szyb 09 > Cave test."); return; }
-            Note("start testu"); Open(); SessionState.SetBool(Key, true); EditorApplication.isPlaying = true;
+            EditorApplication.update -= First; stopping = false;
         }
         static void Note(string t) { Directory.CreateDirectory(AutoTest.Dir); File.AppendAllText(Path.Combine(AutoTest.Dir, "setup.txt"), System.DateTime.Now.ToString("HH:mm:ss ") + t + "\n"); }
         static void Changed(PlayModeStateChange s)

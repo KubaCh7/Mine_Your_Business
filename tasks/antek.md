@@ -3,6 +3,10 @@
 Rola: wszystko, co robi gracz, i potwór.
 Foldery: `Assets/_Game/Player`, `Assets/_Game/Monsters`, scena `Test_Antek`.
 
+**Bank wiedzy dla agentów** — po starcie z `AGENTS.md` uruchom w katalogu repo
+`python Assets/_Game/Player/Bank~/bank.py` lub otwórz [mapę projektu](../Assets/_Game/Player/Bank~/README.md).
+Dodaj temat lub symbol, np. `potwor` albo `NoiseMade`, żeby dostać tylko potrzebne ścieżki i numery linii.
+
 - [ ] **1. Ruch i kamera**
   - Branch: `antek/player-movement`
   - Cel: chodzenie, bieganie, skok i rozglądanie się z pierwszej osoby. Każdy steruje tylko swoją postacią.
@@ -30,3 +34,8 @@ Foldery: `Assets/_Game/Player`, `Assets/_Game/Monsters`, scena `Test_Antek`.
   - Pliki: `Monsters/Scripts/MonsterAI.cs`, `Monsters/Scripts/MonsterHearing.cs`, `Monsters/Prefabs/Monster.prefab`, `Monsters/Data/MonsterSettings.asset`, `Player/Scripts/PlayerHealth.cs` (implementuje `IPlayer`), `Player/Scripts/SpectatorCamera.cs`
   - Gotowe, gdy: potworem steruje tylko host, reaguje na hałas w zasięgu, gubi cichego gracza, a śmierć zgłasza `PlayerDied` i upuszcza urobek. Gracz ma wszystkie metody `IPlayer` (też `ServerTeleport`, `ServerKill`, `ServerRevive`) i rejestruje się w `PlayerRegistry`. Ryk i śmierć wołają `LocalSounds.Play`.
   - Sprawdź w Unity: w `Test_Antek` dodaj NavMesh Surface i kliknij Bake. Kop daleko i blisko potwora, daj się złapać, sprawdź obserwowanie drugiego gracza.
+
+- [ ] **5. Bank wiedzy dla agentów**
+  - Branch: `antek/bank-wiedzy`
+  - Cel: odnaleźć kod, powiązania i testy w bieżącej gałęzi bez czytania całych scen.
+  - Sprawdź: uruchom bank z `--check`, wyszukaj `NoiseMade` i sprawdź `--refs PlayerHealth.cs`.

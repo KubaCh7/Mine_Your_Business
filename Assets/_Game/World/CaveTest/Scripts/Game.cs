@@ -1,6 +1,8 @@
 using System.Collections;
 using System.Threading.Tasks;
+using MineYourBusiness.Core;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
@@ -10,30 +12,65 @@ namespace CaveTest
     /// Zeby podpiac jaskinie do gry, wystarczy: var c = Cave.Make(typ, seed); var w = World.Create(game, c);
     public class Game : MonoBehaviour
     {
-        public Player player; public World world; public float haze; public bool menu, map, busy; public int seed = 1, runs, sticks = 3, cash;
-        public Lobby lobby; public Train train; public float fade; CaveType loadType; bool loadHome; string note = ""; float noteT; Bloom bloom; ColorAdjustments ca; Vignette vig; MapView view; Color tint = Color.white; Font font, big;
+        public Player player; public World world; public float haze; public bool menu, map, busy;
+        /// Menu glowne, ustawienia i menu pod Esc. post = efekty obrazu, z ktorych korzystaja ustawienia
+        public MainMenu front; public VolumeProfile post;
+        /// Trwa menu startowe albo intro: gra nie czyta klawiszy i nie rysuje napisow
+        public bool cut;
+        /// Intro po kliknieciu Play. Dostaje gre i funkcje, ktora ma wywolac raz na koncu. Gdy puste, gra zaczyna sie od razu
+        public static System.Action<Game, System.Action> Intro;
+        public int seed = 1, runs, sticks = 3, cash;
+        public Lobby lobby; public Train train; public FreightTrain freight; public float fade; CaveType loadType; bool loadHome; string note = ""; float noteT; Bloom bloom; ColorAdjustments ca; Vignette vig; MapView view; Color tint = Color.white; Font font, big;
         public float WaterY { get { return world ? world.water : -999; } }
+        /// Network mode (scene Main): the player is the networked body given by NetWorld, everything this game creates hangs under its own object, and home is the spawn place that body got from the host. Solo: net is null and home is Lobby.Spawn.
+        MineYourBusiness.Core.ILocalBody net; Vector3 home = Lobby.Spawn; float homeYaw = -90; public bool Net { get { return net != null; } }
+        /// Network mode: is the local player alive. The dead stay where they fell and watch the others, but their machine still travels with the crew.
+        public bool Alive { get { if (net == null) return true; var all = PlayerRegistry.All; for (int i = 0; i < all.Count; i++) if (all[i].Body == net.Root) return all[i].IsAlive; return true; } }
 
         void Awake()
         {
-            Application.runInBackground = true; Props.Load(); font = Resources.Load<Font>("CaveTest/MapFont"); big = Resources.Load<Font>("CaveTest/MapTitle");
-            foreach (var c in FindObjectsByType<Camera>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) c.gameObject.SetActive(false); foreach (var l in FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) l.gameObject.SetActive(false);
-            player = Player.Create(this); var cd = player.cam.gameObject.AddComponent<UniversalAdditionalCameraData>(); cd.renderPostProcessing = true; cd.requiresDepthTexture = true; cd.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            Application.runInBackground = true; useGUILayout = false; Props.Load(); font = Resources.Load<Font>("CaveTest/MapFont"); big = Resources.Load<Font>("CaveTest/MapTitle"); net = NetWorld.Body;
+            // other players have their own cameras and lights, so the scene is only cleared in the solo game
+            if (net == null) { foreach (var c in FindObjectsByType<Camera>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) c.gameObject.SetActive(false); foreach (var l in FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) l.gameObject.SetActive(false); }
+            if (net != null) { player = Player.Attach(this, net); home = net.Root.position; homeYaw = net.Root.eulerAngles.y; } else player = Player.Create(this); var cd = net != null ? player.cam.GetUniversalAdditionalCameraData() : player.cam.gameObject.AddComponent<UniversalAdditionalCameraData>(); cd.renderPostProcessing = true; cd.requiresDepthTexture = true; cd.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             // nasycone kolory, poswiata wokol swiatel, ciemne brzegi kadru
-            var v = new GameObject("Post").AddComponent<Volume>(); v.isGlobal = true; v.priority = 50; var p = ScriptableObject.CreateInstance<VolumeProfile>(); v.profile = p;
-            bloom = p.Add<Bloom>(true); bloom.intensity.Override(.9f); bloom.threshold.Override(.85f); bloom.scatter.Override(.72f); var tm = p.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.Neutral); vig = p.Add<Vignette>(true); vig.intensity.Override(.42f); vig.smoothness.Override(.45f);
-            ca = p.Add<ColorAdjustments>(true); ca.postExposure.Override(.20f); ca.contrast.Override(10); ca.saturation.Override(10); var fg = p.Add<FilmGrain>(true); fg.type.Override(FilmGrainLookup.Medium2); fg.intensity.Override(.12f); fg.response.Override(.75f); p.Add<ChromaticAberration>(true).intensity.Override(.10f); p.Add<MotionBlur>(true).intensity.Override(0);
-            RenderSettings.skybox = null; RenderSettings.ambientMode = AmbientMode.Flat; RenderSettings.reflectionIntensity = 0; seed = Random.Range(1, 99999); lobby = Lobby.Create(this); train = Train.Create(this); Hub(); Lock(true);
+            var p = post = Post(net != null ? transform : null); p.TryGet(out bloom); p.TryGet(out vig); p.TryGet(out ca); Gfx.Begin(gameObject, this, player.cam, cd); if (net != null) Options.Begin(p, player.cam);
+            RenderSettings.skybox = null; RenderSettings.ambientMode = AmbientMode.Flat; RenderSettings.reflectionIntensity = 0; seed = Random.Range(1, 99999); lobby = Lobby.Create(this); var dust = Dust.Create(this); train = Train.Create(this); if (net != null) { lobby.transform.SetParent(transform, false); train.transform.SetParent(transform, false); freight.transform.SetParent(transform, false); dust.transform.SetParent(transform, false); gameObject.AddComponent<CrewLamps>().game = this; } Hub(); Lock(true); if (net == null) { front = MainMenu.Create(this); front.Title(); }
+        }
+        /// Efekty obrazu, te same w grze i w menu przed polaczeniem
+        public static VolumeProfile Post(Transform parent)
+        {
+            var v = new GameObject("Post").AddComponent<Volume>(); if (parent) v.transform.SetParent(parent, false); v.isGlobal = true; v.priority = 50; var p = ScriptableObject.CreateInstance<VolumeProfile>(); v.profile = p;
+            var bloom = p.Add<Bloom>(true); bloom.intensity.Override(.9f); bloom.threshold.Override(.85f); bloom.scatter.Override(.72f); var tm = p.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.Neutral); var vig = p.Add<Vignette>(true); vig.intensity.Override(.42f); vig.smoothness.Override(.45f);
+            var ca = p.Add<ColorAdjustments>(true); ca.postExposure.Override(.20f); ca.contrast.Override(10); ca.saturation.Override(10); var fg = p.Add<FilmGrain>(true); fg.type.Override(FilmGrainLookup.Medium2); fg.intensity.Override(.12f); fg.response.Override(.75f); p.Add<ChromaticAberration>(true).intensity.Override(.10f); p.Add<MotionBlur>(true).intensity.Override(0); return p;
         }
         public static void Lock(bool on) { Cursor.lockState = on ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !on; }
 
         // ---------- lobby ----------
-        public void Hub() { StopAllCoroutines(); busy = false; fade = 0; Clear(); Home(); train.Away(); player.Teleport(Lobby.Spawn, -90); player.locked = false; }
+        public void Hub() { StopAllCoroutines(); busy = false; fade = 0; Clear(); Home(); train.Away(); player.Teleport(home, homeYaw); player.locked = false; }
         void Home() { lobby.gameObject.SetActive(true); lobby.look.Apply(lobby.spec); Look.Water(-999); player.cam.backgroundColor = lobby.spec.fog; tint = Color.white; menu = map = false; lobby.look.Tick(player.cam.transform.position, true); }
         void Clear() { if (world) { world.gameObject.SetActive(false); Destroy(world.gameObject); world = null; } if (view != null) { view.Free(); view = null; } haze = 0; }
 
         // ---------- przejscia ----------
-        public void Faint(string why = null) { if (busy) return; Hub(); Note(why ?? "You passed out. The crew dragged you back.", 5); }
+        public void Faint(string why = null) { if (net == null) Respawn(why); else if (!busy) Rescue(why ?? "You passed out. The crew dragged you back."); }
+        /// Gracz budzi sie w lobby. W lobby przenosimy tylko jego (zamowiony pociag jedzie dalej), z jaskini wracamy cala scena
+        public void Respawn(string why = null) { if (net != null) { Faint(why); return; } if (busy) return; if (world) Hub(); else { menu = map = false; player.Teleport(home, homeYaw); player.locked = false; } Note(why ?? "You passed out. The crew dragged you back.", 5); }
+        /// Pociag uderzyl gracza. v = predkosc, z jaka odlatuje cialo
+        public void Struck(Vector3 v, string why) { if (net != null) { if (!busy && Alive) net.Struck(v, () => Rescue(why)); } else if (player.body) player.body.Struck(v, why); }
+        /// Network mode: the crew puts the player back on safe ground, the lobby place or the cave platform, a little worse for wear. The world stays as it is for everybody.
+        public void Rescue(string why) { if (!Alive) return; CloseScreens(); if (world) player.Teleport(world.spawn, world.spawnYaw); else player.Teleport(home, homeYaw); player.Wound(Bruise); Note(why, 5); }
+        /// Network mode: a ladder. The body's movement belongs to the player code, so instead of climbing rung by rung the player is set down at the other end behind a short blink.
+        public void Hop(Vector3 to, Vector3 facing) { if (busy || hopping) return; StartCoroutine(Hopping(to, facing)); }
+        bool hopping;
+        IEnumerator Hopping(Vector3 to, Vector3 facing)
+        {
+            hopping = true; player.locked = true; for (float t = 0; t < .22f; t += Time.deltaTime) { fade = Mathf.Max(fade, t / .22f); yield return null; }
+            facing.y = 0; fade = 1; player.Teleport(to + Vector3.up * .1f, facing.sqrMagnitude > .01f ? Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg : player.transform.eulerAngles.y); yield return null; player.locked = false; hopping = false;
+        }
+        /// Health lost in the network game by a player the crew had to pull out of trouble (the abyss, the train). It never kills.
+        public const int Bruise = 30;
+        /// Network mode: shuts the terminal, the wardrobe and the lift screen when the player is moved away from them
+        public void CloseScreens() { menu = map = false; if (!lobby) return; if (lobby.screens.dress) lobby.screens.Leave(); if (lobby.lift) lobby.lift.open = false; }
         /// Lup z jaskini razy mnoznik tej jaskini. Zwraca, ile naprawde wpadlo
         public int Earn(int n) { n = Mathf.RoundToInt(n * (world ? world.cave.spec.pay : 1)); cash += n; return n; }
         public void Note(string s, float t) { note = s; noteT = Time.time + t; }
@@ -49,29 +86,70 @@ namespace CaveTest
             busy = true; loadType = t; loadHome = false; loadT = Time.unscaledTime; menu = map = false; player.locked = true; yield return null; var sw = System.Diagnostics.Stopwatch.StartNew(); if (job == null) job = Task.Run(() => Cave.Make(t, s)); while (!job.IsCompleted || ride && Time.unscaledTime - loadT < 2.6f) yield return null;
             if (job.IsFaulted) { Debug.LogError("CaveTest: nie udalo sie zbudowac jaskini " + job.Exception); Hub(); yield break; }
             long gen = sw.ElapsedMilliseconds; Clear(); yield return null; lobby.gameObject.SetActive(false); sw.Restart(); seed = s; runs++; sticks = 3; world = World.Create(this, job.Result); view = new MapView(world); var c = world.cave.spec; tint = c.tint; player.cam.backgroundColor = c.fog;
-            if (ride) train.Move(() => train.Station(world, true)); else { train.Away(); train.Station(world, false); player.Teleport(world.spawn, world.spawnYaw); } Physics.SyncTransforms(); yield return null; Resources.UnloadUnusedAssets(); yield return null; player.locked = false; busy = false; if (!ride) fade = 0; Note(c.title + "   #" + s, 5);
+            if (ride) train.Move(() => train.Station(world, true)); else { train.Away(); train.Station(world, false); player.Teleport(world.spawn, world.spawnYaw); } Physics.SyncTransforms(); yield return null; Resources.UnloadUnusedAssets(); yield return null; yield return Gfx.Warm(player.cam.transform.position); player.locked = false; busy = false; if (!ride) fade = 0; Note(c.title + "   #" + s, 5);
             Debug.Log("CaveTest: " + t + " seed " + s + " skala " + gen + " ms + wystroj " + sw.ElapsedMilliseconds + " ms, komory " + world.cave.rooms.Count + ", tunele " + world.cave.tunnels.Count + ", ukryte " + world.cave.secrets.Count + ", trojkaty skaly " + world.cave.triangles + ", rzeczy " + world.props + ", lampy " + world.look.lamps.Count + ", zadania " + world.uses.Count);
         }
         IEnumerator Back()
         {
-            busy = true; loadHome = true; loadT = Time.unscaledTime; menu = map = false; player.locked = true; yield return null; Clear(); yield return null; Home(); lobby.life.Tidy(); train.Move(() => train.Return()); lobby.look.Tick(player.cam.transform.position, true); Physics.SyncTransforms(); while (Time.unscaledTime - loadT < 2.2f) yield return null;
+            busy = true; loadHome = true; loadT = Time.unscaledTime; menu = map = false; player.locked = true; yield return null; Clear(); yield return null; Home(); train.cargo.Strays(); lobby.life.Tidy(); train.Move(() => train.Return()); lobby.look.Tick(player.cam.transform.position, true); Physics.SyncTransforms(); while (Time.unscaledTime - loadT < 2.2f) yield return null;
             player.locked = false; busy = false; Note("Back in Shaft 09. You brought $" + cash + ".", 5);
+        }
+
+        // ---------- network mode: the whole crew travels together ----------
+        /// The lobby and the cave are built at the same coordinates and only one of them stands on a machine. The host's timetable (ITrain) says where the crew is; when this machine stands in the other place, it swaps the world behind the loading screen and tells the host when it is done.
+        bool Swap()
+        {
+            var line = GameServices.Train; if (line == null) return false; var st = line.Stage; bool cave = line.ToCave ? st >= TrainStage.Loading : st == TrainStage.Closing || st == TrainStage.Leaving;
+            if (cave && !world && line.Seed != broken) { StartCoroutine(NetLoad((CaveType)line.CaveType, line.Seed)); return true; } if (!cave && world) { StartCoroutine(NetBack()); return true; } return false;
+        }
+        /// Seed of a cave this machine could not build. It is not tried again.
+        int broken;
+        /// Is the train still held in the tunnel by the host, waiting for every machine to build the place it is heading for
+        static bool Held(bool toCave) { var line = GameServices.Train; return line != null && line.Stage == TrainStage.Loading && line.ToCave == toCave; }
+        IEnumerator NetLoad(CaveType t, int s)
+        {
+            busy = true; loadType = t; loadHome = false; loadT = Time.unscaledTime; CloseScreens(); player.locked = true; yield return null; var sw = System.Diagnostics.Stopwatch.StartNew(); var job = train.Job(t, s); while (!job.IsCompleted) yield return null;
+            if (job.IsFaulted) { Debug.LogError("CaveTest: nie udalo sie zbudowac jaskini " + job.Exception); broken = s; var l = GameServices.Train; if (l != null) l.WorldReady(-1); while (Held(true)) yield return null; player.locked = false; busy = false; yield break; }
+            long gen = sw.ElapsedMilliseconds; Clear(); yield return null; lobby.gameObject.SetActive(false); sw.Restart(); seed = s; runs++; world = World.Create(this, job.Result); view = new MapView(world); var c = world.cave.spec; tint = c.tint; player.cam.backgroundColor = c.fog;
+            // riders keep their place in the car; anybody else alive is put on the platform, the dead stay where they are
+            bool live = Alive, ride = live && train.Aboard; train.Move(() => train.Station(world, true), ride); if (live && !ride) player.Teleport(world.spawn, world.spawnYaw); Physics.SyncTransforms(); yield return null; Resources.UnloadUnusedAssets(); yield return null; yield return Gfx.Warm(player.cam.transform.position);
+            Debug.Log("CaveTest: " + t + " seed " + s + " skala " + gen + " ms + wystroj " + sw.ElapsedMilliseconds + " ms, komory " + world.cave.rooms.Count + ", tunele " + world.cave.tunnels.Count + ", trojkaty skaly " + world.cave.triangles + ", rzeczy " + world.props + ", lampy " + world.look.lamps.Count + ", " + world.Walk + ", miejsca " + world.Spots.Count + ", suma " + world.cave.Checksum() + ", wczytywanie " + (Time.unscaledTime - loadT).ToString("0.0") + " s");
+            var line = GameServices.Train; if (line != null) line.WorldReady(world.cave.Checksum()); while (Held(true)) yield return null; player.locked = false; busy = false; Note(c.title + "   #" + s, 5);
+        }
+        IEnumerator NetBack()
+        {
+            busy = true; loadHome = true; loadT = Time.unscaledTime; CloseScreens(); player.locked = true; yield return null; bool live = Alive, ride = live && train.Aboard; Clear(); yield return null; Home(); train.cargo.Strays(); lobby.life.Tidy(); train.Move(() => train.Return(), ride); if (live && !ride) player.Teleport(home, homeYaw);
+            lobby.look.Tick(player.cam.transform.position, true); Physics.SyncTransforms(); var line = GameServices.Train; if (line != null) line.WorldReady(0); while (Time.unscaledTime - loadT < 2.2f || Held(false)) yield return null; player.locked = false; busy = false; Note("Back in Shaft 09.", 5);
         }
 
         System.Action act; string hint;
         void Update()
         {
-            haze = Mathf.MoveTowards(haze, 0, Time.deltaTime * .25f); if (Inp.Esc) { if (menu || map) menu = map = false; else Lock(false); } if (Inp.Click && !menu && !lobby.screens.dress && !(lobby.lift && lobby.lift.Busy) && Cursor.lockState != CursorLockMode.Locked) Lock(true); if (busy) return; if (train.stage != Train.Stage.Leaving) fade = Mathf.MoveTowards(fade, 0, Time.deltaTime * .8f); var p = player.transform.position; act = null; hint = null;
+            // network mode: the train does not wait for a film or a menu, the world is swapped with the crew anyway
+            if (cut) { if (net != null && !busy) Swap(); return; }
+            haze = Mathf.MoveTowards(haze, 0, Time.deltaTime * .25f); if (Inp.Esc) { if (menu || map) menu = map = false; else if (net == null) Lock(false); } if (net == null && Inp.Click && !menu && !lobby.screens.dress && !(lobby.lift && lobby.lift.Busy) && Cursor.lockState != CursorLockMode.Locked) Lock(true); if (busy) return; if (net != null && Swap()) return; if (train.stage != Train.Stage.Leaving) fade = Mathf.MoveTowards(fade, 0, Time.deltaTime * .8f); var p = player.transform.position; act = null; hint = null; bool live = Alive;
             if (!world)
             {
-                if (lobby.Lost(p) && !train.Aboard && !player.fly) { player.Teleport(Lobby.Spawn, -90); Note("That was close. Mind the gap.", 3); }
-                bool near = (p - Lobby.Desk).magnitude < 2.9f, ask = train.stage == Train.Stage.Away || train.stage == Train.Stage.Open && !train.hasGoal; if (near && ask) { hint = "[E] Order a train"; act = () => { menu = true; }; if (menu) hint = null; } else { menu = false; if (near) hint = train.Status; }
-                if (act == null && !menu && !lobby.screens.dress && !train.Aboard && !(lobby.lift && lobby.lift.Busy)) { string x = lobby.lift ? lobby.lift.Hint(out act) : null; if (x == null) x = lobby.life.Hint(out act); if (x != null) hint = x; }
-                if (menu) { act = null; hint = null; int k = lobby.screens.Keys(); if (k >= 0) { menu = false; train.Order((CaveType)k); } }
+                if (live && lobby.Lost(p) && !train.Aboard && !player.fly) { player.Teleport(home, homeYaw); Note("That was close. Mind the gap.", 3); }
+                // network mode: the order goes to the host, and until its timetable has arrived on this machine the desk stays quiet
+                bool near = live && (p - Lobby.Desk).magnitude < 2.9f, ask = (train.stage == Train.Stage.Away || train.stage == Train.Stage.Open && !train.hasGoal) && (net == null || GameServices.Train != null); if (near && ask) { var bill = GameServices.Quota; hint = over ? "[E] Order a train  (STARTS A NEW GAME)" : bill != null && bill.Open ? "[E] Order a train  (QUOTA NOT PAID: GAME OVER)" : "[E] Order a train"; act = () => { menu = true; }; if (menu) hint = null; } else { menu = false; if (near) hint = train.Status; }
+                if (act == null && !menu && !lobby.screens.dress && !train.Aboard && !(lobby.lift && lobby.lift.Busy) && !(lobby.parlor && lobby.parlor.Busy)) { string x = lobby.lift ? lobby.lift.Hint(out act) : null; if (x == null && lobby.parlor && !lobby.life.hand) x = lobby.parlor.Hint(out act); if (x == null && lobby.lift) x = lobby.lift.room.Hint(out act); if (x == null) x = lobby.life.Hint(out act); if (x != null) hint = x; }
+                if (menu) { act = null; hint = null; int k = lobby.screens.Keys(); if (k >= 0 && train.CanOrder((CaveType)k)) { menu = false; train.Order((CaveType)k); } }
+                if (act == null && !menu && train.Aboard) { string y = train.Hint(p, out act) ?? lobby.life.Hint(out act); if (y != null) hint = y; }
             }
-            else { hint = train.Hint(p, out act) ?? world.Hint(p, out act); int k = Inp.Num; if (k > 0) world.events.Fire(k - 1); if (Inp.Dynamite) world.Plant(); if (Inp.New) Go(world.cave.spec.type, Random.Range(1, 99999)); if (Inp.Home) { Hub(); return; } if (Inp.Map) { map = !map; if (map) view.Auto(); } if (map && Inp.Floor) view.Switch(); }
-            if (Inp.Use && act != null) act(); if (world) Mist(); ca.colorFilter.Override(tint); vig.intensity.Override(.42f + .30f * (1 - player.health / 100));
+            else
+            {
+                hint = train.Hint(p, out act) ?? world.Hint(p, out act);
+                // the test keys of the solo game (events, dynamite, new cave, home) stay out of the network game
+                if (net == null) { int k = Inp.Num; if (k > 0) world.events.Fire(k - 1); if (Inp.Dynamite) world.Plant(); if (Inp.New) Go(world.cave.spec.type, Random.Range(1, 99999)); if (Inp.Home) { Hub(); return; } }
+                if (Inp.Map) { map = !map; if (map) view.Auto(); } if (map && Inp.Floor) view.Switch();
+            }
+            if (!live) { act = null; hint = null; menu = map = false; }
+            if (net != null) { net.UseTaken = act != null; net.ClickTaken = world ? world.hand : lobby.life.hand; net.ThrowTaken = map; Missed(); } if (Inp.Use && act != null) act(); if (world) Mist(); ca.colorFilter.Override(tint); vig.intensity.Override(.42f + .30f * (1 - player.health / 100));
         }
+        /// Network mode: the crew has not paid the quota. Said once, and the train desk then offers a new game.
+        bool over;
+        void Missed() { var d = GameServices.Day; bool now = d != null && d.Phase == DayPhase.GameOver; if (now && !over) Note("GAME OVER. The quota was not paid. Order a train to start again.", 8); over = now; }
         /// Zarodniki i woda zmieniaja powietrze
         void Mist()
         {
@@ -83,15 +161,25 @@ namespace CaveTest
         GUIStyle title, mid, small, tiny;
         void OnGUI()
         {
+            if (cut || front && front.On && !busy) return;
             float k = Screen.height / 900f; GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1)); float W = Screen.width / k, H = 900; var cream = new Color(.96f, .90f, .78f); var dim = new Color(.96f, .90f, .78f, .62f);
             if (title == null) { title = new GUIStyle(GUI.skin.label) { font = big, fontSize = 38, alignment = TextAnchor.MiddleCenter }; mid = new GUIStyle(title) { font = font, fontSize = 23 }; small = new GUIStyle(mid) { fontSize = 18, alignment = TextAnchor.UpperLeft, richText = true }; tiny = new GUIStyle(small) { fontSize = 15 }; }
+            if (!busy && !world && lobby.parlor && lobby.parlor.Gui(W, H)) return;
             if (busy) { Loading(W, H, cream, dim); return; } if (!world && (lobby.screens.Gui(W, H) || lobby.lift && lobby.lift.Gui(W, H))) return; if (fade > .003f) Box(new Rect(0, 0, W, H), new Color(0, 0, 0, fade));
-            if (map && view != null) { view.Draw(W, H, font, big); return; }
-            Box(new Rect(W / 2 - 1.5f, H / 2 - 1.5f, 3, 3), new Color(1, 1, 1, .6f)); if (hint != null && !menu) { float w = mid.CalcSize(new GUIContent(hint)).x + 44; Box(new Rect(W / 2 - w / 2, H - 214, w, 44), new Color(.05f, .04f, .035f, .78f)); Txt(new Rect(W / 2 - w / 2, H - 214, w, 44), hint, mid, cream); } if (Time.time < noteT) Txt(new Rect(0, H - 290, W, 50), note, mid, cream);
-            string st = train.Status; if (st != null && !menu) Txt(new Rect(0, 58, W, 40), st, mid, new Color(1, .80f, .46f)); if (!world) { Txt(new Rect(26, 22, 700, 90), "<b>SHAFT 09</b>\nWASD walk   Shift run   Space jump   F lamp   E use, pick up", small, dim); return; }
-            var ev = world.events; Txt(new Rect(26, 20, 640, 30), "<b>" + world.cave.spec.title + "</b>   #" + seed, small, cream); Txt(new Rect(26, 46, 700, 110), "<b>M</b> map   <b>G</b> dynamite   <b>F</b> lamp   <b>R</b> new cave   <b>H</b> leave   <b>V</b> fly\nTest events:   <b>1</b> " + ev.names[0] + "   <b>2</b> " + ev.names[1] + "   <b>3</b> " + ev.names[2], tiny, dim);
-            Box(new Rect(26, H - 46, 224, 14), new Color(0, 0, 0, .55f)); Box(new Rect(28, H - 44, 220 * Mathf.Clamp01(player.health / 100), 10), new Color(.72f, .24f, .17f)); if (player.air < .99f) { Box(new Rect(26, H - 66, 224, 12), new Color(0, 0, 0, .55f)); Box(new Rect(28, H - 64, 220 * player.air, 8), new Color(.4f, .75f, .95f)); }
-            MapView.Icon("tnt", new Rect(W - 86, H - 104, 48, 48)); Txt(new Rect(W - 132, H - 98, 44, 40), sticks.ToString(), mid, sticks > 0 ? cream : dim); if (cash > 0) Txt(new Rect(W - 330, 20, 304, 30), "$" + cash, new GUIStyle(small) { alignment = TextAnchor.UpperRight }, new Color(1, .82f, .45f));
+            if (lobby.body && lobby.body.lids.Draw(W, H)) return;
+            if (map && view != null) { view.Draw(W, H, font, big); return; } if (net != null && !Alive) return;
+            Box(new Rect(W / 2 - 1.5f, H / 2 - 1.5f, 3, 3), new Color(1, 1, 1, .6f)); if (hint != null && !menu) { hint = Binds.Fix(hint); float w = Wide(hint) + 44; Box(new Rect(W / 2 - w / 2, H - 214, w, 44), new Color(.05f, .04f, .035f, .78f)); Txt(new Rect(W / 2 - w / 2, H - 214, w, 44), hint, mid, cream); } if (Time.time < noteT) Txt(new Rect(0, H - 290, W, 50), note, mid, cream);
+            float hints = Gfx.Counter ? Mathf.Min(900, W / 2 - 150) : 900; // podpowiedzi zawijaja sie przed licznikiem FPS
+            string st = net == null ? train.Status : null; if (st != null && !menu) Txt(new Rect(0, 58, W, 40), st, mid, new Color(1, .80f, .46f)); if (!world) { if (Options.Hints) { Keys(); Txt(new Rect(26, 22, hints, 120), keysHome, small, dim); } return; }
+            var ev = world.events; Txt(new Rect(26, 20, 640, 30), "<b>" + world.cave.spec.title + "</b>   #" + seed, small, cream);
+            // network mode: health, dynamite and cash belong to other systems there, so the solo bars and counters stay away
+            if (net != null) { if (Options.Hints) { Keys(); Txt(new Rect(26, 46, hints, 40), keysCave, tiny, dim); } }
+            else
+            {
+                if (Options.Hints) { Keys(); Txt(new Rect(26, 46, hints, 170), keysCave + "\nTest events:   <b>1</b> " + ev.names[0] + "   <b>2</b> " + ev.names[1] + "   <b>3</b> " + ev.names[2], tiny, dim); }
+                Box(new Rect(26, H - 46, 224, 14), new Color(0, 0, 0, .55f)); Box(new Rect(28, H - 44, 220 * Mathf.Clamp01(player.health / 100), 10), new Color(.72f, .24f, .17f)); if (player.air < .99f) { Box(new Rect(26, H - 66, 224, 12), new Color(0, 0, 0, .55f)); Box(new Rect(28, H - 64, 220 * player.air, 8), new Color(.4f, .75f, .95f)); }
+                MapView.Icon("tnt", new Rect(W - 86, H - 104, 48, 48)); Txt(new Rect(W - 132, H - 98, 44, 40), sticks.ToString(), mid, sticks > 0 ? cream : dim); if (cash > 0) Txt(new Rect(W - 330, 20, 304, 30), "$" + cash, new GUIStyle(small) { alignment = TextAnchor.UpperRight }, new Color(1, .82f, .45f));
+            }
             if (world.duckTotal > 0) Txt(new Rect(W - 330, H - 44, 304, 26), "Ducks " + world.ducks + "/" + world.duckTotal, new GUIStyle(tiny) { alignment = TextAnchor.UpperRight }, dim);
             if (WaterY > -900 && !player.underwater) Txt(new Rect(W - 330, cash > 0 ? 46 : 20, 304, 30), "Water " + Mathf.Max(0, player.transform.position.y - WaterY).ToString("0") + " m below you", new GUIStyle(tiny) { alignment = TextAnchor.UpperRight }, new Color(.62f, .85f, .95f));
             if (ev.banner != "") { Txt(new Rect(0, 150, W, 58), ev.banner, title, new Color(1, .74f, .32f)); Txt(new Rect(0, 206, W, 38), ev.sub, mid, cream); }
@@ -109,7 +197,17 @@ namespace CaveTest
             }
             Box(new Rect(x + 466, y - 30, 7, 9), new Color(1, .95f, .8f)); for (int i = 0; i < 9; i++) Box(new Rect(x + 474 + i * 22, y - 32 - i * 2.2f, 22, 13 + i * 4.4f), new Color(1, .84f, .55f, .16f * (1 - i / 9f)));
         }
+        /// Lista klawiszy w rogu ekranu, skladana od nowa tylko po zmianie klawiszy w ustawieniach
+        string keysHome, keysCave; int keysFor = -1;
+        void Keys()
+        {
+            if (keysFor == Binds.Stamp) return; keysFor = Binds.Stamp; string a = Binds.Name(Key.W), b = Binds.Name(Key.A), c = Binds.Name(Key.S), d = Binds.Name(Key.D), gap = (a + b + c + d).Length > 4 ? " " : "";
+            keysHome = "<b>SHAFT 09</b>\n" + a + gap + b + gap + c + gap + d + " walk   " + Binds.Name(Key.LeftShift) + " run   " + Binds.Name(Key.Space) + " jump   " + Binds.Name(Key.F) + " lamp   " + Binds.Name(Key.E) + " use, pick up   ESC menu"; if (Net) { string hands = "RMB hold   " + Binds.Name(Key.Q) + " throw   " + Binds.Name(Key.Digit1) + " " + Binds.Name(Key.Digit2) + " " + Binds.Name(Key.Digit3) + " tools"; keysHome = keysHome.Replace(" run   ", " run   " + Binds.Name(Key.LeftCtrl) + " crouch   ").Replace(" use, pick up   ", " use   " + hands + "   "); keysCave = "<b>" + Binds.Name(Key.M) + "</b> map   <b>" + Binds.Name(Key.F) + "</b> lamp   <b>RMB</b> hold   <b>" + Binds.Name(Key.Q) + "</b> throw   <b>ESC</b> menu"; return; }
+            keysCave = "<b>" + Binds.Name(Key.M) + "</b> map   <b>" + Binds.Name(Key.G) + "</b> dynamite   <b>" + Binds.Name(Key.F) + "</b> lamp   <b>" + Binds.Name(Key.R) + "</b> new cave   <b>" + Binds.Name(Key.H) + "</b> leave   <b>" + Binds.Name(Key.V) + "</b> fly   <b>ESC</b> menu";
+        }
         void Txt(Rect r, string s, GUIStyle st, Color c) { GUI.color = new Color(0, 0, 0, .75f * c.a); GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), s, st); GUI.color = c; GUI.Label(r, s, st); GUI.color = Color.white; }
+        readonly GUIContent said = new GUIContent(); float saidW;
+        float Wide(string s) { if (said.text != s) { said.text = s; saidW = mid.CalcSize(said).x; } return saidW; }
         void Box(Rect r, Color c) { GUI.color = c; GUI.DrawTexture(r, Texture2D.whiteTexture); GUI.color = Color.white; }
     }
 }

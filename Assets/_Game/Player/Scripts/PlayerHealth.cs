@@ -6,7 +6,7 @@ using UnityEngine;
 namespace MineYourBusiness.Player
 {
     [RequireComponent(typeof(PlayerMovement))]
-    public sealed partial class PlayerHealth : NetworkBehaviour, IPlayer
+    public sealed partial class PlayerHealth : NetworkBehaviour, IPlayer, IVaultReceiver
     {
         [SerializeField] private PlayerSettings settings;
         // Keep thirds of a normal HP so changing the maximum never rounds away stored health.
@@ -203,6 +203,7 @@ namespace MineYourBusiness.Player
         {
             if (!IsServer || !IsAlive || Grabbed) return;
             wrapping.Value = -1;
+            thrown.Value = default;
             grip.Value = new Grip { Kind = kind, Apex = apex, Monster = monster, Began = NetworkManager.ServerTime.Time,
                 From = transform.position, Mouth = mouth, Reach = reach, Lift = lift };
             GetComponent<PlayerCarry>().ServerReleaseCargo();
@@ -218,7 +219,9 @@ namespace MineYourBusiness.Player
         {
             if (!IsServer || !HeldBy(monster)) return;
             RemainsRpc(GripPosition + Vector3.up * 1.05f);
+            finished = true;
             ServerKill(DeathCause.Monster);
+            finished = false;
         }
 
         internal void MoveInGrip(PlayerLook look)
@@ -238,7 +241,7 @@ namespace MineYourBusiness.Player
             bool held = newGrip.Reach > 0;
             GetComponent<CharacterController>().enabled = !held && IsAlive;
             GetComponent<PlayerLook>().SetHeld(held, IsAlive, newGrip.Kind != Finish.Ceiling);
-            GetComponent<PlayerInteractor>().TickOwner(false, false, false);
+            GetComponent<PlayerInteractor>().TickOwner(false, default);
             GetComponent<Pickaxe>().Stow();
         }
 
@@ -296,6 +299,8 @@ namespace MineYourBusiness.Player
         }
 
         private float hurtUntil;
+        private StatPage healthPage;
+        private TermScreen healthBox;
         public ulong ClientId => OwnerClientId;
         public Transform Body => transform;
         public bool IsAlive => hp.Value > 0;
@@ -314,8 +319,10 @@ namespace MineYourBusiness.Player
         public override void OnNetworkSpawn()
         {
             movement = GetComponent<PlayerMovement>();
+            figure = GetComponent<PlayerMiner>();
             if (IsServer)
             {
+                thrown.Value = default;
                 ResetDrinks();
                 ResetSurvival();
                 grip.Value = default;
@@ -337,6 +344,8 @@ namespace MineYourBusiness.Player
             chart = null;
             vision?.Dispose();
             vision = null;
+            healthBox?.Free();
+            healthBox = null;
             grip.OnValueChanged -= GripChanged;
             hp.OnValueChanged -= Changed;
             PlayerRegistry.Unregister(this);
@@ -351,11 +360,22 @@ namespace MineYourBusiness.Player
             }
             if (IsOwner)
             {
-                GetComponent<CharacterController>().enabled = value > 0 && !Grabbed;
+                GetComponent<CharacterController>().enabled = value > 0 && !Grabbed && !Tumbling;
                 if (value == 0) GetComponent<Pickaxe>().Stow();
-                GetComponent<PlayerLook>().SetSpectating(value == 0);
+                if (value > 0) GetComponent<PlayerLook>().SetSpectating(false);
             }
             else transform.Find("Miner").gameObject.SetActive(value > 0);
+        }
+
+        void IVaultReceiver.ServerPush(Vector3 push, float seconds, float pitch)
+        {
+            if (IsServer && IsAlive) VaultPushRpc(push, seconds, pitch);
+        }
+
+        [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
+        private void VaultPushRpc(Vector3 push, float seconds, float pitch)
+        {
+            if (IsAlive && !Down && !Grabbed) movement.ApplyVaultPush(push, seconds, pitch);
         }
 
         public void ServerTakeDamage(int amount, DeathCause cause)
@@ -372,7 +392,9 @@ namespace MineYourBusiness.Player
             hp.Value = 0;
             ResetSurvival();
             grip.Value = default;
-            GetComponent<PlayerCarry>().ServerReleaseCargo();
+            GetComponent<PlayerCarry>().ServerReleaseCargo(true);
+            if (finished) thrown.Value = default;
+            else ServerThrow(movement.ServerVelocity, ThrowKind.Death);
             DeathRpc(transform.position);
             GameEvents.RaisePlayerDied(new PlayerDiedInfo { ClientId = ClientId, Position = transform.position, Cause = cause });
         }
@@ -392,6 +414,7 @@ namespace MineYourBusiness.Player
             if (!IsServer) return;
             grip.Value = default;
             fall.Value = default;
+            thrown.Value = default;
             wrapping.Value = -1;
             movement.ResetMotion(position);
             PlaceRpc(position, rotation);
@@ -401,14 +424,33 @@ namespace MineYourBusiness.Player
         private void PlaceRpc(Vector3 position, Quaternion rotation)
         {
             var controller = GetComponent<CharacterController>();
+            if (figure) figure.Drop();
             controller.enabled = false;
             movement.ResetMotion(position);
             GetComponent<NetworkTransform>().Teleport(position, rotation, transform.localScale);
             controller.enabled = IsAlive;
         }
 
+        // The health box: a small panel of the terminal kit above the stamina box. Only the owner has one.
+        // It is away while the world has locked the input, so it does not hang over a screen of the world.
+        private void ShowHealth()
+        {
+            bool show = IsSpawned && IsOwner && IsAlive && !Grabbed && !Down && !Tumbling && !Examining && !movement.InputLocked;
+            if (healthBox == null)
+            {
+                if (!show) return;
+                healthPage = new StatPage("Health box", 13);
+                healthBox = new TermScreen(healthPage, TextAnchor.LowerLeft, StatPage.Left, 34);
+            }
+            healthPage.Text = "HEALTH " + Health + "/" + MaxHealth;
+            healthBox.Open = show;
+            healthBox.Tick();
+        }
+
         private void LateUpdate()
         {
+            ShowHealth();
+            if (IsSpawned) ShowSpectator();
             if (!IsSpawned || !IsOwner || MysteryStrength <= 0) return;
             vision ??= new MysteryVision();
             vision.Tick(activeMix.Value, MysteryAge, WhiskyActive);
@@ -428,7 +470,8 @@ namespace MineYourBusiness.Player
                 GUI.color = saved;
                 return;
             }
-            if (Down) return;
+            if (Down || Tumbling) return;
+            if (Core.Hud.Hidden) return;
             chart ??= new TraumaView();
             chart.Draw(this);
             if (Examining) return;
@@ -439,9 +482,8 @@ namespace MineYourBusiness.Player
                 GUI.color = WhiskyActive ? new Color(.16f, .16f, .16f, opacity) : new Color(.52f, .01f, .012f, opacity);
                 GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
             }
-            GUI.color = Color.white;
-            GUI.Box(new Rect(22, Screen.height - 94, 192, 26), "ZDROWIE   " + Health + " / " + MaxHealth);
             GUI.color = color;
+            healthBox?.Draw();
         }
     }
 }
