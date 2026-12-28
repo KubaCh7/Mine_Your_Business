@@ -72,7 +72,7 @@ namespace MineYourBusiness.Monsters
         {
             if (!brain.IsSpawned || !brain.IsClient || Time.deltaTime <= 0) return;
             float dt = Time.deltaTime;
-            float flow = Mathf.InverseLerp(.25f, .94f, brain.Anger);
+            float flow = Mathf.InverseLerp(.29f, .94f, brain.Bleeding);
             for (int i = 0; i < pool.Length; i++)
             {
                 ref var d = ref pool[i];
@@ -112,11 +112,11 @@ namespace MineYourBusiness.Monsters
                 var v = ready ? Vector3.ClampMagnitude((point - last[i]) / dt, 6) : Vector3.zero;
                 last[i] = point;
                 if (flow <= 0) { fill[i] = 0; continue; }
-                fill[i] += dt * (2 + 17 * flow);
+                fill[i] += dt * (1 + 16 * flow * flow);
                 if (fill[i] < 1) continue;
                 fill[i] = Random.Range(0f, .26f);
                 Spawn(point, v * .76f + Vector3.down * .57f + Random.insideUnitSphere * .38f,
-                    Random.Range(.041f, .067f) * (.8f + .52f * flow), false);
+                    Random.Range(.004f, .009f) * (.75f + .58f * flow), false);
             }
             ready = true;
         }

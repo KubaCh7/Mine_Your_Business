@@ -113,6 +113,7 @@ namespace MineYourBusiness.Monsters
                 return;
             }
             // Ears follow the arriving wave, even when the current action cannot be interrupted.
+            listener.RecordLoudness(noise.Radius / cfg.loudRadius * transmission * (.48f + .52f * proximity));
             listener.SignalEars(delta, intensity, direct && distance < cfg.probeReach + .65f);
             // A sharp break cuts through recent footsteps. With no direct path, follow the reflection.
             if (noise.Kind == NoiseKind.ItemDrop && noise.Radius >= cfg.crashRadius && intensity >= .2f)
