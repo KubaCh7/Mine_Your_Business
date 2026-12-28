@@ -74,6 +74,12 @@ namespace MineYourBusiness.Player
             if (carry.Lure && carry.Lure.Recalling) return;
 
             var target = Target(eyes.forward, out var spot);
+            if (CarriesCash && spot is ICashReceiver till)
+            {
+                prompt = till.CashPrompt;
+                if (input.Use) CashRpc(carry.Held.NetworkObjectId, eyes.forward);
+                return;
+            }
             if (carry.Lure && spot is IGoodsReceiver receiver)
             {
                 string offer = receiver.HandoverPrompt(carry.Lure);
@@ -222,6 +228,24 @@ namespace MineYourBusiness.Player
                 receiver.ServerHandover(OwnerClientId, carry.Lure);
         }
 
+        private bool CarriesCash => carry.Holding && carry.Held.Amount > 0;
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void CashRpc(ulong expectedId, Vector3 direction)
+        {
+            if (CarriesCash && carry.Held.NetworkObjectId == expectedId && HandsFree) ServerPayIn(direction);
+        }
+
+        // Gives the carried stack to the counter or the cashier the player looks at.
+        private bool ServerPayIn(Vector3 direction)
+        {
+            if (!Mathf.Approximately(direction.sqrMagnitude, 1f) || Vector3.Dot(direction, transform.forward) < 0f) return false;
+            Target(direction, out var spot);
+            if (spot is not ICashReceiver till) return false;
+            till.ServerTakeCash(carry.Held);
+            return true;
+        }
+
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void PutBackRpc(ulong expectedId)
         {
@@ -258,6 +282,7 @@ namespace MineYourBusiness.Player
             if (!carry.Loose || CarriedId != expectedId) return;
             if (carry.Holding)
             {
+                if (CarriesCash && ServerPayIn(direction)) return;
                 carry.ServerDrop(eyes, view, grip);
                 return;
             }

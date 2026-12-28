@@ -156,7 +156,7 @@ namespace MineYourBusiness.Core
             yield return SameBill("the diamond is in", "target 1000 earned 2730 stash 0 days 0 open True paid False change 0");
             yield return Until(() => Mathf.Abs(GameServices.World.LiftLevel - LiftBottom) < .02f, 40f, "quota: the lift has come down for the crew");
             caption = "Paid. The change comes out of the pipe";
-            Below(new Vector3(2.6f, 0f, 4f), new Vector3(1.2f, 4.2f, -5f));
+            Below(new Vector3(2.6f, .25f, 4.2f), new Vector3(1.2f, 4.2f, -5f));
             Mark("pay");
             yield return Until(() => Bill.Paid, 20f, "quota: the client paid with E");
             if (failed) yield break;
@@ -171,7 +171,7 @@ namespace MineYourBusiness.Core
                                                                                                   string.Join(", ", Cash.Select(c => Text(c.transform.position))));
             Check(Bill.Stash == 0, "pipe: cash does not count as ore");
             var first = Cash[0].transform.position - Room;
-            Below(new Vector3(first.x * .5f, 0f, 4.6f), first);
+            Below(new Vector3(first.x * .5f, .25f, 2f), first);
             yield return Wait(.6f);
             yield return Snap("cash_on_lift");
 

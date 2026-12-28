@@ -158,12 +158,16 @@ namespace MineYourBusiness.Economy
             foreach (var thing in NetworkManager.SpawnManager.SpawnedObjectsList)
                 if (thing.TryGetComponent<ICash>(out var stack) && stack.Amount > 0 &&
                     !(thing.TryGetComponent<ICargo>(out var cargo) && cargo.IsCarried) && OnCounter(thing.transform.position)) stacks.Add(stack);
-            foreach (var stack in stacks)
-            {
-                ServerEarn(stack.Amount);
-                stack.ServerTake();
-                SayRpc(Line.Cash);
-            }
+            foreach (var stack in stacks) ServerTakeCash(stack);
+        }
+
+        // From the counter, or straight out of somebody's hands.
+        internal void ServerTakeCash(ICash stack)
+        {
+            if (!IsServer || !IsSpawned || stack.Amount <= 0) return;
+            ServerEarn(stack.Amount);
+            stack.ServerTake();
+            SayRpc(Line.Cash);
         }
 
         private bool OnCounter(Vector3 point)

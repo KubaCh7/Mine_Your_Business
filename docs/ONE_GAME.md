@@ -58,7 +58,7 @@ Kasa jest wspólna, na start $60.
 1. Duży ekran na placu pokazuje, ile dni zostało, ile warte są rudy w lobby i jaki to procent kłoty.
 2. Po trzecim wyjeździe zjedź windą do szefa i upuść rudy do szuflady przy ladzie.
 3. Gdy starczy, naciśnij E przy szufladzie. Reszta wypada z rury na windę jako gotówka.
-4. Stos gotówki upuszczony na ladę w sklepie zwiększa kasę ekipy.
+4. Stos gotówki puszczony nad ladą w sklepie zwiększa kasę ekipy.
 5. Zamówienie pociągu bez spłaty kończy grę. Następne zamówienie zaczyna nową od zera.
 
 ## Czego jeszcze nie ma

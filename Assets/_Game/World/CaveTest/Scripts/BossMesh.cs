@@ -240,7 +240,7 @@ namespace CaveTest
             foreach (float y in new[] { 12.2f, 10.1f, 8.0f }) { room.Tube(V(0, 0, a.z), .64f, .64f, y - .09f, y + .09f, 20, Dark); room.Ring(V(0, y + .09f, a.z), .55f, .64f, 20, Dark); room.Ring(V(0, y - .09f, a.z), .55f, .64f, 20, Dark, -1); room.Box(V(0, y, -8.55f), V(.3f, .16f, .5f), Dark, .02f); }
             // kolnierz i ciemne wnetrze wylotu
             var d = (p[3] - p[2]).normalized; room.Pipe(p[3] - d * .22f, p[3], .66f, .66f, 20, Gold); room.Pipe(p[3], p[3] + d * .001f, .66f, .46f, 20, Gold); room.Pipe(p[3] - d * .22f, p[3] - d * .221f, .66f, .55f, 20, Gold); room.Pipe(p[3], p[3] - d * .6f, .46f, .46f, 20, Black, true); room.Pipe(p[3] - d * .6f, p[3] - d * .601f, .46f, .001f, 20, Black, true);
-            room.Box(V(2.5f, 6.6f, Z0 + .42f), V(2.7f, 1.5f, .16f), Black, .04f); panel.Add(new Panel { name = "pipe", p = V(2.5f, 6.6f, Z0 + .51f), right = Vector3.left, up = Vector3.up, w = 2.4f, h = 1.2f, pw = 96, ph = 48 }); Light_(0, 6.4f, -5.4f, 0xFFD9A0, 5, 7); /* the cash on the platform, for eyes that come from the room */ Light_(0, 3.8f, 3.4f, 0xFFE6C4, 7, 8);
+            room.Box(V(2.5f, 6.6f, Z0 + .42f), V(2.7f, 1.5f, .16f), Black, .04f); panel.Add(new Panel { name = "pipe", p = V(2.5f, 6.6f, Z0 + .51f), right = Vector3.left, up = Vector3.up, w = 2.4f, h = 1.2f, pw = 96, ph = 48 }); Light_(0, 6.4f, -5.4f, 0xFFD9A0, 5, 7); /* the cash on the platform, for eyes that come from the room */ Light_(0, 3.2f, 4.6f, 0xFFE6C4, 26, 11);
         }
         void Lamps()
         {

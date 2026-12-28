@@ -21,4 +21,11 @@ namespace MineYourBusiness.Core
         int Amount { get; }           // 0 = this thing is no money
         void ServerTake();            // the shop takes it, the stack disappears
     }
+
+    // A place that takes money out of a player's hands: the counter and the cashier.
+    public interface ICashReceiver
+    {
+        string CashPrompt { get; }
+        void ServerTakeCash(ICash stack);
+    }
 }
