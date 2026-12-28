@@ -17,6 +17,7 @@ GameObject:
   - component: {fileID: 8846592079741307841}
   - component: {fileID: 2870572825385622355}
   - component: {fileID: 1112166677851657075}
+  - component: {fileID: 8051989763235184897}
   m_Layer: 0
   m_Name: DayManager
   m_TagString: Untagged
@@ -114,6 +115,7 @@ MonoBehaviour:
     middle: {x: 0, y: 0, z: 0.01}
   spawnedLater:
   - {fileID: 3952946827822786710, guid: a2e89d90b04b92a4cb05bf7f7396ec7f, type: 3}
+  - {fileID: 3664868648051676000, guid: 27844ebd88a4bc44ab268e26a1ffe219, type: 3}
 --- !u!114 &7511028463974860594
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -171,3 +173,21 @@ MonoBehaviour:
   ShowTopMostFoldoutHeaderGroup: 1
   settings: {fileID: 11400000, guid: 4b1b974813e7cbd4eb783bceb8afbe7b, type: 2}
   cashPrefab: {fileID: 2924115086921586688, guid: 551f393b537681d43a0abb9482743b92, type: 3}
+--- !u!114 &8051989763235184897
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7472599426853712375}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d161fe5021493a7459c849cd8ce51f9d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.LooseKeeper
+  ShowTopMostFoldoutHeaderGroup: 1
+  prefab: {fileID: 5788580112766355490, guid: 27844ebd88a4bc44ab268e26a1ffe219, type: 3}
+  pickaxes: 4
+  pickaxePlace: {x: 2.55, y: 0.12, z: -0.55}
+  pickaxeYaw: 90
+  pickaxeStep: 0.34
