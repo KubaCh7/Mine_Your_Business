@@ -144,7 +144,7 @@ namespace CaveTest
             // zaden shader w grze nie czyta kopii obrazu, wiec nie robimy jej na zadnym poziomie
             if (copy) copy.supportsCameraOpaqueTexture = false; strain = 0; tried = false; rest = good = 0; Clean(); Resize();
             Occlusion(low); if (view) { view.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing; view.antialiasingQuality = Pick(AntialiasingQuality.Low, AntialiasingQuality.Medium, AntialiasingQuality.High); }
-            if (player) Soft(player.lamp); detail.Use(!high);
+            if (player) Soft(player.lamp); if (!high) Merge.Use(false); detail.Use(!high); if (high) Merge.Use(true);
         }
     }
 
