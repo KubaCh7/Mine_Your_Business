@@ -47,7 +47,11 @@ namespace MineYourBusiness.Player
         {
             if (NetworkManager.Singleton) return false;
             settings = Resources.Load<CaveEncounterSettings>("CaveEncounterSettings");
-            if (!settings || !settings.monsterPrefab) return false;
+            if (!settings) return false;
+            var prefabs = new HashSet<GameObject>();
+            foreach (CaveType type in System.Enum.GetValues(typeof(CaveType)))
+                foreach (var prefab in settings.MonstersFor(type)) prefabs.Add(prefab);
+            if (prefabs.Count == 0) return false;
 
             var session = new GameObject("CaveTest local host");
             session.SetActive(false);
@@ -58,7 +62,7 @@ namespace MineYourBusiness.Player
                 EnableSceneManagement = false
             };
             session.SetActive(true);
-            host.AddNetworkPrefab(settings.monsterPrefab);
+            foreach (var prefab in prefabs) host.AddNetworkPrefab(prefab);
             return host.StartHost();
         }
 
@@ -112,7 +116,13 @@ namespace MineYourBusiness.Player
                 return;
             }
             lastRooms[type] = id;
-            monster = Instantiate(settings.monsterPrefab, pose.position, pose.rotation).GetComponent<NetworkObject>();
+            var prefab = settings.RollMonster(type);
+            if (!prefab)
+            {
+                Debug.LogWarning($"CaveTest: no monster configured for {type}.");
+                return;
+            }
+            monster = Instantiate(prefab, pose.position, pose.rotation).GetComponent<NetworkObject>();
             monster.Spawn(true);
             PlayerRegistry.Register(this);
         }

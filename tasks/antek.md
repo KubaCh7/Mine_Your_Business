@@ -3,6 +3,8 @@
 Rola: wszystko, co robi gracz, i potwór.
 Foldery: `Assets/_Game/Player`, `Assets/_Game/Monsters`, scena `Test_Antek`.
 
+**Bank wiedzy dla agentów** — uruchom `python Assets/_Game/Player/Bank~/bank.py` lub otwórz [mapę projektu](../Assets/_Game/Player/Bank~/README.md). Dodaj temat lub symbol, np. `potwor` albo `NoiseMade`.
+
 - [ ] **1. Ruch i kamera**
   - Branch: `antek/player-movement`
   - Cel: chodzenie, bieganie, skok i rozglądanie się z pierwszej osoby. Każdy steruje tylko swoją postacią.

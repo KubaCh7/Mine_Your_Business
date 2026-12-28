@@ -13,6 +13,12 @@ MonoBehaviour:
   m_Name: CaveEncounterSettings
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.CaveEncounterSettings
   monsterPrefab: {fileID: 8491521710151902108, guid: b1b776756dde9504dba533c29b9f4cd4, type: 3}
+  rustyVeinMonsters:
+  - {fileID: 8491521710151902108, guid: b1b776756dde9504dba533c29b9f4cd4, type: 3}
+  fungalHollowMonsters:
+  - {fileID: 8491521710151902108, guid: b1b776756dde9504dba533c29b9f4cd4, type: 3}
+  floodedShaftMonsters:
+  - {fileID: 8491521710151902108, guid: b1b776756dde9504dba533c29b9f4cd4, type: 3}
   safeDistance: 30
   minTunnels: 2
   stepDistance: 1.65
