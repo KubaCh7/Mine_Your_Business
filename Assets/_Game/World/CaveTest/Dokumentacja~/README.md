@@ -19,11 +19,12 @@ Kod jest w `Assets/_Game/World/CaveTest`, model postaci w `Assets/_Game/World/Mo
 7. [Postać gracza](#postać-gracza)
 8. [Bilard i pianino](#bilard-i-pianino)
 9. [Winda i pokój pracodawcy](#winda-i-pokój-pracodawcy)
-10. [Jak zbudowany jest kod](#jak-zbudowany-jest-kod)
-11. [Dane i modele](#dane-i-modele)
-12. [Jak coś zmienić](#jak-coś-zmienić)
-13. [Testy i znane problemy](#testy-i-znane-problemy)
-14. [Czego brakuje do wersji 1](#czego-brakuje-do-wersji-1)
+10. [Intro](#intro)
+11. [Jak zbudowany jest kod](#jak-zbudowany-jest-kod)
+12. [Dane i modele](#dane-i-modele)
+13. [Jak coś zmienić](#jak-coś-zmienić)
+14. [Testy i znane problemy](#testy-i-znane-problemy)
+15. [Czego brakuje do wersji 1](#czego-brakuje-do-wersji-1)
 
 ## Uruchomienie
 
@@ -175,6 +176,15 @@ Sprzedaży jeszcze nie ma, taca przy ladzie jest zamknięta. Miejsca pod nią s�
 
 Gracz na platformie jest jej dzieckiem w hierarchii. Trzeba to zachować, inaczej `CharacterController` nie pojedzie razem z windą.
 
+## Intro
+
+Po Play w menu rusza film: Janusz siedzi w mieszkaniu w podziemnym mieście, dostaje list o zaległym czynszu, podpisuje umowę u pracodawcy i jedzie windą na górę. Na placu kamera wchodzi w jego oczy i zaczyna się gra. Całość trwa około 70 sekund. **E** przewija list i umowę, przytrzymana **spacja** pomija film.
+
+- **Start:** `IntroFilm` podpina się pod `Game.Intro`. Menu woła je po kliknięciu Play, a film na końcu raz woła `done()`.
+- **Czasy, kamery, pozy i dialogi** są w `IntroPlan.cs`, treść listu i umowy w `IntroPaper.cs`.
+- **Mieszkanie** (`IntroSet`) istnieje tylko podczas filmu, 800 m pod lobby. Potem jest usuwane razem z lampami.
+- **Modele** są w `intro.bytes`. Tworzy je w Blenderze skrypt `intro_modele.py` (poza repo, razem z `intro.blend`). Miejsca krzesła, drzwi i stołu w skrypcie i w `IntroPlan.cs` muszą być takie same.
+
 ## Jak zbudowany jest kod
 
 Namespace to `CaveTest`. Komentarze są po polsku bez polskich znaków, teksty w grze po angielsku.
@@ -205,7 +215,8 @@ Game ── Player ── Miner (model, pozy, ragdoll)
 | `Parlor`, `Pool`, `PoolTable`, `Piano` | bilard i pianino w barze |
 | `Lift`, `LiftPage` | jazda windy i jej ekran (640 x 360) |
 | `BossRoom`, `BossMesh`, `BossArt` | pokój pracodawcy: materiały i postacie, geometria, napisy na panelach |
-| `AutoTest`, `MinerTest`, `LiftTest`, `ParlorTest` | testy |
+| `IntroFilm`, `IntroPlan`, `IntroPaper`, `IntroSet` | intro po Play: przebieg, scenariusz, kartki, mieszkanie |
+| `AutoTest`, `MinerTest`, `LiftTest`, `ParlorTest`, `IntroTest` | testy |
 | `Sfx` | puste miejsce na dźwięki |
 
 W `Editor/` są menu „Szyb 09" (`CaveTestSetup`, `MinerSetup`, `LiftSetup`) i `Watch/CaveWatch`, który zapisuje wynik kompilacji do `Logs/CaveTest/compile.txt`.
@@ -224,6 +235,7 @@ Wszystko leży w `Resources/CaveTest`. Pliki `.bytes` i `.ttf` idą przez Git LF
 | `Miner.prefab` | postać złożona z FBX |
 | `*.shader`, `*.hlsl` | shadery |
 | `parlor.bytes` | stół do bilarda, bile, kij i klawisze pianina |
+| `intro.bytes` | mieszkanie Janusza, miasto za oknem, list i umowa |
 | `MapFont.ttf`, `MapTitle.ttf` | czcionki, licencja w `fonts-license.txt` |
 
 **Plików źródłowych z Blendera i skryptów eksportu nie ma w repo.** Ma je Gabuloza na swoim komputerze: `Zrodla.zip` w kopii gry z 26.12.2026. `props.bytes` tworzy skrypt `cave/models.py`. `lobby.bytes` najpewniej tworzy `train/export_lobby.py`, ale tego nie sprawdzono. Bez tych plików nie da się zmienić modeli lobby.
@@ -260,6 +272,7 @@ Testy same grają w grę. Uruchamia się je z menu „Szyb 09", a wyniki i zdję
 | Test menu | `menu.txt` | jeszcze nie uruchomiony w Unity |
 | Test wardrobe | `miner.txt` | wersja m2, 0 błędów; m4 (nowe chodzenie) jeszcze nieuruchomiona |
 | Test lift | `lift.txt` | wersja w1, 0 błędów. Wersja w2 (ciemniejsza tablica przy windzie i nowe kroki testu) jest w repo, ale jeszcze się nie uruchomiła |
+| Test intro | `intro.txt` | jeszcze nie uruchomiony w Unity |
 | Test pool and piano | `parlor.txt` | jeszcze nie uruchomiony w Unity |
 
 Po zmianie numeru `Version` testy ruszają same, ale tylko na komputerze, na którym test jaskiń był już wcześniej uruchomiony.

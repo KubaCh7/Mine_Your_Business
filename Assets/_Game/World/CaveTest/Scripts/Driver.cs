@@ -26,11 +26,11 @@ namespace CaveTest
             b.neck.rotation = Quaternion.AngleAxis(turn * .35f, transform.up) * b.neck.rotation; b.head.rotation = Quaternion.AngleAxis(turn * .65f, transform.up) * Quaternion.AngleAxis(nod, transform.right) * b.head.rotation;
         }
         /// Zgina ramie i lokiec tak, zeby dlon trafila w punkt
-        static void Reach(Transform upper, Transform lower, Transform hand, Vector3 to, Vector3 elbow)
+        public static void Reach(Transform upper, Transform lower, Transform hand, Vector3 to, Vector3 elbow)
         {
             float a = (lower.position - upper.position).magnitude, b = (hand.position - lower.position).magnitude; var d = to - upper.position; float l = Mathf.Clamp(d.magnitude, Mathf.Abs(a - b) + .01f, a + b - .01f); d.Normalize(); float x = (a * a - b * b + l * l) / (2 * l), h = Mathf.Sqrt(Mathf.Max(0, a * a - x * x)); var side = (elbow - d * Vector3.Dot(elbow, d)).normalized; var mid = upper.position + d * x + side * h;
             Aim(upper, lower, mid); Aim(lower, hand, upper.position + d * l);
         }
-        static void Aim(Transform t, Transform end, Vector3 to) { t.rotation = Quaternion.FromToRotation(end.position - t.position, to - t.position) * t.rotation; }
+        public static void Aim(Transform t, Transform end, Vector3 to) { t.rotation = Quaternion.FromToRotation(end.position - t.position, to - t.position) * t.rotation; }
     }
 }
