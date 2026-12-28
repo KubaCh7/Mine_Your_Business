@@ -253,26 +253,18 @@ namespace MineYourBusiness.Monsters
 
         private void AnimateEyes(Vector4 cue, float age, float dt)
         {
-            // Aim only at the last audible bearing. A silent player never attracts the gaze.
-            float attention = Mathf.Abs(cue.w) * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.32f, 1.4f, age)));
+            // The blind globes hang from the optic nerves and lag behind head motion.
             float clock = (float)brain.NetworkManager.ServerTime.Time;
-            float dart = Mathf.Floor(clock * .81f + .29f * Mathf.Sin(clock * 2.12f));
-            float yaw = Mathf.Lerp(2.2f * Mathf.Sin(dart * 3.84f), 21 * cue.x, attention);
-            float pitch = Mathf.Lerp(-3.1f * upright + 1.2f * Mathf.Sin(dart * 5.37f), -11 * cue.y, attention);
-            float cycle = Mathf.Repeat(clock + 1.67f + .26f * Mathf.Sin(clock * 1.47f), 6.93f);
+            Vector3 gravity = head.InverseTransformDirection(Vector3.down);
+            float pitch = Mathf.Clamp(gravity.z * 24, -27, 27);
+            float roll = Mathf.Clamp(gravity.x * 32, -34, 34);
             for (int i = 0; i < eyes.Length; i++)
             {
                 var socket = eyes[i];
-                float side = i == 0 ? -1 : 1;
+                float sway = Mathf.Sin(clock * 3.2f - i * .8f) * (2 + 9 * Mathf.Abs(flinch));
                 socket.eye.localRotation = Quaternion.Slerp(socket.eye.localRotation,
-                    Quaternion.Euler(pitch, yaw - side * (1.7f + attention), 0), 1 - Mathf.Exp(-dt * (32 + 3 * side)));
-                float t = cycle - i * .027f;
-                float blink = Mathf.SmoothStep(0, 1, t / .07f) * (1 - Mathf.SmoothStep(0, 1, (t-.092f) / .16f));
-                float recoil = Mathf.Max(0, 1 - Mathf.Abs(age-.079f-.012f*side) * 11) * attention;
-                float close = Mathf.Max(blink, recoil * .84f);
-                float droop = 20 + 1.2f * side + 1.6f * Mathf.Sin(clock * 1.82f) - 12 * attention;
-                socket.lid.localRotation = Quaternion.AngleAxis(side * 12, Vector3.forward) *
-                    Quaternion.Euler(Mathf.Lerp(droop, 78, close), 0, 0);
+                    Quaternion.Euler(pitch + sway, 0, roll + sway), 1 - Mathf.Exp(-7 * dt));
+                socket.lid.localRotation = Quaternion.Euler(12, 0, i == 0 ? -8 : 8);
             }
         }
 

@@ -334,7 +334,9 @@ namespace MineYourBusiness.Monsters.EditorTools
             while (Time.time < until);
             float loud = brain.Bleeding;
             Debug.Log($"VESPER finger {flex} gaze {dart} lid {blink}");
-            Debug.Assert(flex > .25f && dart > .25f && blink > .25f);
+            Debug.Assert(flex > .25f && dart > .25f);
+            var globe = eye.GetComponent<MeshFilter>().sharedMesh.bounds.center;
+            Debug.Assert(Vector3.Distance(eye.TransformPoint(globe), skull.TransformPoint(new Vector3(-.115f,.065f,.163f))) > .035f);
             int lifted = auricles.Where((t,i)=>Vector3.Angle(t.up,ears[i])>30).Count();
             Debug.Log($"VESPER stress soft={soft} loud={loud} moved={lifted}");
             Debug.Assert(loud > soft && lifted >= 5);

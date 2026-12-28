@@ -210,28 +210,24 @@ for i in range(1950):
 
 # Separate cornea and rotating upper lid. The iris bulges out of a dark limbal ring.
 eye = Part("Gaze")
-eye.oval((0,0,0),(.056,.044,.049),(.164,.134,.111,.595),34)
+eye.oval((0,0,0),(.041,.041,.041),(.32,.33,.32,.49),34)
 def iris(t,u):
     a = tau*u
-    r = .0215*(t+.001)
+    r = .022*(t+.001)
     x,y = r*cos(a),r*sin(a)
-    z = .049*sqrt(1-(x/.056)**2-(y/.044)**2)+.0007+.0026*(1-t*t)
-    if t<.58: color=(.009,.008,.012,.72)
-    elif t>.87: color=(.069,.05,.043,.7)
+    z = .041*sqrt(1-(x/.041)**2-(y/.041)**2)+.0007
+    if t<.58: color=(.19,.2,.205,.48)
+    elif t>.87: color=(.27,.28,.28,.46)
     else:
         fibre = .75+.13*cos(39*a+6*t)+.18*sin(77*a+2*t)+rand(-.16,.19)
-        color=shade(mix((.85,.51,.227,.68),(.667,.639,.494,.72),(t-.41)*2.8),fibre)
+        color=shade((.36,.37,.35,.48),.82+.14*cos(39*a+6*t))
     return (x,y,z),color
 eye.grid(iris,14,100,caps=False)
-for s in sides:
-    for j in range(7):
-        def vein(u):
-            x = s*(.048-.022*u)
-            y = .014*cos(j*2.7)+.002*sin(6*u+j)+.001*sin(20*u+j)
-            return (x,y,.049*sqrt(1-(x/.056)**2-(y/.044)**2)+.0001)
-        eye.cord([vein(i/11) for i in range(12)],[.00035,.00016,.00012],shade(lip,1.3),4)
-eye.oval((-.008,.008,.051),(.0023,.0021,.0011),(.885,.898,.825,.91),10)
-eye.oval((-.013,.004,.049),(.0009,.0008,.001),(.54,.56,.52,.86),8)
+for i,(x,z,y) in enumerate(eye.v):
+    eye.v[i] = (x,z+.038,y-.102)
+# Thin optic nerve suspends each clouded globe from the orbit.
+eye.cord([(0,0,-.013),(.003,-.032,-.006),(0,-.064,.018),(0,-.102,.038)],
+         [.014,.009,.006,.014],shade(hide,1.3),9,4)
 eye.finish()
 
 blink = Part("Blink")
