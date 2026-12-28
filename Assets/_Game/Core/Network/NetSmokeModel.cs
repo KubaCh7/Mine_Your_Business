@@ -150,6 +150,7 @@ namespace MineYourBusiness.Core
             var beer = OnShelf(Beer);
             // The host gives it only to somebody who could reach it.
             yield return Cue("stand " + Numbers(Vector3.ProjectOnPlane(beer.transform.position, Vector3.up) + new Vector3(0f, .06f, -1.1f)) + " 0");
+            yield return Cue("grip");
             beer.ServerMarkPaid();
             beer.ServerInteract(Other().ClientId);
             yield return Wait(.6f);
@@ -475,20 +476,25 @@ namespace MineYourBusiness.Core
                 case "swing":
                 case "sip":
                 case "drop":
-                    if (part[1] == "drop") yield return Tap(Key.E);
+                    if (part[1] == "drop") yield return LetGo(.2f);
                     else yield return Click();
                     break;
+                case "grip":
+                    // As if the right button were held, so the hand keeps what the host gives.
+                    Self.GetComponent<PlayerInteractor>().GripLocked = true;
+                    break;
                 case "use":
-                    yield return Tap(Key.E);
+                    yield return LetGo(.2f);
                     break;
                 case "take":
                     var hands = Hands(Self);
+                    Self.GetComponent<PlayerInteractor>().GripLocked = true;
                     for (int i = 0; i < 6 && !hands.Occupied; i++)
                     {
                         var ore = Spawned<ICargo>().Select(c => ((Component)c).transform.position).OrderBy(p => Vector3.Distance(p, Self.position)).First();
                         LookAt(ore);
                         yield return Wait(.3f);
-                        yield return Tap(Key.E);
+                        yield return RightClick();
                         yield return Wait(.5f);
                     }
                     body.LookAt(180f, 0f);

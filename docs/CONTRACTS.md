@@ -308,7 +308,7 @@ Puste obiekty o dokładnie takich nazwach. Kuba podpina je w `Main`.
 - Kto nie zdąży na pociąg, ginie (`LeftBehind`) i wraca następnego dnia.
 - Gdy wszyscy zginą, dzień kończy się od razu.
 - Pociąg nie odjeżdża wcześniej niż po 10 minutach.
-- Po wyrobieniu normy `Earned` wraca do 0, nadwyżka przepada.
+- Po wyrobieniu normy `Earned` wraca do 0, a nadwyżka wraca do ekipy jako gotówka z rury (sekcja „Kłota").
 
 ## Etap 1 integracji: gracz w świecie budowanym w kodzie
 
