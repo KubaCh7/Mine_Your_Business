@@ -6,7 +6,7 @@ using UnityEngine;
 namespace MineYourBusiness.Player
 {
     [RequireComponent(typeof(PlayerMovement))]
-    public sealed partial class PlayerHealth : NetworkBehaviour, IPlayer
+    public sealed partial class PlayerHealth : NetworkBehaviour, IPlayer, IVaultReceiver
     {
         [SerializeField] private PlayerSettings settings;
         // Keep thirds of a normal HP so changing the maximum never rounds away stored health.
@@ -356,6 +356,17 @@ namespace MineYourBusiness.Player
                 GetComponent<PlayerLook>().SetSpectating(value == 0);
             }
             else transform.Find("Miner").gameObject.SetActive(value > 0);
+        }
+
+        void IVaultReceiver.ServerPush(Vector3 push, float seconds, float pitch)
+        {
+            if (IsServer && IsAlive) VaultPushRpc(push, seconds, pitch);
+        }
+
+        [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
+        private void VaultPushRpc(Vector3 push, float seconds, float pitch)
+        {
+            if (IsAlive && !Down && !Grabbed) movement.ApplyVaultPush(push, seconds, pitch);
         }
 
         public void ServerTakeDamage(int amount, DeathCause cause)

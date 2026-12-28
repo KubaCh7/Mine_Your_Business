@@ -112,12 +112,74 @@ namespace MineYourBusiness.Player.EditorTools
             return Mathf.Sqrt(best);
         }
 
+        static IEnumerator CheckVault(PlayerHealth miner)
+        {
+            var cfg = settings.jump;
+            cfg.vaultChance = 1;
+            var camera = miner.GetComponentInChildren<Camera>().transform;
+            var start = Vector3.forward * 4;
+            int full = miner.Health;
+            foreach (string scenario in new[] { "hit", "dodge", "push wall", "blocked landing", "low roof" })
+            {
+                Spawn();
+                miner.ServerRevive(start);
+                BoxCollider block = null;
+                if (scenario == "push wall" || scenario == "blocked landing" || scenario == "low roof")
+                {
+                    block = new GameObject(scenario).AddComponent<BoxCollider>();
+                    block.size = new Vector3(3, 1, .4f);
+                    block.transform.position = scenario == "push wall" ? new Vector3(0, .5f, 5.2f) :
+                        scenario == "low roof" ? new Vector3(0, 2.7f, 3.4f) : new Vector3(0, .5f, 6.75f);
+                }
+                Physics.SyncTransforms();
+                Step(0, 4);
+                float end = Time.time + 1.15f;
+                while (Time.time < end && monster.State != MonsterAI.Activity.VaultWindup &&
+                    monster.State != MonsterAI.Activity.Vault) yield return null;
+                bool jumped = monster.State == MonsterAI.Activity.VaultWindup || monster.State == MonsterAI.Activity.Vault;
+                if (scenario == "blocked landing" || scenario == "low roof")
+                    Expect(!jumped, $"vault cancelled by {scenario}");
+                else
+                {
+                    Expect(jumped && miner.Health == full, $"vault starts without damage ({scenario})");
+                    if (scenario == "dodge") miner.ServerTeleport(start + Vector3.right * 2, Quaternion.identity);
+                    float peak = 0, landingZ = 0;
+                    bool midairHit = false;
+                    end = Time.time + cfg.vaultWindup + cfg.vaultFlight + cfg.vaultRecoil + .06f;
+                    while (Time.time < end)
+                    {
+                        if (monster.State == MonsterAI.Activity.Vault && miner.Health < full) midairHit = true;
+                        if (monster.State == MonsterAI.Activity.Land) landingZ = monster.transform.position.z;
+                        peak = Mathf.Max(peak, camera.forward.y);
+                        yield return null;
+                    }
+                    var delta = miner.transform.position - start;
+                    Expect(landingZ > start.z + cfg.vaultPush, $"vault lands beyond target z={landingZ:F2}");
+                    if (scenario == "dodge")
+                        Expect(miner.Health == full && Mathf.Abs(delta.z) < .05f && peak < .02f, "vault miss has no impulse");
+                    else
+                    {
+                        Expect(midairHit && miner.Health == full - settings.strikeDamage, $"vault hits once hp={miner.Health}");
+                        Expect(Mathf.Abs(delta.x) < .05f && (scenario == "hit" ?
+                            Mathf.Abs(delta.z - cfg.vaultPush) < .08f : delta.z > .1f && delta.z < 1f),
+                            $"vault push {scenario} {delta}");
+                        Expect(peak > .06f && Mathf.Abs(camera.forward.y) < .02f,
+                            $"vault camera rises and settles peak={peak:F3} final={camera.forward.y:F3}");
+                    }
+                }
+                if (block) Object.Destroy(block.gameObject);
+                miner.ServerRevive(Vector3.forward * 10);
+                yield return null;
+            }
+        }
+
         static IEnumerator Check()
         {
             Application.targetFrameRate = 60;
             settings = Object.Instantiate(AssetDatabase.LoadAssetAtPath<MonsterSettings>(
                 "Assets/_Game/Monsters/Data/MonsterSettings.asset"));
             settings.bearingError = 0;
+            settings.jump.vaultChance = 0; // Isolate the ordinary chase and melee cases.
             var floor = new GameObject("Floor").AddComponent<BoxCollider>();
             floor.size = new Vector3(40, 1, 40);
             floor.transform.position = Vector3.down * .5f;
@@ -228,6 +290,8 @@ namespace MineYourBusiness.Player.EditorTools
             miner.GetComponent<NetworkObject>().SpawnAsPlayerObject(NetworkManager.ServerClientId);
             yield return null;
             int health = miner.Health;
+            yield return CheckVault(miner);
+            settings.jump.vaultChance = 0;
             for (int i = 0; i < 3; i++)
             {
                 Spawn();

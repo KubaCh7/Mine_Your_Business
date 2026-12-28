@@ -71,6 +71,49 @@ namespace MineYourBusiness.Player.EditorTools
             if (!ok) Debug.LogError("CAVE CHECK failed: " + detail);
         }
 
+        // Keep the real cave controller and networked monster. Move both onto
+        // a temporary clear ledge so generated rocks cannot bias this measurement.
+        static IEnumerator CheckVault(CaveTest.Player player, MonsterAI monster)
+        {
+            var platform = new GameObject("Vault test ledge").AddComponent<BoxCollider>();
+            var origin = player.transform.position + Vector3.up * 70;
+            platform.transform.position = origin + Vector3.forward * 3 - Vector3.up * .5f;
+            platform.size = new Vector3(12, 1, 16);
+            var serialized = new SerializedObject(monster);
+            var field = serialized.FindProperty("settings");
+            var cfg = Object.Instantiate((MonsterSettings)field.objectReferenceValue);
+            cfg.jump.vaultChance = 1;
+            cfg.bearingError = 0;
+            field.objectReferenceValue = cfg;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            monster.GetComponent<Unity.Netcode.Components.NetworkTransform>().Teleport(
+                origin + Vector3.up * .46f, Quaternion.identity, monster.transform.localScale);
+            var start = origin + Vector3.forward * 4;
+            player.Teleport(start, 180);
+            Physics.SyncTransforms();
+            GameEvents.RaiseNoiseMade(new NoiseInfo { Position = start + Vector3.up * .15f,
+                Kind = NoiseKind.Footstep, Radius = 12 });
+            float end = Time.time + 1.28f;
+            float peak = 0;
+            bool hit = false;
+            while (Time.time < end)
+            {
+                yield return new WaitForFixedUpdate();
+                if (monster.State == MonsterAI.Activity.Vault && player.health < 90) hit = true;
+                peak = Mathf.Max(peak, player.cam.transform.forward.y);
+            }
+            float push = player.transform.position.z - start.z;
+            Debug.Log($"CAVE CHECK vault hp={player.health:F1} push={push:F2} camera={peak:F3}");
+            Require(hit && Mathf.Abs(player.health - (100 - cfg.strikeDamage)) < 2, "vault damage");
+            Require(Mathf.Abs(push - cfg.jump.vaultPush) < .1f, "vault push");
+            Require(peak > .045f && Mathf.Abs(player.cam.transform.forward.y) < .025f, "vault camera");
+            // Return to the regular Update phase before the caller leaves the cave.
+            // FixedUpdate can run multiple times in one frame, before LateUpdate cleanup.
+            yield return null;
+            Object.Destroy(platform.gameObject);
+            Object.Destroy(cfg);
+        }
+
         static IEnumerator Check(Game game)
         {
             yield return null;
@@ -140,11 +183,14 @@ namespace MineYourBusiness.Player.EditorTools
                         Require(player.health <= 84, "damage");
                         Debug.Log($"CAVE CHECK {type} hp={player.health:F1} state={monster.State}");
                     }
+                    if (type == CaveType.RustyVein && seed == 291) yield return CheckVault(player, monster);
                     last = room.id;
                     game.Hub();
                     yield return null;
                     yield return null;
-                    Require(!Object.FindAnyObjectByType<MonsterAI>() && PlayerRegistry.All.Count == 0, "lobby cleanup");
+                    var remaining = Object.FindObjectsByType<MonsterAI>(FindObjectsSortMode.None).Length;
+                    Require(remaining == 0 && PlayerRegistry.All.Count == 0,
+                        $"lobby cleanup monsters={remaining} players={PlayerRegistry.All.Count}");
                 }
             }
             Finish();

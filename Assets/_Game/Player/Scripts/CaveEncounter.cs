@@ -9,7 +9,7 @@ using UnityEngine.SceneManagement;
 namespace MineYourBusiness.Player
 {
     // Bridge for the standalone CaveTest scene. It has its own controller, HP and travel cycle.
-    public sealed class CaveEncounter : MonoBehaviour, IPlayer
+    public sealed class CaveEncounter : MonoBehaviour, IPlayer, IVaultReceiver
     {
         private Game game;
         private CaveEncounterSettings settings;
@@ -18,6 +18,12 @@ namespace MineYourBusiness.Player
         private CaveTest.World current;
         private readonly Dictionary<CaveType, int> lastRooms = new();
         private float walked;
+        private VaultImpact vaultImpact;
+
+        void IVaultReceiver.ServerPush(Vector3 push, float seconds, float pitch)
+        {
+            if (host && host.IsServer && IsAlive) vaultImpact = new VaultImpact(push, seconds, pitch);
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Initialize()
@@ -58,7 +64,8 @@ namespace MineYourBusiness.Player
 
         private void LateUpdate()
         {
-            if (!ReferenceEquals(current, null) && (current != game.world || game.busy)) EndEncounter();
+            // A world destroyed in a physics tick already compares equal to Unity null.
+            if (!ReferenceEquals(current, null) && (!ReferenceEquals(current, game.world) || game.busy)) EndEncounter();
             if (!game.busy && game.world && current != game.world)
             {
                 Physics.SyncTransforms();
@@ -71,7 +78,16 @@ namespace MineYourBusiness.Player
                 }
                 Spawn();
             }
-            if (!monster || !IsAlive || !game.player.Grounded) return;
+            if (!monster || !IsAlive) { vaultImpact = default; return; }
+            if (vaultImpact.Active)
+            {
+                var player = game.player;
+                var push = vaultImpact.Advance(Time.deltaTime);
+                if (player.Free_ && player.cc.enabled) player.cc.Move(push);
+                // CaveTest rebuilds the camera rotation from mouse input in Update.
+                player.cam.transform.localRotation *= Quaternion.Euler(-vaultImpact.Pitch, 0, 0);
+            }
+            if (!game.player.Grounded) return;
             var velocity = game.player.cc.velocity;
             velocity.y = 0;
             float speed = velocity.magnitude;
@@ -103,6 +119,7 @@ namespace MineYourBusiness.Player
 
         private void EndEncounter()
         {
+            vaultImpact = default;
             PlayerRegistry.Unregister(this);
             if (monster && monster.IsSpawned && host && host.IsListening) monster.Despawn();
             monster = null;
@@ -137,6 +154,7 @@ namespace MineYourBusiness.Player
         public void ServerTeleport(Vector3 position, Quaternion rotation)
         {
             if (!host || !host.IsServer) return;
+            vaultImpact = default;
             float health = game.player.health;
             game.player.Teleport(position, rotation.eulerAngles.y);
             game.player.health = health;
@@ -144,6 +162,7 @@ namespace MineYourBusiness.Player
 
         public void ServerRevive(Vector3 position)
         {
+            vaultImpact = default;
             if (host && host.IsServer) game.player.Teleport(position, 0);
         }
     }

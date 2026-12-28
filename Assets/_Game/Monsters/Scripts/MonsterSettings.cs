@@ -81,6 +81,14 @@ namespace MineYourBusiness.Monsters
             [Min(1)] public float chaseSpeed = 6.65f;
             [Min(1)] public float runBeforePounce = 2.45f;
             [Min(1)] public float pounceInterval = 13f;
+            [Header("Vault past a runner")]
+            [Range(0, 1)] public float vaultChance = .35f;
+            [Min(.05f)] public float vaultWindup = .13f;
+            [Min(.15f)] public float vaultFlight = .36f;
+            [Min(1)] public float vaultInterval = 9f;
+            [Min(0)] public float vaultPush = 1.5f;
+            [Min(.1f)] public float vaultRecoil = .38f;
+            [Range(0, 15)] public float vaultPitch = 6f;
             [Header("Quiet roaming")]
             [Min(.1f)] public float patrolSpeed = 1.15f;
             [Min(1)] public float patrolJumpInterval = 18f;

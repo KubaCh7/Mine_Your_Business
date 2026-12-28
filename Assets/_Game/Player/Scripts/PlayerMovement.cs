@@ -173,6 +173,7 @@ namespace MineYourBusiness.Player
 
         internal void ResetMotion(Vector3 position)
         {
+            vaultImpact = default;
             planarVelocity = ServerVelocity = Vector3.zero;
             walked = stepSpeed = ungrounded = verticalSpeed = pendingJump = grace = 0;
             lastStepPosition = position;
@@ -191,6 +192,7 @@ namespace MineYourBusiness.Player
         private void SetLocal(bool active)
         {
             if (active == (actions != null)) return;
+            vaultImpact = default;
             body.enabled = active;
             planarVelocity = Vector3.zero;
             verticalSpeed = grace = pendingJump = 0;
@@ -213,6 +215,11 @@ namespace MineYourBusiness.Player
             }
             view.SetControls(actions);
         }
+
+        private VaultImpact vaultImpact;
+
+        internal void ApplyVaultPush(Vector3 push, float seconds, float pitch) =>
+            vaultImpact = new VaultImpact(push, seconds, pitch);
 
         private float standBlend, sweptDistance;
         private void CrawlBack()
@@ -247,7 +254,11 @@ namespace MineYourBusiness.Player
         private void Update()
         {
             if (!IsSpawned || !IsOwner || actions == null || !health.IsAlive) return;
-            if (health.Down || health.Grabbed) health.CloseChart();
+            if (health.Down || health.Grabbed)
+            {
+                vaultImpact = default;
+                health.CloseChart();
+            }
             if (health.Grabbed)
             {
                 planarVelocity = Vector3.zero;
@@ -290,7 +301,7 @@ namespace MineYourBusiness.Player
             }
             // Controller.velocity describes only the last substep.
             if (dt > 0f) view.UpdateCamera(settings, moved / dt, body.isGrounded, drop, shot, health.ShotRoll,
-                health.WhiskyActive, pulse);
+                health.WhiskyActive, pulse, vaultImpact.Pitch);
             if (standBlend > 0)
             {
                 standBlend = Mathf.MoveTowards(standBlend, 0, dt * 2.6f);
@@ -378,7 +389,7 @@ namespace MineYourBusiness.Player
             verticalSpeed = Mathf.Max(verticalSpeed - settings.gravity * dt, -settings.terminalSpeed);
             // Follow downward slopes without applying the snap speed to a fall.
             if (grounded) displacement = -Mathf.Max(.015f, planarVelocity.magnitude * dt);
-            CollisionFlags flags = body.Move(planarVelocity * dt + Vector3.up * displacement);
+            CollisionFlags flags = body.Move(planarVelocity * dt + Vector3.up * displacement + vaultImpact.Advance(dt));
             if ((flags & CollisionFlags.Above) != 0 && verticalSpeed > 0f) verticalSpeed = 0;
             grace = Mathf.Max(0, grace - dt);
             pendingJump = Mathf.Max(0, pendingJump - dt);

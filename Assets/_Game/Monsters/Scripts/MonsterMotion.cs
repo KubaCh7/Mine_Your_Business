@@ -135,10 +135,12 @@ namespace MineYourBusiness.Monsters
             lastActivity = state;
             grasp = Mathf.MoveTowards(grasp, attacking && !groundMeal ? 1 : 0, dt * 4);
             bite = eating ? Mathf.SmoothStep(0, 1, brain.Age / brain.Settings.jump.biteSeconds) : 0;
-            bool kneeling = state == MonsterAI.Activity.Brace;
+            bool vaulting = state == MonsterAI.Activity.Vault;
+            bool spring = state == MonsterAI.Activity.VaultWindup;
+            bool kneeling = state == MonsterAI.Activity.Brace || spring;
             bool pouncing = state == MonsterAI.Activity.Charge;
             bool crouching = kneeling || state == MonsterAI.Activity.Crouch;
-            bool flying = pouncing || state == MonsterAI.Activity.Leap;
+            bool flying = vaulting || pouncing || state == MonsterAI.Activity.Leap;
             bool landing = state == MonsterAI.Activity.Land;
             // The replicated state can arrive before the interpolated body reaches the floor.
             if (landing && airborne && !brain.IsServer && brain.Age < brain.Settings.jump.landing * .8f &&
@@ -159,8 +161,8 @@ namespace MineYourBusiness.Monsters
             if (!airborne && flying) sounds.Launch(transform.position);
             airborne = flying;
             flight = flying ? (state == MonsterAI.Activity.Land ? 1 :
-                Mathf.Clamp01(brain.Age / (pouncing ? brain.Settings.jump.pounceFlight : brain.Settings.jump.flight))) : 0;
-            float compression = kneeling ? Mathf.SmoothStep(0, 1, brain.Age / (brain.Settings.jump.kneelSeconds * .52f)) :
+                Mathf.Clamp01(brain.Age / (vaulting ? brain.Settings.jump.vaultFlight : pouncing ? brain.Settings.jump.pounceFlight : brain.Settings.jump.flight))) : 0;
+            float compression = kneeling ? Mathf.SmoothStep(0, 1, brain.Age / ((spring ? brain.Settings.jump.vaultWindup : brain.Settings.jump.kneelSeconds) * .52f)) :
                 crouching ? Mathf.SmoothStep(0, 1, brain.Age / (brain.Settings.jump.windup * .72f)) :
                 1 - Mathf.SmoothStep(0, 1, (Time.time - contactTime) / brain.Settings.jump.landing);
             tuck = Mathf.MoveTowards(tuck, compression, dt * (landing ? 18 : 8));
@@ -487,6 +489,12 @@ namespace MineYourBusiness.Monsters
                 float spread = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.6f, .98f, flight));
                 var reach = transform.TransformPoint(side * (.8f - .29f * fold + .32f * spread),
                     .1f + .27f * fold - .54f * spread, z * (2.12f - .94f * fold - spread));
+                if (brain.State == MonsterAI.Activity.Vault && row == 0)
+                {
+                    float rake = PlayerHealth.Ease(.12f, .34f, flight) * (1 - PlayerHealth.Ease(.75f, .96f, flight));
+                    var strike = transform.TransformPoint(side * .32f, -.86f, Mathf.Lerp(.58f, -.52f, flight));
+                    reach = Vector3.Lerp(reach, strike, rake);
+                }
                 limb.probing = 0;
                 PoseLimb(limb, arm, socket, brain.ClampArm(reach), side);
                 return;
