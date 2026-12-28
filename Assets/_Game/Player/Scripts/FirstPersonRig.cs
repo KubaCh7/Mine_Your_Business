@@ -70,6 +70,7 @@ namespace MineYourBusiness.Player
         }
         private float pickup, drawn = 1f, bare, wind;
         private NoiseLure lastLure;
+        private bool twoHanded;     // the last thing in the hands was an ore, held from both sides
         private PlayerInteractor interactor;
         private CharacterController motor;
         private Vector3 localSpeed;
@@ -148,7 +149,8 @@ namespace MineYourBusiness.Player
             wind = Mathf.MoveTowards(wind, pull01, dt * (pull01 > 0f ? 4f : 9f));
             var back = new Vector3(.05f, .035f, -.13f) * Mathf.SmoothStep(0f, 1f, wind);
             if (wind >= 1f) back += new Vector3(.0025f * Mathf.Sin(Time.time * 47f), .002f * Mathf.Sin(Time.time * 61f), 0f);
-            handSpace.SetPositionAndRotation(eyes.position + eyes.rotation * back, eyes.rotation);
+            // The hands are a small model close to the camera, so the way they move is scaled like they are.
+            handSpace.SetPositionAndRotation(eyes.position + eyes.rotation * (back * handSpace.lossyScale.x), eyes.rotation);
             float stride = amount * (1f - airborne);
             float breath = (.004f * Mathf.Sin(Time.time * 2.3f) + .001f * Mathf.Sin(Time.time * 4.6f - .8f))
                 * (1f - amount) * (1f - airborne);
@@ -255,8 +257,10 @@ namespace MineYourBusiness.Player
                     if (carry && Time.time - carry.ThrowTime < .32f)
                     {
                         float toss = Mathf.Sin(Mathf.PI * Mathf.Clamp01(release * 1.65f));
-                        retreat = new Vector3(-.12f, .20f, .28f) * toss;
+                        // One arm swings across the body. Two arms push straight ahead and never meet.
+                        retreat = new Vector3(twoHanded ? 0f : -.12f, .20f, .28f) * toss;
                         rightElbow += new Vector3(-.17f, .09f, .20f) * toss;
+                        if (twoHanded) leftElbow += new Vector3(.17f, .09f, .20f) * toss;
                     }
                     right.hand.localPosition = Vector3.Lerp(lastRight + retreat, right.hand.localPosition, returnTool);
                     left.hand.localPosition = Vector3.Lerp(lastLeft + Vector3.Scale(retreat, new Vector3(-1,.72f,1)),
@@ -267,6 +271,7 @@ namespace MineYourBusiness.Player
             }
             if (carrying)
             {
+                twoHanded = carry.Holding;
                 bool wanted = carry.PickaxeSelected;
                 drawn = wanted ? 1f : 0f;
                 bare = wanted ? 0f : 1f;

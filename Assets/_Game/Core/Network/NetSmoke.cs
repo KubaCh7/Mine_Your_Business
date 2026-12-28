@@ -649,7 +649,9 @@ namespace MineYourBusiness.Core
                 strip.Send();
             }
             int k = Mathf.Max(1, Mathf.RoundToInt(Mathf.Min(Screen.width / 640f, Screen.height / 360f)));
-            GUI.DrawTexture(new Rect((Screen.width - strip.W * k) / 2f, Screen.height - strip.H * k, strip.W * k, strip.H * k), strip.tex);
+            // In the game the tool slots are at the bottom of the window, so the line stands above them.
+            int lift = GameServices.LocalBody is { InputLocked: false } ? 34 : 0;
+            GUI.DrawTexture(new Rect((Screen.width - strip.W * k) / 2f, Screen.height - (strip.H + lift) * k, strip.W * k, strip.H * k), strip.tex);
             if (mouse == null || Cursor.lockState == CursorLockMode.Locked || !menuShow || !Host) return;
             if (arrow == null)
             {

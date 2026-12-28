@@ -9,7 +9,7 @@ Tu jest wszystko, co zrobiliśmy do tej pory, w jednej grze. Ten branch jest do 
 - Postać z garderoby: inni widzą Twoje ubranie, a Ty swoje rękawy i dłonie.
 - Potwór w jaskini. Słyszy kroki i kopanie.
 - Sklep z kasjerem i regał na rzeczy ekipy w lobby.
-- Rudy w jaskini. Stoją w głazach, na Rusty Vein razem za około $10 000, droższe raczej głębiej. Kilka uderzeń i ruda wypada, a nad nią widać nazwę, wagę i cenę.
+- Rudy w jaskini. Stoją w głazach, na Rusty Vein razem za około $10 000, droższe raczej głębiej. Kilka uderzeń i ruda wypada, a nad nią widać nazwę, wagę i cenę. Póki siedzi w skale, widać tylko nazwę i rzadkość.
 - Nowy zamach kilofem.
 
 ## Jak to pobrać
@@ -39,7 +39,7 @@ Ważne klawisze: prawy przycisk myszy (trzymaj) trzyma rzecz w ręce, puszczenie
 
 ## Sklep
 
-1. Weź coś z półki (E) i połóż na ladzie (E).
+1. Weź coś z półki prawym przyciskiem myszy (trzymaj) i puść nad ladą.
 2. Z pustymi rękami zapłać kasjerowi (E) i zabierz swoje.
 3. Bez płacenia nie da się tego użyć. Gdy odejdziesz za daleko, towar wraca na półkę.
 4. Po powrocie z jaskini i po śmierci kupione rzeczy leżą na regale.
@@ -49,7 +49,7 @@ Kasa jest wspólna, na start $60.
 ## Rudy
 
 1. W jaskini szukaj głazów z wystającą rudą i kop (lewy przycisk myszy), aż ruda wypadnie.
-2. Chwyć ją (trzymaj prawy przycisk myszy) i zanieś do pociągu. Puszczenie przycisku ją upuszcza.
+2. Złap ją prawym przyciskiem myszy (trzymaj) i zanieś do pociągu. Możesz ją trzymać albo położyć na podłodze wagonu.
 3. Nie rzucaj z wysoka: mocny upadek obniża cenę, a bardzo mocny niszczy rudę.
 4. Co zostanie w jaskini, przepada. Co przyjedzie pociągiem, leży w lobby także następnego dnia.
 
