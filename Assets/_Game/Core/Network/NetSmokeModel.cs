@@ -125,6 +125,8 @@ namespace MineYourBusiness.Core
             Step("measure model stairs: the client climbed to " + Other().Body.position.y.ToString("0.00", Plain) + " m");
             Check(Other().Body.position.y > .5f, "model: the client walks up the stairs");
             yield return Cue("stand " + Numbers(stage) + " 180");
+            // The step it was in the middle of on the stairs may end first: this measures standing, not stopping.
+            yield return Wait(.8f);
             float idle = 0f;
             yield return FootTravel(1.5f, v => idle = v);
             Check(idle < .12f, "model: the feet rest while the other player stands (" + idle.ToString("0.000", Plain) + " m)");
@@ -209,6 +211,7 @@ namespace MineYourBusiness.Core
             yield return Wait(1.2f);
             Check(OtherMiner.Tumble == null, "model: physics let go of the body after the player came back");
             yield return Falls(health);
+            yield return Freight(health);
             Check(Drawn(OtherMiner), "model: the player is drawn again after it came back");
             yield return Move("29_walk_again", "W", 1.2f, 90f, .25f);
             HiddenBlocks();
@@ -309,6 +312,29 @@ namespace MineYourBusiness.Core
                 Check(height < 8f ? lost == 0 : lost > 8 && lost < 40, "model: the fall of " + height + " m cost " + lost + " health");
                 yield return Snap("model_41_fall_" + height.ToString("0", Plain) + "_d");
             }
+        }
+
+        // The client steps on the rails with no train ordered: the freight train hits, everybody sees the body fly, and
+        // the crew brings the player back alive, a little hurt.
+        private IEnumerator Freight(PlayerHealth health)
+        {
+            if (!Stage(TrainStage.Away, false)) { Step("model: a train is ordered, no freight train to test"); yield break; }
+            int before = health.Health;
+            Stand(CaveTest.Lobby.Track + new Vector3(6.5f, .8f, -5f), CaveTest.Lobby.Track + Vector3.up);
+            Write("CUE " + ++cue + " rails");
+            int number = cue;
+            yield return Until(() => Line.FreightWay != 0, 8f, "model: a player on the rails calls the freight train");
+            if (failed) yield break;
+            yield return Gaze(() => OtherMiner.Tumble != null ? OtherMiner.Tumble.Hips : Other().Body.position + Vector3.up, () => OtherMiner.Tumbling, 8f);
+            Check(OtherMiner.Tumbling, "model: the freight train throws the client over on the host's screen");
+            yield return Snap("model_43_freight_a");
+            yield return Gaze(() => OtherMiner.Tumble != null ? OtherMiner.Tumble.Hips : Other().Body.position + Vector3.up, () => false, .5f);
+            yield return Snap("model_43_freight_b");
+            yield return Until(() => Read("client", "DID") == number.ToString(Plain), 20f, "model: the client is back after the freight train");
+            yield return Wait(.6f);
+            Check(health.IsAlive && !health.Tumbling && OtherMiner.Tumble == null, "model: the client is alive and on its feet, health " + health.Health);
+            Check(health.Health < before && health.Health >= before - 40, "model: the freight train cost " + (before - health.Health) + " health");
+            Check(Flat(Other().Body.position, CaveTest.Lobby.Spawn) < 4f, "model: the crew put the client back in the lobby, at " + Text(Other().Body.position));
         }
 
         // The mirrors hang in the crew quarters above the square.
@@ -583,6 +609,15 @@ namespace MineYourBusiness.Core
                     Check(body.Controller.enabled && body.Controller.isGrounded, "model: the client stands on the ground after the fall");
                     Write("STOOD " + Numbers(Self.position));
                     yield return Snap("model_42_own_fall_" + part[2] + "_c");
+                    break;
+                case "rails":
+                    var hit = MinerOf(Self);
+                    body.Teleport(CaveTest.Lobby.Track + new Vector3(0f, .1f, 1f), 90f);
+                    yield return Until(() => hit.Tumbling, 12f, "model: the freight train hits the client");
+                    yield return Wait(.3f);
+                    yield return Snap("model_44_own_freight");
+                    yield return Until(() => !hit.Tumbling, 14f, "model: the client wakes up after the freight train");
+                    yield return Wait(.8f);
                     break;
                 case "hold":
                     InputSystem.QueueStateEvent(keys, new KeyboardState(part.Skip(2).Select(k => (Key)Enum.Parse(typeof(Key), k)).ToArray()));

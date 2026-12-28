@@ -59,6 +59,27 @@ namespace MineYourBusiness.Core
             yield return Snap("crew_01_new_look");
             Cut();
 
+            // ---------- other clothes ----------
+            yield return Say("Other clothes from the wardrobe: everybody sees them, the arms change too");
+            Roll();
+            yield return Gaze(client, () => false, .8f);
+            Mark("film_clothes");
+            yield return Gaze(client, () => false, 3.4f);
+            yield return Snap("crew_07_clothes");
+            Cut();
+
+            // ---------- a fall ----------
+            yield return Say("A big fall: the body goes limp on both screens");
+            Stand(AtShop(-5.4f, -7.4f), AtShop(-2.6f, -6.4f));
+            Mark("film_fall");
+            yield return Until(() => Marked("client", "film_falls"), 8f, "film: the client falls");
+            Roll();
+            yield return Gaze(client, () => false, 1.7f);
+            yield return Snap("crew_08_ragdoll");
+            yield return Gaze(client, () => Marked("client", "film_up"), 12f);
+            yield return Gaze(client, () => false, .8f);
+            Cut();
+
             // ---------- the order ----------
             Stand(HostAtTerminal, Terminal);
             Mark("film_order");
@@ -187,6 +208,16 @@ namespace MineYourBusiness.Core
             yield return Gaze(host, () => Marked("host", "film_look_go"), 10f);
             yield return Gaze(host, () => false, 1.6f);
             yield return Tap(Key.Space);
+            yield return Gaze(host, () => Marked("host", "film_clothes"), 20f);
+            CaveTest.MinerLook.Try(CaveTest.MinerLook.Preset(2));
+            yield return Gaze(host, () => Marked("host", "film_fall"), 20f);
+            Stand(AtShop(-2.6f, -6.4f), AtShop(-5.4f, -7.4f));
+            yield return Wait(1f);
+            Mark("film_falls");
+            GameServices.LocalBody.Teleport(Self.position + Vector3.up * 6.5f, Self.eulerAngles.y);
+            yield return Until(() => MinerOf(Self).Tumbling, 8f, "film: the client lies down");
+            yield return Until(() => !MinerOf(Self).Tumbling, 14f, "film: the client stands up");
+            Mark("film_up");
             yield return Gaze(host, () => Marked("host", "film_order"), 20f);
             Stand(ClientAtTerminal, HostAtTerminal);
             yield return Gaze(host, () => Marked("host", "film_seat"), 90f);

@@ -555,9 +555,9 @@ namespace MineYourBusiness.Player
             var hang = shoulder.localRotation * Vector3.down;
             float raised = digging ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.62f, .8f, hang.y)) : 0f;
             float struck = digging ? Mathf.InverseLerp(-.66f, -.86f, hang.y) : 0f;
-            // The mouth of the miner is lower than the one of the block figure, so the glass comes down with the figure.
+            // The mouth of the miner is lower and further back than the one of the block figure, so the glass comes to it with the figure.
             float sip = drink ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.2f, 1.5f, GloveHeight)) : 0f;
-            if (sip > 0f && !health.OnBack) model.localPosition += Vector3.down * (.15f * sip);
+            if (sip > 0f && !health.OnBack) model.localPosition += new Vector3(0f, -.24f, -.13f) * sip;
 
             var across = body.rotation;
             var swing = Quaternion.Euler(5f * struck - 4f * raised, 6f * raised - 6f * struck, 0f);

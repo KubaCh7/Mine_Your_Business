@@ -668,6 +668,7 @@ namespace MineYourBusiness.Core
             yield return MenuReady();
             if (failed) yield break;
             var front = menu.Front;
+            if (film != null) Write("FRAME menu " + FrameNow);
             Check(front.Picked == "PLAY", "the menu starts on PLAY, it is on " + front.Picked);
             Check(menu.Stage && FindFirstObjectByType<CaveTest.MenuScene>() && !FindFirstObjectByType<CaveTest.Lobby>(), "the miner's train runs behind the menu and there is no lobby yet");
             yield return Wait(1.2f);
@@ -711,6 +712,7 @@ namespace MineYourBusiness.Core
             var home = GameServices.LocalBody.Root.position;
             float lift = GameServices.World.LiftLevel, moved = 0f, walked = 0f;
             yield return Until(() => game.cut && FindFirstObjectByType<CaveTest.IntroFilm>(), 5f, "the intro plays after " + start);
+            if (film != null) Write("FRAME intro " + FrameNow);
             Check(menu.Address == SampleAddress, "the host shows the sample address, it shows " + menu.Address);
             Check(!front.On && GameServices.LocalBody.InputLocked, "the menu is closed and the player cannot walk during the intro");
             Check(Camera.allCameras.Count(c => c.targetTexture == null) == 1, "one camera draws the intro (" + string.Join(", ", Camera.allCameras.Select(c => c.name)) + ")");
