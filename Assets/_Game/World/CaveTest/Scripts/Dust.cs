@@ -132,7 +132,7 @@ namespace CaveTest
             Shader.SetGlobalVector("_DustNear", new Vector4(p.x, p.y, p.z, reach)); int x = Mathf.FloorToInt(p.x / Cell), z = Mathf.FloorToInt(p.z / Cell); if (x != cx || z != cz) { cx = x; cz = z; scan = true; }
             int h = side / 2, budget = 16; if (scan) { scan = false; for (int j = z - h; j <= z + h && budget > 0; j++) for (int i = x - h; i <= x + h; i++) { var s = spots[Slot(i, j)]; if (s.x == i && s.z == j && Mathf.Abs(s.eye - p.y) < 1.6f) continue; if (budget-- <= 0) { scan = true; break; } Fill(i, j, p.y); } if (budget <= 0) scan = true; }
             // jedna kratka na klatke jest sprawdzana jeszcze raz, bo wybuch mogl zmienic ziemie
-            roll = (roll + 1) % spots.Length; var o = spots[roll]; if (Mathf.Abs(o.x - x) <= h && Mathf.Abs(o.z - z) <= h) Fill(o.x, o.z, p.y); Upload();
+            roll = (roll + 1) % spots.Length; var o = spots[roll]; if (o.x >= x - h && o.x <= x + h && o.z >= z - h && o.z <= z + h) Fill(o.x, o.z, p.y); Upload();
         }
         /// Zmienione kratki ida do karty razem, sasiednie jednym kawalkiem
         void Upload()
