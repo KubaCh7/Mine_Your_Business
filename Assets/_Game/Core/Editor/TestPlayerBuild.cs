@@ -10,7 +10,10 @@ namespace MineYourBusiness.Core.EditorTools
     // The scene list is passed here, so the project's build settings stay as they are.
     // Output: a folder next to the project folder, or the folder given with -buildOut. It is never inside the repo.
     // Menu: Mine Your Business > Build test player. Command line:
-    // -executeMethod MineYourBusiness.Core.EditorTools.TestPlayerBuild.Build [-buildOut <folder>]
+    // -executeMethod MineYourBusiness.Core.EditorTools.TestPlayerBuild.Build [-buildOut <folder>] [-buildRelease]
+    // A development player listens for the Unity profiler, so Windows asks about the firewall the first time a new
+    // build folder is started. -buildRelease builds a plain player that does not: automated runs then need nobody
+    // at the computer, as long as they host on 127.0.0.1 only (NetSmoke does).
     public static class TestPlayerBuild
     {
         private const string ExeName = "MineYourBusiness.exe";
@@ -31,7 +34,7 @@ namespace MineYourBusiness.Core.EditorTools
                 locationPathName = Path.Combine(folder, ExeName),
                 targetGroup = BuildTargetGroup.Standalone,
                 target = BuildTarget.StandaloneWindows64,
-                options = BuildOptions.Development
+                options = Array.IndexOf(Environment.GetCommandLineArgs(), "-buildRelease") >= 0 ? BuildOptions.None : BuildOptions.Development
             });
             var summary = report.summary;
             string line = "Build test player: " + summary.result + ", errors " + summary.totalErrors + ", size " +

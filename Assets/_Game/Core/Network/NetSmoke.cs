@@ -18,9 +18,20 @@ namespace MineYourBusiness.Core
     //         menu, hosting, joining, both walk around (real walking, through a simulated keyboard and mouse),
     //         the client leaves and joins again, the host quits and the client is back in the menu.
     //         FilmEncoder (editor) turns the frames into a film.
+    //     -netsmoke host|client -menu [-out <folder>] [-shots <folder>] [-film <folder>]
+    //         The two instances use the crew terminal the way players do, through a simulated keyboard and mouse:
+    //         the host clicks through the rows and clicks OPEN THE SHAFT, the client walks the rows with the keys,
+    //         types the address and presses E, both open the panel with Esc, the host clicks LEAVE TO MENU, the client
+    //         is told that it was disconnected and then calls with no host running. With -film the frames are saved
+    //         too, with a drawn pointer and the pressed keys, because a film shows neither by itself.
     //     -netsmoke photo -shots <folder> [-places <file>]
     //         One instance hosts alone and saves screenshots: the menu, then each place listed in the file
     //         (one per line: name|x|y|z|yaw|pitch).
+    //     -netsmoke manual [-port <n>] [-out <folder>]
+    //         Nothing is driven. The instance only takes the test port and listens on this computer alone, so no
+    //         firewall question appears, and writes its state once a second (connection, players, the row and the
+    //         address field of the menu). A person plays it, or a test with real operating system input.
+    //         It runs until the window is closed.
     // Each run writes <folder>/<role>.txt. The last line is "END errors <n>".
     public sealed class NetSmoke : MonoBehaviour
     {
@@ -41,22 +52,30 @@ namespace MineYourBusiness.Core
         // The lines shown on top of the film, the same on both sides.
         private const string Starts = "Host starts a game", Joins = "Second player joins", Walks = "Both walk around the lobby",
             Leaves = "Client leaves, host keeps playing", Returns = "Client joins again", Quits = "Host quits, client returns to the menu";
+        // Shown in the panel of the host instead of the real address of this computer, in tests, films and screenshots.
+        private const string SampleAddress = "192.168.0.10";
         private const float TurnSpeed = 150f;        // degrees per second the simulated mouse turns the player
         private const float DegreesPerPixel = .115f; // only sets how fast the turn is; the turn itself is measured
         private static readonly CultureInfo Plain = CultureInfo.InvariantCulture;
         private static readonly DateTime Epoch = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
         private string mode = "host";
-        private bool failed, walking, recording;
+        private bool failed, walking, recording, menuShow;
         private ushort port = 7791;
         private string folder, path, film, shots, places, caption = "";
         private int errors;
         private float began;
         private ConnectionManager connection;
+        private ConnectMenu menu;
         private Keyboard keys;
         private Mouse mouse;
-        private GUIStyle roleStyle, captionStyle;
-        private Texture2D shade;
+        private Vector2 pointer = new Vector2(3f, 3f);
+        private TermCanvas strip, arrow;
+        private string stripText, lastKey = "";
+        private float keyAt = -9f, clickAt = -9f;
+        // A step that must fail writes a known error into the log. While this is set, that error is not counted.
+        private string expected;
+        private int expectedSeen;
 
         private bool Host => mode != "client";
         private static int Players => PlayerRegistry.All.Count;
@@ -73,6 +92,7 @@ namespace MineYourBusiness.Core
             smoke.mode = role;
             if (ushort.TryParse(Arg(args, "-port"), out ushort wanted)) smoke.port = wanted;
             smoke.film = Arg(args, "-film");
+            smoke.menuShow = Array.IndexOf(args, "-menu") >= 0;
             smoke.shots = Arg(args, "-shots");
             smoke.places = Arg(args, "-places");
             smoke.folder = Arg(args, "-out") ?? smoke.film ?? smoke.shots ?? Path.Combine(Application.persistentDataPath, "NetSmoke");
@@ -98,9 +118,23 @@ namespace MineYourBusiness.Core
                 connection.Port = port;
                 connection.ListenAddress = Address;
                 StartCoroutine(Ticker());
-                if (mode == "photo") yield return PhotoScript();
+                if (mode == "manual")
+                {
+                    menu = FindFirstObjectByType<ConnectMenu>();
+                    Application.quitting += () => Write("END errors " + errors);
+                    yield return new WaitUntil(() => false);
+                }
+                else if (mode == "photo") yield return PhotoScript();
+                else if (menuShow)
+                {
+                    Devices();
+                    if (film != null) StartFilm();
+                    yield return Host ? MenuHost() : MenuClient();
+                    recording = false;
+                }
                 else if (film != null)
                 {
+                    Devices();
                     StartFilm();
                     yield return Host ? HostShow() : ClientShow();
                     recording = false;
@@ -116,7 +150,8 @@ namespace MineYourBusiness.Core
         private void OnDestroy()
         {
             Application.logMessageReceived -= OnLog;
-            if (shade) Destroy(shade);
+            strip?.Free();
+            arrow?.Free();
         }
 
         // ---------- the test: two instances check each other ----------
@@ -245,12 +280,21 @@ namespace MineYourBusiness.Core
 
         // ---------- the show: the same two instances, walking for real, saved frame by frame ----------
 
-        private void StartFilm()
+        // A keyboard and a mouse that only this script moves. The real ones are switched off for the run, so a hand
+        // on the desk, or the pointer resting over the window, cannot disturb it.
+        private void Devices()
         {
             // The window of one of the two instances is always in the background. Input must still reach it.
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            foreach (var device in InputSystem.devices.ToArray())
+                if (device is Keyboard || device is Mouse) InputSystem.DisableDevice(device);
             keys = InputSystem.AddDevice<Keyboard>("NetSmoke keyboard");
             mouse = InputSystem.AddDevice<Mouse>("NetSmoke mouse");
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer });
+        }
+
+        private void StartFilm()
+        {
             recording = true;
             StartCoroutine(Record());
         }
@@ -425,10 +469,10 @@ namespace MineYourBusiness.Core
         private IEnumerator Grab()
         {
             if (Cursor.lockState == CursorLockMode.Locked) yield break;
-            InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Left));
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer }.WithButton(MouseButton.Left));
             yield return null;
             yield return null;
-            InputSystem.QueueStateEvent(mouse, new MouseState());
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer });
             yield return null;
         }
 
@@ -452,35 +496,332 @@ namespace MineYourBusiness.Core
             }
         }
 
-        // Role in a corner and one line about the current step, so the film explains itself.
+        // The role and one line about the current step, so the film explains itself. Drawn in the terminal font, at
+        // the bottom of the window: the caption in the middle, the role on the right. Film windows are a little
+        // taller than 16:9, so the caption stands below a menu page and not on it.
+        // A film shows neither the pointer nor the keyboard, so both are drawn too.
         private void OnGUI()
         {
-            if (film == null || Event.current.type != EventType.Repaint) return;
-            if (roleStyle == null)
+            if (film == null) return;
+            // Set for every event, not only when drawing: the order of the scripts is decided before the repaint.
+            GUI.depth = -200;
+            if (Event.current.type != EventType.Repaint) return;
+            strip ??= new TermCanvas("NetSmoke caption", 640, 16);
+            var theme = TermTheme.Ice;
+            string role = Host ? "HOST" : "CLIENT";
+            string key = Time.unscaledTime - keyAt < .7f ? lastKey : "";
+            string text = role + "|" + caption + "|" + key;
+            if (text != stripText)
             {
-                shade = new Texture2D(1, 1);
-                shade.SetPixel(0, 0, new Color(0f, 0f, 0f, .72f));
-                shade.Apply();
-                roleStyle = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-                roleStyle.normal.textColor = new Color(1f, .8f, .35f);
-                captionStyle = new GUIStyle(roleStyle) { fontSize = 22 };
-                captionStyle.normal.textColor = Color.white;
+                stripText = text;
+                strip.Clear(new Color32(0, 0, 0, 0));
+                int tag = TermCanvas.Wide(role) + 12;
+                strip.Box(strip.W - tag, 1, tag, 15, theme.Warn);
+                strip.Text(strip.W - tag + 6, 5, role, theme.Back);
+                if (caption.Length > 0)
+                {
+                    int wide = TermCanvas.Wide(caption) + 16;
+                    strip.Box((strip.W - wide) / 2, 1, wide, 15, theme.Back);
+                    strip.Frame((strip.W - wide) / 2, 1, wide, 15, theme.Dark);
+                    strip.Center(strip.W / 2, 5, caption, theme.Pale);
+                }
+                if (key.Length > 0)
+                {
+                    int wide = TermCanvas.Wide("KEY " + key) + 12, x = strip.W - tag - wide - 4;
+                    strip.Box(x, 1, wide, 15, theme.Back);
+                    strip.Frame(x, 1, wide, 15, theme.Ink);
+                    strip.Text(x + 6, 5, "KEY " + key, theme.Ink);
+                }
+                strip.Send();
             }
-            float scale = Screen.height / 540f;
-            var saved = GUI.matrix;
-            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
-            float width = Screen.width / scale;
-            var corner = new Rect(width - 132f, 10f, 122f, 34f);
-            GUI.DrawTexture(corner, shade);
-            GUI.Label(corner, Host ? "HOST" : "CLIENT", roleStyle);
-            if (caption.Length > 0)
+            int k = Mathf.Max(1, Mathf.RoundToInt(Mathf.Min(Screen.width / 640f, Screen.height / 360f)));
+            GUI.DrawTexture(new Rect((Screen.width - strip.W * k) / 2f, Screen.height - strip.H * k, strip.W * k, strip.H * k), strip.tex);
+            if (mouse == null || Cursor.lockState == CursorLockMode.Locked || !menuShow || !Host) return;
+            if (arrow == null)
             {
-                float wide = Mathf.Min(width - 300f, captionStyle.CalcSize(new GUIContent(caption)).x + 40f);
-                var bar = new Rect(width / 2f - wide / 2f, 54f, wide, 38f);
-                GUI.DrawTexture(bar, shade);
-                GUI.Label(bar, caption, captionStyle);
+                // A plain arrow, bright with a dark edge, so it shows on every background.
+                arrow = new TermCanvas("NetSmoke pointer", 12, 18);
+                arrow.Clear(new Color32(0, 0, 0, 0));
+                for (int j = 0; j < 16; j++)
+                {
+                    int w = j < 11 ? j + 1 : 16 - j;
+                    arrow.Box(0, j, w + 1, 1, theme.Back);
+                    if (j > 0 && j < 15) arrow.Box(1, j, Mathf.Max(1, w - 1), 1, theme.Pale);
+                }
+                arrow.Send();
             }
-            GUI.matrix = saved;
+            bool click = Time.unscaledTime - clickAt < .25f;
+            GUI.color = click ? (Color)theme.Warn : Color.white;
+            GUI.DrawTexture(new Rect(pointer.x, Screen.height - pointer.y, arrow.W * k, arrow.H * k), arrow.tex);
+            GUI.color = Color.white;
+        }
+
+        // ---------- the crew terminal: both instances use the menu like players ----------
+
+        // Mouse only on this side: clicks choose the rows, a click opens the shaft, a click in the panel leaves.
+        private IEnumerator MenuHost()
+        {
+            caption = "The crew terminal, with the mouse";
+            yield return MenuReady();
+            if (failed) yield break;
+            var page = menu.Page;
+            Check(page.Row == ConnectPage.HostRow, "the menu starts on HOST GAME");
+            yield return Wait(1.2f);
+            yield return PointAt(menu.Main, "row" + ConnectPage.JoinRow, .5f);
+            Check(page.Row == ConnectPage.HostRow, "the pointer alone does not change the row, row " + page.Row);
+            yield return Click();
+            Check(page.Row == ConnectPage.JoinRow, "a click on JOIN GAME chooses it, row " + page.Row);
+            yield return Wait(.8f);
+            yield return PointAt(menu.Main, "row" + ConnectPage.CodeRow, .4f);
+            yield return Click();
+            Check(page.Row == ConnectPage.CodeRow, "a click on JOIN BY CODE chooses it, row " + page.Row);
+            yield return Wait(.6f);
+            yield return PointAt(menu.Main, "button", .5f);
+            yield return Click();
+            yield return Wait(.3f);
+            Check(connection.State == ConnectionManager.Phase.Menu && page.Row == ConnectPage.CodeRow, "a click on NO ACCESS does nothing");
+            yield return PointAt(menu.Main, "row" + ConnectPage.QuitRow, .5f);
+            yield return Click();
+            Check(page.Row == ConnectPage.QuitRow, "a click on QUIT chooses it, row " + page.Row);
+            yield return Wait(.9f);
+            yield return Snap("menu_07_quit_row");
+            yield return PointAt(menu.Main, "row" + ConnectPage.HostRow, .5f);
+            yield return Click();
+            Check(page.Row == ConnectPage.HostRow, "a click on HOST GAME chooses it, row " + page.Row);
+            yield return Wait(.6f);
+            yield return Snap("menu_01_main_host");
+
+            caption = "Host: a click on OPEN THE SHAFT";
+            yield return PointAt(menu.Main, "button", .6f);
+            yield return Wait(.4f);
+            Check(page.Row == ConnectPage.HostRow, "crossing other rows on the way to the button did not change the row, row " + page.Row);
+            Check(connection.State == ConnectionManager.Phase.Menu, "nothing started before the click");
+            yield return Click();
+            yield return Until(() => connection.Hosting, 10f, "the click on OPEN THE SHAFT started the host on port " + port);
+            if (failed) yield break;
+            yield return Until(InLobby, 30f, "the host stands in the lobby");
+            Mark("hosting");
+            yield return Until(() => Players == 2, 90f, "the host sees 2 players");
+            if (failed) yield break;
+            caption = "Second player joins";
+            yield return Watch(() => false, 3.5f);
+
+            caption = "Esc frees the mouse: the panel";
+            yield return Tap(Key.Escape);
+            yield return Until(() => menu.Panel.Live, 5f, "Esc opened the panel of the host");
+            if (failed) yield break;
+            Check(Cursor.lockState != CursorLockMode.Locked, "the mouse is free while the panel shows");
+            Check(menu.Pause.Hosting && menu.Pause.Crew == 2, "the panel says host and 2 miners, it says " + menu.Pause.Crew);
+            Check(menu.Pause.Address == SampleAddress, "the panel shows the sample address, it shows " + menu.Pause.Address);
+            yield return Wait(1.5f);
+            yield return Snap("menu_05_pause_host");
+            Mark("host_paused");
+            yield return Until(() => Marked("client", "client_resumed"), 40f, "the client closed its own panel");
+            if (failed) yield break;
+            yield return Wait(.8f);
+
+            caption = "Host: a click on LEAVE TO MENU";
+            yield return PointAt(menu.Panel, "row" + PausePage.LeaveRow, .6f);
+            Check(menu.Pause.Row == PausePage.LeaveRow, "in the panel the pointer chooses LEAVE TO MENU, row " + menu.Pause.Row);
+            yield return Wait(.6f);
+            yield return Click();
+            yield return Until(InMenu, 15f, "the click on LEAVE TO MENU brought the host back to the menu");
+            Check(string.IsNullOrEmpty(connection.Message), "leaving on purpose shows no error, message \"" + connection.Message + "\"");
+            Mark("host_left");
+            caption = "Host is back in the menu";
+            yield return Until(() => menu.Main.Live, 5f, "the menu page of the host is open again");
+            yield return Wait(.5f);
+            yield return PointAt(menu.Main, "row" + ConnectPage.QuitRow, .6f);
+            yield return Click();
+            Check(page.Row == ConnectPage.QuitRow, "back in the menu a click on QUIT chooses it, row " + page.Row);
+            // The host waits on the QUIT row while the client shows what a call without a host looks like.
+            yield return Until(() => Marked("client", "client_done"), 60f, "the client finished its part");
+            yield return Wait(1f);
+        }
+
+        // Keyboard only on this side: W, S and the arrows, typing the address, E, Esc.
+        private IEnumerator MenuClient()
+        {
+            caption = "The crew terminal, with the keyboard";
+            yield return MenuReady();
+            if (failed) yield break;
+            var page = menu.Page;
+            yield return Wait(1f);
+            yield return Tap(Key.S);
+            Check(page.Row == ConnectPage.JoinRow, "S moves to JOIN GAME, row " + page.Row);
+            yield return Wait(.7f);
+            yield return Tap(Key.DownArrow);
+            Check(page.Row == ConnectPage.CodeRow, "arrow down moves to JOIN BY CODE, row " + page.Row);
+            yield return Wait(.7f);
+            yield return Tap(Key.E);
+            Check(connection.State == ConnectionManager.Phase.Menu, "E does nothing on the sealed row");
+            yield return Tap(Key.S);
+            Check(page.Row == ConnectPage.QuitRow, "S moves to QUIT, row " + page.Row);
+            yield return Wait(.6f);
+            yield return Tap(Key.W);
+            yield return Tap(Key.UpArrow);
+            Check(page.Row == ConnectPage.JoinRow, "W and arrow up move back to JOIN GAME, row " + page.Row);
+            yield return Wait(.5f);
+
+            caption = "Client types the address of the host";
+            for (int i = page.Address.Text.Length; i > 0; i--) yield return Tap(Key.Backspace, 2);
+            Check(page.Address.Text.Length == 0, "Backspace emptied the address field, it holds \"" + page.Address.Text + "\"");
+            yield return Wait(.3f);
+            // W, S and E are not digits: the field ignores them and they keep their meaning on the page.
+            foreach (char ch in Address)
+            {
+                Pressed(ch.ToString());
+                InputSystem.QueueTextEvent(keys, ch);
+                yield return Wait(.13f);
+            }
+            Check(page.Address.Text == Address, "the typed address is in the field, it holds \"" + page.Address.Text + "\"");
+            Check(page.Row == ConnectPage.JoinRow, "typing did not move the row");
+            yield return Snap("menu_02_join_field");
+            yield return Until(() => Marked("host", "hosting"), 90f, "the host says it is hosting");
+            if (failed) yield break;
+            yield return Wait(.5f);
+
+            caption = "Client: E calls the host";
+            yield return Tap(Key.E);
+            yield return Until(() => connection.State != ConnectionManager.Phase.Menu, 3f, "E started the call");
+            if (failed) yield break;
+            yield return Until(() => InLobby() && Players == 2, 30f, "the client stands in the lobby and sees 2 players");
+            if (failed) yield break;
+            caption = "Second player joins";
+            yield return Watch(() => Marked("host", "host_paused"), 40f);
+            yield return Wait(1f);
+
+            caption = "Esc frees the mouse: the panel";
+            yield return Tap(Key.Escape);
+            yield return Until(() => menu.Panel.Live, 5f, "Esc opened the panel of the client");
+            if (failed) yield break;
+            Check(!menu.Pause.Hosting && menu.Pause.Address == Address && menu.Pause.Crew == 2,
+                "the panel says where the client is connected and 2 miners: " + menu.Pause.Address + ", " + menu.Pause.Crew);
+            yield return Wait(1.2f);
+            yield return Snap("menu_06_pause_client");
+            yield return Tap(Key.S);
+            Check(menu.Pause.Row == PausePage.LeaveRow, "S moves to LEAVE TO MENU in the panel");
+            yield return Wait(.5f);
+            yield return Tap(Key.W);
+            Check(menu.Pause.Row == PausePage.ReturnRow, "W moves back to RETURN TO GAME");
+            yield return Wait(.4f);
+            yield return Tap(Key.E);
+            yield return Until(() => Cursor.lockState == CursorLockMode.Locked && !menu.Panel.Open, 3f,
+                "E on RETURN TO GAME gave the mouse back to the game and closed the panel");
+            Check(InLobby() && Players == 2, "the client is still in the game after the panel");
+            Mark("client_resumed");
+
+            yield return Watch(InMenu, 60f);
+            caption = "Host left: the client is told";
+            Check(InMenu(), "the host left and the client is back in the menu");
+            Check(connection.Message == ConnectionManager.Lost, "the connection says it was lost, message \"" + connection.Message + "\"");
+            yield return Until(() => menu.Main.Live, 5f, "the menu page of the client is open again");
+            yield return Wait(.3f);
+            Check((page.ErrorShown ?? "").Contains("DISCONNECTED"), "the page shows the red line, it shows \"" + page.ErrorShown + "\"");
+            Check(page.Row == ConnectPage.JoinRow && page.Address.Text == Address, "the page is still on JOIN GAME with the address");
+            yield return Wait(2f);
+            yield return Snap("menu_08_disconnected");
+
+            caption = "Calling with no host: a clear error";
+            // Four one-second attempts instead of ten, so the run does not wait long for the answer that never comes.
+            connection.GetComponent<Unity.Netcode.Transports.UTP.UnityTransport>().MaxConnectAttempts = 4;
+            expected = "Failed to connect to server";
+            expectedSeen = 0;
+            yield return Tap(Key.E);
+            yield return Until(() => connection.State == ConnectionManager.Phase.Connecting, 3f, "E started a call with no host running");
+            if (failed) yield break;
+            yield return Wait(.3f);
+            Check(page.ErrorShown == null, "the old red line is gone while calling, it shows \"" + page.ErrorShown + "\"");
+            yield return Wait(1.3f);
+            yield return Snap("menu_03_connecting");
+            yield return Tap(Key.S);
+            Check(page.Row == ConnectPage.JoinRow, "the page stays on JOIN GAME while calling");
+            yield return Until(() => connection.State == ConnectionManager.Phase.Menu, 30f, "the call gave up");
+            yield return Wait(.3f);
+            Check(connection.Message == "Could not connect", "the connection says it could not connect, message \"" + connection.Message + "\"");
+            Check((page.ErrorShown ?? "").Contains("COULD NOT CONNECT"), "the page shows the red line, it shows \"" + page.ErrorShown + "\"");
+            Check(menu.Main.Live && GameServices.LocalBody == null, "the page stays usable after the error");
+            Check(expectedSeen == 1, "Netcode reported the failed call once, it did " + expectedSeen + " times");
+            expected = null;
+            yield return Wait(1.5f);
+            yield return Snap("menu_04_error");
+            Mark("client_done");
+            yield return Wait(1.5f);
+        }
+
+        private IEnumerator MenuReady()
+        {
+            yield return Until(() => (menu = FindFirstObjectByType<ConnectMenu>()) != null, 20f, "the scene has the crew terminal");
+            if (failed) yield break;
+            menu.SampleAddress = SampleAddress;
+            yield return Until(() => menu.Main.Live, 10f, "the menu page is open");
+        }
+
+        // Moves the simulated pointer to the middle of a named part of a page, in a short glide.
+        private IEnumerator PointAt(TermScreen screen, string part, float seconds)
+        {
+            if (!screen.PointerAt(part, out var target))
+            {
+                Fail("the page has no part called " + part);
+                yield break;
+            }
+            var from = pointer;
+            for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, t / seconds);
+                pointer = Vector2.Lerp(from, target, k);
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer });
+                yield return null;
+            }
+            pointer = target;
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer });
+            yield return null;
+            yield return null;
+        }
+
+        // One click of the simulated mouse where the pointer is.
+        private IEnumerator Click()
+        {
+            clickAt = Time.unscaledTime;
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer }.WithButton(MouseButton.Left));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer });
+            yield return null;
+            yield return null;
+        }
+
+        // One key of the simulated keyboard, pressed and let go.
+        private IEnumerator Tap(Key key, int frames = 3)
+        {
+            Pressed(key == Key.Escape ? "ESC" : key == Key.UpArrow ? "UP" : key == Key.DownArrow ? "DOWN" : key.ToString().ToUpperInvariant());
+            InputSystem.QueueStateEvent(keys, new KeyboardState(key));
+            for (int i = 0; i < frames; i++) yield return null;
+            InputSystem.QueueStateEvent(keys, new KeyboardState());
+            for (int i = 0; i < frames; i++) yield return null;
+        }
+
+        private void Pressed(string name)
+        {
+            lastKey = name;
+            keyAt = Time.unscaledTime;
+        }
+
+        // The two instances tell each other where they are through their result files.
+        private void Mark(string name) => Write("MARK " + name);
+
+        private bool Marked(string role, string name)
+        {
+            try
+            {
+                using (var stream = new FileStream(Path.Combine(folder, role + ".txt"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var reader = new StreamReader(stream))
+                    return reader.ReadToEnd().Contains("MARK " + name + "\n");
+            }
+            catch (IOException)
+            {
+                return false;
+            }
         }
 
         // ---------- photos: one instance, the menu and a list of places ----------
@@ -531,7 +872,10 @@ namespace MineYourBusiness.Core
             while (true)
             {
                 var self = Self;
-                Write("t " + (Time.realtimeSinceStartup - began).ToString("0.0", Plain) + " players " + Players + " " +
+                Write("t " + (Time.realtimeSinceStartup - began).ToString("0.0", Plain) + " state " + connection.State +
+                      (connection.Hosting ? " hosting" : "") +
+                      (mode == "manual" && menu ? " row " + menu.Page.Row + " address \"" + menu.Page.Address.Text + "\" panel " + menu.Panel.Open : "") +
+                      " players " + Players + " " +
                       string.Join(" ", PlayerRegistry.All.Where(p => p.Body).Select(p =>
                           "[" + p.ClientId + (p.Body == self ? " me " : " ") + Text(p.Body.position) + "]")));
                 yield return new WaitForSecondsRealtime(1f);
@@ -614,6 +958,12 @@ namespace MineYourBusiness.Core
         private void OnLog(string message, string stack, LogType type)
         {
             if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
+            if (expected != null && message.Contains(expected))
+            {
+                expectedSeen++;
+                Write("EXPECTED " + type + ": " + expected);
+                return;
+            }
             errors++;
             Write("ERROR " + type + ": " + message + "\n" + stack);
         }
