@@ -141,6 +141,18 @@ namespace MineYourBusiness.Player.EditorTools
         static IEnumerator Check(Game game)
         {
             yield return null;
+            // The game opens on the main menu, which holds the player and the camera: press PLAY, without the film.
+            if (game.front && game.front.On)
+            {
+                var film = Game.Intro;
+                Game.Intro = null;
+                Require(game.front.Find("PLAY"), "no PLAY in the menu");
+                game.front.Do(MainMenu.Cmd.Enter);
+                float wait = Time.realtimeSinceStartup + 10;
+                while ((game.front.On || game.cut || game.player.locked) && Time.realtimeSinceStartup < wait) yield return null;
+                Game.Intro = film;
+                Require(!game.front.On && !game.cut && !game.player.locked, "the menu did not let the player go");
+            }
             CheckPools();
             var pools = Resources.Load<CaveEncounterSettings>("CaveEncounterSettings");
             Require(pools, "missing encounter settings");
