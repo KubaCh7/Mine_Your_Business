@@ -236,7 +236,7 @@ namespace CaveTest
             for (int i = 0; i < Tabs.Length; i++) { var t = TabAt(i); bool on = i == tab; Box(t, on ? Amber : t.Contains(mouse) ? new Color(1, .66f, .24f, .22f) : new Color(1, .66f, .24f, .10f)); if (on) Flat(t, Tabs[i], mid, Ink); else Txt(t, Tabs[i], mid, Cream); }
             for (int i = 0; i < rows.Count; i++)
             {
-                var r = rows[i]; bool on = i == pick, dead = r.Dead; var c = dead ? new Color(Cream.r, Cream.g, Cream.b, .28f) : on ? Amber : Cream; if (on) { Box(r.at, new Color(1, .66f, .24f, .12f)); Box(new Rect(r.at.x, r.at.y, 5, r.at.height), Amber); } else if (i % 2 == 0) Box(r.at, new Color(1, 1, 1, .025f));
+                var r = rows[i]; bool on = i == pick, dead = r.Dead; var c = dead ? new Color(Cream.r, Cream.g, Cream.b, .48f) : on ? Amber : Cream; if (on) { Box(r.at, new Color(1, .66f, .24f, .12f)); Box(new Rect(r.at.x, r.at.y, 5, r.at.height), Amber); } else if (i % 2 == 0) Box(r.at, new Color(1, 1, 1, .025f));
                 Txt(new Rect(r.at.x + 20, r.at.y, wide - ValueW - 20, r.at.height), r.name, text, c); if (r.value == null) continue; var v = new Rect(r.at.xMax - ValueW, r.at.y, ValueW - 20, r.at.height);
                 if (r.bar != null) { var b = Bar(r.at); float q = b.width * r.bar(); Box(b, new Color(1, 1, 1, .14f)); Box(new Rect(b.x, b.y, q, b.height), c); Box(new Rect(b.x + q - 5, b.y - 6, 10, b.height + 12), on ? Cream : c); Txt(v, r.value(), right, c); }
                 else { Txt(v, r.value(), mid, c); if (r.step != null && !dead) { Txt(new Rect(v.x + 4, v.y, 30, v.height), "<", mid, on ? Amber : Dim); Txt(new Rect(v.xMax - 34, v.y, 30, v.height), ">", mid, on ? Amber : Dim); } }

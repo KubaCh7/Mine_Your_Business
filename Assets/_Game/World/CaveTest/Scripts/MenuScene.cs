@@ -34,7 +34,7 @@ namespace CaveTest
         {
             tunnel = new GameObject("Tunel").transform; tunnel.SetParent(transform, false); for (int i = 0; i < 14; i++) Props.Put(i % 2 == 0 ? "tunel1" : "tunel2", new Vector3(20 - 8 * i, 0, 0), Quaternion.identity, Vector3.one, tunnel);
             Props.Put("zaslepka", new Vector3(-82, 0, 0), Quaternion.identity, Vector3.one, transform, false);
-            for (int i = 0; i < Lamps; i++) passing.Add(new Passing { x = 23 - Pair * i, lamp = Lit(transform, new Vector3(0, 3.35f, 2.35f), new Color(1, .64f, .34f), 5, 10, .7f) });
+            for (int i = 0; i < Lamps; i++) passing.Add(new Passing { x = 23 - Pair * i, lamp = Lit(transform, new Vector3(0, 3.35f, 2.35f), new Color(1, .64f, .34f), 9, 11, .7f) });
 
             // wagon osobowy: drzwi zamkniete, tylko te przy prawej krawedzi kadru zostaly otwarte
             car = new GameObject("Wagon").transform; car.SetParent(transform, false); Train.Part("t2_front", car, Vector3.zero);
@@ -42,9 +42,9 @@ namespace CaveTest
             Thing("crate", -3.70f, 0, 1.74f, 180, new Vector3(1, .62f, 1)); Thing("crate", -5, 0, 1.72f, 185, Vector3.one * .8f); Thing("crysa1", -5, .5f, 1.7f, 30, Vector3.one * .5f); Thing("crysb3", -4.75f, .5f, 1.6f, 80, Vector3.one * .8f); Thing("crate", -7.5f, 0, -1.5f, 15, Vector3.one); Thing("barrel", -7.6f, 0, 1.55f, 40, Vector3.one);
             // latarnia na precie, buja sie razem z wagonem
             hang = new GameObject("Latarnia").transform; hang.SetParent(car, false); hang.localPosition = Hook; Props.Put("lantern", new Vector3(0, -1.21f, 0), Quaternion.Euler(0, 20, 0), Vector3.one, hang, false); Shape("Pret", Rod(), hang);
-            lantern = Lit(hang, new Vector3(0, -.93f, 0), new Color(1, .66f, .30f), 3, 9, 1, Flick.Fire); Lit(car, new Vector3(-3.2f, 3.3f, 0), new Color(1, .70f, .42f), 1.6f, 9.5f, 0); Lit(car, new Vector3(-5, 2, 1.4f), new Color(.45f, .38f, 1), .5f, 3, .4f);
+            lantern = Lit(hang, new Vector3(0, -.93f, 0), new Color(1, .66f, .30f), 7, 10, .8f, Flick.Fire); Lit(car, new Vector3(-3.2f, 3.3f, 0), new Color(1, .70f, .42f), 5, 9.5f, 0); Lit(car, new Vector3(-5, 2, 1.4f), new Color(.45f, .38f, 1), 1, 3, .4f);
             // swiatlo na twarz, spoza kadru
-            Lit(car, new Vector3(-1.2f, 2.7f, -1), new Color(1, .76f, .50f), 1.4f, 6.5f, 0);
+            Lit(car, new Vector3(-1.2f, 2.7f, -1), new Color(1, .76f, .50f), 4.5f, 6.5f, 0);
 
             miner = Miner.Create("Janusz", car); if (miner)
             {
@@ -87,7 +87,7 @@ namespace CaveTest
             // rece ida za klatka piersiowa: lewa lezy na udzie, prawa trzyma trzonek
             var sway = b.chest.position - (r.position + r.up * 1.03f); Reach(b.ua[1], b.la[1], b.ha[1], r.TransformPoint(new Vector3(-.30f, .93f, .36f)) + sway * .3f, r.TransformDirection(new Vector3(-.9f, -.5f, -.1f))); Reach(b.ua[0], b.la[0], b.ha[0], r.TransformPoint(new Vector3(.20f, 1.02f + bump * .012f, .42f)) + sway, r.TransformDirection(new Vector3(.9f, -.6f, -.1f)));
             float look = (8 + 16 * Mathf.Sin(t * .37f)) * (1 - sleep) + 26 * wake * Mathf.Sin((nap - 17) * 5); Turn(b.neck, r.up, look * .35f); Turn(b.head, r.up, look * .65f); Turn(b.neck, rail, -late * .5f); Turn(b.head, rail, -late * .6f + side * .3f); Turn(b.neck, r.right, sleep * 12); Turn(b.head, r.right, 3 + nod + sleep * 20 - wake * 9);
-            var up = r.TransformDirection(new Vector3(.42f, .62f, -.66f)).normalized; var flat = r.TransformDirection(new Vector3(.8f, -.5f, .1f)); pick.SetPositionAndRotation(b.ha[0].position + r.TransformDirection(new Vector3(-.02f, -.02f, .05f)), Quaternion.LookRotation(Vector3.ProjectOnPlane(flat, up), up));
+            var up = r.TransformDirection(new Vector3(.42f, .62f, -.66f)).normalized; var flat = r.TransformDirection(new Vector3(.35f, -.15f, .9f)); pick.SetPositionAndRotation(b.ha[0].position + r.TransformDirection(new Vector3(-.02f, -.02f, .05f)), Quaternion.LookRotation(Vector3.ProjectOnPlane(flat, up), up));
         }
         /// Noga zgieta tak, zeby stopa stala plasko w miejscu at (wzgledem Janusza, y od podlogi)
         void Step(MinerPose b, int i, Quaternion flat, Vector3 at) { var r = miner.transform; Reach(b.th[i], b.sh[i], b.ft[i], car.TransformPoint(Seat) + r.TransformDirection(at), r.TransformDirection(new Vector3(i == 0 ? .25f : -.25f, .6f, 1))); b.ft[i].rotation = flat; }
@@ -100,10 +100,10 @@ namespace CaveTest
             Aim(upper, lower, d * x + Vector3.ProjectOnPlane(elbow, d).normalized * h); Aim(lower, hand, o + d * l - lower.position);
         }
 
-        /// Ustawia kamere menu. Trzyma sie wagonu tylko w polowie, dzieki temu widac, jak wagon sie kolysze
+        /// Ustawia kamere menu. W wezszym oknie obraca sie w prawo, zeby Janusz zostal w kadrze. Trzyma sie wagonu tylko w polowie, dzieki temu widac, jak wagon sie kolysze
         public void View(Camera c)
         {
-            float t = age; var p = Eye + new Vector3(Mathf.Sin(t * .21f) * .08f, Mathf.Sin(t * .33f) * .04f + .005f * bump, Mathf.Sin(t * .17f) * .10f); c.transform.SetPositionAndRotation(transform.TransformPoint(p), Quaternion.LookRotation(Target - p) * Quaternion.Euler(0, 0, -Roll(t - .1f) * .5f)); c.fieldOfView = Fov;
+            float t = age, right = Mathf.Clamp((1.72f - c.aspect) * 20, 0, 14); var p = Eye + new Vector3(Mathf.Sin(t * .21f) * .08f, Mathf.Sin(t * .33f) * .04f + .005f * bump, Mathf.Sin(t * .17f) * .10f); c.transform.SetPositionAndRotation(transform.TransformPoint(p), Quaternion.LookRotation(Target - p) * Quaternion.Euler(0, right, -Roll(t - .1f) * .5f)); c.fieldOfView = Fov;
         }
 
         // ---------- kilof: te same wymiary co Models/Tools/Pickaxe.fbx, ktorego nie da sie wczytac w grze bez prefabu ----------
