@@ -38,6 +38,9 @@ namespace MineYourBusiness.Core
     //         Whole working days with the train: see NetSmokeDay.cs.
     //     -netsmoke host|client -day -film <folder> [-shots <folder>] [-shift <seconds>]
     //         One working day played for the camera, cut down to a short film: see NetSmokeDayFilm.cs.
+    //     -netsmoke host|client -day -monster [-shift <seconds>]
+    //         Two working days in a cave with a monster: see NetSmokeMonster.cs. With -film <folder> the two days
+    //         are played for the camera instead.
     //     -runtimeprefab   with any of the runs above
     //         Takes Core's own network prefab off the list this build was made with and lets ConnectionManager
     //         register it again, the way it does on a machine whose list was made before that prefab existed.
@@ -104,6 +107,7 @@ namespace MineYourBusiness.Core
             smoke.menuShow = Array.IndexOf(args, "-menu") >= 0;
             smoke.dayRun = Array.IndexOf(args, "-day") >= 0;
             smoke.runtimePrefab = Array.IndexOf(args, "-runtimeprefab") >= 0;
+            smoke.monsterRun = Array.IndexOf(args, "-monster") >= 0;
             if (int.TryParse(Arg(args, "-days"), out int days)) smoke.days = days;
             smoke.shots = Arg(args, "-shots");
             smoke.places = Arg(args, "-places");
@@ -141,11 +145,13 @@ namespace MineYourBusiness.Core
                 else if (mode == "photo") yield return PhotoScript();
                 else if (mode == "probe") yield return ProbeScript();
                 else if (mode == "world") yield return WorldScript();
+                else if (dayRun && monsterRun && film == null) yield return Host ? MonsterHost() : MonsterClient();
                 else if (dayRun && film != null)
                 {
                     Devices();
                     StartFilm();
-                    yield return Host ? FilmHost() : FilmClient();
+                    if (monsterRun) yield return Host ? MonsterFilmHost() : MonsterFilmClient();
+                    else yield return Host ? FilmHost() : FilmClient();
                     recording = false;
                 }
                 else if (dayRun) yield return Host ? DayHost() : DayClient();
