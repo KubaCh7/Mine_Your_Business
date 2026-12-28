@@ -18,7 +18,7 @@ namespace CaveTest
         class Muscle { public Rigidbody r; public Vector3 axis; public Quaternion rel; public int limb = -1; } readonly List<Muscle> muscles = new List<Muscle>(); readonly Vector3[] aim = new Vector3[8]; float thigh, shin, hipUp; Quaternion headRel;
         // kierunki kosci w kucki i na stojaco: ramie P, L, przedramie P, L, udo P, L, lydka P, L (x = na zewnatrz, y = gora, z = przod)
         static readonly Vector3[] Low = { new Vector3(.65f, -.45f, -.45f).normalized, new Vector3(.35f, -.8f, .35f).normalized, new Vector3(.35f, -.35f, .85f).normalized, new Vector3(.03f, -.75f, -.62f).normalized }, High = { new Vector3(.32f, -.95f, .02f).normalized, new Vector3(.14f, -.97f, .2f).normalized, new Vector3(.05f, -1, .06f).normalized, new Vector3(.03f, -1, -.1f).normalized };
-        const float Ankle = .11f, Chase = .35f;
+        const float Ankle = .125f, Chase = .35f;
         /// Kierunek patrzenia glowy, gora glowy = gora obrazu
         public Quaternion HeadTurn { get { return b.head.rotation * Quaternion.Inverse(headRel); } }
         /// 1 = tulow pionowo
@@ -62,7 +62,7 @@ namespace CaveTest
             foreach (var r in all) muscles.Add(new Muscle { r = r, rel = Quaternion.Inverse(R.rotation) * r.transform.rotation }); Socket(torso, hips, up, right, 20, 28, 18); Socket(head, torso, up, right, 30, 35, 25);
             for (int i = 0; i < 2; i++)
             {
-                var u = Body(b.ua[i], 2.6f); Rod(b.ua[i], b.la[i].position, .06f, 0); var l = Body(b.la[i], 2); Rod(b.la[i], b.ha[i].position, .055f, .13f); var t = Body(b.th[i], 7); Rod(b.th[i], b.sh[i].position, .085f, 0); var s = Body(b.sh[i], 4.5f); Rod(b.sh[i], b.ft[i].position, .08f, .10f);
+                var u = Body(b.ua[i], 2.6f); Rod(b.ua[i], b.la[i].position, .06f, 0); var l = Body(b.la[i], 2); Rod(b.la[i], b.ha[i].position, .055f, .13f); var t = Body(b.th[i], 7); Rod(b.th[i], b.sh[i].position, .085f, 0); var s = Body(b.sh[i], 4.5f); Rod(b.sh[i], b.ft[i].position, .08f, .125f);
                 Vector3 ud = b.la[i].position - b.ua[i].position, ld = b.ha[i].position - b.la[i].position, td = b.sh[i].position - b.th[i].position, sd = b.ft[i].position - b.sh[i].position;
                 Limb(u, ud, i); Limb(l, ld, 2 + i); Limb(t, td, 4 + i); Limb(s, sd, 6 + i); Socket(u, torso, ud, fwd, 40, 75, 75); Hinge(l, u, Vector3.Cross(ud, ld)); Socket(t, hips, td, right, 15, 55, 18); Hinge(s, t, Vector3.Cross(td, sd));
             }
