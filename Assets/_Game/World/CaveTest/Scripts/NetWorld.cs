@@ -18,6 +18,10 @@ namespace CaveTest
 
         Game game;
 
+        /// Just before the lobby is built around a new body, and right after. The menu clears its stage and lets the player in.
+        public static event System.Action Opening;
+        public static event System.Action<Game> Opened;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset() { Body = null; }
 
@@ -101,11 +105,13 @@ namespace CaveTest
             var body = GameServices.LocalBody;
             if (body == null || !body.Root) return;
             Inp.down = Inp.test = false;
+            Opening?.Invoke();
             var root = new GameObject("Szyb 09 (network)");
             Body = body;
             try { game = root.AddComponent<Game>(); }
             finally { Body = null; }
             Physics.SyncTransforms();
+            Opened?.Invoke(game);
         }
 
         void Stop()

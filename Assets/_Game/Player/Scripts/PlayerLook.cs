@@ -189,7 +189,7 @@ namespace MineYourBusiness.Player
         {
             beer = beerStrength;
             turn = Vector2.zero;
-            if (release.WasPressedThisFrame()) SetCapture(false);
+            if (!Core.Hud.EscMenu && release.WasPressedThisFrame()) SetCapture(false);
             else if (controlling != (Cursor.lockState == CursorLockMode.Locked))
             {
                 // The world locked or freed the cursor for one of its screens. Follow it and skip this frame, like a capture click.
@@ -204,6 +204,11 @@ namespace MineYourBusiness.Player
 
             // Mouse delta already represents the displacement for this frame.
             Vector2 delta = look.ReadValue<Vector2>() * settings.degreesPerPixel;
+            if (CaveTest.Options.Live)
+            {
+                delta *= CaveTest.Options.Sense;
+                if (CaveTest.Options.Invert) delta.y = -delta.y;
+            }
             // Defer part of the mouse displacement, conserving the total angle even at low FPS.
             float extra = Mathf.Max(0, beer - 1f);
             float inertia = Mathf.Clamp01(beer) * (.63f + .13f * extra);

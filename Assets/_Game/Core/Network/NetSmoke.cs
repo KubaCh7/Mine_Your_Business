@@ -18,7 +18,8 @@ namespace MineYourBusiness.Core
     //         menu, hosting, joining, both walk around (real walking, through a simulated keyboard and mouse),
     //         the client leaves and joins again, the host quits and the client is back in the menu.
     //         FilmEncoder (editor) turns the frames into a film.
-    //     -netsmoke host|client -menu [-out <folder>] [-shots <folder>] [-film <folder>]
+    //     -netsmoke host|client -menu [-whole] [-out <folder>] [-shots <folder>] [-film <folder>]
+    //         (-whole: the host clicks PLAY instead of HOST GAME and watches the intro to its end)
     //         The two instances use the crew terminal the way players do, through a simulated keyboard and mouse:
     //         the host clicks through the rows and clicks OPEN THE SHAFT, the client walks the rows with the keys,
     //         types the address and presses E, both open the panel with Esc, the host clicks LEAVE TO MENU, the client
@@ -89,7 +90,8 @@ namespace MineYourBusiness.Core
         private int errors;
         private float began;
         private ConnectionManager connection;
-        private ConnectMenu menu;
+        private CaveTest.NetMenu menu;
+        private bool wholeIntro;
         private Keyboard keys;
         private Mouse mouse;
         private Vector2 pointer = new Vector2(3f, 3f);
@@ -116,6 +118,7 @@ namespace MineYourBusiness.Core
             if (ushort.TryParse(Arg(args, "-port"), out ushort wanted)) smoke.port = wanted;
             smoke.film = Arg(args, "-film");
             smoke.menuShow = Array.IndexOf(args, "-menu") >= 0;
+            smoke.wholeIntro = Array.IndexOf(args, "-whole") >= 0;
             smoke.dayRun = Array.IndexOf(args, "-day") >= 0;
             smoke.shopRun = Array.IndexOf(args, "-shop") >= 0;
             smoke.runtimePrefab = Array.IndexOf(args, "-runtimeprefab") >= 0;
@@ -160,7 +163,7 @@ namespace MineYourBusiness.Core
                 if (runtimePrefab) yield return RuntimePrefab();
                 if (mode == "manual")
                 {
-                    menu = FindFirstObjectByType<ConnectMenu>();
+                    menu = FindFirstObjectByType<CaveTest.NetMenu>();
                     Application.quitting += () => Write("END errors " + errors);
                     yield return new WaitUntil(() => false);
                 }
@@ -656,169 +659,228 @@ namespace MineYourBusiness.Core
             GUI.color = Color.white;
         }
 
-        // ---------- the crew terminal: both instances use the menu like players ----------
+        // ---------- the main menu: both instances use it like players ----------
 
-        // Mouse only on this side: clicks choose the rows, a click opens the shaft, a click in the panel leaves.
+        // Mouse only on this side: the pointer chooses the plates, a click starts the host, a click in the pause menu leaves.
         private IEnumerator MenuHost()
         {
-            caption = "The crew terminal, with the mouse";
+            caption = "The main menu, with the mouse";
             yield return MenuReady();
             if (failed) yield break;
-            var page = menu.Page;
-            Check(page.Row == ConnectPage.HostRow, "the menu starts on HOST GAME");
+            var front = menu.Front;
+            Check(front.Picked == "PLAY", "the menu starts on PLAY, it is on " + front.Picked);
+            Check(menu.Stage && FindFirstObjectByType<CaveTest.MenuScene>() && !FindFirstObjectByType<CaveTest.Lobby>(), "the miner's train runs behind the menu and there is no lobby yet");
             yield return Wait(1.2f);
-            yield return PointAt(menu.Main, "row" + ConnectPage.JoinRow, .5f);
-            Check(page.Row == ConnectPage.HostRow, "the pointer alone does not change the row, row " + page.Row);
+            yield return PointAt("JOIN GAME", .5f);
+            Check(front.Picked == "JOIN GAME" && front.page == CaveTest.MainMenu.Page.Title, "the pointer chooses JOIN GAME and opens nothing, it is on " + front.Picked);
             yield return Click();
-            Check(page.Row == ConnectPage.JoinRow, "a click on JOIN GAME chooses it, row " + page.Row);
+            Check(front.page == CaveTest.MainMenu.Page.Join, "a click on JOIN GAME opens the page with the address, page " + front.page);
             yield return Wait(.8f);
-            yield return PointAt(menu.Main, "row" + ConnectPage.CodeRow, .4f);
+            yield return PointAt("BACK", .4f);
             yield return Click();
-            Check(page.Row == ConnectPage.CodeRow, "a click on JOIN BY CODE chooses it, row " + page.Row);
+            Check(front.page == CaveTest.MainMenu.Page.Title && front.Picked == "JOIN GAME", "a click on BACK returns to the plates, page " + front.page + ", on " + front.Picked);
             yield return Wait(.6f);
-            yield return PointAt(menu.Main, "button", .5f);
+            yield return PointAt("SETTINGS", .5f);
             yield return Click();
             yield return Wait(.3f);
-            Check(connection.State == ConnectionManager.Phase.Menu && page.Row == ConnectPage.CodeRow, "a click on NO ACCESS does nothing");
-            yield return PointAt(menu.Main, "row" + ConnectPage.QuitRow, .5f);
-            yield return Click();
-            Check(page.Row == ConnectPage.QuitRow, "a click on QUIT chooses it, row " + page.Row);
+            Check(front.page == CaveTest.MainMenu.Page.Settings && connection.State == ConnectionManager.Phase.Menu, "a click on SETTINGS opens the settings before there is a game");
+            yield return Snap("menu_09_settings");
+            yield return Tap(Key.Escape);
+            Check(front.page == CaveTest.MainMenu.Page.Title && front.Picked == "SETTINGS", "Esc goes back from the settings, page " + front.page);
+            yield return PointAt("EXIT", .5f);
+            Check(front.Picked == "EXIT", "the pointer chooses EXIT, it is on " + front.Picked);
             yield return Wait(.9f);
             yield return Snap("menu_07_quit_row");
-            yield return PointAt(menu.Main, "row" + ConnectPage.HostRow, .5f);
-            yield return Click();
-            Check(page.Row == ConnectPage.HostRow, "a click on HOST GAME chooses it, row " + page.Row);
+            string start = wholeIntro ? "PLAY" : "HOST GAME";
+            yield return PointAt(start, .5f);
+            Check(front.Picked == start, "the pointer chooses " + start + ", it is on " + front.Picked);
             yield return Wait(.6f);
             yield return Snap("menu_01_main_host");
 
-            caption = "Host: a click on OPEN THE SHAFT";
-            yield return PointAt(menu.Main, "button", .6f);
-            yield return Wait(.4f);
-            Check(page.Row == ConnectPage.HostRow, "crossing other rows on the way to the button did not change the row, row " + page.Row);
+            caption = "Host: a click on " + start;
             Check(connection.State == ConnectionManager.Phase.Menu, "nothing started before the click");
             yield return Click();
-            yield return Until(() => connection.Hosting, 10f, "the click on OPEN THE SHAFT started the host on port " + port);
+            yield return Until(() => connection.Hosting, 10f, "the click on " + start + " started the host on port " + port);
             if (failed) yield break;
             yield return Until(InLobby, 30f, "the host stands in the lobby");
             Mark("hosting");
+            if (failed) yield break;
+
+            caption = "The intro plays for the host only";
+            var game = FindFirstObjectByType<CaveTest.Game>();
+            var home = GameServices.LocalBody.Root.position;
+            float lift = GameServices.World.LiftLevel, moved = 0f, walked = 0f;
+            yield return Until(() => game.cut && FindFirstObjectByType<CaveTest.IntroFilm>(), 5f, "the intro plays after " + start);
+            Check(menu.Address == SampleAddress, "the host shows the sample address, it shows " + menu.Address);
+            Check(!front.On && GameServices.LocalBody.InputLocked, "the menu is closed and the player cannot walk during the intro");
+            Check(Camera.allCameras.Count(c => c.targetTexture == null) == 1, "one camera draws the intro (" + string.Join(", ", Camera.allCameras.Select(c => c.name)) + ")");
+            float until = Time.time + 6f;
+            bool shot = false;
+            while (Time.time < until || Players < 2 && Time.time < until + 60f)
+            {
+                moved = Mathf.Max(moved, Mathf.Abs(GameServices.World.LiftLevel - lift));
+                walked = Mathf.Max(walked, Vector3.Distance(GameServices.LocalBody.Root.position, home));
+                if (!shot && Time.time > until - 2f) { shot = true; yield return Snap("menu_10_intro"); }
+                yield return null;
+            }
+            Check(game.cut && Players == 2, "a friend joined during the intro, players " + Players);
+            Check(moved < .001f && walked < .3f, "the intro moved neither the lift (" + moved.ToString("0.000", Plain) + ") nor the body of the host (" + walked.ToString("0.00", Plain) + " m)");
+            if (wholeIntro)
+            {
+                float seen = Time.time;
+                for (int i = 0; game.cut && Time.time < seen + 110f; i++)
+                {
+                    yield return Snap("intro_" + i.ToString("00"));
+                    for (float next = Time.time + 3f; game.cut && Time.time < next;)
+                    {
+                        moved = Mathf.Max(moved, Mathf.Abs(GameServices.World.LiftLevel - lift));
+                        yield return null;
+                    }
+                }
+                Check(!game.cut, "the intro ends by itself, " + (Time.time - until + 6f).ToString("0", Plain) + " s");
+                Check(moved < .001f, "the real lift stood still during the ride of the intro (" + moved.ToString("0.000", Plain) + ")");
+            }
+            else
+            {
+                Pressed("SPACE");
+                InputSystem.QueueStateEvent(keys, new KeyboardState(Key.Space));
+                yield return Until(() => !game.cut, 6f, "holding space skips the intro");
+                InputSystem.QueueStateEvent(keys, new KeyboardState());
+            }
+            yield return Wait(.5f);
+            Check(!GameServices.LocalBody.InputLocked && Camera.main == GameServices.LocalBody.Eyes && GameServices.LocalBody.Eyes.enabled, "after the intro the player has its own eyes and can walk");
+            Check(Vector3.Distance(GameServices.LocalBody.Root.position, home) < .5f, "after the intro the player stands at its place in the lobby");
+            CheckOwnArms();
+            var lifted = GameObject.Find("Platforma windy");
+            Check(lifted && !GameObject.Find("Platforma windy (film)") && lifted.GetComponentsInChildren<Renderer>().Any(r => !r.forceRenderingOff), "the real lift is drawn again and the one of the intro is gone");
+            yield return Snap("menu_11_lobby_address");
+            Mark("intro_over");
             yield return Until(() => Players == 2, 90f, "the host sees 2 players");
             if (failed) yield break;
             caption = "Second player joins";
             yield return Watch(() => false, 3.5f);
 
-            caption = "Esc frees the mouse: the panel";
+            caption = "Esc: the pause menu";
             yield return Tap(Key.Escape);
-            yield return Until(() => menu.Panel.Live, 5f, "Esc opened the panel of the host");
+            yield return Until(() => front.page == CaveTest.MainMenu.Page.Pause, 5f, "Esc opened the pause menu of the host");
             if (failed) yield break;
-            Check(Cursor.lockState != CursorLockMode.Locked, "the mouse is free while the panel shows");
-            Check(menu.Pause.Hosting && menu.Pause.Crew == 2, "the panel says host and 2 miners, it says " + menu.Pause.Crew);
-            Check(menu.Pause.Address == SampleAddress, "the panel shows the sample address, it shows " + menu.Pause.Address);
+            Check(Cursor.lockState != CursorLockMode.Locked, "the mouse is free while the pause menu shows");
+            Check(GameServices.LocalBody.InputLocked, "the player stands still while the pause menu shows");
+            Check(connection.Hosting && PlayerRegistry.All.Count == 2, "the pause menu says host and 2 miners, it says " + PlayerRegistry.All.Count);
+            Check(menu.Address == SampleAddress, "the pause menu shows the sample address, it shows " + menu.Address);
             yield return Wait(1.5f);
             yield return Snap("menu_05_pause_host");
             Mark("host_paused");
-            yield return Until(() => Marked("client", "client_resumed"), 40f, "the client closed its own panel");
+            yield return Until(() => Marked("client", "client_resumed"), 60f, "the client closed its own pause menu");
             if (failed) yield break;
             yield return Wait(.8f);
 
-            caption = "Host: a click on LEAVE TO MENU";
-            yield return PointAt(menu.Panel, "row" + PausePage.LeaveRow, .6f);
-            Check(menu.Pause.Row == PausePage.LeaveRow, "in the panel the pointer chooses LEAVE TO MENU, row " + menu.Pause.Row);
+            caption = "Host: a click on MAIN MENU";
+            yield return PointAt("MAIN MENU", .6f);
+            Check(front.Picked == "MAIN MENU", "in the pause menu the pointer chooses MAIN MENU, it is on " + front.Picked);
             yield return Wait(.6f);
             yield return Click();
-            yield return Until(InMenu, 15f, "the click on LEAVE TO MENU brought the host back to the menu");
+            yield return Until(InMenu, 15f, "the click on MAIN MENU brought the host back to the menu");
             Check(string.IsNullOrEmpty(connection.Message), "leaving on purpose shows no error, message \"" + connection.Message + "\"");
             Mark("host_left");
             caption = "Host is back in the menu";
-            yield return Until(() => menu.Main.Live, 5f, "the menu page of the host is open again");
+            yield return Until(() => front.Live, 5f, "the main menu of the host is open again");
+            Check(front.page == CaveTest.MainMenu.Page.Title && front.Error == null, "it opens on the plates without a red line, page " + front.page);
             yield return Wait(.5f);
-            yield return PointAt(menu.Main, "row" + ConnectPage.QuitRow, .6f);
-            yield return Click();
-            Check(page.Row == ConnectPage.QuitRow, "back in the menu a click on QUIT chooses it, row " + page.Row);
-            // The host waits on the QUIT row while the client shows what a call without a host looks like.
+            yield return PointAt("EXIT", .6f);
+            Check(front.Picked == "EXIT", "back in the menu the pointer chooses EXIT, it is on " + front.Picked);
+            yield return Snap("menu_12_back");
+            // The host waits here while the client shows what a call without a host looks like.
             yield return Until(() => Marked("client", "client_done"), 60f, "the client finished its part");
             yield return Wait(1f);
         }
 
-        // Keyboard only on this side: W, S and the arrows, typing the address, E, Esc.
+        // Keyboard only on this side: W, S and the arrows, typing the address, Enter, Esc.
         private IEnumerator MenuClient()
         {
-            caption = "The crew terminal, with the keyboard";
+            caption = "The main menu, with the keyboard";
             yield return MenuReady();
             if (failed) yield break;
-            var page = menu.Page;
+            var front = menu.Front;
             yield return Wait(1f);
             yield return Tap(Key.S);
-            Check(page.Row == ConnectPage.JoinRow, "S moves to JOIN GAME, row " + page.Row);
+            Check(front.Picked == "HOST GAME", "S moves to HOST GAME, it is on " + front.Picked);
             yield return Wait(.7f);
             yield return Tap(Key.DownArrow);
-            Check(page.Row == ConnectPage.CodeRow, "arrow down moves to JOIN BY CODE, row " + page.Row);
+            Check(front.Picked == "JOIN GAME", "arrow down moves to JOIN GAME, it is on " + front.Picked);
             yield return Wait(.7f);
-            yield return Tap(Key.E);
-            Check(connection.State == ConnectionManager.Phase.Menu, "E does nothing on the sealed row");
             yield return Tap(Key.S);
-            Check(page.Row == ConnectPage.QuitRow, "S moves to QUIT, row " + page.Row);
-            yield return Wait(.6f);
             yield return Tap(Key.W);
             yield return Tap(Key.UpArrow);
-            Check(page.Row == ConnectPage.JoinRow, "W and arrow up move back to JOIN GAME, row " + page.Row);
+            Check(front.Picked == "HOST GAME", "W and arrow up move back to HOST GAME, it is on " + front.Picked);
+            yield return Tap(Key.S);
+            yield return Tap(Key.Enter);
+            Check(front.page == CaveTest.MainMenu.Page.Join && connection.State == ConnectionManager.Phase.Menu, "Enter on JOIN GAME opens the page with the address, page " + front.page);
             yield return Wait(.5f);
 
             caption = "Client types the address of the host";
-            for (int i = page.Address.Text.Length; i > 0; i--) yield return Tap(Key.Backspace, 2);
-            Check(page.Address.Text.Length == 0, "Backspace emptied the address field, it holds \"" + page.Address.Text + "\"");
+            for (int i = front.Address.Text.Length; i > 0; i--) yield return Tap(Key.Backspace, 2);
+            Check(front.Address.Text.Length == 0, "Backspace emptied the address field, it holds \"" + front.Address.Text + "\"");
             yield return Wait(.3f);
-            // W, S and E are not digits: the field ignores them and they keep their meaning on the page.
-            foreach (char ch in Address)
+            // Letters are not part of an address: the field ignores them.
+            foreach (char ch in "w" + Address)
             {
                 Pressed(ch.ToString());
                 InputSystem.QueueTextEvent(keys, ch);
                 yield return Wait(.13f);
             }
-            Check(page.Address.Text == Address, "the typed address is in the field, it holds \"" + page.Address.Text + "\"");
-            Check(page.Row == ConnectPage.JoinRow, "typing did not move the row");
+            Check(front.Address.Text == Address, "the typed address is in the field, it holds \"" + front.Address.Text + "\"");
+            Check(front.Picked == "ADDRESS", "typing did not move the choice, it is on " + front.Picked);
             yield return Snap("menu_02_join_field");
             yield return Until(() => Marked("host", "hosting"), 90f, "the host says it is hosting");
             if (failed) yield break;
             yield return Wait(.5f);
 
-            caption = "Client: E calls the host";
-            yield return Tap(Key.E);
-            yield return Until(() => connection.State != ConnectionManager.Phase.Menu, 3f, "E started the call");
+            caption = "Client: Enter calls the host";
+            yield return Tap(Key.Enter);
+            yield return Until(() => connection.State != ConnectionManager.Phase.Menu, 3f, "Enter started the call");
             if (failed) yield break;
             yield return Until(() => InLobby() && Players == 2, 30f, "the client stands in the lobby and sees 2 players");
             if (failed) yield break;
+            Check(!FindFirstObjectByType<CaveTest.IntroFilm>() && !GameServices.LocalBody.InputLocked && !front.On, "the client goes straight to the lobby, without the intro");
             caption = "Second player joins";
-            yield return Watch(() => Marked("host", "host_paused"), 40f);
+            yield return Watch(() => Marked("host", "host_paused"), wholeIntro ? 150f : 60f);
             yield return Wait(1f);
 
-            caption = "Esc frees the mouse: the panel";
+            caption = "Esc: the pause menu";
             yield return Tap(Key.Escape);
-            yield return Until(() => menu.Panel.Live, 5f, "Esc opened the panel of the client");
+            yield return Until(() => front.page == CaveTest.MainMenu.Page.Pause, 5f, "Esc opened the pause menu of the client");
             if (failed) yield break;
-            Check(!menu.Pause.Hosting && menu.Pause.Address == Address && menu.Pause.Crew == 2,
-                "the panel says where the client is connected and 2 miners: " + menu.Pause.Address + ", " + menu.Pause.Crew);
+            Check(!connection.Hosting && menu.Address == Address && PlayerRegistry.All.Count == 2,
+                "the pause menu says where the client is connected and 2 miners: " + menu.Address + ", " + PlayerRegistry.All.Count);
             yield return Wait(1.2f);
             yield return Snap("menu_06_pause_client");
             yield return Tap(Key.S);
-            Check(menu.Pause.Row == PausePage.LeaveRow, "S moves to LEAVE TO MENU in the panel");
+            yield return Tap(Key.S);
+            Check(front.Picked == "MAIN MENU", "S moves to MAIN MENU in the pause menu, it is on " + front.Picked);
             yield return Wait(.5f);
             yield return Tap(Key.W);
-            Check(menu.Pause.Row == PausePage.ReturnRow, "W moves back to RETURN TO GAME");
+            yield return Tap(Key.W);
+            Check(front.Picked == "RESUME", "W moves back to RESUME, it is on " + front.Picked);
             yield return Wait(.4f);
-            yield return Tap(Key.E);
-            yield return Until(() => Cursor.lockState == CursorLockMode.Locked && !menu.Panel.Open, 3f,
-                "E on RETURN TO GAME gave the mouse back to the game and closed the panel");
-            Check(InLobby() && Players == 2, "the client is still in the game after the panel");
+            yield return Tap(Key.Enter);
+            yield return Until(() => Cursor.lockState == CursorLockMode.Locked && !front.On, 3f,
+                "Enter on RESUME gave the mouse back to the game and closed the pause menu");
+            yield return Tap(Key.Escape);
+            yield return Tap(Key.Escape);
+            yield return Until(() => !front.On && !GameServices.LocalBody.InputLocked, 3f, "Esc opens the pause menu and the next Esc closes it");
+            Check(InLobby() && Players == 2, "the client is still in the game after the pause menu");
+            yield return SettingsWork();
             Mark("client_resumed");
 
             yield return Watch(InMenu, 60f);
             caption = "Host left: the client is told";
             Check(InMenu(), "the host left and the client is back in the menu");
             Check(connection.Message == ConnectionManager.Lost, "the connection says it was lost, message \"" + connection.Message + "\"");
-            yield return Until(() => menu.Main.Live, 5f, "the menu page of the client is open again");
+            yield return Until(() => front.Live, 5f, "the main menu of the client is open again");
             yield return Wait(.3f);
-            Check((page.ErrorShown ?? "").Contains("DISCONNECTED"), "the page shows the red line, it shows \"" + page.ErrorShown + "\"");
-            Check(page.Row == ConnectPage.JoinRow && page.Address.Text == Address, "the page is still on JOIN GAME with the address");
+            Check((front.Error ?? "").Contains("DISCONNECTED"), "the page shows the red line, it shows \"" + front.Error + "\"");
+            Check(front.page == CaveTest.MainMenu.Page.Join && front.Address.Text == Address, "the page is on JOIN GAME with the address, page " + front.page);
             yield return Wait(2f);
             yield return Snap("menu_08_disconnected");
 
@@ -827,20 +889,19 @@ namespace MineYourBusiness.Core
             connection.GetComponent<Unity.Netcode.Transports.UTP.UnityTransport>().MaxConnectAttempts = 4;
             expected = "Failed to connect to server";
             expectedSeen = 0;
-            yield return Tap(Key.E);
-            yield return Until(() => connection.State == ConnectionManager.Phase.Connecting, 3f, "E started a call with no host running");
+            yield return Tap(Key.Enter);
+            yield return Until(() => connection.State == ConnectionManager.Phase.Connecting, 3f, "Enter started a call with no host running");
             if (failed) yield break;
             yield return Wait(.3f);
-            Check(page.ErrorShown == null, "the old red line is gone while calling, it shows \"" + page.ErrorShown + "\"");
+            Check(front.Error == null, "the old red line is gone while calling, it shows \"" + front.Error + "\"");
             yield return Wait(1.3f);
             yield return Snap("menu_03_connecting");
-            yield return Tap(Key.S);
-            Check(page.Row == ConnectPage.JoinRow, "the page stays on JOIN GAME while calling");
+            Check(front.page == CaveTest.MainMenu.Page.Join, "the page stays on JOIN GAME while calling");
             yield return Until(() => connection.State == ConnectionManager.Phase.Menu, 30f, "the call gave up");
             yield return Wait(.3f);
             Check(connection.Message == "Could not connect", "the connection says it could not connect, message \"" + connection.Message + "\"");
-            Check((page.ErrorShown ?? "").Contains("COULD NOT CONNECT"), "the page shows the red line, it shows \"" + page.ErrorShown + "\"");
-            Check(menu.Main.Live && GameServices.LocalBody == null, "the page stays usable after the error");
+            Check((front.Error ?? "").Contains("COULD NOT CONNECT"), "the page shows the red line, it shows \"" + front.Error + "\"");
+            Check(front.Live && GameServices.LocalBody == null, "the page stays usable after the error");
             Check(expectedSeen == 1, "Netcode reported the failed call once, it did " + expectedSeen + " times");
             expected = null;
             yield return Wait(1.5f);
@@ -849,18 +910,83 @@ namespace MineYourBusiness.Core
             yield return Wait(1.5f);
         }
 
-        private IEnumerator MenuReady()
+        // The first person arms are the wardrobe miner's. Nothing of the old block sleeves and gloves is drawn.
+        private void CheckOwnArms()
         {
-            yield return Until(() => (menu = FindFirstObjectByType<ConnectMenu>()) != null, 20f, "the scene has the crew terminal");
-            if (failed) yield break;
-            menu.SampleAddress = SampleAddress;
-            yield return Until(() => menu.Main.Live, 10f, "the menu page is open");
+            var rig = Self.GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name.StartsWith("FirstPersonRig"));
+            Check(rig, "the player has first person arms");
+            if (!rig) return;
+            bool Tool(Transform t) { for (; t && t != rig; t = t.parent) if (t.name == "Pickaxe") return true; return false; }
+            var blocks = rig.GetComponentsInChildren<MeshRenderer>().Where(r => r.enabled && !r.forceRenderingOff && !Tool(r.transform) && !r.GetComponentInParent<CaveTest.Miner>()).Select(r => r.name).ToList();
+            Check(blocks.Count == 0, "no block arms are drawn in front of the eyes (" + string.Join(" ", blocks) + ")");
+            Check(rig.GetComponentsInChildren<CaveTest.Miner>().Any(m => m.parts.Any(p => p.enabled && !p.forceRenderingOff)), "the arms of the wardrobe miner are drawn");
         }
 
-        // Moves the simulated pointer to the middle of a named part of a page, in a short glide.
-        private IEnumerator PointAt(TermScreen screen, string part, float seconds)
+        // The settings of the menu reach the networked player. Nothing is saved, the old values come back.
+        private IEnumerator SettingsWork()
         {
-            if (!screen.PointerAt(part, out var target))
+            var body = GameServices.LocalBody;
+            float sense = CaveTest.Options.Sense, fov = CaveTest.Options.Fov;
+            bool invert = CaveTest.Options.Invert;
+            var back = CaveTest.Binds.Of(Key.S);
+            CaveTest.Binds.Set(Key.S, Key.DownArrow);
+            yield return null;
+            yield return null;
+            var from = body.Root.position;
+            InputSystem.QueueStateEvent(keys, new KeyboardState(back));
+            yield return Wait(.5f);
+            float old = Vector3.Distance(body.Root.position, from);
+            InputSystem.QueueStateEvent(keys, new KeyboardState(Key.DownArrow));
+            yield return Wait(.6f);
+            InputSystem.QueueStateEvent(keys, new KeyboardState());
+            float chosen = Vector3.Distance(body.Root.position, from);
+            Check(old < .1f && chosen > .5f, "settings: the new key walks and the old one does not (" + chosen.ToString("0.00", Plain) + " m, " + old.ToString("0.00", Plain) + " m)");
+            CaveTest.Binds.Set(Key.S, back);
+            yield return Wait(.4f);
+
+            var turns = new Vector2[3];
+            for (int i = 0; i < 3; i++)
+            {
+                CaveTest.Options.Sense = i == 0 ? 1f : 2f;
+                CaveTest.Options.Invert = i == 2;
+                body.LookAt(0f, 0f);
+                yield return Wait(.3f);
+                var a = body.Eyes.transform.eulerAngles;
+                for (int n = 0; n < 5; n++)
+                {
+                    InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer, delta = new Vector2(30f, 20f) });
+                    yield return null;
+                }
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer });
+                yield return Wait(.4f);
+                var b = body.Eyes.transform.eulerAngles;
+                turns[i] = new Vector2(Mathf.DeltaAngle(a.y, b.y), Mathf.DeltaAngle(a.x, b.x));
+            }
+            Check(turns[0].x > 1f && Mathf.Abs(turns[1].x / turns[0].x - 2f) < .3f, "settings: twice the sensitivity turns twice as far (" + turns[0].x.ToString("0.0", Plain) + " and " + turns[1].x.ToString("0.0", Plain) + " degrees)");
+            Check(turns[1].y * turns[2].y < 0f, "settings: INVERT MOUSE Y turns the look around (" + turns[1].y.ToString("0.0", Plain) + " and " + turns[2].y.ToString("0.0", Plain) + " degrees)");
+            CaveTest.Options.Sense = sense;
+            CaveTest.Options.Invert = invert;
+            CaveTest.Options.Fov = 95f;
+            CaveTest.Options.Apply();
+            yield return Wait(1f);
+            Check(Mathf.Abs(body.Eyes.fieldOfView - 95f) < 1.5f, "settings: the field of view reaches the player's eyes (" + body.Eyes.fieldOfView.ToString("0.0", Plain) + ")");
+            CaveTest.Options.Fov = fov;
+            CaveTest.Options.Apply();
+            yield return Wait(.3f);
+        }
+
+        private IEnumerator MenuReady()
+        {
+            yield return Until(() => (menu = FindFirstObjectByType<CaveTest.NetMenu>()) != null, 20f, "the scene has the main menu");
+            if (failed) yield break;
+            menu.SampleAddress = SampleAddress;
+            yield return Until(() => menu.Front && menu.Front.Live, 10f, "the main menu is open");
+        }
+
+        // Moves the simulated pointer to the middle of a plate or a row of the menu, in a short glide.
+        private IEnumerator PointAt(string part, float seconds)
+        {
+            if (!menu.Front.PointerAt(part, out var target))
             {
                 Fail("the page has no part called " + part);
                 yield break;
@@ -1016,7 +1142,7 @@ namespace MineYourBusiness.Core
                 var self = Self;
                 Write("t " + (Time.realtimeSinceStartup - began).ToString("0.0", Plain) + " state " + connection.State +
                       (connection.Hosting ? " hosting" : "") +
-                      (mode == "manual" && menu ? " row " + menu.Page.Row + " address \"" + menu.Page.Address.Text + "\" panel " + menu.Panel.Open : "") +
+                      (mode == "manual" && menu ? " page " + menu.Front.page + " on " + menu.Front.Picked + " address \"" + menu.Front.Address.Text + "\"" : "") +
                       (dayRun ? DayText : "") +
                       " players " + Players + " " +
                       string.Join(" ", PlayerRegistry.All.Where(p => p.Body).Select(p =>

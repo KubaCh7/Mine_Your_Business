@@ -45,6 +45,8 @@ namespace CaveTest
         void Seat(Transform t) { mount = t; MineYourBusiness.Core.Platforms.Riding = MineYourBusiness.Core.Platforms.Find(t); }
         /// Network mode: the world hurt the player. The host takes the health away; it never kills.
         public void Wound(int amount) { if (net != null) net.Hurt(amount, false); }
+        /// Network mode: while the intro plays, its actor stands somewhere else than this body, which waits in the lobby
+        public Transform stand; public Vector3 Spot { get { return stand ? stand.position : transform.position; } }
         public void Carried() { if (!mount) return; var d = mount.position - mountAt; mountAt = mount.position; if (d.sqrMagnitude < 1e-10f) return; transform.position += d; Physics.SyncTransforms(); }
         public void Teleport(Vector3 p, float y) { if (net != null) { Seat(null); if ((transform.position - p).sqrMagnitude > 1e-4f || Mathf.Abs(Mathf.DeltaAngle(transform.eulerAngles.y, y)) > .5f) net.Teleport(p, y); health = 100; air = 1; shake = 0; return; } if (transform.parent) transform.SetParent(null, true); hang = climb = false; swing = null; cout = -1; cc.enabled = false; transform.position = p; cc.enabled = true; peak = p.y; yaw = y; pitch = 0; vy = 0; crash = 0; airT = 0; ground = true; hitAt = -9; legs = 1; push = vel = Vector3.zero; health = 100; air = 1; shake = 0; transform.rotation = Quaternion.Euler(0, y, 0); }
         public void Settle() { peak = transform.position.y; health = Mathf.Max(health, 20); locked = false; fly = false; }
@@ -108,7 +110,7 @@ namespace CaveTest
         /// Network mode, every frame: pass the lock on to the body, keep the lamp key, and copy from the body what the world asks about (speed, being in the air, landing)
         void Linked(float dt)
         {
-            net.InputLocked = locked; if (Inp.Lamp && !locked) lamp.enabled = spill.enabled = !lamp.enabled; var v = net.Velocity; vel = new Vector3(v.x, 0, v.z); vy = v.y;
+            net.InputLocked = locked || Inp.shut; if (Inp.Lamp && !locked) lamp.enabled = spill.enabled = !lamp.enabled; var v = net.Velocity; vel = new Vector3(v.x, 0, v.z); vy = v.y;
             bool g = cc.isGrounded; if (g) { if (!ground) { hit = -vy; hitAt = Time.time; } airT = 0; } else airT += dt; ground = g;
         }
         void Update()

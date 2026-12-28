@@ -68,6 +68,7 @@ namespace MineYourBusiness.Player
 
         public void LookAt(float yaw, float pitch) => view.SetLook(yaw, pitch);
 
+        public bool EscTaken => health && (health.Examining || health.Wrapping);
         public bool Down => health && (health.Tumbling || health.Down || health.Grabbed);
 
         public void Reflect(System.Action draw)
@@ -306,6 +307,8 @@ namespace MineYourBusiness.Player
                 jump = actions.FindAction("Jump", true);
                 mine = actions.FindAction("Mine", true);
                 interact = actions.FindAction("Interact", true);
+                bindsSeen = -1;
+                Rebind();
                 actions.Enable();
             }
             else
@@ -353,11 +356,32 @@ namespace MineYourBusiness.Player
             standBlend = health.FloorPose;
             pickaxe.Stow();
             interactor.TickOwner(false, false, false);
-            if (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame) health.StruggleRpc();
+            if (Keyboard.current != null && Keyboard.current[CaveTest.Binds.Of(Key.Space)].wasPressedThisFrame && !InputLocked) health.StruggleRpc();
+        }
+
+        // The keys chosen in the settings of the menu. The asset keeps the default ones.
+        private int bindsSeen;
+        private void Rebind()
+        {
+            var keys = Keyboard.current;
+            if (bindsSeen == CaveTest.Binds.Stamp || keys == null) return;
+            bindsSeen = CaveTest.Binds.Stamp;
+            const string device = "<Keyboard>/";
+            foreach (var action in actions.actions)
+                for (int i = 0; i < action.bindings.Count; i++)
+                {
+                    string path = action.bindings[i].path;
+                    if (path == null || !path.StartsWith(device) ||
+                        !(keys.TryGetChildControl(path.Substring(device.Length)) is UnityEngine.InputSystem.Controls.KeyControl key)) continue;
+                    var chosen = CaveTest.Binds.Of(key.keyCode);
+                    if (chosen != key.keyCode) action.ApplyBindingOverride(i, device + keys[chosen].name);
+                    else if (action.bindings[i].overridePath != null) action.RemoveBindingOverride(i);
+                }
         }
 
         private void Update()
         {
+            if (actions != null) Rebind();
             if (!IsSpawned || !IsOwner || actions == null || !health.IsAlive) return;
             if (health.Down || health.Grabbed)
             {

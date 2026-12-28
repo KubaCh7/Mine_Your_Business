@@ -73,7 +73,7 @@ namespace CaveTest
         /// Czy kula jest w kadrze gracza. Zapas jest na szybki obrot glowy. Wysoka jakosc: zawsze tak
         public static bool Sees(Vector3 p, float r)
         {
-            if (Level == GfxLevel.High || !me || !me.player) return true; var c = me.player.cam; if (me.seen != Time.frameCount) { me.seen = Time.frameCount; GeometryUtility.CalculateFrustumPlanes(c, me.planes); }
+            if (Level == GfxLevel.High || !me || !me.Eye) return true; var c = me.Eye; if (me.seen != Time.frameCount) { me.seen = Time.frameCount; GeometryUtility.CalculateFrustumPlanes(c, me.planes); }
             r += 2 + (p - c.transform.position).magnitude * .2f; for (int i = 0; i < 4; i++) if (me.planes[i].GetDistanceToPoint(p) < -r) return false; return true;
         }
 
@@ -88,7 +88,7 @@ namespace CaveTest
         /// Co 2 sekundy: za wolno = stopien nizej; jesli to nic nie dalo, winny jest procesor i ostrosc wraca
         void Adapt()
         {
-            if (hold || Level == GfxLevel.High || !Application.isFocused || game.busy || Time.timeSinceLevelLoad < 5) { Clean(); return; }
+            if (hold || Level == GfxLevel.High || !Application.isFocused || game && game.busy || Time.timeSinceLevelLoad < 5) { Clean(); return; }
             float now = Time.unscaledTime; if (now < from) return; sum += Time.unscaledDeltaTime * 1000; count++; if (now < from + Window) return;
             float ms = sum / count; Clean();
             if (tried) { tried = false; if (ms > last * .97f) { strain--; Resize(); rest = now + 60; return; } }
@@ -101,12 +101,13 @@ namespace CaveTest
             if (!copy) return; float s = Scale[strain]; copy.renderScale = s; copy.upscalingFilter = s < 1 ? UpscalingFilterSelection.FSR : source.upscalingFilter;
         }
 
-        static Gfx me; Game game; Player player; UniversalAdditionalCameraData view; UniversalRenderPipelineAsset copy, source; RenderPipelineAsset before; int fps, sync, seen = -1; readonly Plane[] planes = new Plane[6];
+        static Gfx me; Game game; Player player; Camera cam; Camera Eye { get { return player ? player.cam : cam; } } UniversalAdditionalCameraData view; UniversalRenderPipelineAsset copy, source; RenderPipelineAsset before; int fps, sync, seen = -1; readonly Plane[] planes = new Plane[6];
         readonly List<ScriptableRendererFeature> ssao = new List<ScriptableRendererFeature>(); readonly List<string> ssaoWas = new List<string>(); FrameMeter meter; Detail detail;
 
-        public static Gfx Begin(Game g, VolumeProfile post, UniversalAdditionalCameraData view)
+        /// g = gra albo null, gdy to dopiero menu przed polaczeniem (MenuStage); wtedy liczy sie kamera cam
+        public static Gfx Begin(GameObject o, Game g, Camera cam, UniversalAdditionalCameraData view)
         {
-            var x = g.gameObject.AddComponent<Gfx>(); me = x; x.game = g; x.player = g.player; x.view = view; x.fps = Application.targetFrameRate; x.sync = QualitySettings.vSyncCount; x.before = QualitySettings.renderPipeline;
+            var x = o.AddComponent<Gfx>(); me = x; x.game = g; x.player = g ? g.player : null; x.cam = cam; x.view = view; x.fps = Application.targetFrameRate; x.sync = QualitySettings.vSyncCount; x.before = QualitySettings.renderPipeline;
             var urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             if (urp)
             {
@@ -115,10 +116,10 @@ namespace CaveTest
                 JsonUtility.FromJsonOverwrite("{\"m_AdditionalLightsShadowResolutionTierHigh\":512}", x.copy);
                 foreach (var d in x.copy.rendererDataList) if (d) foreach (var f in d.rendererFeatures) if (f is ScreenSpaceAmbientOcclusion) { x.ssao.Add(f); x.ssaoWas.Add(JsonUtility.ToJson(f)); }
             }
-            x.detail = Detail.Create(g.gameObject, g.player.cam); x.meter = g.gameObject.AddComponent<FrameMeter>(); x.meter.enabled = Counter; if (Application.isEditor || Debug.isDebugBuild) g.gameObject.AddComponent<FrameLog>().game = g; x.Pace(); x.Apply(); return x;
+            x.detail = Detail.Create(o, cam); x.meter = o.AddComponent<FrameMeter>(); x.meter.enabled = Counter; if (g && (Application.isEditor || Debug.isDebugBuild)) g.gameObject.AddComponent<FrameLog>().game = g; x.Pace(); x.Apply(); return x;
         }
         /// Pierwszy widok kazdego materialu przycina gre, bo karta dopiero go przygotowuje. Dlatego na starcie ogladamy wazne miejsca w malym, niewidocznym obrazku
-        IEnumerator Start() { yield return null; yield return Warm(Lobby.Spawn + Vector3.up * 1.6f, new Vector3(0, 1.8f, 0), new Vector3(28, 1.8f, 3), new Vector3(0, 6, 0)); }
+        IEnumerator Start() { if (!player) yield break; yield return null; yield return Warm(Lobby.Spawn + Vector3.up * 1.6f, new Vector3(0, 1.8f, 0), new Vector3(28, 1.8f, 3), new Vector3(0, 6, 0)); }
         public static IEnumerator Warm(params Vector3[] at)
         {
             foreach (var p in at) for (int i = 0; i < 4; i++)
@@ -127,6 +128,9 @@ namespace CaveTest
                     t.SetPositionAndRotation(p, Quaternion.Euler(8, i * 90, 0)); c.targetTexture = rt; c.Render(); c.targetTexture = old; t.localPosition = p0; t.localRotation = q0; RenderTexture.ReleaseTemporary(rt); yield return null;
                 }
         }
+        /// Film ma w grze sieciowej wlasna kamere: na ten czas dostaje te sama jakosc i to od niej licza sie dalekie przedmioty
+        public static void Watch(Camera c) { if (!me) return; me.view = c.GetUniversalAdditionalCameraData(); me.detail.Watch(c); me.Smooth(); }
+        void Smooth() { if (view) { view.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing; view.antialiasingQuality = Pick(AntialiasingQuality.Low, AntialiasingQuality.Medium, AntialiasingQuality.High); } }
         void Occlusion(bool half) { for (int i = 0; i < ssao.Count; i++) if (ssao[i]) { JsonUtility.FromJsonOverwrite(ssaoWas[i], ssao[i]); if (half) JsonUtility.FromJsonOverwrite("{\"m_Settings\":{\"Downsample\":true}}", ssao[i]); } }
         void OnDestroy()
         {
@@ -137,7 +141,7 @@ namespace CaveTest
         void Update()
         {
             Adapt(); var k = Keyboard.current; if (k == null || Inp.test) return;
-            if (k.f9Key.wasPressedThisFrame) { Set((GfxLevel)(((int)Level + 1) % 3)); game.Note("Graphics: " + Level, 2.5f); }
+            if (k.f9Key.wasPressedThisFrame) { Set((GfxLevel)(((int)Level + 1) % 3)); if (game) game.Note("Graphics: " + Level, 2.5f); }
             if (k.f8Key.wasPressedThisFrame) Counter = !Counter;
         }
 
@@ -146,7 +150,7 @@ namespace CaveTest
             bool low = Level == GfxLevel.Low, high = Level == GfxLevel.High; Shader.SetGlobalFloat("_CaveLow", low ? 1 : 0);
             // zaden shader w grze nie czyta kopii obrazu, wiec nie robimy jej na zadnym poziomie
             if (copy) copy.supportsCameraOpaqueTexture = false; strain = 0; tried = false; rest = good = 0; Clean(); Resize();
-            Occlusion(low); if (view) { view.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing; view.antialiasingQuality = Pick(AntialiasingQuality.Low, AntialiasingQuality.Medium, AntialiasingQuality.High); }
+            Occlusion(low); Smooth();
             if (player) Soft(player.lamp); if (!high) Merge.Use(false); detail.Use(!high); if (high) Merge.Use(true);
         }
     }

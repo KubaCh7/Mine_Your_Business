@@ -12,9 +12,9 @@ namespace MineYourBusiness.Core.EditorTools
     // runs one of three scripts and reports every failed check with Debug.LogError, which SmokeTest counts in
     // Logs/SmokeTest/result.txt (last line "END errors <n>").
     //   host:    the local player stands in the lobby the world built around it, leaves to the menu, hosts again.
-    //            The crew terminal is checked on the way: page closed in the game, open in the menu.
+    //            The main menu is checked on the way: closed in the game, open in the menu.
     //   screens: the world's own self-test opens and closes the wardrobe screen and the lift screen.
-    //            The panel of the crew terminal must stay away while one of them is open.
+    //            The pause menu must stay away while one of them is open.
     //   lift:    the world's own self-test rides the lift down.
     // Details: Logs/SmokeTest/main.txt and Logs/CaveTest/net_*.txt. Screenshots: Logs/SmokeTest/main_*.png.
     // Menu: Mine Your Business > Smoke test. Command line:
@@ -176,12 +176,12 @@ namespace MineYourBusiness.Core.EditorTools
             Expect(body.Eyes && body.Eyes.GetComponentsInChildren<Light>(true).Any(l => l.name == "Helmet lamp"),
                 label + ": the helmet lamp exists under the player's camera");
             Expect(!body.InputLocked, label + ": input is not locked");
-            var menu = Object.FindFirstObjectByType<ConnectMenu>();
-            Expect(menu, label + ": the scene has the crew terminal");
+            var menu = Object.FindFirstObjectByType<CaveTest.NetMenu>();
+            Expect(menu, label + ": the scene has the main menu");
             if (menu)
             {
-                Expect(!menu.Main.Open && menu.Main.Shown <= 0f, label + ": the menu page is closed in the game (shown " + menu.Main.Shown.ToString("0.00") + ")");
-                Expect(!menu.Panel.Open && menu.Panel.Shown <= 0f, label + ": the panel is hidden while the game has the mouse (cursor " + Cursor.lockState + ")");
+                Expect(!menu.Front.On && !menu.Front.Live, label + ": the main menu and the pause menu are closed in the game (page " + menu.Front.page + ")");
+                Expect(!menu.Stage && !Object.FindFirstObjectByType<CaveTest.MenuScene>(), label + ": the stage of the menu is gone (cursor " + Cursor.lockState + ")");
             }
 
             // The other three lobby places: floor below and room for a standing player.
@@ -211,23 +211,23 @@ namespace MineYourBusiness.Core.EditorTools
                 .Where(l => l.enabled).Select(l => l.name).ToArray();
             Expect(listeners.Length == 1, "menu: exactly one enabled AudioListener (" + string.Join(", ", listeners) + ")");
             Expect(PlayerRegistry.All.Count == 0, "menu: no registered players (" + PlayerRegistry.All.Count + ")");
-            var menu = Object.FindFirstObjectByType<ConnectMenu>();
-            Expect(menu && menu.Main.Live, "menu: the page of the crew terminal is open");
-            Expect(menu && !menu.Panel.Open, "menu: the panel is closed");
-            Expect(menu && menu.Page.ErrorShown == null, "menu: leaving on purpose shows no red line (" + (menu ? menu.Page.ErrorShown : "") + ")");
+            var menu = Object.FindFirstObjectByType<CaveTest.NetMenu>();
+            Expect(menu && menu.Front.Live && menu.Stage, "menu: the main menu is open on its stage");
+            Expect(menu && menu.Front.page == CaveTest.MainMenu.Page.Title, "menu: it is on the plates, not on the pause menu (" + (menu ? menu.Front.page.ToString() : "") + ")");
+            Expect(menu && menu.Front.Error == null, "menu: leaving on purpose shows no red line (" + (menu ? menu.Front.Error : "") + ")");
             Expect(Cursor.lockState == CursorLockMode.None, "menu: the mouse is free (" + Cursor.lockState + ")");
             Note("menu: scene roots " + RootNames());
         }
 
-        // A screen of the world has freed the mouse. The panel of the crew terminal must not show on top of it.
+        // A screen of the world has freed the mouse. The pause menu must not show on top of it.
         private static void CheckPanelAway(string during)
         {
-            var menu = Object.FindFirstObjectByType<ConnectMenu>();
+            var menu = Object.FindFirstObjectByType<CaveTest.NetMenu>();
             var body = GameServices.LocalBody;
-            Expect(menu && body != null, during + ": the crew terminal and the player exist");
+            Expect(menu && body != null, during + ": the menu and the player exist");
             if (!menu || body == null) return;
             Expect(body.InputLocked && Cursor.lockState == CursorLockMode.None, during + ": it is open (input locked " + body.InputLocked + ", cursor " + Cursor.lockState + ")");
-            Expect(!menu.Panel.Open && menu.Panel.Shown <= 0f, during + ": the panel of the crew terminal stays hidden");
+            Expect(!menu.Front.On, during + ": the pause menu stays hidden");
         }
 
         // The world tests itself (its own screens and lift). Core only asks for it by name and reads the verdict.

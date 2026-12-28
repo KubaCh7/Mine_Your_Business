@@ -12,7 +12,9 @@ namespace CaveTest
     /// Jakosc grafiki, VSync, limit klatek i licznik trzyma Gfx, wyglad postaci MinerLook, a klawisze Binds.
     public static class Options
     {
-        const string Key = "CaveTest.opt."; static Game game; static float exposure;
+        const string Key = "CaveTest.opt."; static VolumeProfile post; static Camera cam; static float exposure;
+        /// Ustawienia gracza dzialaja (jest menu). Bez niego, np. w scenach testowych innych osob, kod gracza zostaje przy swoich liczbach
+        public static bool Live { get; private set; }
 
         // ---------- gra ----------
         public static float Fov; public static bool Shake, Hints;
@@ -39,19 +41,19 @@ namespace CaveTest
         }
 
         /// Wczytuje zapis i wlacza ustawienia na czas gry
-        public static void Begin(Game g)
+        public static void Begin(VolumeProfile p, Camera c)
         {
-            game = g; ColorAdjustments ca; exposure = g.post.TryGet(out ca) ? ca.postExposure.value : 0;
+            post = p; cam = c; Live = true; ColorAdjustments ca; exposure = p.TryGet(out ca) ? ca.postExposure.value : 0;
             Defaults(); Fov = Get("fov", Fov, 60, 100); Bright = Get("bright", Bright, -1, 1); Master = Get("master", Master, 0, 1); Effects = Get("effects", Effects, 0, 1); Music = Get("music", Music, 0, 1); Sense = Get("sense", Sense, .2f, 3);
             Shake = Get("shake", Shake); Hints = Get("hints", Hints); Grain = Get("grain", Grain); Quiet = Get("quiet", Quiet); Invert = Get("invert", Invert);
             Binds.Load(); Apply();
         }
-        public static void End() { Save(); AudioListener.volume = 1; game = null; }
+        public static void End() { Save(); AudioListener.volume = 1; post = null; cam = null; Live = false; }
 
         public static void Apply()
         {
-            if (!game || !game.player || !game.player.cam) return; game.player.cam.fieldOfView = Fov;
-            ColorAdjustments ca; if (game.post.TryGet(out ca)) ca.postExposure.Override(exposure + Bright); FilmGrain fg; if (game.post.TryGet(out fg)) fg.active = Grain; Hear();
+            if (!cam || !post) return; cam.fieldOfView = Fov;
+            ColorAdjustments ca; if (post.TryGet(out ca)) ca.postExposure.Override(exposure + Bright); FilmGrain fg; if (post.TryGet(out fg)) fg.active = Grain; Hear();
         }
         /// Co klatke, bo zalezy tez od tego, czy okno gry jest na wierzchu
         public static void Hear() { AudioListener.volume = Quiet && !Application.isFocused ? 0 : Master; }
@@ -77,6 +79,8 @@ namespace CaveTest
             Row(Key.W, "MOVE FORWARD"), Row(Key.S, "MOVE BACK"), Row(Key.A, "MOVE LEFT"), Row(Key.D, "MOVE RIGHT"), Row(Key.LeftShift, "RUN"), Row(Key.Space, "JUMP"),
             Row(Key.E, "USE, PICK UP"), Row(Key.F, "HELMET LAMP"), Row(Key.G, "DYNAMITE"), Row(Key.M, "MAP"), Row(Key.Q, "MAP FLOOR")
         };
+        /// To samo w grze sieciowej: nie ma tam dynamitu, a jest kucanie i karta zdrowia
+        public static readonly KeyValuePair<Key, string>[] Net = List.Where(b => b.Key != Key.G).Concat(new[] { Row(Key.LeftCtrl, "CROUCH"), Row(Key.B, "CHECK WOUNDS") }).ToArray();
         /// Rosnie po kazdej zmianie klawiszy, zeby napisy wiedzialy, kiedy sie odswiezyc
         public static int Stamp { get; private set; }
         static KeyValuePair<Key, string> Row(Key k, string n) { return new KeyValuePair<Key, string>(k, n); }
@@ -95,7 +99,7 @@ namespace CaveTest
         /// Nazwa klawisza do napisow, zgodna z ukladem klawiatury gracza
         public static string Name(Key action)
         {
-            var k = Of(action); string s = Keyboard.current != null ? Keyboard.current[k].displayName : null; return (string.IsNullOrEmpty(s) ? k.ToString() : s).ToUpperInvariant();
+            var k = Of(action); string s = Keyboard.current != null ? Keyboard.current[k].displayName : null; return (string.IsNullOrEmpty(s) ? k.ToString() : s).ToUpperInvariant().Replace("CONTROL", "CTRL");
         }
         /// Podpowiedzi w grze maja wpisane [E]
         public static string Fix(string hint) { return map.Count == 0 || hint == null ? hint : hint.Replace("[E]", "[" + Name(Key.E) + "]"); }

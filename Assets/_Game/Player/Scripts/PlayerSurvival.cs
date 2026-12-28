@@ -146,7 +146,7 @@ namespace MineYourBusiness.Player
         internal bool WrapInput(PlayerLook look)
         {
             var keys = Keyboard.current;
-            bool toggle = keys != null && keys.bKey.wasPressedThisFrame;
+            bool toggle = keys != null && keys[CaveTest.Binds.Of(Key.B)].wasPressedThisFrame;
             bool cancel = keys != null && keys.escapeKey.wasPressedThisFrame;
             if (Wrapping)
             {

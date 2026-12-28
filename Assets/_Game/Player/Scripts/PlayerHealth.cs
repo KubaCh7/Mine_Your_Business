@@ -471,6 +471,7 @@ namespace MineYourBusiness.Player
                 return;
             }
             if (Down || Tumbling) return;
+            if (Core.Hud.Hidden) return;
             chart ??= new TraumaView();
             chart.Draw(this);
             if (Examining) return;

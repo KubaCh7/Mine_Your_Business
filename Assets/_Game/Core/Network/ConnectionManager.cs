@@ -36,6 +36,8 @@ namespace MineYourBusiness.Core
         public bool Hosting => State == Phase.Playing && manager && manager.IsHost;
         // Status or error line for the menu. Empty when there is nothing to say.
         public string Message { get; private set; } = "";
+        // The player has read the error and goes on in the menu.
+        public void Dismiss() { if (State == Phase.Menu) Message = ""; }
         // The host's address in the local network, for the other players to type in.
         public string JoinCode { get; private set; } = "";
         // True between Leave() and the moment Netcode has finished shutting down.

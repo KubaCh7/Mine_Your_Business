@@ -34,10 +34,15 @@ namespace CaveTest
             if (net == null) { foreach (var c in FindObjectsByType<Camera>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) c.gameObject.SetActive(false); foreach (var l in FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) l.gameObject.SetActive(false); }
             if (net != null) { player = Player.Attach(this, net); home = net.Root.position; homeYaw = net.Root.eulerAngles.y; } else player = Player.Create(this); var cd = net != null ? player.cam.GetUniversalAdditionalCameraData() : player.cam.gameObject.AddComponent<UniversalAdditionalCameraData>(); cd.renderPostProcessing = true; cd.requiresDepthTexture = true; cd.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             // nasycone kolory, poswiata wokol swiatel, ciemne brzegi kadru
-            var v = new GameObject("Post").AddComponent<Volume>(); if (net != null) v.transform.SetParent(transform, false); v.isGlobal = true; v.priority = 50; var p = ScriptableObject.CreateInstance<VolumeProfile>(); v.profile = post = p;
-            bloom = p.Add<Bloom>(true); bloom.intensity.Override(.9f); bloom.threshold.Override(.85f); bloom.scatter.Override(.72f); var tm = p.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.Neutral); vig = p.Add<Vignette>(true); vig.intensity.Override(.42f); vig.smoothness.Override(.45f);
-            ca = p.Add<ColorAdjustments>(true); ca.postExposure.Override(.20f); ca.contrast.Override(10); ca.saturation.Override(10); var fg = p.Add<FilmGrain>(true); fg.type.Override(FilmGrainLookup.Medium2); fg.intensity.Override(.12f); fg.response.Override(.75f); p.Add<ChromaticAberration>(true).intensity.Override(.10f); p.Add<MotionBlur>(true).intensity.Override(0); Gfx.Begin(this, p, cd);
+            var p = post = Post(net != null ? transform : null); p.TryGet(out bloom); p.TryGet(out vig); p.TryGet(out ca); Gfx.Begin(gameObject, this, player.cam, cd); if (net != null) Options.Begin(p, player.cam);
             RenderSettings.skybox = null; RenderSettings.ambientMode = AmbientMode.Flat; RenderSettings.reflectionIntensity = 0; seed = Random.Range(1, 99999); lobby = Lobby.Create(this); var dust = Dust.Create(this); train = Train.Create(this); if (net != null) { lobby.transform.SetParent(transform, false); train.transform.SetParent(transform, false); freight.transform.SetParent(transform, false); dust.transform.SetParent(transform, false); gameObject.AddComponent<CrewLamps>().game = this; } Hub(); Lock(true); if (net == null) { front = MainMenu.Create(this); front.Title(); }
+        }
+        /// Efekty obrazu, te same w grze i w menu przed polaczeniem
+        public static VolumeProfile Post(Transform parent)
+        {
+            var v = new GameObject("Post").AddComponent<Volume>(); if (parent) v.transform.SetParent(parent, false); v.isGlobal = true; v.priority = 50; var p = ScriptableObject.CreateInstance<VolumeProfile>(); v.profile = p;
+            var bloom = p.Add<Bloom>(true); bloom.intensity.Override(.9f); bloom.threshold.Override(.85f); bloom.scatter.Override(.72f); var tm = p.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.Neutral); var vig = p.Add<Vignette>(true); vig.intensity.Override(.42f); vig.smoothness.Override(.45f);
+            var ca = p.Add<ColorAdjustments>(true); ca.postExposure.Override(.20f); ca.contrast.Override(10); ca.saturation.Override(10); var fg = p.Add<FilmGrain>(true); fg.type.Override(FilmGrainLookup.Medium2); fg.intensity.Override(.12f); fg.response.Override(.75f); p.Add<ChromaticAberration>(true).intensity.Override(.10f); p.Add<MotionBlur>(true).intensity.Override(0); return p;
         }
         public static void Lock(bool on) { Cursor.lockState = on ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !on; }
 
@@ -194,7 +199,7 @@ namespace CaveTest
         void Keys()
         {
             if (keysFor == Binds.Stamp) return; keysFor = Binds.Stamp; string a = Binds.Name(Key.W), b = Binds.Name(Key.A), c = Binds.Name(Key.S), d = Binds.Name(Key.D), gap = (a + b + c + d).Length > 4 ? " " : "";
-            keysHome = "<b>SHAFT 09</b>\n" + a + gap + b + gap + c + gap + d + " walk   " + Binds.Name(Key.LeftShift) + " run   " + Binds.Name(Key.Space) + " jump   " + Binds.Name(Key.F) + " lamp   " + Binds.Name(Key.E) + " use, pick up   ESC menu"; if (Net) { keysHome = keysHome.Replace(" run   ", " run   Ctrl crouch   "); keysCave = "<b>" + Binds.Name(Key.M) + "</b> map   <b>" + Binds.Name(Key.F) + "</b> lamp   <b>ESC</b> menu"; return; }
+            keysHome = "<b>SHAFT 09</b>\n" + a + gap + b + gap + c + gap + d + " walk   " + Binds.Name(Key.LeftShift) + " run   " + Binds.Name(Key.Space) + " jump   " + Binds.Name(Key.F) + " lamp   " + Binds.Name(Key.E) + " use, pick up   ESC menu"; if (Net) { keysHome = keysHome.Replace(" run   ", " run   " + Binds.Name(Key.LeftCtrl) + " crouch   "); keysCave = "<b>" + Binds.Name(Key.M) + "</b> map   <b>" + Binds.Name(Key.F) + "</b> lamp   <b>ESC</b> menu"; return; }
             keysCave = "<b>" + Binds.Name(Key.M) + "</b> map   <b>" + Binds.Name(Key.G) + "</b> dynamite   <b>" + Binds.Name(Key.F) + "</b> lamp   <b>" + Binds.Name(Key.R) + "</b> new cave   <b>" + Binds.Name(Key.H) + "</b> leave   <b>" + Binds.Name(Key.V) + "</b> fly   <b>ESC</b> menu";
         }
         void Txt(Rect r, string s, GUIStyle st, Color c) { GUI.color = new Color(0, 0, 0, .75f * c.a); GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), s, st); GUI.color = c; GUI.Label(r, s, st); GUI.color = Color.white; }

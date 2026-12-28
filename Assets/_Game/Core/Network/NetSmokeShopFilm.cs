@@ -67,7 +67,7 @@ namespace MineYourBusiness.Core
             yield return Until(InLobby, 30f, "the host stands in the lobby");
             yield return Until(() => Players == 2 && Day != null && Line != null && TheShop && TheRack && AllGoods.Count == 12, 90f, "film: two players, the shop and 12 goods");
             if (failed) yield break;
-            menu = FindFirstObjectByType<ConnectMenu>();
+            menu = FindFirstObjectByType<CaveTest.NetMenu>();
             if (menu) menu.SampleAddress = SampleAddress;
             var world = GameServices.World;
             var shop = TheShop.transform;
@@ -229,7 +229,7 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             yield return Until(() => InLobby() && Players == 2 && Day != null && Line != null && TheShop && TheRack && AllGoods.Count == 12, 30f, "film: the client sees the shop");
             if (failed) yield break;
-            menu = FindFirstObjectByType<ConnectMenu>();
+            menu = FindFirstObjectByType<CaveTest.NetMenu>();
             if (menu) menu.SampleAddress = SampleAddress;
             StartCoroutine(FollowCaptions());
             var shop = TheShop.transform;

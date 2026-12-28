@@ -191,10 +191,11 @@ namespace MineYourBusiness.Player
 
         private void OnGUI()
         {
-            if (!IsSpawned || !IsOwner || prompt == null || Event.current.type != EventType.Repaint ||
+            if (!IsSpawned || !IsOwner || prompt == null || Core.Hud.Hidden || Event.current.type != EventType.Repaint ||
                 !GetComponent<PlayerHealth>().IsAlive) return;
             plate ??= new PromptPlate();
-            plate.Draw(carry.Lure && !useKey ? "LMB" : "E", prompt, carry.Occupied ? Screen.height - 70f : Screen.height * .63f);
+            string use = CaveTest.Binds.Name(UnityEngine.InputSystem.Key.E);
+            plate.Draw(carry.Lure && !useKey ? "LMB" : use, use == "E" ? prompt : prompt.Replace("E: ", use + ": "), carry.Occupied ? Screen.height - 70f : Screen.height * .63f);
         }
 
         public override void OnDestroy()

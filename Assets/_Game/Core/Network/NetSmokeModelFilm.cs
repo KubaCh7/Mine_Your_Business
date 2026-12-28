@@ -43,7 +43,7 @@ namespace MineYourBusiness.Core
             if (!hosting.Result) yield break;
             yield return Until(() => InLobby() && Players == 2 && Day != null && Line != null && TheShop && OtherMiner && OtherMiner.Body, 90f, "film: two players");
             if (failed) yield break;
-            menu = FindFirstObjectByType<ConnectMenu>();
+            menu = FindFirstObjectByType<CaveTest.NetMenu>();
             if (menu) menu.SampleAddress = SampleAddress;
             Func<Vector3> client = () => Other() != null ? Other().Body.position + Vector3.up * 1.15f : Self.position + Self.forward;
             yield return Wait(1.5f);
@@ -177,7 +177,7 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             yield return Until(() => InLobby() && Players == 2 && Day != null && Line != null && TheShop && MinerOf(Self) && MinerOf(Self).Body, 30f, "film: the client stands in the lobby");
             if (failed) yield break;
-            menu = FindFirstObjectByType<ConnectMenu>();
+            menu = FindFirstObjectByType<CaveTest.NetMenu>();
             if (menu) menu.SampleAddress = SampleAddress;
             StartCoroutine(FollowCaptions());
             Func<Vector3> host = () => Other() != null ? Other().Body.position + Vector3.up * 1.15f : Self.position + Self.forward;
