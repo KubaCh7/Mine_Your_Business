@@ -8,7 +8,7 @@ namespace CaveTest
     /// Sprawdza garderobe sam: podchodzi do kazdego komputera, otwiera ekran, przebiera gornika, zapisuje i robi zdjecia do Logs/CaveTest (M_*.jpg).
     public class MinerTest : MonoBehaviour
     {
-        public const string Version = "m5"; Game g; StreamWriter log; int errors; string before;
+        public const string Version = "m6"; Game g; StreamWriter log; int errors; string before;
 
         IEnumerator Start()
         {
@@ -83,6 +83,8 @@ namespace CaveTest
                 float gone = (p.transform.position - at0).magnitude; W("NOGI " + go + " droga " + gone.ToString("0.0") + " m, kroki " + (walk.Steps - steps) + ", poslizg podeszwy " + (slip / Mathf.Max(.01f, time)).ToString("0.00") + " m/s, pod ziemia " + (deep * 100).ToString("0.0") + " cm, najdluzsza klatka " + (worst * 1000).ToString("0") + " ms"); yield return StartCoroutine(Side("G_nogi" + way++, side)); p.auto = Vector2.zero; t0 = Time.time; yield return new WaitForSeconds(.35f); while (Time.time - t0 < 2 && !(walk.Planted(0) && walk.Planted(1))) yield return null; W("STOI po " + (Time.time - t0).ToString("0.00") + " s, obie stopy na ziemi " + (walk.Planted(0) && walk.Planted(1)));
             }
             yield return new WaitForSeconds(.6f); yield return StartCoroutine(Side("G_stoi", side));
+            // skret dodany po animacji ma zniknac w nastepnej klatce, inaczej glowa kreci sie w kolko
+            foreach (var bone in new[] { miner.pose.hips, miner.pose.spine, miner.pose.chest, miner.pose.neck, miner.pose.head }) { var q0 = bone.localRotation; float most = 0; for (int i = 0; i < 40; i++) { yield return new WaitForEndOfFrame(); most = Mathf.Max(most, Quaternion.Angle(q0, bone.localRotation)); bone.localRotation = Quaternion.AngleAxis(7, Vector3.up) * bone.localRotation; } W("SKRET " + bone.name + " najwiecej " + most.ToString("0") + " stopni " + (most < 20 ? "OK" : "SUMUJE SIE")); }
             // dlonie: ile bujaja sie na boki. W samej animacji okolo 4,5 cm w chodzie
             foreach (float k in new[] { 0f, 1f }) { miner.look.SetBuild(k); p.Teleport(Lobby.Spawn, 0); p.auto = new Vector2(0, 1); yield return new WaitForSeconds(.9f); float lo = 9, hi = -9, jump = 0, last = 9, worst = 0; t0 = Time.time; while (Time.time - t0 < 1.2f) { yield return new WaitForEndOfFrame(); float x = miner.transform.InverseTransformPoint(miner.pose.ha[0].position).x; lo = Mathf.Min(lo, x); hi = Mathf.Max(hi, x); if (last < 9) jump = Mathf.Max(jump, Mathf.Abs(x - last) / Mathf.Max(.001f, Time.deltaTime)); last = x; worst = Mathf.Max(worst, Time.deltaTime); } p.auto = Vector2.zero; W("DLON budowa " + k + " na boki " + ((hi - lo) * 100).ToString("0.0") + " cm, najszybciej " + (jump * 100).ToString("0") + " cm/s, najdluzsza klatka " + (worst * 1000).ToString("0") + " ms"); } miner.look.SetBuild(was);
             p.Teleport(Lobby.Spawn, 0);

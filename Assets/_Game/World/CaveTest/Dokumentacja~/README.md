@@ -270,7 +270,7 @@ Testy same grają w grę. Uruchamia się je z menu „Szyb 09", a wyniki i zdję
 |---|---|---|
 | Run automatic test | `run.txt` | wersja v9, 0 błędów |
 | Test menu | `menu.txt` | jeszcze nie uruchomiony w Unity |
-| Test wardrobe | `miner.txt` | wersja m2, 0 błędów; m4 (nowe chodzenie) bez wyjątków; m5 (poprawione stopy i dłonie) jeszcze nieuruchomiona |
+| Test wardrobe | `miner.txt` | wersja m2, 0 błędów; m4 (nowe chodzenie) bez wyjątków; m6 (poprawione stopy, dłonie i szyja) jeszcze nieuruchomiona |
 | Test lift | `lift.txt` | wersja w1, 0 błędów. Wersja w2 (ciemniejsza tablica przy windzie i nowe kroki testu) jest w repo, ale jeszcze się nie uruchomiła |
 | Test intro | `intro.txt` | jeszcze nie uruchomiony w Unity |
 | Test pool and piano | `parlor.txt` | jeszcze nie uruchomiony w Unity |

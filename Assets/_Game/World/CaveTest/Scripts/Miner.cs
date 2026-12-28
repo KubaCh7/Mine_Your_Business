@@ -36,7 +36,7 @@ namespace CaveTest
         public CharacterCustomizer look; public SkinnedMeshRenderer[] parts;
         readonly SortedDictionary<string, Color> tints = new SortedDictionary<string, Color>(StringComparer.Ordinal);
         readonly Dictionary<string, int> index = new Dictionary<string, int>();
-        PlayableGraph graph; AnimationMixerPlayable mixer; AnimationClipPlayable[] clips; float[] weight; List<Material> owned = new List<Material>(); int current = -1; bool once, limp, stride; Animator puppet; Transform[] bones; Quaternion[] lay; Vector3 layHips; bool local; float wake = 1; public MinerPose pose;
+        PlayableGraph graph; AnimationMixerPlayable mixer; AnimationClipPlayable[] clips; float[] weight; List<Material> owned = new List<Material>(); int current = -1; bool once, limp, stride; Animator puppet; Transform[] bones; Quaternion[] lay; Vector3 layHips; bool local; float wake = 1; Quaternion neck; public MinerPose pose;
         static GameObject prefab;
 
         public bool BigHead { get; private set; }
@@ -46,7 +46,7 @@ namespace CaveTest
         {
             if (!Ready) { Debug.LogError("CaveTest: brak prefabu Miner. Uruchom menu Szyb 09 > Build miner prefab."); return null; }
             var o = Instantiate(prefab, parent, false); o.name = name; var m = o.AddComponent<Miner>();
-            m.look = o.GetComponent<CharacterCustomizer>(); m.parts = o.GetComponentsInChildren<SkinnedMeshRenderer>(true); foreach (var r in m.parts) if (r.name.StartsWith("Hair_", StringComparison.Ordinal)) r.sharedMesh = HairCap.Close(r.sharedMesh); m.pose = new MinerPose(o.transform, m.parts); m.Paint(); m.Animate(o.GetComponent<MinerModel>().clips); m.Apply(MinerLook.Saved); return m;
+            m.look = o.GetComponent<CharacterCustomizer>(); m.parts = o.GetComponentsInChildren<SkinnedMeshRenderer>(true); foreach (var r in m.parts) if (r.name.StartsWith("Hair_", StringComparison.Ordinal)) r.sharedMesh = HairCap.Close(r.sharedMesh); m.pose = new MinerPose(o.transform, m.parts); m.neck = m.pose.neck.localRotation; m.Paint(); m.Animate(o.GetComponent<MinerModel>().clips); m.Apply(MinerLook.Saved); return m;
         }
         /// Te same kolory co w pliku, ale z naszym shaderem (mgla i swiatlo jaskin). Nazwy materialow musza zostac, bo szuka po nich CharacterCustomizer.
         void Paint()
@@ -109,7 +109,8 @@ namespace CaveTest
         }
         void Update()
         {
-            if (current < 0) return; if (once && clips[current].GetTime() >= clips[current].GetAnimationClip().length - .2f) { once = false; Play("Idle"); }
+            // zadna animacja nie rusza szyja, wiec Animator jej nie prostuje i skrety z kazdej klatki by sie sumowaly (glowa krecila sie w kolko)
+            if (!limp) pose.neck.localRotation = neck; if (current < 0) return; if (once && clips[current].GetTime() >= clips[current].GetAnimationClip().length - .2f) { once = false; Play("Idle"); }
             if (stride) clips[current].SetTime(pose.walk.Next(Time.deltaTime) * clips[current].GetAnimationClip().length);
             float sum = 0; for (int i = 0; i < weight.Length; i++) { weight[i] = Mathf.MoveTowards(weight[i], i == current ? 1 : 0, Time.deltaTime * Fade); sum += weight[i]; }
             for (int i = 0; i < weight.Length; i++) mixer.SetInputWeight(i, sum > 0 ? weight[i] / sum : 0);
