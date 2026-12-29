@@ -16,6 +16,9 @@ float3 CaveStone(float4 g, float4 b, float near)
 // Worn edge: chipped by the grain instead of an even line like on a moulded toy
 float CaveChip(float4 g, float4 b) { return smoothstep(.34, .72, g.r * .55 + g.g * .20 + b.r * .25); }
 
+// Moss or patina grows over the edges of the faces in ragged spots instead of colouring whole triangles. m = how much of it the place wants (about 0..1)
+float CaveMoss(float m, float4 g, float4 b) { return smoothstep(.56, .74, m + (b.a - .5) * .62 + (b.r - .5) * .22 + (g.r - .5) * .20); }
+
 // Light laid on like chalk on rough paper: soft steps whose border follows the grain (t = -1..1). k = strength
 float CaveChalk(float lum, float t, float k)
 {
