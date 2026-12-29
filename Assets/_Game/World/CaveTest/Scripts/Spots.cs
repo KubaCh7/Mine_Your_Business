@@ -24,8 +24,8 @@ namespace CaveTest
                 foreach (var s in cave.Seams(walk, plan.Bare, plan.Vacant)) walls.Add(new CaveSpot { Position = s.at, Normal = s.n, Room = s.room, Distance = s.walk }); return walls;
             }
         }
-        /// Can this room be walked to, without a rope, a dive or a gate
-        public bool OnFoot(int room) { if (reach == null) reach = Reach(); return reach[room] >= 0; }
+        /// Can this room be walked to, without a rope, a dive or a gate. The bottoms of rope shafts have numbers past the last room
+        public bool OnFoot(int room) { if (reach == null) reach = Reach(); return room < reach.Length && reach[room] >= 0; }
         /// What the wall looks like at this point, for the stone around an ore. vertex colour of the rock shader
         public bool Stone(Vector3 p, out Material material, out Color32 look) { material = skin; return cave.Stone(p, out look); }
         /// How many rooms can be walked to from the train stop without ropes, ladders, locked ways or swimming, and how far the farthest one is
