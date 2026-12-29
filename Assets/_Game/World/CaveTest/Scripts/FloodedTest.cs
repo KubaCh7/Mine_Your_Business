@@ -114,7 +114,7 @@ namespace CaveTest
         /// A place in free air some way off a point that sees it
         Vector3 View(Vector3 at, float far, float up)
         {
-            for (float r = far; r > 2; r -= 1) for (int i = 0; i < 16; i++) { var e = at + Quaternion.Euler(0, i * 22.5f, 0) * Vector3.forward * r + Vector3.up * up; if (w.cave.Sample(e) > .5f && !Physics.Linecast(e, at + Vector3.up * .9f, 1, QueryTriggerInteraction.Ignore)) return e; } return at + Vector3.up * 4;
+            for (float r = far; r > 2; r -= 1) for (int i = 0; i < 16; i++) { var e = at + Quaternion.Euler(0, i * 22.5f, 0) * Vector3.forward * r + Vector3.up * up; if (w.cave.Sample(e) > 1.2f && !Physics.Linecast(e, at + Vector3.up * .9f, 1, QueryTriggerInteraction.Ignore)) return e; } return at + Vector3.up * 4;
         }
         IEnumerator Views()
         {
