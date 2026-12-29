@@ -223,11 +223,16 @@ namespace CaveTest
         }
 
         // ---------- FUNGAL HOLLOW ----------
-        /// Zarodniki zostaja w tym miejscu na zawsze. Przebiegniecie boli, stanie w srodku zabija.
+        /// A chimney coughs, then a cloud of spores stands there for most of a minute. Running through hurts, standing in it hurts a lot.
+        const float Cough = 3, Cloudy = 55;
         IEnumerator Spores(HazardOrder o)
         {
-            var l = w.spores.FindAll(x => !clouds.Exists(c => (new Vector3(c.x, c.y, c.z) - x).sqrMagnitude < 200)); if (l.Count == 0 || clouds.Count > 3) yield break; var s = l[new System.Random(o.seed).Next(l.Count)]; cloud = s + Vector3.up * 2; int k = clouds.Count; clouds.Add(new Vector4(s.x, s.y + 2, s.z, 0)); sound.Play("hiss", cloud, .8f, 40, .6f).End(3);
-            Fx("Zarodniki", s + Vector3.up * 2, new Color(.50f, .72f, .34f, .30f), 11, 7, 5f, .6f, -.01f, new Vector3(8, 3, 8)); Fx("Iskry", s + Vector3.up * 2, new Color(.8f, 1, .5f, .9f), 60, 5, .08f, 1, -.02f, new Vector3(9, 4, 9), true, 1); float t = 0; while (t < 3) { t += Time.deltaTime; cloudR = Mathf.Min(7.5f, t * 3); clouds[k] = new Vector4(s.x, s.y + 2, s.z, cloudR); yield return null; }
+            var place = Place(o); if (place == null || Age(o) > Cloudy) yield break; var s = place.pos; foreach (var x in w.spores) if ((x - place.pos).sqrMagnitude < 16) { s = x; break; }
+            var green = new Color(.50f, .72f, .34f, .30f); for (float t = Age(o), puff = 0; t < Cough; t = Age(o)) { if (t >= puff) { puff = t + 1; sound.Play("hiss", s + Vector3.up, .5f + .15f * t, 40, .5f + .12f * t).End(.5f); Puff(Fx("Kaszel komina", s + Vector3.up * 1.2f, green, 60, 2.5f, 1.2f + .4f * t, 1.6f, -.03f, Vector3.one * .4f), .25f, 3); } yield return null; }
+            cloud = s + Vector3.up * 2; sound.Play("hiss", cloud, .9f, 45, .6f).End(3); int k = clouds.Count; clouds.Add(new Vector4(s.x, s.y + 2, s.z, 0));
+            var a = Fx("Zarodniki", cloud, green, 11, 7, 5f, .6f, -.01f, new Vector3(8, 3, 8)); var b = Fx("Iskry", cloud, new Color(.8f, 1, .5f, .9f), 60, 5, .08f, 1, -.02f, new Vector3(9, 4, 9), true, 1);
+            for (float t = Age(o); t < Cloudy; t = Age(o)) { cloudR = Mathf.Min(7, (t - Cough) * 2.5f); clouds[k] = new Vector4(s.x, s.y + 2, s.z, cloudR); if (t > Cloudy - 6) { Stop(a, 7); Stop(b, 7); break; } yield return null; }
+            while (Age(o) < Cloudy) { clouds[k] = new Vector4(s.x, s.y + 2, s.z, 7 * Mathf.Clamp01((Cloudy - Age(o)) / 6)); yield return null; } clouds[k] = Vector4.zero;
         }
         IEnumerator Super(HazardOrder o)
         {
