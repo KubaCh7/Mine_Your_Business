@@ -49,6 +49,19 @@ namespace CaveTest
             Vector3 g, r; if (!c.Ground(over + Vector3.up * 1.5f, out g) || !c.Ceiling(g + Vector3.up * 1.5f, out r) || c.Normal(r + Vector3.down * .2f).y > -.55f) return false; var m = size(model); float y = r.y + .1f; if (y + m.min.y < g.y + clear) return false;
             var p = new Vector3(g.x, y, g.z); var lot = Around(model, m, p, 0, Vector3.one); lot.y1 = y - .15f; if (c.Sample(p + Vector3.up * (m.min.y * .8f)) < .3f || !Clear(lot)) return false; lots.Add(lot); Add(model, p, Quaternion.Euler(0, Rf(0, 360), 0), Vector3.one).solid = false; if (lit) Light(p + Vector3.up * (m.min.y * .9f), "glow", power, things.Count - 1); return true;
         }
+        /// Something that grows out of a wall. The rock has to be right behind all of it: it is pushed back until nothing hangs in the air, or it does not grow there.
+        bool Cling(string model, Vector3 from, Vector3 dir, float max, out Placed got)
+        {
+            if (!Fix(model, from, dir, max, out got)) return false; var m = size(model); bool shelf = model.StartsWith("fh_shelf"); float gap = 0;
+            for (int i = 0; i < 3; i++) for (int k = 0; k < (shelf ? 1 : 3); k++)
+                {
+                    float x = Mathf.Lerp(m.min.x, m.max.x, .2f + .3f * i), y = shelf ? model.EndsWith("_a") ? -.1f : Mathf.Lerp(-.1f, m.max.y * .8f, i * .5f) : m.max.y * (.15f + .37f * k), d = 0; for (; d < 1; d += .05f) if (c.Sample(got.p + got.q * new Vector3(x, y, d)) <= 0) break; gap = Mathf.Max(gap, d);
+                }
+            // brackets need a real wall that goes on above them, not a hump on the floor
+            if (shelf && c.Sample(got.p + got.q * new Vector3(0, m.max.y + 2.8f, 1)) > 0) gap = 9;
+            if (gap > (shelf ? .5f : .7f)) { things.RemoveAt(things.Count - 1); lots.RemoveAt(lots.Count - 1); got = null; return false; }
+            got.p += got.q * Vector3.forward * (gap * .8f); return true;
+        }
         /// Soft green that is walked through. It leaves room for everything solid.
         bool Soft(string model, Vector3 at, float scale)
         {
@@ -67,10 +80,10 @@ namespace CaveTest
         /// Brackets on a wall, one above the other like steps. The lowest can be climbed.
         void Brackets(Room r, int groups)
         {
-            foreach (var d in Quiet(r)) { if (groups <= 0) return; bool any = false; Vector3 s = Side(d) * Any(-1, 1); for (int k = 0, n = Ri(2, 5); k < n; k++) { Placed got; if (Fix("fh_shelf_" + Any(AC), r.pos + s * (k * 1.7f) + Vector3.up * (1.05f + k * 1.25f), d, r.R * 1.7f, out got)) any = true; else if (k == 0) break; } if (any) groups--; }
+            foreach (var d in Quiet(r)) { if (groups <= 0) return; bool any = false; Vector3 s = Side(d) * Any(-1, 1); for (int k = 0, n = Ri(2, 5); k < n; k++) { Placed got; if (Cling("fh_shelf_" + Any(AC), r.pos + s * (k * 1.7f) + Vector3.up * (1.05f + k * 1.25f), d, r.R * 1.7f, out got)) any = true; else if (k == 0) break; } if (any) groups--; }
         }
         void Hangers(Room r, string prefix, string[] kind, int n, float clear, bool lit, float q1 = .8f, float power = .9f) { for (int i = 0; i < n * 7 && n > 0; i++) if (Droop(prefix + Any(kind), r.At(Rf(0, 6.283f), Rf(.05f, q1)), clear, lit, power)) n--; }
-        void WallRoots(Room r, int n) { foreach (var d in Quiet(r)) { if (n <= 0) return; Placed got; if (Fix("fh_roots_wall_" + Any("a", "b"), r.pos + Vector3.up * .25f, d, r.R * 1.7f, out got)) n--; } }
+        void WallRoots(Room r, int n) { foreach (var d in Quiet(r)) { if (n <= 0) return; Placed got; if (Cling("fh_roots_wall_" + Any("a", "b"), r.pos + Vector3.up * .25f, d, r.R * 1.7f, out got)) n--; } }
         /// Fewer lights in the depth, but never none
         int Lit(Room r, int n) { return Mathf.Max(1, Mathf.RoundToInt(n * (1.15f - .6f * r.depth))); }
         /// A cap that throws a player up
@@ -145,7 +158,7 @@ namespace CaveTest
                 if (!deep && Tree(Any(Giants), p, Rf(0, 360), Rf(.55f, .95f), 1.3f, .52f, .3f, 1)) n--; else if (!deep && Tree("fh_mush_tall_" + Any(AC), p, Rf(0, 360), Rf(.9f, 1.3f), 1.15f, .5f, .3f, .6f)) n--;
             }
             // brackets on the walls, high and low, to give the darkness a size
-            float mid = (z.floor + z.top) * .5f; for (int i = 0, n = 10; i < 50 && n > 0; i++) { var d = Dir(Rf(0, 6.283f)); var p = z.At(Rf(0, 6.283f), .7f); p.y = Rf(z.floor + 4, mid + 5); Placed got; if (c.Sample(p) > 0 && Fix("fh_shelf_" + Any(AC), p, Flat(p - z.pos), 18, out got)) n--; }
+            float mid = (z.floor + z.top) * .5f; for (int i = 0, n = 10; i < 50 && n > 0; i++) { var d = Dir(Rf(0, 6.283f)); var p = z.At(Rf(0, 6.283f), .7f); p.y = Rf(z.floor + 4, mid + 5); Placed got; if (c.Sample(p) > 0 && Cling("fh_shelf_" + Any(AC), p, Flat(p - z.pos), 18, out got)) n--; }
         }
         /// The end of the way: the Mother cap in the middle of the biggest hall, her children all round
         void MotherCap(Room r)
@@ -213,7 +226,7 @@ namespace CaveTest
                 if (dark > every && !t.tight) { for (int k = 0; k < 4; k++) if (Droop("fh_bulbs_" + (k < 2 ? "b" : "a"), t.pts[i] + s * (Rf(-.3f, .3f) * t.width), 2.25f, true, main ? 1 : .8f)) { dark = 0; break; } }
                 if (green < Mathf.Lerp(2.6f, 1.5f, depth) || t.bar != Bar.None && Dist2(t.pts[i], t.mid) < 9) continue; green = 0; float e = Any(-1, 1); if (!Wall(t.pts[i] + Vector3.up * .8f, s * e, 6, out at, out look)) continue; var p = at + look * Rf(.35f, .6f); p.y = t.pts[i].y;
                 if (P(.68f)) Soft("fh_mush_tiny_" + Any(AD), p, Rf(.8f, 1.15f)); else Soft("fh_moss_" + Any(AC), p, Rf(.6f, .85f)); if (P(.16f)) Droop("fh_vine_a", t.pts[i] + s * (Rf(-.32f, .32f) * t.width), 2.2f, false);
-                if (P(.10f) && !t.tight) { Placed got; Fix("fh_shelf_" + Any(AC), t.pts[i] + Vector3.up * Rf(2.6f, 3), s * -e, 6, out got); }
+                if (P(.10f) && !t.tight) { Placed got; Cling("fh_shelf_" + Any(AC), t.pts[i] + Vector3.up * Rf(2.6f, 3), s * -e, 6, out got); }
             }
         }
         /// Moss along the walls, ferns where the floor is open, a few stones
