@@ -256,12 +256,12 @@ namespace CaveTest
 
         // ---------- hazards ----------
 
-        /// Places where spores burst out of the ground: the nests, and the burrows between the groves
+        /// Places where spores burst out of the ground: the nests, and the burrows between the groves. A cloud fills a burrow for a minute, so only burrows with another way round.
         void Vents()
         {
             var walk = WalkHome(); var l = new List<HazardSite>(); int want = Ri(9, 14); var nests = rooms.FindAll(r => r.use == RoomUse.Nest && walk[r.id] >= 0); Mix(nests);
             foreach (var r in nests) if (l.Count < 5 && Apart(r.pos)) l.Add(new HazardSite { kind = SiteKind.Vent, room = r.id, pos = r.At(Rf(0, 6.283f), .42f), dir = Turned(Rf(0, 6.283f)), width = r.R * 2, roof = Mathf.Min(9, r.h), walk = walk[r.id] });
-            var ts = tunnels.FindAll(t => Foot(t) && t.way == Way.Gorge && !t.tight && t.to - t.from > 5 && t.a != station && t.b != station && walk[t.a.id] >= 0 && walk[t.b.id] >= 0); Mix(ts);
+            var ts = tunnels.FindAll(t => Foot(t) && CanBlock(t) && t.way == Way.Gorge && !t.tight && t.to - t.from > 5 && t.a != station && t.b != station && walk[t.a.id] >= 0 && walk[t.b.id] >= 0); Mix(ts);
             foreach (var t in ts) { if (l.Count >= want) break; int i = Ri(t.from + 2, t.to - 1); var p = t.pts[i]; bool ok = Apart(p); foreach (var s in l) if (D2(s.pos, p) < 16) ok = false; if (ok) { var d = Flatly(t.pts[i + 1] - t.pts[i - 1]); p += new Vector3(-d.z, 0, d.x) * ((t.width * .5f - 1.05f) * (Chance(.5f) ? 1 : -1)); }
                 if (ok) l.Add(new HazardSite { kind = SiteKind.Vent, tunnel = tunnels.IndexOf(t), pos = p, dir = Flatly(t.pts[i + 1] - t.pts[i - 1]), width = t.width, roof = t.height, walk = Mathf.Min(walk[t.a.id], walk[t.b.id]) + t.Length * .5f }); }
             hazards = l;
