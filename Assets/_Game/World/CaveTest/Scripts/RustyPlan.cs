@@ -32,7 +32,7 @@ namespace CaveTest
         void Reserve()
         {
             for (float s = -c.railA; s <= c.railB; s += 2) Keep("platform", c.railP + c.railF * s + c.railD * 1.5f, 3.4f, -1, 5);
-            foreach (var s in c.shafts) Keep("landing", s.floor, 1.6f, -.5f, 3); foreach (var s in c.shafts) Keep("shaft", s.top + (s.top - s.mouth).normalized * 1.2f, .7f, -.5f, 2.4f);
+            foreach (var s in c.shafts) Keep("landing", s.floor, 1.6f, -.5f, 3); foreach (var s in c.shafts) Keep("shaft", s.top + (s.top - s.mouth).normalized * 1.7f, .7f, -.5f, 2.4f);
             foreach (var t in c.tunnels) { if (t.bar != Bar.None && t.way != Way.Bridge) { Keep("obstacle", t.p0, 1.6f); Keep("obstacle", t.p1, 1.6f); Keep("obstacle", t.mid, 2); } else if (t.way == Way.Bridge) { Keep("bridge", t.p0, 1, -.5f, 2); Keep("bridge", t.p1, 1, -.5f, 2); } }
             foreach (var s in c.secrets) { Keep("weak wall", s.wall - s.dir * 1.2f, 1.3f); }
         }
@@ -121,7 +121,7 @@ namespace CaveTest
         void Hoist(Shaft s)
         {
             var d = Flat(s.top - s.mouth); float yaw = Facing(d); var p = s.mouth; p.y = s.host.pos.y; Vector3 g; float low = p.y; for (int i = 0; i < 8; i++) if (c.Ground(p + Dir(i * .785f) * (s.radius + .7f) + Vector3.up * 1.4f, out g)) low = i == 0 ? g.y : Mathf.Min(low, g.y); p.y = low + .02f;
-            float k = Mathf.Max(1, s.radius * 2 / 3.3f); lots.Add(Around("rv_collar", size("rv_collar"), p, yaw, new Vector3(k, 1, k))); Add("rv_collar", p, Quaternion.Euler(0, yaw, 0), new Vector3(k, 1, k)); Add("rv_winch", p, Quaternion.Euler(0, yaw, 0), new Vector3(k, 1, k));
+            float k = Mathf.Max(1, (s.radius + .3f) * 2 / 3.3f); lots.Add(Around("rv_collar", size("rv_collar"), p, yaw, new Vector3(k, 1, k))); Add("rv_collar", p, Quaternion.Euler(0, yaw, 0), new Vector3(k, 1, k)); Add("rv_winch", p, Quaternion.Euler(0, yaw, 0), new Vector3(k, 1, k));
             Light(p + Vector3.up * 3, "lantern", 1.3f); Light(s.floor + Vector3.up * 2.2f, "crysa", 1.4f);
         }
         void ShaftRoom(Room r)

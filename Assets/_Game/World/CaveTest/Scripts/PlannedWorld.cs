@@ -22,7 +22,9 @@ namespace CaveTest
             WaterLevel(); Station(); track.AddRange(cave.track);
             foreach (var t in cave.tunnels) { if (t.way == Way.Bridge) { var s = new Span { t = t, deck = new GameObject("Bridge") }; s.deck.transform.SetParent(deco, false); for (float k = 0, step = 1.2f / Mathf.Max(2, Flat2(t.p0, t.p1)); k <= 1; k += step) if (!Torn(t, k)) s.boards.Add(t.Deck(k)); spans.Add(s); Strip(s, 1.02f); } if (t.bar == Bar.Climb) Ladder(t); else if (t.bar == Bar.Gap) GapRope(t); }
             Build();
-            foreach (var s in cave.shafts) { CaveRig.Descent(s.anchor, s.top, s.floor); pits.Add(new Vector4(s.mouth.x, s.floor.y, s.mouth.z, s.radius)); }
+            // the rope hangs from the pulley of the winch, in the order the plan built them
+            var pulleys = new List<Vector3>(); foreach (var t in plan.things) if (t.model == "rv_winch") { Pose u; if (CaveModels.Get(t.model).sockets.TryGetValue("rope", out u)) pulleys.Add(t.p + t.q * Vector3.Scale(u.position, t.s)); }
+            for (int i = 0; i < cave.shafts.Count; i++) { var s = cave.shafts[i]; var top = s.anchor; if (i < pulleys.Count && Flat2(pulleys[i], top) < .8f && pulleys[i].y > s.top.y + 2.2f) top = pulleys[i]; CaveRig.Descent(top, s.top, s.floor); pits.Add(new Vector4(s.mouth.x, s.floor.y, s.mouth.z, s.radius)); }
             if (track.Count > 20) cart = CaveRig.Cart(CaveRig.Track(track, false, null, false), 5);
             foreach (var z in cave.zones) { Falls(z); Deep(z); } foreach (var q in cave.skies) Sky(q); Roost(); Names(); wires.Flush(deco);
         }
