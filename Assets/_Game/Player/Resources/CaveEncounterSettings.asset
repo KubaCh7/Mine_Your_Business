@@ -30,7 +30,12 @@ MonoBehaviour:
   minPits: 3
   maxPits: 4
   grabRadius: 2.85
-  pullSeconds: 3.25
+  chaseSpeed: 5.3
+  emergeSeconds: 0.28
+  chaseRadius: 6.5
+  chaseSeconds: 2.4
+  contactRadius: 0.36
+  pullSeconds: 2.55
   darknessSeconds: 1.65
   ejectSeconds: 0.8
   scatterSeconds: 2.4

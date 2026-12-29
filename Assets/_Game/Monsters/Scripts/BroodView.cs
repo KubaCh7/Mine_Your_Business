@@ -14,6 +14,7 @@ namespace MineYourBusiness.Monsters
         private readonly Vector3[] routes = new Vector3[Size];
         private bool scattered, slammed;
         private double began;
+        private Vector3 front;
         private readonly AudioSource sound;
         private readonly AudioClip rustle, fall;
 
@@ -51,7 +52,7 @@ namespace MineYourBusiness.Monsters
         private static Vector3 Radial(float r) => new(Mathf.Cos(r),0,Mathf.Sin(r));
         private static float Smooth(float a, float b, float t) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
 
-        internal void Draw(SpiderColony.Pit pit, float age, CaveEncounterSettings settings)
+        internal void Draw(SpiderColony.Pit pit, double now, CaveEncounterSettings settings)
         {
             root.position = pit.Point;
             var cam = Camera.main;
@@ -59,11 +60,24 @@ namespace MineYourBusiness.Monsters
             if (root.gameObject.activeSelf != nearby) root.gameObject.SetActive(nearby);
             if (!nearby) return;
             if (!swarm[0]) CreateSwarm();
-            if (began != pit.Began)
+            float age = pit.Active ? (float)(now - pit.Began) : -1;
+            if (began != pit.Alert)
             {
-                began = pit.Began;
+                began = pit.Alert;
+                front = Vector3.zero;
                 scattered = slammed = false;
-                if (pit.Active && rustle) { sound.pitch = 1.45f; sound.PlayOneShot(rustle,.68f); }
+                if (pit.Chasing && rustle) { sound.pitch = 1.45f; sound.PlayOneShot(rustle,.68f); }
+            }
+            float pursuit = (float)(now - pit.Alert);
+            if (pit.Alert > 0)
+            {
+                var goal = pit.Front - pit.Point;
+                if (pit.Returning)
+                {
+                    float back = Mathf.Clamp01((float)(now-pit.Retreat)/pit.ReturnTime(settings));
+                    front = goal * (1-back);
+                }
+                else front = Vector3.MoveTowards(front,goal,settings.chaseSpeed*Time.deltaTime*1.35f);
             }
             float elapsed = age - settings.pullSeconds - settings.darknessSeconds - settings.ejectSeconds;
             if (elapsed >= 0 && !scattered)
@@ -87,7 +101,7 @@ namespace MineYourBusiness.Monsters
                     sound.PlayOneShot(fall,.72f);
                 }
             }
-            bool detail = (cam.transform.position - pit.Point).sqrMagnitude < 49 || pit.Active;
+            bool detail = (cam.transform.position - pit.Point).sqrMagnitude < 49 || pit.Alert > 0;
 
             for (int i = 0; i < Size; i++)
             {
@@ -99,8 +113,18 @@ namespace MineYourBusiness.Monsters
                 var pos = dir*radius + Vector3.up*(.09f+.198f*Smooth(.335f,.593f,radius));
                 var facing = Quaternion.LookRotation(Radial(angle + (i%2 == 0 ? 1.57f : -1.57f)));
                 float size = .44f + .33f*Hash(i);
-                if (age >= 0 && motion.Beat < 1 && i < 76)
-                    Hunt(i,pit,motion,ref pos,ref facing,ref size);
+                if (pit.Alert > 0 && i < 76)
+                {
+                    float cling = pit.Active ? Smooth(.21f,.31f,motion.Beat) : 0;
+                    var ground = pos;
+                    var direction = facing;
+                    if (cling < 1)
+                        Chase(i,pursuit,pit.Returning,ref ground,ref direction);
+                    if (cling > 0 && motion.Beat < 1)
+                        Hunt(i,pit,motion,ref pos,ref facing,ref size);
+                    pos = Vector3.Lerp(ground,pos,cling);
+                    facing = Quaternion.Slerp(direction,facing,cling);
+                }
                 if (elapsed > 0)
                 {
                     float run = Mathf.Clamp01(elapsed/settings.scatterSeconds);
@@ -118,6 +142,28 @@ namespace MineYourBusiness.Monsters
             }
         }
 
+        // A loose fan follows the replicated leading edge. The first spiders
+        // reach contact distance while the rest trail behind in staggered waves.
+        private void Chase(int i, float age, bool retreat, ref Vector3 pos, ref Quaternion facing)
+        {
+            var outward = Vector3.ProjectOnPlane(front, Vector3.up);
+            float distance = outward.magnitude;
+            if (distance < .001f) return;
+            var axis = outward / distance;
+            var side = Vector3.Cross(Vector3.up,axis);
+            float lag = i < 5 ? .01f*i : .08f + .78f*Hash(i+59);
+            float wave = Mathf.Sin(17*age+i*3.1f);
+            float spread = (i%2 == 0 ? 1 : -1) * (.08f + Hash(i+16)*.46f) + .061f*wave;
+            float radius = Mathf.Max(0,distance - lag*Mathf.Min(distance,2.25f));
+            var route = axis*radius + side*(spread*Smooth(0,.8f,radius));
+            float lip = Smooth(.26f,.49f,radius)*(1-Smooth(.61f,.93f,radius));
+            route.y = Mathf.Lerp(.025f + front.y*radius/distance,.305f,lip) + .009f*Mathf.Abs(wave);
+            float outOfPit = Smooth(0,.62f,radius);
+            pos = Vector3.Lerp(pos,route,outOfPit);
+            var heading = axis*(retreat ? -1 : 1) + side*(spread*.28f+.17f*wave);
+            facing = Quaternion.Slerp(facing,Quaternion.LookRotation(heading),outOfPit);
+        }
+
         // A leading pack grips the boots. A second wave climbs the prone
         // miner while the flanks mill around the body and retreat to the pit.
         private void Hunt(int i, SpiderColony.Pit pit, in PitMotion motion, ref Vector3 pos,
@@ -126,24 +172,15 @@ namespace MineYourBusiness.Monsters
             float t = motion.Beat;
             float seedA = Hash(i+16), seedB = Hash(i+59);
             float side = i%2 == 0 ? 1 : -1;
-            float start = .12f*seedA;
-            float arrival = .209f + start + .055f*seedB;
-            float run = Mathf.InverseLerp(start,arrival,t);
-            if (run <= 0) return;
             float wave = Mathf.Sin(77*t + i*5);
             var away = motion.Facing * Vector3.back;
             var right = motion.Facing * Vector3.right;
-            float spread = side * (.105f + seedB*.42f);
             var boots = motion.Feet - pit.Point;
-            var end = boots + right * spread + away * (.58f*Hash(i+8)-.25f);
-            var route = Vector3.Lerp(pos,end,run) +
-                right * (Mathf.Sin(Mathf.PI*run)*(spread*.6f + .076f*wave));
-            // Clear the teeth before descending onto the rock.
-            float radius = Vector3.ProjectOnPlane(route,Vector3.up).magnitude;
-            float floor = Mathf.Lerp(0, pit.From.y - pit.Point.y - .055f, run);
-            float lip = Smooth(.26f,.49f,radius)*(1-Smooth(.61f,.93f,radius));
-            route.y = Mathf.Lerp(pos.y, Mathf.Lerp(floor+.024f,.305f,lip)+.014f*Mathf.Abs(wave),Smooth(0,.29f,run));
-            var going = Quaternion.LookRotation(away + right*(spread*.61f+.17f*wave));
+            var route = boots + right * side*(.13f + seedB*.26f) + away * (.58f*Hash(i+8)-.25f);
+            float floor = pit.From.y - pit.Point.y - .055f;
+            route.y = floor + .024f;
+            var going = Quaternion.LookRotation(away + right*.17f*wave);
+            float arrival = .209f + .12f*seedA + .055f*seedB;
             float climb = Smooth(arrival-.018f,arrival+.073f,t);
             if (i < 48)
             {
@@ -170,7 +207,7 @@ namespace MineYourBusiness.Monsters
                     Smooth(.43f,.55f,t));
             }
             float returnHome = Smooth(.71f + .121f*seedB,.9f+.084f*seedB,t);
-            float active = Smooth(0,.18f,run)*(1-returnHome);
+            float active = 1-returnHome;
             pos = Vector3.Lerp(route,pos,returnHome);
             facing = Quaternion.Slerp(facing,going,active);
             size *= 1+.21f*active;

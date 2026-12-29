@@ -145,7 +145,11 @@ namespace MineYourBusiness.Player.EditorTools
             p.Tilt(55);
             bool preview = System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-broodPreview");
             float start = Time.time;
-            while (!colony.At(0).Active && Time.time - start < 1) yield return null;
+            while (!colony.At(0).Chasing && Time.time-start < 1) yield return null;
+            Require(colony.At(0).Chasing && !p.locked && p.cc.enabled, "controls lost before contact");
+            while (!colony.At(0).Active && Time.time-start < pools.chaseSeconds+1) yield return null;
+            Require(Vector3.Distance(colony.At(0).Front,colony.At(0).From) <= pools.contactRadius,
+                "caught outside contact radius");
             Require(p.locked && colony.At(0).Active, $"no grab at {p.transform.position} grounded={p.Grounded} radius={pools.grabRadius}");
             if (!colony.At(0).Active) yield break;
             int frame = 0;

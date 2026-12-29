@@ -27,7 +27,9 @@ namespace MineYourBusiness.Player.Fakes
         private int initial;
         private bool aiming;
         private int slot;
-        private bool preview, sawFall, sawDrag;
+        private bool preview, sawFall, sawDrag, escaped;
+        private Vector3 runner;
+        private Quaternion startTurn;
         private int frame;
         private float before;
         private RenderTexture target;
@@ -71,6 +73,55 @@ namespace MineYourBusiness.Player.Fakes
                     yield break;
                 }
             }
+            // Run backwards with the real input actions after the spiders leave the lip.
+            var rules = Resources.Load<CaveEncounterSettings>("CaveEncounterSettings");
+            while (!colony.At(0).Chasing) yield return null;
+            var alert = colony.At(0).Alert;
+            if (host)
+            {
+                var self = NetworkManager.Singleton.LocalClient.PlayerObject;
+                var hp = self.GetComponent<PlayerHealth>();
+                var motor = self.GetComponent<CharacterController>();
+                keyboard = InputSystem.AddDevice<Keyboard>();
+                InputSystem.EnableDevice(keyboard);
+                while (colony.At(0).Chasing && Vector3.Distance(colony.At(0).Front,p)<.85f) yield return null;
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.S,Key.LeftShift));
+                while (colony.At(0).Chasing) yield return null;
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+                float distance = Vector3.Distance(self.transform.position,p);
+                Debug.Log($"BROOD escape distance={distance:F2} grabbed={hp.Grabbed} retreat={colony.At(0).Returning}");
+                if (!motor.enabled || hp.Grabbed || !colony.At(0).Returning || distance < rules.chaseRadius)
+                {
+                    Debug.LogError("BROOD sprint did not break pursuit");
+                    Application.Quit(1);
+                    yield break;
+                }
+            }
+            while (colony.At(0).Alert == alert) yield return null;
+            if (colony.At(0).Point != p || colony.Wounds(0).Count != 0)
+            {
+                Debug.LogError("BROOD pit moved or bit an escaping player");
+                Application.Quit(1);
+                yield break;
+            }
+            escaped = true;
+            frame = 0;
+            if (host)
+            {
+                yield return new WaitForSeconds(.5f);
+                foreach (var miner in PlayerRegistry.All)
+                    if (miner.ClientId == 0) miner.ServerTeleport(runner,startTurn);
+            }
+            while (!colony.At(0).Active) yield return null;
+            var caught = colony.At(0);
+            if (Vector3.Distance(caught.From,caught.Front)>rules.contactRadius ||
+                caught.Began-caught.Alert < rules.emergeSeconds)
+            {
+                Debug.LogError("BROOD caught before contact");
+                Application.Quit(1);
+                yield break;
+            }
+            Debug.Log($"BROOD catch distance={Vector3.Distance(caught.From,caught.Front):F2}");
             while (colony.Wounds(0).Count == 0) yield return null;
             if (!sawFall || !sawDrag)
             {
@@ -124,21 +175,24 @@ namespace MineYourBusiness.Player.Fakes
                 return true;
             }
 
-            for (int i = 0; i < 32; i++)
+            for (int i = 0; i < 64; i++)
             {
-                var turn = Quaternion.Euler(0,(i/2)*22.5f,0);
+                var turn = Quaternion.Euler(0,(i/2)*11.25f,0);
                 var outwards = turn * Vector3.back;
                 var start = pit + outwards*2.56f;
                 var watcher = pit + turn * new Vector3(i%2==0 ? 3.7f : -3.7f,0,-1.45f);
                 var eye = watcher + Vector3.up*1.6f;
-                if (!Open(start) || !Open(watcher) ||
+                if (!Open(start) || !Open(watcher) || !Open(pit+outwards*4.6f) || !Open(pit+outwards*6.9f) ||
+                    Physics.CheckCapsule(start+Vector3.up*.48f,pit+outwards*7.1f+Vector3.up*.48f,.38f) ||
                     Physics.CheckCapsule(pit+Vector3.up*.38f,pit+outwards*3.5f+Vector3.up*.38f,.31f) ||
                     Physics.Linecast(eye,pit+Vector3.up*.28f) ||
                     Physics.Linecast(eye,start+Vector3.up*.32f) ||
                     Physics.Linecast(eye,pit+outwards*1.4f+Vector3.up*.3f)) continue;
+                runner = start + Vector3.up*.08f;
+                startTurn = turn;
                 foreach (var miner in PlayerRegistry.All)
                 {
-                    if (miner.ClientId == 0) miner.ServerTeleport(start+Vector3.up*.08f,turn);
+                    if (miner.ClientId == 0) miner.ServerTeleport(runner,turn);
                     else miner.ServerTeleport(watcher+Vector3.up*.08f, Quaternion.LookRotation(pit+outwards*1.5f-watcher));
                 }
                 return true;
@@ -148,16 +202,30 @@ namespace MineYourBusiness.Player.Fakes
 
         internal void Inspect()
         {
-            if (!colony || !colony.IsSpawned || colony.Count == 0 || !colony.At(0).Active || colony.At(0).Done) return;
+            if (!colony || !colony.IsSpawned || colony.Count == 0 || colony.At(0).Alert == 0 || colony.At(0).Done) return;
             foreach (var player in PlayerRegistry.All)
             {
-                if (player.ClientId != 0 || player is not PlayerHealth hp || !hp.Grabbed) continue;
+                if (player.ClientId != 0 || player is not PlayerHealth hp) continue;
+                if (!colony.At(0).Active || !hp.Grabbed)
+                {
+                    if (!host) Camera.main.transform.LookAt(Vector3.Lerp(colony.At(0).Point,player.Body.position,.56f)+Vector3.up*.2f);
+                    if (preview)
+                    {
+                        float elapsed = (float)(colony.NetworkManager.ServerTime.Time-colony.At(0).Alert);
+                        if (elapsed*30 >= frame)
+                        {
+                            frame = Mathf.FloorToInt(elapsed*30);
+                            Capture(Camera.main,frame++);
+                        }
+                    }
+                    return;
+                }
                 var motion = hp.SwarmMotion;
                 var pit = colony.At(0);
                 var camera = Camera.main;
                 var body = player.Body.Find("Miner");
                 if (!host) camera.transform.LookAt(Vector3.Lerp(pit.Point,pit.From,.56f)+Vector3.up*.19f);
-                if (motion.Beat < .2f) before = Vector3.Distance(pit.Point,player.Body.position);
+                before = Vector3.Distance(pit.Point,pit.From);
                 if (motion.Beat > .43f && motion.Beat < .57f)
                 {
                     bool tipped = host ? camera.transform.position.y < pit.Point.y+.83f :
@@ -167,9 +235,10 @@ namespace MineYourBusiness.Player.Fakes
                 }
                 if (motion.Beat > .66f && motion.Beat < .78f)
                     sawDrag |= before > 2 && Vector3.Distance(pit.Point,host ? player.Body.position : body.position) < 1;
-                if (preview && motion.Beat < .93f && hp.GripAge*30 >= frame)
+                float elapsedGrip = (float)(colony.NetworkManager.ServerTime.Time-pit.Alert);
+                if (preview && motion.Beat < .93f && elapsedGrip*30 >= frame)
                 {
-                    frame = Mathf.FloorToInt(hp.GripAge*30);
+                    frame = Mathf.FloorToInt(elapsedGrip*30);
                     Capture(camera,frame++);
                 }
             }
@@ -191,6 +260,7 @@ namespace MineYourBusiness.Player.Fakes
             camera.targetTexture = prior;
             RenderTexture.active = old;
             string name = host ? "victim" : "witness";
+            if (!escaped) name += "-escape";
             if (folder == null)
             {
                 folder = "Logs/Swarm-" + System.DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + name;

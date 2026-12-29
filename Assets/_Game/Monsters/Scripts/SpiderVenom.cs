@@ -234,7 +234,7 @@ namespace MineYourBusiness.Monsters
             {
                 if (!pit.Active || pit.Done || pit.Victim != id) continue;
                 float age = (float)(Now - pit.Began);
-                float close = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.79f, .94f, age / rules.pullSeconds));
+                float close = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.73f, .92f, age / rules.pullSeconds));
                 close *= 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.38f, .83f,
                     (age - rules.pullSeconds - rules.darknessSeconds) / rules.ejectSeconds));
                 GUI.color = new Color(0, 0, 0, close);

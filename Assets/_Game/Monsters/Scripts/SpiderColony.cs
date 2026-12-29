@@ -12,12 +12,19 @@ namespace MineYourBusiness.Monsters
     {
         public struct Pit : INetworkSerializeByMemcpy, System.IEquatable<Pit>
         {
-            public Vector3 Point, From;
+            public Vector3 Point, From, Front;
+            // Alert, retreat and actual contact are distinct server timestamps.
+            public double Alert, Retreat;
             public ulong Victim;
             public double Began;
             public bool Done;
             public bool Active => Began > 0;
+            public bool Chasing => Alert > 0 && !Active && Retreat == 0;
+            public bool Returning => Retreat > 0;
+            public float ReturnTime(CaveEncounterSettings rules) =>
+                rules.emergeSeconds + Vector3.Distance(Front,Point)/rules.chaseSpeed;
             public bool Equals(Pit other) => Point.Equals(other.Point) && Began == other.Began &&
+                Alert == other.Alert && Retreat == other.Retreat && Front.Equals(other.Front) &&
                 Done == other.Done && Victim == other.Victim && From.Equals(other.From);
         }
 
@@ -99,40 +106,104 @@ namespace MineYourBusiness.Monsters
             for (int i = 0; i < pits.Count; i++)
             {
                 var pit = pits[i];
-                views[i].Draw(pit, pit.Active ? (float)(Now - pit.Began) : -1, rules);
+                views[i].Draw(pit, Now, rules);
             }
             CareInput();
+        }
+
+        // Send one front per chasing colony at most 20 times/s, never one object per spider.
+        private readonly double[] lastStep = new double[4];
+
+        private bool CanPursue(IPlayer player)
+        {
+            if (player == null || !player.IsAlive || !player.Body) return false;
+            if (immune.TryGetValue(player.ClientId, out double until) && Now < until) return false;
+            if (player is PlayerHealth hp) return !hp.Busy;
+            return player is CaveEncounter cave && cave.InCave && cave.Miner.Free_ && !cave.Miner.locked;
+        }
+
+        private void Pursue(int index, Pit pit)
+        {
+            if (pit.Returning)
+            {
+                if (Now - pit.Retreat >= pit.ReturnTime(rules)) pits[index] = new Pit { Point = pit.Point };
+                return;
+            }
+            if (!pit.Chasing)
+            {
+                foreach (var player in PlayerRegistry.All)
+                {
+                    if (!CanPursue(player) || (player is CaveEncounter cave && !cave.Miner.Grounded)) continue;
+                    var from = player.Body.position;
+                    if (Mathf.Abs(from.y - pit.Point.y) > .6f || (from - pit.Point).sqrMagnitude > rules.grabRadius * rules.grabRadius ||
+                        !PitSites.Clear(pit.Point + Vector3.up * .32f, from + Vector3.up * .6f, player.Body)) continue;
+                    pit.Victim = player.ClientId;
+                    pit.Alert = Now;
+                    pit.Front = pit.Point;
+                    lastStep[index] = Now + rules.emergeSeconds;
+                    pits[index] = pit;
+                    break;
+                }
+                return;
+            }
+
+            var target = Find(pit.Victim);
+            if (!CanPursue(target) || Now - pit.Alert > rules.chaseSeconds ||
+                Vector3.Distance(pit.Point,target.Body.position) > rules.chaseRadius)
+            {
+                pit.Retreat = Now;
+                pits[index] = pit;
+                return;
+            }
+            double dt = Now - lastStep[index];
+            if (dt < .05) return;
+            lastStep[index] = Now;
+            var feet = target.Body.position;
+            var goal = new Vector3(feet.x,pit.Front.y,feet.z);
+            var step = Vector3.MoveTowards(pit.Front,goal,rules.chaseSpeed * Mathf.Min(.12f,(float)dt));
+            // Follow rock, not the height of a jumping miner. A gap or corner breaks
+            // pursuit so neither spiders nor the eventual drag pass through a wall.
+            if (!PitSites.Clear(pit.Point+Vector3.up*.32f,feet+Vector3.up*.45f,target.Body) ||
+                !PitSites.Clear(pit.Front+Vector3.up*.22f,step+Vector3.up*.22f,target.Body) ||
+                !Physics.Raycast(step+Vector3.up*.36f,Vector3.down,out var ground,.82f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
+                ground.normal.y < .65f || Mathf.Abs(ground.point.y-pit.Point.y) > .6f)
+            {
+                pit.Retreat = Now;
+                pits[index] = pit;
+                return;
+            }
+            pit.Front = ground.point;
+            if (Vector3.Distance(feet,pit.Front) > rules.contactRadius ||
+                (target is CaveEncounter walker && !walker.Miner.Grounded))
+            {
+                pits[index] = pit;
+                return;
+            }
+
+            // Only contact can lock controls, drop carried items or start the camera animation.
+            pit.From = feet;
+            pit.Began = Now;
+            pits[index] = pit;
+            if (target is PlayerHealth miner)
+                miner.ServerGrab(NetworkObjectId,pit.Point,rules.pullSeconds,rules.darknessSeconds,
+                    PlayerHealth.Finish.Pit,rules.ejectSeconds);
+            else if (target is CaveEncounter solo)
+            {
+                var p = solo.Miner;
+                p.locked = true;
+                p.cc.enabled = false;
+                startView = p.cam.transform.rotation;
+                startEye = p.cam.transform.localPosition;
+                if (p.body) startBody = p.body.miner.transform.localPosition;
+            }
         }
 
         private void TickPit(int index, Pit pit)
         {
             if (!pit.Active)
             {
-                foreach (var player in PlayerRegistry.All)
-                {
-                    if (!player.IsAlive || !player.Body || (player is PlayerHealth hp && hp.Busy)) continue;
-                    if (player is CaveEncounter walker && (!walker.Miner.Free_ || !walker.Miner.Grounded)) continue;
-                    if (immune.TryGetValue(player.ClientId, out double until) && Now < until) continue;
-                    var from = player.Body.position;
-                    if (Mathf.Abs(from.y - pit.Point.y) > .6f || (from - pit.Point).sqrMagnitude > rules.grabRadius * rules.grabRadius ||
-                        !PitSites.Clear(pit.Point + Vector3.up * .32f, from + Vector3.up * .6f, player.Body)) continue;
-                    pit.From = from;
-                    pit.Began = Now;
-                    pit.Victim = player.ClientId;
-                    pits[index] = pit;
-                    if (player is PlayerHealth miner)
-                        miner.ServerGrab(NetworkObjectId, pit.Point, rules.pullSeconds, rules.darknessSeconds,
-                            PlayerHealth.Finish.Pit, rules.ejectSeconds);
-                    if (player is CaveEncounter cave)
-                    {
-                        cave.Miner.locked = true;
-                        cave.Miner.cc.enabled = false;
-                        startView = cave.Miner.cam.transform.rotation;
-                        startEye = cave.Miner.cam.transform.localPosition;
-                        if (cave.Miner.body) startBody = cave.Miner.body.miner.transform.localPosition;
-                    }
-                    break;
-                }
+                Pursue(index,pit);
                 return;
             }
 
@@ -226,11 +297,13 @@ namespace MineYourBusiness.Monsters
 
         internal PitMotion(Vector3 from, Vector3 mouth, float age, float pull, float dark, float eject)
         {
-            Beat = Mathf.Clamp01(age / pull);
+            // The first fifth of the original motion is now the playable pursuit.
+            float progress = Mathf.Clamp01(age / pull);
+            Beat = Mathf.Lerp(.21f,1,progress);
             float exit = Mathf.Clamp01((age - pull - dark) / eject);
             var toward = Vector3.ProjectOnPlane(mouth - from, Vector3.up);
             Facing = Quaternion.LookRotation(toward.sqrMagnitude < .001f ? Vector3.forward : toward);
-            turn = Ease(0,.21f,Beat) * (1-Ease(.48f,1,exit));
+            turn = Ease(0,.16f,progress) * (1-Ease(.48f,1,exit));
             float tip = Mathf.InverseLerp(.255f,.415f,Beat);
             Fall = tip * tip;
             float hit = Mathf.Max(0, Beat-.415f);
