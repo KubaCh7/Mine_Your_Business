@@ -171,7 +171,7 @@ namespace MineYourBusiness.Core
         {
             VoiceChat.ForceSilence = true;
             float wait = Time.realtimeSinceStartup + 90f;
-            while (Read("client", "x") != null && Read("host", "CODE") == null && Time.realtimeSinceStartup < wait) yield return Wait(.5f);
+            while (Read("host", "CODE") == null && Time.realtimeSinceStartup < wait) yield return Wait(.5f);
             string code = Read("host", "CODE")?.Trim();
             Check(!string.IsNullOrEmpty(code), "online: the host wrote down its code");
             if (string.IsNullOrEmpty(code)) yield break;
