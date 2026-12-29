@@ -43,6 +43,9 @@ namespace MineYourBusiness.Core
         private readonly List<string> warnings = new List<string>();
 
         private static IDayState Day => GameServices.Day;
+
+        // Only Rusty Vein sells tickets. A test may ride to the other caves as well; nothing of this is saved.
+        private static void AllCaves() => Part<DaySettings>(Day, "settings").openCaves = new[] { 0, 1, 2 };
         private static ITrain Line => GameServices.Train;
         private static Transform TrainFloor => Platforms.Get(Platforms.Train);
         private static DaySettings Settings => Resources.FindObjectsOfTypeAll<DaySettings>().FirstOrDefault();

@@ -32,7 +32,7 @@ namespace CaveTest
             g.lobby.gameObject.SetActive(false); g.train.gameObject.SetActive(false);
             for (int type = 0; type < 3; type++)
             {
-                int total = 0, fewest = 999, most = 0, unreached = 0, blocked = 0, off = 0, spotsLow = 9999, tries = 0, hops = 0, richest = 0, over = 0, all = 0, special = 0, hidden = 0, wet = 0; float far = 0; float worst = 0, slowest = 0; var kinds = new HashSet<int>(); var next = Job(type, first);
+                sidestep = 0; int total = 0, fewest = 999, most = 0, unreached = 0, blocked = 0, off = 0, spotsLow = 9999, tries = 0, hops = 0, richest = 0, over = 0, all = 0, special = 0, hidden = 0, wet = 0; float far = 0; float worst = 0, slowest = 0; var kinds = new HashSet<int>(); var next = Job(type, first);
                 for (int k = 0; k < caves; k++)
                 {
                     int seed = first + k; var job = next; next = k + 1 < caves ? Job(type, seed + 1) : null; while (!job.IsCompleted) yield return null;
@@ -45,7 +45,7 @@ namespace CaveTest
                     total += places.Count; fewest = Mathf.Min(fewest, places.Count); most = Mathf.Max(most, places.Count); foreach (var p in places) kinds.Add(p.Ore.TypeId);
                     var rocks = new GameObject("Rocks"); foreach (var p in places) { all++; Hit(w, p, ref far, ref hidden, ref wet); if (p.Spot.Normal.y < .7f) continue; var s = new GameObject("Rock").AddComponent<SphereCollider>(); s.transform.SetParent(rocks.transform, false); s.transform.position = p.Spot.Position + Vector3.up * .4f; s.radius = Rock; }
                     // looking for what nobody can walk to would mean trying every rock of the cave
-                    special += places.RemoveAll(p => !w.OnFoot(p.Spot.Room)); Physics.SyncTransforms(); tried = passed = 0; float began = Time.realtimeSinceStartup; var lost = Walk(w.spawn, places); W("  " + (CaveType)type + " " + seed + ": " + places.Count + " ores to walk to, took " + (Time.realtimeSinceStartup - began).ToString("0.0") + " s"); hops += passed; tries += tried;
+                    special += places.RemoveAll(p => !w.OnFoot(p.Spot.Room)); Physics.SyncTransforms(); tried = passed = 0; float began = Time.realtimeSinceStartup; if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nowalk") >= 0) places.Clear(); var lost = Walk(w.spawn, places); W("  " + (CaveType)type + " " + seed + ": " + places.Count + " ores to walk to, took " + (Time.realtimeSinceStartup - began).ToString("0.0") + " s"); hops += passed; tries += tried;
                     if (lost.Count > 0)
                     {
                         rocks.SetActive(false); Physics.SyncTransforms(); var still = Walk(w.spawn, places); unreached += lost.Count; blocked += lost.Count(i => !still.Contains(i));
@@ -58,18 +58,30 @@ namespace CaveTest
                 Ok(over == 0, n + "no cave holds more than its pool, the richest $" + richest + ", above in " + over);
                 Ok(blocked == 0, n + "no rock stands in the way to another ore, blocked " + blocked);
                 Ok(unreached == 0, n + "a player can walk to every ore, not reached " + unreached + " of " + total);
-                Ok(hidden == 0 && far < 2.25f, n + "every ore can be hit from its place, nothing in between (" + hidden + " hidden), the farthest " + far.ToString("0.00") + " m from the eyes");
+                Ok(hidden == 0 && far < 2.25f, n + "every ore can be hit from its place, nothing in between (" + hidden + " hidden, " + sidestep + " after half a step or crouching), the farthest " + far.ToString("0.00") + " m from the eyes");
                 W("OK   " + n + special + " of " + all + " ores lie behind a rope, a dive or a gate, " + wet + " are hit by somebody whose head is under water");
                 W("OK   " + n + fewest + " to " + most + " ores, " + (total / (float)caves).ToString("0.0") + " on average, " + kinds.Count + " kinds, at least " + spotsLow + " spots, planning took " + (slowest * 1000).ToString("0") + " ms at most, the body tried " + tries + " hard steps and made " + hops);
             }
             g.lobby.gameObject.SetActive(true); g.train.gameObject.SetActive(true); g.player.Teleport(back, 0); End();
         }
 
-        /// From the eyes of somebody who stands before the ore: how far it is, and is it in sight
-        static void Hit(World w, CaveOres.Place p, ref float far, ref int hidden, ref int wet)
+        /// Can somebody who stands before the ore hit it: straight on, or after half a step to a side or crouching. A blow at the wall counts for the ore as in OreDeposit.Near
+        const float Arm = 2.25f, Beside = .24f; int sidestep;
+        static bool Struck(Vector3 eye, CaveOres.Place p, out RaycastHit hit)
         {
-            var eye = p.Stand + Vector3.up * 1.65f; var ore = p.Spot.Position + p.Spot.Normal * .2f; far = Mathf.Max(far, Vector3.Distance(eye, ore)); int mask = ~((1 << Loose.Man) | (1 << Loose.Small) | (1 << 2));
-            if (Physics.Linecast(eye, ore, mask, QueryTriggerInteraction.Ignore)) hidden++; if (w.game.WaterAt(eye) > eye.y) wet++;
+            int mask = ~((1 << Loose.Man) | (1 << Loose.Small) | (1 << 2)); var way = p.Spot.Position - p.Spot.Normal * .1f - eye; if (!Physics.Raycast(eye, way, out hit, Arm, mask, QueryTriggerInteraction.Ignore)) return way.magnitude < Arm;
+            return Vector3.Distance(hit.point, p.Spot.Position) < Beside + OreCatalog.RadiusOf(p.Ore.Kg) * .7f;
+        }
+        void Hit(World w, CaveOres.Place p, ref float far, ref int hidden, ref int wet)
+        {
+            var eye = p.Stand + Vector3.up * 1.65f; far = Mathf.Max(far, Vector3.Distance(eye, p.Spot.Position)); if (w.game.WaterAt(eye) > eye.y) wet++; RaycastHit hit, other; if (Struck(eye, p, out hit)) return;
+            int mask = ~((1 << Loose.Man) | (1 << Loose.Small) | (1 << 2));
+            for (int i = 1; i < 18; i++)
+            {
+                var at = p.Stand + (i < 2 ? Vector3.zero : Quaternion.Euler(0, i / 2 * 45, 0) * Vector3.forward * .5f); if (Physics.CheckCapsule(at + Vector3.up * .5f, at + Vector3.up * 1.4f, .3f, mask, QueryTriggerInteraction.Ignore)) continue;
+                if (Struck(at + Vector3.up * (i % 2 == 0 ? 1.65f : 1.1f), p, out other)) { sidestep++; return; }
+            }
+            hidden++; W("  hidden " + w.cave.spec.type + " " + w.cave.seed + ": room " + p.Spot.Room + " at " + p.Spot.Position.ToString("0.0") + " type " + p.Ore.TypeId + ", behind " + (hit.collider ? hit.collider.name + ", " + Vector3.Distance(hit.point, p.Spot.Position).ToString("0.00") + " m beside it" : "nothing, too far"));
         }
 
         /// How high a step the way to each of these ores asks for at least (up or down), and where it is

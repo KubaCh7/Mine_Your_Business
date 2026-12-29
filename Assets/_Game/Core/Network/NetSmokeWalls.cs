@@ -92,6 +92,7 @@ namespace MineYourBusiness.Core
             yield return Until(() => InLobby() && Players == (alone ? 1 : 2) && Day != null && Line != null, 60f, "the players stand in the lobby");
             if (failed) yield break;
             UnityEngine.Random.InitState(Number("-seed", 7));
+            AllCaves();
             Line.Order(cave);
             yield return WallsRide();
             if (failed) yield break;

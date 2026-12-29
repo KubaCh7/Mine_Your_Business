@@ -41,6 +41,7 @@ namespace MineYourBusiness.Core
             // The day manager draws the seed of the cave from this generator, right now.
             UnityEngine.Random.InitState(seed);
             Lairs.AtOnce = true;
+            AllCaves();
             Line.Order(cave);
             yield return Until(() => Stage(TrainStage.Boarding, true), Line.WaitSeconds + 8f, "the train stands at the platform");
             if (failed) yield break;
