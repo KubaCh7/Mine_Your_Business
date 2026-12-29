@@ -57,6 +57,8 @@ namespace CaveTest
                 {
                     float x = Mathf.Lerp(m.min.x, m.max.x, .2f + .3f * i), y = shelf ? model.EndsWith("_a") ? -.1f : Mathf.Lerp(-.1f, m.max.y * .8f, i * .5f) : m.max.y * (.15f + .37f * k), d = 0; for (; d < 1; d += .05f) if (c.Sample(got.p + got.q * new Vector3(x, y, d)) <= 0) break; gap = Mathf.Max(gap, d);
                 }
+            // brackets need a real wall that goes on above them, not a hump on the floor
+            if (shelf && c.Sample(got.p + got.q * new Vector3(0, m.max.y + 2.8f, 1)) > 0) gap = 9;
             if (gap > (shelf ? .5f : .7f)) { things.RemoveAt(things.Count - 1); lots.RemoveAt(lots.Count - 1); got = null; return false; }
             got.p += got.q * Vector3.forward * (gap * .8f); return true;
         }
