@@ -78,6 +78,9 @@ namespace MineYourBusiness.Core
     //     -netsmoke host|client -rig [-port <n>] [-out <folder>] [-shots <folder>]
     //         Ropes, a descent, the ore cart, a railing and water in an arena of their own (NetSmokeRig.cs). Works
     //         with -batchmode too, so no window opens. Not with -nographics: the lobby needs a graphics card.
+    //     -netsmoke host|client -voyage [-cave <0 to 2>]
+    //         Two trips ordered at the terminal, drowning, a fall under the map: see NetSmokeVoyage.cs. -cave also
+    //         sends the runs -day, -ores, -monster and -spiders to that cave.
     //     -netsmoke host|client -walls [-cave <0 to 2>] [-seed <n>] [-alone]
     //         Thousands of blows into bare cave walls (NetSmokeWalls.cs).
     //     -fps <n>   with any of the runs above
@@ -171,6 +174,7 @@ namespace MineYourBusiness.Core
             smoke.billRun = Array.IndexOf(args, "-bill") >= 0;
             smoke.cartRun = Array.IndexOf(args, "-cart") >= 0;
             smoke.leaveRun = Array.IndexOf(args, "-leave") >= 0;
+            smoke.voyageRun = Array.IndexOf(args, "-voyage") >= 0;
             if (!smoke.quotaRun && !smoke.billRun && !smoke.cartRun && role != "manual") QuotaManager.Off = true;
             // The sums in these runs were made for ore at five times the price: a few pieces pay a whole quota.
             if (smoke.quotaRun || smoke.billRun)
@@ -243,6 +247,7 @@ namespace MineYourBusiness.Core
                     else yield return Host ? QuotaHost() : QuotaClient();
                     recording = false;
                 }
+                else if (voyageRun) yield return Host ? VoyageHost() : VoyageClient();
                 else if (leaveRun) yield return Host ? LeaveHost() : LeaveClient();
                 else if (cartRun && film == null) yield return Host ? CartHost() : CartClient();
                 else if (cartRun)
