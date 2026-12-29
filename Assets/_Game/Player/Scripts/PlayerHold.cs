@@ -25,7 +25,7 @@ namespace MineYourBusiness.Player
         public float Air { get; set; } = 1f;
 
         // Neither a fall nor steps count now. Pushing the cart is walking.
-        private bool OffFeet => Holding.Kind is HoldKind.Rope or HoldKind.Descent or HoldKind.CartRide or HoldKind.Swim;
+        private bool OffFeet => Holding.Kind is HoldKind.Rope or HoldKind.Descent or HoldKind.CartRide or HoldKind.Swim or HoldKind.Fly;
 
         public void Tumble(Vector3 velocity)
         {

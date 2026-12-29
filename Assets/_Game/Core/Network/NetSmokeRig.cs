@@ -360,6 +360,20 @@ namespace MineYourBusiness.Core
             Step("ride: landed at " + Place3(Self.position) + ", health " + MyHealth.Health);
             yield return Until(() => Marked("host", "rode"), 10f, "ride: the host saw it too");
 
+            // ---------- a springy cap ----------
+            yield return To(Spot(-5f, 0f, 78f), 90f);
+            int whole = MyHealth.Health;
+            CaveRig.Bounce(body, 14.5f);
+            float peak = 0f;
+            for (float end = Time.time + 4f; Time.time < end && (body.Driver != null || peak < .5f);)
+            {
+                yield return null;
+                peak = Mathf.Max(peak, Self.position.y - RigArena.O.y);
+            }
+            yield return Wait(.8f);
+            Check(Mathf.Abs(peak - 5.84f) < .35f, "spring: it goes up " + peak.ToString("0.0", Plain) + " m");
+            Check(Upright && MyHealth.Health == whole && body.Driver == null, "spring: a soft landing, health " + MyHealth.Health);
+
             // ---------- water ----------
             yield return To(Spot(-2f, 0f, 92f), 90f);
             Keep(Key.W);

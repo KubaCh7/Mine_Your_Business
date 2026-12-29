@@ -63,7 +63,7 @@ namespace CaveTest
         /// Przenosi gracza razem z pociagiem: nowe miejsce i obrot o tyle, o ile obrocil sie wagon
         public void Carry(Vector3 p, float turn) { if (net != null) { net.Teleport(p, transform.eulerAngles.y + turn); return; } cc.enabled = false; transform.position = p; cc.enabled = true; peak = p.y; yaw += turn; vy = 0; vel = push = Vector3.zero; transform.rotation = Quaternion.Euler(0, yaw, 0); }
         public void Hurt(float d, Vector3 kick) { if (net != null) return; health -= d; push += kick; shake = Mathf.Max(shake, .5f); if (health <= 0) game.Faint(); }
-        public void Bounce(float v) { vy = v; soft = true; }
+        public void Bounce(float v) { if (net != null) { CaveRig.Bounce(net, v); return; } vy = v; soft = true; }
         public bool Grounded { get { return cc.isGrounded; } }
         /// Predkosc w pionie, czy gracz jest w powietrzu (male uskoki sie nie licza) i jak gleboko ugina nogi po ladowaniu
         public float Lift { get { return vy; } } public bool Airborne { get { return airT > .12f || airT > 0 && vy > 2; } }
