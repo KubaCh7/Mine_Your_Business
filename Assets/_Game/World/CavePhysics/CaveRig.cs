@@ -37,10 +37,10 @@ namespace CaveTest
         {
             var r = Ready(parent); var t = new TrackPath(points, closed); if (draw) RigLook.Rails(t, parent ? parent : r.transform); return t;
         }
-        // One cart on those rails, that many metres from their start. body and wheels replace the stand-in look.
-        public static OreCart Cart(TrackPath track, float distance, GameObject body = null, GameObject wheels = null)
+        // One cart on those rails, that many metres from their start.
+        public static OreCart Cart(TrackPath track, float distance)
         {
-            var r = Ready(null); var o = new GameObject("Ore cart"); o.transform.SetParent(r.transform, false); var c = o.AddComponent<OreCart>(); c.Setup(r, r.carts.Count, track, distance, body, wheels); r.carts.Add(c); return c;
+            var r = Ready(null); var o = new GameObject("Ore cart"); o.transform.SetParent(r.transform, false); var c = o.AddComponent<OreCart>(); c.Setup(r, r.carts.Count, track, distance); r.carts.Add(c); return c;
         }
         // A way down a shaft. anchor: where the rope is tied, above the shaft. rim: where one stands before going down.
         // floor: the bottom, under the anchor.
@@ -61,7 +61,12 @@ namespace CaveTest
         // Water in a box of the cave: rock hides what sticks out. surfaceY: its level, current: metres per second.
         public static WaterBody Water(Bounds bounds, float surfaceY, Vector3 current = default(Vector3), Transform parent = null, bool draw = true)
         {
-            var r = Ready(parent); var o = new GameObject("Water"); o.transform.SetParent(parent ? parent : r.transform, false); var w = o.AddComponent<WaterBody>(); w.Setup(bounds, surfaceY, current, draw); r.waters.Add(w); return w;
+            var r = Ready(parent); var o = new GameObject("Water"); o.transform.SetParent(parent ? parent : r.transform, false); var w = o.AddComponent<WaterBody>(); w.Setup(bounds, surfaceY, current, null, draw); r.waters.Add(w); return w;
+        }
+        // The same for water that flows differently in every place. flow must not depend on the time.
+        public static WaterBody Water(Bounds bounds, float surfaceY, Func<Vector3, Vector3> flow, Transform parent = null, bool draw = true)
+        {
+            var r = Ready(parent); var o = new GameObject("Water"); o.transform.SetParent(parent ? parent : r.transform, false); var w = o.AddComponent<WaterBody>(); w.Setup(bounds, surfaceY, Vector3.zero, flow, draw); r.waters.Add(w); return w;
         }
 
         // ---------- for the world ----------
@@ -97,7 +102,7 @@ namespace CaveTest
             public Transform Body; public IHolder Holder; public IPlayer Player; public bool Own; public Vector3 At, Speed; public float Wet, RippleAt;
             public Hold Holds { get { return Holder != null ? Holder.Holding : default(Hold); } }
         }
-        internal readonly List<Miner> crew = new List<Miner>(); readonly Swimmer swimmer = new Swimmer(); Breath breath; float tripped;
+        internal readonly List<Miner> crew = new List<Miner>(); readonly Swimmer swimmer = new Swimmer(); IBodyDriver last; Breath breath; float tripped;
 
         void Awake() { gameObject.AddComponent<RigLate>().rig = this; Shader.SetGlobalFloat("_CaveWaveT", Time.time); }
         void OnDestroy()
@@ -158,6 +163,8 @@ namespace CaveTest
         void Own(float dt)
         {
             var body = GameServices.LocalBody; if (body == null || !body.Root) return; var world = GameServices.World; if (world == null) return;
+            // teleported, thrown off or dead: the cart must know that nobody sits in it any more
+            if (!ReferenceEquals(last, body.Driver)) { var ride = last as RideDriver; if (ride != null) ride.Left(); last = body.Driver; }
             var p = body.Root.position; bool alive = true; foreach (var m in crew) if (m.Own) alive = m.Player.IsAlive;
             float eyes = body.Eyes ? body.Eyes.transform.position.y : p.y + 1.6f; bool under = alive && world.WaterAt(p) > eyes + .04f;
             int hurt = breath.Tick(under, dt); body.Air = alive ? breath.Left : 1; if (!alive) breath = default(Breath); if (hurt > 0) body.Hurt(hurt, true);

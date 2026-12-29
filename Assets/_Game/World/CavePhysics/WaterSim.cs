@@ -14,7 +14,8 @@ namespace CaveTest
     // A swimming body, feet at y. Pure math. Depth is measured from the surface to the feet.
     public struct Swim
     {
-        public const float In = 1.2f, Out = 1.0f, Float = 1.38f, Slow = 2.4f, Fast = 3.5f;
+        // Climb: metres per second upwards that carry a swimmer onto a ledge .6 m above the water
+        public const float Climb = 9.4f, In = 1.2f, Out = 1.0f, Float = 1.38f, Slow = 2.4f, Fast = 3.5f;
         public Vector3 Speed;
 
         // look: where the eyes point; keys x = right, y = ahead

@@ -11,29 +11,28 @@ namespace CaveTest
     // train), and once it stands those things are loose again and can be picked up.
     public sealed class OreCart : MonoBehaviour
     {
-        public const float Wide = .96f, Long = 1.5f, Rim = .98f, Deck = .44f; const float Stand = 1.42f, Axle = .42f, Wheel = .17f, Hit = 3, TipTime = 1.7f, Out = .6f;
+        public const float Wide = 1.12f, Long = 1.64f, Rim = 1.14f, Deck = .52f; const float Stand = 1.44f, Axle = .36f, Wheel = .17f, Hit = 3, TipTime = 1.7f, Out = .6f;
         const float Walk = 2.7f, Run = 4.1f, Seat = Deck + .06f;
 
         internal struct Pin { public ulong id; public Vector3 at; public Quaternion turn; }
         sealed class Load { public NetworkObject thing; public Rigidbody body; public ICargo cargo; public ILoose loose; public Vector3 at; public Quaternion turn; public bool Carried { get { return cargo != null && cargo.IsCarried || loose != null && loose.IsCarried; } } }
 
-        internal int Id; internal CartSim Sim { get; private set; } CaveRig rig; Transform tub; Transform[] axles; BoxCollider[] walls; readonly List<Load> load = new List<Load>(); readonly List<ulong> gone = new List<ulong>();
+        internal int Id; internal CartSim Sim { get; private set; } CaveRig rig; Transform tub; Transform[] axles; Collider[] walls; readonly List<Load> load = new List<Load>(); readonly List<ulong> gone = new List<ulong>();
         float lookAt, sendAt, stood, goalS, goalV, heardAt = -9, tipAt = -9; int tipSide, blows; bool tipped, rolling; Vector3 ahead = Vector3.forward;
         internal bool Moving { get { return Mathf.Abs(Sim.V) > .02f; } }
         internal int Cargo { get; private set; }
         internal bool Tipping { get { return Time.time - tipAt < TipTime; } }
         internal event Action<float> Crashed;
 
-        internal void Setup(CaveRig r, int id, TrackPath track, float distance, GameObject body, GameObject wheels)
+        internal void Setup(CaveRig r, int id, TrackPath track, float distance)
         {
             rig = r; Id = id; Sim = new CartSim(track, distance); goalS = Sim.S; var rb = gameObject.AddComponent<Rigidbody>(); rb.isKinematic = true; rb.interpolation = RigidbodyInterpolation.None;
             tub = new GameObject("Tub").transform; tub.SetParent(transform, false);
-            if (body) { body.transform.SetParent(tub, false); body.transform.localPosition = Vector3.zero; body.transform.localRotation = Quaternion.identity; } else RigLook.Tub(tub);
-            axles = new Transform[2]; for (int i = 0; i < 2; i++) { var a = new GameObject("Axle").transform; a.SetParent(transform, false); a.localPosition = new Vector3(0, Wheel, i == 0 ? Axle : -Axle); axles[i] = a; if (wheels) { var w = i == 0 ? wheels : Instantiate(wheels); w.transform.SetParent(a, false); w.transform.localPosition = Vector3.zero; } else RigLook.Wheels(a, Wheel); }
-            float h = Rim - Deck, y = (Rim + Deck) * .5f; const float T = .07f; walls = new[] { Wall(new Vector3(0, Deck - .1f, 0), new Vector3(Wide, .2f, Long)), Wall(new Vector3(Wide * .5f - T * .5f, y, 0), new Vector3(T, h, Long)), Wall(new Vector3(T * .5f - Wide * .5f, y, 0), new Vector3(T, h, Long)), Wall(new Vector3(0, y, Long * .5f - T * .5f), new Vector3(Wide, h, T)), Wall(new Vector3(0, y, T * .5f - Long * .5f), new Vector3(Wide, h, T)) };
+            // the handle of the model is at +z: turned round, so it points back to the station. Collision stands still while the tub tips.
+            var back = Quaternion.Euler(0, 180, 0); var body = CaveModels.Put("rv_cart_body", Vector3.zero, back, Vector3.one, tub, false); body.layer = 0; var solid = new GameObject("Walls"); solid.transform.SetParent(transform, false); solid.transform.localRotation = back; CaveModels.Collide(solid, CaveModels.Get("rv_cart_body")); walls = solid.GetComponentsInChildren<Collider>();
+            axles = new Transform[2]; for (int i = 0; i < 2; i++) { var a = new GameObject("Axle").transform; a.SetParent(transform, false); a.localPosition = new Vector3(0, Wheel, i == 0 ? Axle : -Axle); axles[i] = a; CaveModels.Put("rv_cart_wheels", Vector3.zero, Quaternion.identity, Vector3.one, a, false).layer = 0; }
             Place();
         }
-        BoxCollider Wall(Vector3 c, Vector3 s) { var b = gameObject.AddComponent<BoxCollider>(); b.center = c; b.size = s; return b; }
 
         // Both axles stand on the rails, so it follows curves and slopes
         void Place()
@@ -48,7 +47,7 @@ namespace CaveTest
         internal Vector3 StandAt(bool far, float side, float y) { var p = transform.TransformPoint(new Vector3(side, 0, far ? Stand : -Stand)); p.y = Mathf.Lerp(p.y - RigLook.RailTop, y, Mathf.Abs(p.y - y) < .7f ? 1 : 0); return p; }
         internal void Bar(bool far, Transform body, float e, out Vector3 palm, out Vector3 axis)
         {
-            float z = far ? 1 : -1; palm = transform.TransformPoint(new Vector3(SideOf(body.position) * .5f - z * e * .2f * 1f, RigLook.BarHigh, z * RigLook.BarOut)); axis = transform.right;
+            float z = far ? 1 : -1; palm = transform.TransformPoint(new Vector3(SideOf(body.position) * .4f - z * e * .21f, far ? Rim + .03f : 1.2f, far ? Long * .5f : -.98f)); axis = transform.right;
         }
         internal bool Inside(Vector3 p) { var q = transform.InverseTransformPoint(p); return Mathf.Abs(q.x) < Wide * .5f && Mathf.Abs(q.z) < Long * .5f && q.y > Deck - .15f && q.y < Rim + .5f; }
 

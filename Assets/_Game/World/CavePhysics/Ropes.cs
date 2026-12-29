@@ -5,20 +5,20 @@ using UnityEngine;
 
 namespace CaveTest
 {
-    // One simulated rope and its mesh: round, twisted from three strands like the ropes of the lobby.
+    // One simulated rope and its mesh: round, with two twisted strands in the colours of the cave models.
     public sealed class RopeLine
     {
-        const int Sides = 9; const float Seen = 45;
+        const int Sides = 8; const float Seen = 45;
         public readonly RopeSim Sim; readonly float radius; readonly Mesh mesh; readonly MeshRenderer look; readonly List<Vector3> v = new List<Vector3>(), n = new List<Vector3>(); readonly int rings; float clock; bool drawn;
 
         public RopeLine(RopeSim sim, float radius, Transform parent)
         {
             Sim = sim; this.radius = radius; rings = Mathf.Clamp(Mathf.CeilToInt(sim.Length / (radius * 2.2f)), 8, 230);
             var o = new GameObject("Rope"); o.transform.SetParent(parent, false); o.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
-            Vector2 hi = Props.Uv("rope", .98f), lo = Props.Uv("rope", .38f); var u = new List<Vector2>(); var t = new List<int>();
-            for (int i = 0; i <= rings; i++) for (int k = 0; k < Sides; k++) { v.Add(Vector3.zero); n.Add(Vector3.up); u.Add(k % 3 == 0 ? hi : lo); if (i == 0) continue; int w = i * Sides + k, z = i * Sides + (k + 1) % Sides; t.Add(w - Sides); t.Add(z - Sides); t.Add(w); t.Add(w); t.Add(z - Sides); t.Add(z); }
+            Vector2 hi = CaveModels.Uv("ro1", .97f), lo = CaveModels.Uv("ro2", .8f); var u = new List<Vector2>(); var t = new List<int>();
+            for (int i = 0; i <= rings; i++) for (int k = 0; k < Sides; k++) { v.Add(Vector3.zero); n.Add(Vector3.up); u.Add(k % 4 < 2 ? hi : lo); if (i == 0) continue; int w = i * Sides + k, z = i * Sides + (k + 1) % Sides; t.Add(w - Sides); t.Add(z - Sides); t.Add(w); t.Add(w); t.Add(z - Sides); t.Add(z); }
             Shape(); mesh = new Mesh { name = "rope" }; mesh.MarkDynamic(); mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetUVs(0, u); mesh.SetTriangles(t, 0); mesh.RecalculateBounds();
-            o.AddComponent<MeshFilter>().sharedMesh = mesh; look = o.AddComponent<MeshRenderer>(); look.sharedMaterial = Props.mat;
+            o.AddComponent<MeshFilter>().sharedMesh = mesh; look = o.AddComponent<MeshRenderer>(); look.sharedMaterial = CaveModels.mat;
         }
 
         // hold: the hands of a player who hangs on it
@@ -40,7 +40,7 @@ namespace CaveTest
                 float x = last * (i / (float)rings); int a = Mathf.Min((int)x, last - 1); float f = x - a; Vector3 q0 = a > 0 ? p[a - 1] : 2 * p[0] - p[1], q1 = p[a], q2 = p[a + 1], q3 = a + 2 <= last ? p[a + 2] : 2 * p[last] - p[last - 1];
                 var c = .5f * (2 * q1 + (q2 - q0) * f + (2 * q0 - 5 * q1 + 4 * q2 - q3) * (f * f) + (3 * q1 - q0 - 3 * q2 + q3) * (f * f * f)); var d = .5f * (q2 - q0 + 2 * (2 * q0 - 5 * q1 + 4 * q2 - q3) * f + 3 * (3 * q1 - q0 - 3 * q2 + q3) * (f * f)); d = d.sqrMagnitude > 1e-8f ? d.normalized : Vector3.down;
                 if (i == 0) s = Vector3.Cross(Mathf.Abs(d.y) > .9f ? Vector3.right : Vector3.up, d); s = s - d * Vector3.Dot(s, d); s = s.sqrMagnitude > 1e-8f ? s.normalized : Vector3.Cross(d, Mathf.Abs(d.x) > .9f ? Vector3.up : Vector3.right).normalized; var o = Vector3.Cross(d, s);
-                for (int k = 0; k < Sides; k++) { float g = k * 6.28319f / Sides + i * .62f; var q = s * Mathf.Cos(g) + o * Mathf.Sin(g); int w = i * Sides + k; v[w] = c + q * (radius * (k % 3 == 0 ? 1.1f : .82f)); n[w] = q; }
+                for (int k = 0; k < Sides; k++) { float g = k * 6.28319f / Sides + i * .62f; var q = s * Mathf.Cos(g) + o * Mathf.Sin(g); int w = i * Sides + k; v[w] = c + q * (radius * (k % 2 == 0 ? 1.08f : .9f)); n[w] = q; }
             }
         }
 
@@ -61,7 +61,7 @@ namespace CaveTest
 
         internal void Setup(CaveRig r, int id, Vector3 top, float length)
         {
-            rig = r; Id = id; Top = top; Length = Mathf.Max(2.5f, length); Line = new RopeLine(new RopeSim(top, top, Length, false), .03f, transform); knot = RigLook.Knot(transform, .085f); RigLook.Ring(transform, top); PutKnot();
+            rig = r; Id = id; Top = top; Length = Mathf.Max(2.5f, length); Line = new RopeLine(new RopeSim(top, top, Length, false), .03f, transform); knot = RigLook.Knot(transform); RigLook.Ring(transform, top); PutKnot();
         }
         void PutKnot() { var p = Line.Sim.P; int e = p.Length - 1; knot.position = p[e]; knot.up = (p[e - 1] - p[e]).normalized; }
         void OnDestroy() { if (Line != null) Line.Free(); }
