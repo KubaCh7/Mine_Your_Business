@@ -192,7 +192,7 @@ namespace CaveTest
         /// The Heart: the headframe stands in the biggest hall of the mine, and the walls glow with crystal
         void Heart(Room r)
         {
-            for (int i = 0; i < 160; i++) { var p = r.At(Rf(0, 6.283f), Rf(.05f, .62f)); if (Stand("rv_headframe", p, r.yaw * -Mathf.Rad2Deg + 15 * Ri(0, 24), Mathf.Min(1, r.h * .85f / 12.3f) * (1 - .1f * (i / 40)), .5f, 1.3f)) { var t = things[things.Count - 1]; Light(t.p + Vector3.up * 7, "lamp", 1.8f); Light(t.p + Vector3.up * 3, "warm", 1.4f); break; } }
+            for (int i = 0; i < 160; i++) { var p = r.At(Rf(0, 6.283f), Rf(.05f, .62f)); if (Stand("rv_headframe", p, r.yaw * -Mathf.Rad2Deg + 15 * Ri(0, 24), Mathf.Min(1, r.h * .85f / 12.3f) * (1 - .1f * (i / 40)), .5f, 1.3f)) { var t = things[things.Count - 1]; Light(t.p + Vector3.up * 7, "lamp", 1.8f, things.Count - 1); Light(t.p + Vector3.up * 3, "warm", 1.4f, things.Count - 1); break; } }
             WallLamps(r, 4, .4f); Crystals(r, Ri(6, 10), 1.5f); for (int i = 0, n = Ri(2, 4); i < 25 && n > 0; i++) { Vector3 p; if (Spot(r, .35f, .7f, out p) && Rock("cv_slab_" + Any("a", "b", "c"), p, Rf(0, 360), 1, .5f)) n--; } Boulders(r, Ri(8, 13), .8f, 1.5f); foreach (var d in Quiet(r)) if (Against("rv_cart_wreck", r.pos + Vector3.up * 1.3f, d, r.R * 1.6f, .3f, .4f, .5f)) break;
         }
         /// An island in the chasm: bare, one lamp shows that there is something to stand on

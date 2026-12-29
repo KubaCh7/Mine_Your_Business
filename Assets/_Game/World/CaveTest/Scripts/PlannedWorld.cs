@@ -48,7 +48,8 @@ namespace CaveTest
             foreach (var b in plan.bulbs)
             {
                 var r = b.of >= 0 && made[b.of] ? made[b.of].GetComponent<MeshRenderer>() : null; if (b.dead) { if (r) r.sharedMaterial = CaveModels.matOff; continue; }
-                Tint(b.p); var a = Shine(b.p, b.kind, b.power, null); a.cave = true; a.r = r;
+                bool tower = r && plan.things[b.of].model == "rv_headframe"; if (tower) b.p = CaveModels.Socket(made[b.of], b.kind == "warm" ? "lamp0" : "lamp1").position + Vector3.down * .15f; // its lamps hang on the tower
+                Tint(b.p); var a = Shine(b.p, b.kind, b.power, null); a.cave = true; a.r = r; if (tower) a.power = true;
             }
             foreach (var w in plan.cables) { bool down = Flat2(w[0], w[1]) < .1f; if (down) wires.Line(w[0], w[1], .018f, "black"); else wires.Sag(w[0], w[1], Mathf.Min(.45f, (w[1] - w[0]).magnitude * .05f), .022f, "black"); }
             Warren(made);
@@ -59,14 +60,14 @@ namespace CaveTest
         void GapRope(Tunnel t)
         {
             float k = CavePlan.Hole / Flat2(t.p0, t.p1); Vector3 m = t.Deck(.5f), c, top = m + Vector3.up * 9; if (cave.Ceiling(m + Vector3.up * 1.5f, out c)) { if (c.y < top.y) top = c + Vector3.down * .1f; else wires.Line(top, c, .03f, "rope"); }
-            CaveRig.HangingRope(top, top.y - m.y - .5f); brinks.Add(t.Deck(.5f - k)); brinks.Add(t.Deck(.5f + k)); Shine(m + Vector3.up * 3.4f, "warm", .8f, null);
+            CaveRig.HangingRope(top, top.y - m.y - .5f); brinks.Add(t.Deck(.5f - k)); brinks.Add(t.Deck(.5f + k)); var glow = Shine(m + Vector3.up * 3.4f, "warm", .8f, null); glow.power = true; glow.glow = 0; // no haze where there is no lamp, and it goes out with the rest
         }
 
         /// The bottom of a chasm: a cold glow that shows how deep it is, and rock that came down
         void Deep(Zone z)
         {
-            Vector3 g; float area = z.a * z.b; int lamps = Mathf.RoundToInt(area / 170); bool abyss = z.bottom == Bottom.Abyss;
-            for (int i = 0; i < lamps; i++) { var p = z.At((i + Rf(-.3f, .3f)) * 6.283f / lamps * 2.4f, Rf(.15f, .85f)); if (cave.Ground(new Vector3(p.x, z.floor + 9, p.z), out g)) Shine(g + Vector3.up * Rf(2.5f, 5), "deep", abyss ? 1.5f : 1, null).haze = abyss ? 13 : 8; }
+            Vector3 g; float area = z.a * z.b, brim = z.pos.y; if (z.rooms.Count > 0) { brim = 1e9f; foreach (var r in z.rooms) brim = Mathf.Min(brim, r.pos.y); } int lamps = Mathf.RoundToInt(area / 170); bool abyss = z.bottom == Bottom.Abyss;
+            for (int i = 0; i < lamps; i++) { var p = z.At((i + Rf(-.3f, .3f)) * 6.283f / lamps * 2.4f, Rf(.15f, .85f)); if (cave.Ground(new Vector3(p.x, z.floor + 9, p.z), out g)) Shine(g + Vector3.up * Rf(2.5f, 5), "deep", abyss ? 1.5f : 1, null).haze = Mathf.Clamp(brim - g.y - 3, 4, abyss ? 13 : 8); } // the haze stays below the edge, or it hangs in the air as a ball
             if (z.bottom == Bottom.River) Pool(z);
             for (int i = 0, n = Mathf.RoundToInt(area * .02f); i < n; i++) { var p = z.At(Rf(0, 6.283f), Mathf.Sqrt(Rf(0, 1)) * .95f); if (!cave.Ground(new Vector3(p.x, z.floor + 8, p.z), out g) || g.y > z.floor + 7) continue; string m = P(.6f) ? "cv_boulder_" + (char)('c' + cave.Ri(0, 4)) : "cv_slab_" + (char)('a' + cave.Ri(0, 3)); CaveModels.Put(m, g + Vector3.down * .15f, Quaternion.Euler(0, Rf(0, 360), 0), Vector3.one * Rf(.9f, 1.7f), deco, false); }
         }
