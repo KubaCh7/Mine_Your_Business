@@ -34,6 +34,8 @@ namespace MineYourBusiness.Player
         internal float Scale => space.lossyScale.x;
         // The forearm lies still in front of the eyes.
         internal bool Raised => raise >= 1f;
+        // It is on its way up or down, or lies there: an empty left arm belongs to these arms then, not to the own body.
+        internal bool Raising => raise > 0f;
 
         public static MinerArms Create(FirstPersonRig rig)
         {
@@ -92,7 +94,7 @@ namespace MineYourBusiness.Player
             for (int i = 0; i < 2; i++)
             {
                 // An empty hand hangs at the side, and there it belongs to the own body (PlayerMiner).
-                bool down = i == 0 ? rig.RightDown : rig.LeftDown;
+                bool down = i == 0 ? rig.RightDown : rig.LeftDown && raise <= 0f;
                 pose.ua[i].localScale = down ? Vector3.zero : upperScale[i];
                 if (down) continue;
                 var hand = hands[i].rotation;

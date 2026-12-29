@@ -503,7 +503,7 @@ namespace MineYourBusiness.Core
         private static string Slots(PlayerCarry carry)
         {
             string line = "slot " + (carry.ActiveSlot + 1) + ":";
-            for (int i = 0; i < PlayerCarry.SlotCount; i++) line += carry.InSlot(i, out var item) ? " pickaxe" : item ? " " + item.NetworkObjectId : " -";
+            for (int i = 0; i < PlayerCarry.SlotCount; i++) line += carry.IsBuiltIn(i) ? " pickaxe" : carry.InSlot(i) is { } item ? " " + item.NetworkObject.NetworkObjectId : " -";
             return line;
         }
 

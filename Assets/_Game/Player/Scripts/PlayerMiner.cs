@@ -284,7 +284,7 @@ namespace MineYourBusiness.Player
                 ShowHead(!IsOwner);
                 limp.Fists();
                 GripMiss = limp.Miss;
-                if (IsOwner) arms?.Follow();
+                if (IsOwner) arms?.Follow(false, transform.rotation, dt);
                 return;
             }
             bool on = IsOwner ? rig && rig.gameObject.activeInHierarchy : model.gameObject.activeInHierarchy;
@@ -586,7 +586,7 @@ namespace MineYourBusiness.Player
                 Vector3.up * .14f - stand * Vector3.up * 1.52f, amount);
             miner.transform.localRotation = stand;
             for (int i = 0; i < 2; i++)
-                miner.pose.ua[i].localScale = rig && (i == 0 ? rig.RightDown : rig.LeftDown) ? Vector3.one : Vector3.zero;
+                miner.pose.ua[i].localScale = rig && (i == 0 ? rig.RightDown : rig.LeftDown && !(arms != null && arms.Raising)) ? Vector3.one : Vector3.zero;
             HoldOn(miner, dt, true);
         }
 
