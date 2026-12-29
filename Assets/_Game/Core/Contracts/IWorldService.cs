@@ -41,6 +41,9 @@ namespace MineYourBusiness.Core
         // Height of the water in the cave, far below everything when there is none. It breaks a fall.
         float WaterLevel { get; }
 
+        // Height of the water above or below that point, waves included. A cave can hold several waters of its own.
+        float WaterAt(Vector3 point);
+
         // Is that point on this machine's lift platform (where a rider or a thing travels along).
         bool OnLift(Vector3 position);
 

@@ -40,6 +40,7 @@ namespace CaveTest
         public float TrainSeconds(TrainStage stage) { return game && game.train ? game.train.Seconds(stage) : 0; }
 
         public float WaterLevel { get { return game ? game.WaterY : -999; } }
+        public float WaterAt(Vector3 point) { return game ? game.WaterAt(point) : -999; }
         public float LiftLevel { get { return game && game.lobby && game.lobby.lift ? game.lobby.lift.Y : 0; } }
 
         static readonly float[] Stops = { 0, BossRoom.Floor };
