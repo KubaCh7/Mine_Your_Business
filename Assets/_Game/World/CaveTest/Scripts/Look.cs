@@ -4,14 +4,15 @@ using UnityEngine;
 namespace CaveTest
 {
     public enum Flick { Steady, Fire, Broken, Beacon, Weld, Arc }
-    public class Lamp { public Light l; public MeshRenderer r; public float i, glow = 1, phase, shade, haze, room, order; public bool on = true, alive = true, power = true; public Vector3 p; public Flick f; }
+    public class Lamp { public Light l; public MeshRenderer r; public float i, glow = 1, phase, shade, haze, room, order; public bool on = true, alive = true, power = true; public Vector3 p; public Flick f; public bool cave; /// Modele jaskin maja wlasna palete
+        public Material Skin(bool lit) { return cave ? lit ? CaveModels.mat : CaveModels.matOff : lit ? Props.mat : Props.matOff; } }
 
     /// Swiatlo i powietrze: gasi dalekie lampy, robi migotanie, daje cienie najblizszym i wysyla shaderom dane o mgle i poswiacie.
     public class Look
     {
         public readonly List<Lamp> lamps = new List<Lamp>(); readonly Vector4[] pos = new Vector4[16], col = new Vector4[16], side = new Vector4[16], tint = new Vector4[16]; float sort; public Color fog, top, low; public float density;
         /// Ile lamp swieci naraz i czy gracz jest w budynku (lampy zza scian ustepuja wtedy miejsca tym z placu)
-        public int lit = 44; public bool indoor;
+        public int lit = 44; public bool indoor; public float dim = 1; /* how strongly the lamps of the place shine: World lowers it, because caves are darker than the lobby */
 
         /// Czy ramie wlasnie spawa i czy cewka strzela (ustawia LobbyLife)
         public float Weld, Zap;
@@ -23,7 +24,7 @@ namespace CaveTest
         public static void Mist(float ride) { Shader.SetGlobalVector("_CaveTunK", new Vector4(Mathf.Lerp(1.5f, 14, ride), Mathf.Lerp(14, 18, ride), 0, 0)); }
         /// Lampa pociagu przebijajaca sie przez mgle; czarny = brak
         public static void Beam(Vector3 p, Color c) { Shader.SetGlobalVector("_CaveTunB", p); Shader.SetGlobalVector("_CaveTunC", c); }
-        public void Apply(CaveSpec s) { PushTunnel(); fog = s.fog; top = s.ambTop; low = s.ambLow; density = s.fogDensity; Shader.SetGlobalVector("_CaveAmbSide", s.ambSide); Air(fog, top, low, density, World.Hex(s.rock[3])); }
+        public void Apply(CaveSpec s) { PushTunnel(); Shader.SetGlobalFloat("_CaveDim", 1 - dim); fog = s.fog; top = s.ambTop; low = s.ambLow; density = s.fogDensity; Shader.SetGlobalVector("_CaveAmbSide", s.ambSide); Air(fog, top, low, density, World.Hex(s.rock[3])); }
         public static void Air(Color fog, Color top, Color low, float density, Color dust)
         {
             Shader.SetGlobalVector("_CaveFog", new Vector4(fog.r, fog.g, fog.b, density)); Shader.SetGlobalVector("_CaveAmbTop", top); Shader.SetGlobalVector("_CaveAmbLow", low); Shader.SetGlobalVector("_CaveDust", dust.linear);
@@ -60,9 +61,9 @@ namespace CaveTest
                 var a = lamps[i]; if (!a.l) continue; float d = (a.p - eye).magnitude; bool on = a.on && a.alive && i < cap && d < a.l.range + 78; if (a.l.enabled != on) a.l.enabled = on; if (!on) { if (a.shade > 0) { a.shade = 0; held--; a.l.shadows = LightShadows.None; } continue; }
                 float k = 1;
                 if (a.f == Flick.Fire) k = .78f + .30f * Mathf.PerlinNoise(t * 5.5f, a.phase) + .12f * Mathf.Sin(t * 17 + a.phase);
-                else if (a.f == Flick.Broken) { float q = Mathf.PerlinNoise(t * 1.3f, a.phase); k = q > .60f ? Mathf.PerlinNoise(t * 31, a.phase) > .48f ? .9f : .08f : 1; if (a.r) { var m = k > .3f ? Props.mat : Props.matOff; if (a.r.sharedMaterial != m) a.r.sharedMaterial = m; } }
+                else if (a.f == Flick.Broken) { float q = Mathf.PerlinNoise(t * 1.3f, a.phase); k = q > .60f ? Mathf.PerlinNoise(t * 31, a.phase) > .48f ? .9f : .08f : 1; if (a.r) { var m = a.Skin(k > .3f); if (a.r.sharedMaterial != m) a.r.sharedMaterial = m; } }
                 else if (a.f == Flick.Weld) k = Weld * (.55f + .75f * Mathf.PerlinNoise(t * 37, a.phase)); else if (a.f == Flick.Arc) k = Zap * (.4f + .9f * Mathf.PerlinNoise(t * 29, a.phase)); else if (a.f == Flick.Beacon) k = .25f + .95f * Mathf.Pow(Mathf.Max(0, Mathf.Sin(t * 2.6f + a.phase)), 2);
-                a.l.intensity = a.i * k;
+                k *= dim; a.l.intensity = a.i * k;
                 // cienie tylko od najblizszych lamp, z plynnym wejsciem, zeby nic nie mrugalo
                 bool s = sh < casters && d < 22 && a.l.range > 7; if (s) { sh++; if (a.shade <= 0) { if (held < casters) { held++; Gfx.Soft(a.l); } else s = false; } } a.shade = Mathf.MoveTowards(a.shade, s ? 1 : 0, Time.deltaTime * 2.5f); a.l.shadows = a.shade > .01f ? LightShadows.Soft : LightShadows.None; a.l.shadowStrength = a.shade * .92f;
                 if (n + off < halos && a.glow > 0 && d < 90) { var c = a.l.color.linear; float g = a.i * k * a.glow; float R = a.haze > 0 ? a.haze : Mathf.Clamp(1.4f + a.l.range * .15f, 1.8f, 5); var P = new Vector4(a.p.x, a.p.y, a.p.z, R); var C = new Vector4(c.r * g * .0014f, c.g * g * .0014f, c.b * g * .0014f, a.l.range); if (Gfx.Sees(a.p, R)) { pos[n] = P; col[n++] = C; } else { side[off] = P; tint[off++] = C; } }
@@ -71,6 +72,6 @@ namespace CaveTest
             Shader.SetGlobalFloat("_CaveGlowN", n); for (int i = 0; i < off; i++) { pos[n] = side[i]; col[n++] = tint[i]; } Shader.SetGlobalFloat("_CaveLampN", n); Shader.SetGlobalVectorArray("_CaveLampP", pos); Shader.SetGlobalVectorArray("_CaveLampC", col);
         }
         /// Awaria pradu gasi tylko lampy na kable. Ogniska, swiece i latarnie swieca dalej.
-        public void Power(bool on, bool all) { foreach (var a in lamps) if (a.power || all) { a.on = on; if (a.r) a.r.sharedMaterial = on ? Props.mat : Props.matOff; } }
+        public void Power(bool on, bool all) { foreach (var a in lamps) if (a.power || all) { a.on = on; if (a.r) a.r.sharedMaterial = a.Skin(on); } }
     }
 }

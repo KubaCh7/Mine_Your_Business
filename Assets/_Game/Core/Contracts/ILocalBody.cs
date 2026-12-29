@@ -24,6 +24,18 @@ namespace MineYourBusiness.Core
         // Something of the world hit this player and throws it away with that velocity. Everybody sees the body fly.
         // It does not kill: once the eyes have closed, after is called, and the world puts the player somewhere safe.
         void Struck(Vector3 velocity, System.Action after);
+        // A danger of the world hits this player: physics takes the body, whether it survives or not. A living player
+        // gets up where it lands, a dead one stays lying there. With canKill false some health is always left.
+        // False: nothing happens, because the player is dead,
+        // or lies there already and this would not kill it.
+        bool Hit(Vector3 velocity, int damage, bool canKill);
+        // Thrown off its feet by something harmless (the cart, a rope, a hard landing): everybody sees the body tumble,
+        // and it gets up again by itself.
+        void Tumble(Vector3 velocity);
+        // A rope, water or the cart moves this body instead of its feet. Null: it walks.
+        IBodyDriver Driver { get; set; }
+        bool HeavyLoad { get; }          // both hands are full, so they cannot hold on to anything
+        float Air { get; set; }          // 1 = lungs full. Shown in place of the stamina while it is lower
         // A mirror of the world draws now: during the call the player is shown whole, as the others see it.
         void Reflect(System.Action draw);
     }

@@ -28,9 +28,9 @@ namespace CaveTest
                     int seed = first + k; var job = next; next = k + 1 < caves ? Job(type, seed + 1) : null; while (!job.IsCompleted) yield return null;
                     if (job.IsFaulted) { Ok(false, (CaveType)type + " " + seed + " could not be built: " + job.Exception.InnerException); continue; }
                     var w = World.Create(g, job.Result); g.player.Teleport(w.spawn, w.spawnYaw); Physics.SyncTransforms(); yield return null;
-                    var places = new List<CaveOres.Place>(); CaveOres.Plan(catalog, settings, w.Spots, w.cave.spec.pay, new System.Random(seed), null, places);
+                    var places = new List<CaveOres.Place>(); CaveOres.Plan(catalog, settings, w.WallSpots, w.cave.spec.pay, new System.Random(seed), null, places);
                     var things = new GameObject("Rocks"); foreach (var p in places) { var s = new GameObject("Rock").AddComponent<SphereCollider>(); s.transform.SetParent(things.transform, false); s.transform.position = p.Spot.Position + Vector3.up * .4f; s.radius = Rock; }
-                    Physics.SyncTransforms(); Random.InitState(seed); float t = Time.realtimeSinceStartup; var sites = new PitSites(w, rules.grabRadius); var pits = new List<Vector3>(); var rocks = places.Select(p => p.Spot.Position).ToList(); Vector3 at;
+                    Physics.SyncTransforms(); Random.InitState(seed); float t = Time.realtimeSinceStartup; var sites = new PitSites(w, rules.grabRadius); var pits = new List<Vector3>(); var rocks = places.Select(p => PitSites.Before(p.Spot.Position, p.Spot.Normal)).ToList(); Vector3 at;
                     while (pits.Count < rules.maxPits && sites.Choose(pits, rocks, out at)) pits.Add(at); slowest = Mathf.Max(slowest, Time.realtimeSinceStartup - t); total += pits.Count; fewest = Mathf.Min(fewest, pits.Count);
                     foreach (var p in pits)
                     {

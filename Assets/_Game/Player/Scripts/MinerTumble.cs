@@ -36,7 +36,7 @@ namespace MineYourBusiness.Player
         internal float Age => age;
         internal Vector3 Hips => rag.Hips.position;
 
-        internal MinerTumble(Miner miner, Transform body, PlayerHealth health, bool own, Transform eyes, Eyelids lids)
+        internal MinerTumble(Miner miner, Transform body, PlayerHealth health, bool own, Transform eyes, Eyelids lids, Ragdoll limp)
         {
             this.miner = miner;
             this.body = body;
@@ -63,6 +63,14 @@ namespace MineYourBusiness.Player
             pose.walk.Stop();
             // A networked object moves with its owner, the falling body does not.
             miner.transform.SetParent(null, true);
+            if (limp != null)
+            {
+                // It hung or floated already: the same body flies on.
+                rag = limp;
+                rag.Loose();
+                rag.Fling(thrown.Velocity);
+                return;
+            }
             // The same twist on every machine.
             var random = new System.Random((int)((long)(thrown.Start * 1000d) & 0x7fffffff));
             rag = new Ragdoll(miner, thrown.Velocity, miner.transform.right * (1.2f + (float)random.NextDouble()) +
@@ -99,7 +107,7 @@ namespace MineYourBusiness.Player
             var speed = rag.Hips.linearVelocity.magnitude;
             var world = GameServices.World;
             // Water carries the body at once. Whoever falls out of the world starts again where the fall began.
-            if (world != null && hips.y + .3f < world.WaterLevel || hips.y < began.y - 90f) return State.Standing;
+            if (world != null && hips.y + .3f < world.WaterAt(hips) || hips.y < began.y - 90f) return State.Standing;
             if (free < 0f)
             {
                 if (age > Limp && near && (speed < 2.5f || age > 2.6f) || age > 7f) free = 0f;
@@ -138,7 +146,7 @@ namespace MineYourBusiness.Player
 
         private void Vanish()
         {
-            if (Gone || Hips.y > began.y - 90f && age < health.CorpseSeconds && InCave == inCave) return;
+            if (Gone || Hips.y > began.y - 90f && InCave == inCave) return;
             Gone = true;
             miner.gameObject.SetActive(false);
         }
@@ -146,13 +154,29 @@ namespace MineYourBusiness.Player
         internal void Step()
         {
             if (Kind == PlayerHealth.ThrowKind.Fall && up >= 0f) rag.Drive(Power, Ease((up - .8f) / 1.2f), Facing, own ? Want() * (2.2f * Power) : Vector3.zero);
-            if (own || Kind == PlayerHealth.ThrowKind.Death) return;
+            if (Kind == PlayerHealth.ThrowKind.Death) { Settle(); return; }
+            if (own) return;
             // Two machines never play the same fall, so the copy is drawn to the place the owner reports.
             var off = body.position - Hips;
             if (Mathf.Abs(off.y) < 1.4f) off.y = 0f;
             if (off.magnitude < .15f) return;
             var pull = Vector3.ClampMagnitude(off * 5f, 9f) - new Vector3(rag.Hips.linearVelocity.x, off.y == 0f ? 0f : rag.Hips.linearVelocity.y, rag.Hips.linearVelocity.z);
             rag.Throw(Vector3.ClampMagnitude(pull * .2f, 1.2f), Vector3.zero);
+        }
+
+        // The host's body decides where the dead one lies. The copies of the others are drawn there and stay.
+        private void Settle()
+        {
+            if (Gone) return;
+            if (health.IsServer) { health.ServerRemains(Hips); return; }
+            if (health.Remains == Vector3.zero) return;
+            var off = health.Remains - Hips;
+            float far = off.magnitude;
+            if (far < .08f) return;
+            if (far > 2.5f) { rag.Shift(off); return; }
+            var pull = Vector3.ClampMagnitude(off * 4f, 6f) - rag.Hips.linearVelocity;
+            if (Mathf.Abs(off.y) < .15f) pull.y = 0f;
+            rag.Throw(Vector3.ClampMagnitude(pull * .2f, 1f), Vector3.zero);
         }
 
         // The place to stand: the ground under the hips, or the nearest free spot around it.

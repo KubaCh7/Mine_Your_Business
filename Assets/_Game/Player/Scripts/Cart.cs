@@ -149,6 +149,8 @@ namespace MineYourBusiness.Player
                 TakeOut(player);
                 return;
             }
+            // Both hands are needed on the handle.
+            if (player.Left != null) return;
             lastPusher.Value = clientId;
             body.isKinematic = true;
             fall = 0f;

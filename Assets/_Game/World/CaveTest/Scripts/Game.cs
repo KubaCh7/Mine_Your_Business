@@ -22,6 +22,8 @@ namespace CaveTest
         public int seed = 1, runs, sticks = 3, cash;
         public Lobby lobby; public Train train; public FreightTrain freight; public float fade; CaveType loadType; bool loadHome; string note = ""; float noteT; Bloom bloom; ColorAdjustments ca; Vignette vig; MapView view; Color tint = Color.white; Font font, big;
         public float WaterY { get { return world ? world.water : -999; } }
+        /// Woda w tym miejscu: osobne zbiorniki z CaveRig, a poza nimi wspolne lustro jaskini
+        public float WaterAt(Vector3 p) { return CaveRig.WaterAt(p, world ? world.water : -999); }
         /// Network mode (scene Main): the player is the networked body given by NetWorld, everything this game creates hangs under its own object, and home is the spawn place that body got from the host. Solo: net is null and home is Lobby.Spawn.
         MineYourBusiness.Core.ILocalBody net; Vector3 home = Lobby.Spawn; float homeYaw = -90; public bool Net { get { return net != null; } }
         /// Network mode: is the local player alive. The dead stay where they fell and watch the others, but their machine still travels with the crew.
@@ -41,8 +43,8 @@ namespace CaveTest
         public static VolumeProfile Post(Transform parent)
         {
             var v = new GameObject("Post").AddComponent<Volume>(); if (parent) v.transform.SetParent(parent, false); v.isGlobal = true; v.priority = 50; var p = ScriptableObject.CreateInstance<VolumeProfile>(); v.profile = p;
-            var bloom = p.Add<Bloom>(true); bloom.intensity.Override(.9f); bloom.threshold.Override(.85f); bloom.scatter.Override(.72f); var tm = p.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.Neutral); var vig = p.Add<Vignette>(true); vig.intensity.Override(.42f); vig.smoothness.Override(.45f);
-            var ca = p.Add<ColorAdjustments>(true); ca.postExposure.Override(.20f); ca.contrast.Override(10); ca.saturation.Override(10); var fg = p.Add<FilmGrain>(true); fg.type.Override(FilmGrainLookup.Medium2); fg.intensity.Override(.12f); fg.response.Override(.75f); p.Add<ChromaticAberration>(true).intensity.Override(.10f); p.Add<MotionBlur>(true).intensity.Override(0); return p;
+            var bloom = p.Add<Bloom>(true); bloom.intensity.Override(.75f); bloom.threshold.Override(.95f); bloom.tint.Override(new Color(1, .93f, .84f)); bloom.scatter.Override(.72f); var tm = p.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.Neutral); var vig = p.Add<Vignette>(true); vig.intensity.Override(.42f); vig.smoothness.Override(.45f);
+            var ca = p.Add<ColorAdjustments>(true); ca.postExposure.Override(.20f); ca.contrast.Override(14); ca.saturation.Override(-6); var st = p.Add<SplitToning>(true); st.shadows.Override(new Color(.42f, .50f, .60f)); st.highlights.Override(new Color(.56f, .50f, .43f)); st.balance.Override(-20); /* cold shadows, warm light */ var fg = p.Add<FilmGrain>(true); fg.type.Override(FilmGrainLookup.Medium2); fg.intensity.Override(.18f); fg.response.Override(.75f); p.Add<ChromaticAberration>(true).intensity.Override(.05f); p.Add<MotionBlur>(true).intensity.Override(0); return p;
         }
         public static void Lock(bool on) { Cursor.lockState = on ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !on; }
 
@@ -57,6 +59,13 @@ namespace CaveTest
         public void Respawn(string why = null) { if (net != null) { Faint(why); return; } if (busy) return; if (world) Hub(); else { menu = map = false; player.Teleport(home, homeYaw); player.locked = false; } Note(why ?? "You passed out. The crew dragged you back.", 5); }
         /// Pociag uderzyl gracza. v = predkosc, z jaka odlatuje cialo
         public void Struck(Vector3 v, string why) { if (net != null) { if (!busy && Alive) net.Struck(v, () => Rescue(why)); } else if (player.body) player.body.Struck(v, why); }
+        /// A danger of the cave hits the local player: slabs, a runaway cart, a blast. Physics takes the body, also when it dies of it. v = how fast it is thrown (m/s, at most 18). canKill false always leaves some health. why = the note after waking up (solo only: in the network game the body stays there and the player watches the others).
+        /// False: nothing happens, because the player is travelling, dead, or lies there already and this would not kill it.
+        public bool Hit(Vector3 v, int damage, bool canKill, string why)
+        {
+            if (busy || !Alive) return false; bool hit = net != null ? net.Hit(v, damage, canKill) : player.body && player.body.Hit(v, damage, canKill, why);
+            if (hit) player.shake = Mathf.Max(player.shake, .8f); return hit;
+        }
         /// Network mode: the crew puts the player back on safe ground, the lobby place or the cave platform, a little worse for wear. The world stays as it is for everybody.
         public void Rescue(string why) { if (!Alive) return; CloseScreens(); if (world) player.Teleport(world.spawn, world.spawnYaw); else player.Teleport(home, homeYaw); player.Wound(Bruise); Note(why, 5); }
         /// Network mode: a ladder. The body's movement belongs to the player code, so instead of climbing rung by rung the player is set down at the other end behind a short blink.
@@ -134,12 +143,13 @@ namespace CaveTest
                 // network mode: the order goes to the host, and until its timetable has arrived on this machine the desk stays quiet
                 bool near = live && (p - Lobby.Desk).magnitude < 2.9f, ask = (train.stage == Train.Stage.Away || train.stage == Train.Stage.Open && !train.hasGoal) && (net == null || GameServices.Train != null); if (near && ask) { var bill = GameServices.Quota; hint = over ? "[E] Order a train  (STARTS A NEW GAME)" : bill != null && bill.Open ? "[E] Order a train  (QUOTA NOT PAID: GAME OVER)" : "[E] Order a train"; act = () => { menu = true; }; if (menu) hint = null; } else { menu = false; if (near) hint = train.Status; }
                 if (act == null && !menu && !lobby.screens.dress && !train.Aboard && !(lobby.lift && lobby.lift.Busy) && !(lobby.parlor && lobby.parlor.Busy)) { string x = lobby.lift ? lobby.lift.Hint(out act) : null; if (x == null && lobby.parlor && !lobby.life.hand) x = lobby.parlor.Hint(out act); if (x == null && lobby.lift) x = lobby.lift.room.Hint(out act); if (x == null) x = lobby.life.Hint(out act); if (x != null) hint = x; }
+                if (act == null && !menu) { System.Action rig; string y = CaveRig.Hint(p, out rig); if (y != null) { hint = y; act = rig; } }
                 if (menu) { act = null; hint = null; int k = lobby.screens.Keys(); if (k >= 0 && train.CanOrder((CaveType)k)) { menu = false; train.Order((CaveType)k); } }
                 if (act == null && !menu && train.Aboard) { string y = train.Hint(p, out act) ?? lobby.life.Hint(out act); if (y != null) hint = y; }
             }
             else
             {
-                hint = train.Hint(p, out act) ?? world.Hint(p, out act);
+                hint = train.Hint(p, out act) ?? CaveRig.Hint(p, out act) ?? world.Hint(p, out act);
                 // the test keys of the solo game (events, dynamite, new cave, home) stay out of the network game
                 if (net == null) { int k = Inp.Num; if (k > 0) world.events.Fire(k - 1); if (Inp.Dynamite) world.Plant(); if (Inp.New) Go(world.cave.spec.type, Random.Range(1, 99999)); if (Inp.Home) { Hub(); return; } }
                 if (Inp.Map) { map = !map; if (map) view.Auto(); } if (map && Inp.Floor) view.Switch();
@@ -151,9 +161,10 @@ namespace CaveTest
         bool over;
         void Missed() { var d = GameServices.Day; bool now = d != null && d.Phase == DayPhase.GameOver; if (now && !over) Note("GAME OVER. The quota was not paid. Order a train to start again.", 8); over = now; }
         /// Zarodniki i woda zmieniaja powietrze
+        public static readonly Color Murk = new Color(.006f, .046f, .054f);
         void Mist()
         {
-            var c = world.cave.spec; bool u = player.underwater; float d = u ? .10f : Mathf.Lerp(c.fogDensity, .11f, haze); var f = u ? new Color(.006f, .030f, .036f) : Color.Lerp(c.fog, new Color(.07f, .11f, .04f), haze);
+            var c = world.cave.spec; bool u = player.underwater; float d = u ? .085f : Mathf.Lerp(c.fogDensity, .11f, haze); var f = u ? Murk : Color.Lerp(c.fog, new Color(.07f, .11f, .04f), haze);
             Look.Air(f, c.ambTop, c.ambLow, d, World.Hex(c.rock[3])); player.cam.backgroundColor = f; tint = u ? new Color(.5f, .85f, 1) : Color.Lerp(c.tint, new Color(.8f, 1, .65f), haze);
         }
 
@@ -197,13 +208,27 @@ namespace CaveTest
             }
             Box(new Rect(x + 466, y - 30, 7, 9), new Color(1, .95f, .8f)); for (int i = 0; i < 9; i++) Box(new Rect(x + 474 + i * 22, y - 32 - i * 2.2f, 22, 13 + i * 4.4f), new Color(1, .84f, .55f, .16f * (1 - i / 9f)));
         }
+        /// Rzeczy z fizyka po numerze: w lobby i w jaskini o tym ziarnie. null = nie ma jej teraz na tym komputerze
+        public Loose FindLoose(int place, int index, int seed)
+        {
+            if (place == Loose.InLobby) { var all = lobby && lobby.life ? lobby.life.loose : null; return all != null && index >= 0 && index < all.Count ? all[index] : null; }
+            return world && this.seed == seed ? world.BitAt(index) : null;
+        }
+        /// Rzeczy z miejsca, w ktorym teraz jest ekipa
+        public System.Collections.Generic.IEnumerable<Loose> AllLoose()
+        {
+            if (world) for (int i = 0; i < world.BitCount; i++) yield return world.BitAt(i); else if (lobby && lobby.life) for (int i = 0; i < lobby.life.loose.Count; i++) yield return lobby.life.loose[i];
+        }
+        /// Rzecz spadla poza swiat i nikt jej juz nie znajdzie
+        public bool Fallen(Vector3 p) { return p.y < (world ? world.cave.Lowest - 12 : BossRoom.Floor - 6); }
+        public void Shards(Vector3 p) { if (lobby && lobby.life) lobby.life.Shards(p); }
         /// Lista klawiszy w rogu ekranu, skladana od nowa tylko po zmianie klawiszy w ustawieniach
         string keysHome, keysCave; int keysFor = -1;
         void Keys()
         {
             if (keysFor == Binds.Stamp) return; keysFor = Binds.Stamp; string a = Binds.Name(Key.W), b = Binds.Name(Key.A), c = Binds.Name(Key.S), d = Binds.Name(Key.D), gap = (a + b + c + d).Length > 4 ? " " : "";
-            keysHome = "<b>SHAFT 09</b>\n" + a + gap + b + gap + c + gap + d + " walk   " + Binds.Name(Key.LeftShift) + " run   " + Binds.Name(Key.Space) + " jump   " + Binds.Name(Key.F) + " lamp   " + Binds.Name(Key.E) + " use, pick up   ESC menu"; if (Net) { string hands = "RMB hold   " + Binds.Name(Key.Q) + " throw   " + Binds.Name(Key.Digit1) + " " + Binds.Name(Key.Digit2) + " " + Binds.Name(Key.Digit3) + " tools"; keysHome = keysHome.Replace(" run   ", " run   " + Binds.Name(Key.LeftCtrl) + " crouch   ").Replace(" use, pick up   ", " use   " + hands + "   "); keysCave = "<b>" + Binds.Name(Key.M) + "</b> map   <b>" + Binds.Name(Key.F) + "</b> lamp   <b>RMB</b> hold   <b>" + Binds.Name(Key.Q) + "</b> throw   <b>ESC</b> menu"; return; }
-            keysCave = "<b>" + Binds.Name(Key.M) + "</b> map   <b>" + Binds.Name(Key.G) + "</b> dynamite   <b>" + Binds.Name(Key.F) + "</b> lamp   <b>" + Binds.Name(Key.R) + "</b> new cave   <b>" + Binds.Name(Key.H) + "</b> leave   <b>" + Binds.Name(Key.V) + "</b> fly   <b>ESC</b> menu";
+            keysHome = "<b>SHAFT 09</b>\n" + a + gap + b + gap + c + gap + d + " walk   " + Binds.Name(Key.LeftShift) + " run   " + Binds.Name(Key.Space) + " jump   " + Binds.Name(Key.T) + " lamp   " + Binds.Name(Key.E) + " use, pick up   ESC menu"; if (Net) { string hands = "RMB hold   " + Binds.Name(Key.Q) + " throw   " + Binds.Name(Key.Digit1) + " " + Binds.Name(Key.Digit2) + " " + Binds.Name(Key.Digit3) + " tools   " + Binds.Name(Key.F) + " left hand"; keysHome = keysHome.Replace(" run   ", " run   " + Binds.Name(Key.LeftCtrl) + " crouch   ").Replace(" use, pick up   ", " use   " + hands + "   "); keysCave = "<b>" + Binds.Name(Key.M) + "</b> map   <b>" + Binds.Name(Key.T) + "</b> lamp   <b>RMB</b> hold   <b>" + Binds.Name(Key.Q) + "</b> throw   <b>ESC</b> menu"; return; }
+            keysCave = "<b>" + Binds.Name(Key.M) + "</b> map   <b>" + Binds.Name(Key.G) + "</b> dynamite   <b>" + Binds.Name(Key.T) + "</b> lamp   <b>" + Binds.Name(Key.R) + "</b> new cave   <b>" + Binds.Name(Key.H) + "</b> leave   <b>" + Binds.Name(Key.V) + "</b> fly   <b>ESC</b> menu";
         }
         void Txt(Rect r, string s, GUIStyle st, Color c) { GUI.color = new Color(0, 0, 0, .75f * c.a); GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), s, st); GUI.color = c; GUI.Label(r, s, st); GUI.color = Color.white; }
         readonly GUIContent said = new GUIContent(); float saidW;

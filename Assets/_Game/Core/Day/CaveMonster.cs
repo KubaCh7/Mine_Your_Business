@@ -7,8 +7,9 @@ using UnityEngine;
 namespace MineYourBusiness.Core
 {
     // One encounter for every shift: the host draws one entry from the pool of the cave (MonsterPool), a monster or a
-    // whole colony (ICaveColony). A monster is put into the cave when the shift starts (DayStarted), far from the
-    // train and out of its sight. A colony comes a few frames later, when the ores stand, and finds its own places.
+    // whole colony (ICaveColony). The shift starts without it: it comes when the calm part is over
+    // (CaveMonsterSettings.arriveAt). A monster is put far from the train and from everybody alive, out of their
+    // sight. A colony finds its own places and opens them one after the other (colonyStep).
     // Either is taken out when the doors have closed for the way home, when a trip is called off and when the game
     // ends. It never rides to the lobby.
     //
@@ -24,6 +25,7 @@ namespace MineYourBusiness.Core
         private const int Layers = Physics.DefaultRaycastLayers;
         private const int CaveTypes = 3;
         private const float EyeHeight = 1.6f;        // metres above the feet of a player or the floor of the train
+        private const float Patience = 20f;          // seconds it waits for a place out of sight
         private const int Ways = 8;                  // directions tried for the way it faces
 
         public enum Encounter { Random, Vesper, Spiders }
@@ -51,6 +53,9 @@ namespace MineYourBusiness.Core
         private Coroutine moving;
         private int lastRoom = -1;
         private bool off;
+        private bool due;            // this shift still waits for its encounter
+        private NetworkObject drawn; // what this shift gets
+        private float retry, patience;
         private readonly List<Vector3> eyes = new();
         private readonly RaycastHit[] hits = new RaycastHit[16];
 
@@ -69,6 +74,8 @@ namespace MineYourBusiness.Core
             }
         }
         public Place Lair { get; private set; }
+        // For tests: the monster, or the whole colony, is there from the first second of the shift. Set on the host before the shift starts.
+        public bool AtOnce { get; set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
@@ -95,38 +102,70 @@ namespace MineYourBusiness.Core
         public override void OnNetworkDespawn()
         {
             GameEvents.DayStarted -= OnDayStarted;
+            due = false;
             Remove();
         }
 
         private void OnDayStarted(DayInfo info)
         {
-            if (!off) Put();
+            Remove();
+            due = false;
+            drawn = null;
+            if (off) return;
+            drawn = Draw();
+            if (AtOnce || !settings || settings.arriveAt <= 0f)
+            {
+                Put(true);
+                return;
+            }
+            due = true;
+            retry = 0f;
+            patience = Patience;
+        }
+
+        // The calm part is a share of the shift, so a short test shift has a short calm part.
+        private void Await()
+        {
+            float shift = day.ShiftSeconds;
+            if (shift <= 0f || day.SecondsLeft > shift * (1f - settings.arriveAt)) return;
+            patience -= Time.deltaTime;
+            retry -= Time.deltaTime;
+            if (retry > 0f) return;
+            retry = 2f;
+            // People walk about: when somebody can see every good place, it waits a little for one out of sight.
+            if (Put(patience <= 0f) || patience <= 0f) due = false;
         }
 
         private void Update()
         {
-            if (!IsSpawned || !IsServer || !monster && moving == null) return;
+            if (!IsSpawned || !IsServer || !monster && !due && moving == null) return;
             // It stays while the shift runs and while the doors close: who is still outside can still be caught.
             bool wanted = day.ToCave ? day.Stage == TrainStage.Waiting && day.Phase == DayPhase.Expedition
                                      : day.Stage == TrainStage.Closing;
-            if (!wanted) Remove();
+            if (!wanted)
+            {
+                due = false;
+                Remove();
+            }
+            else if (due) Await();
         }
 
-        private void Put()
+        // True when the monster stands in the cave. seen = a place in somebody's sight will do.
+        private bool Put(bool seen)
         {
             Remove();
             var world = GameServices.World;
-            if (!prefab || !settings || world == null || !world.CaveReady) return;
-            var drawn = Draw();
+            if (!prefab || !settings || world == null || !world.CaveReady) return false;
+            if (!drawn) drawn = Draw();
             if (drawn.TryGetComponent<ICaveColony>(out _))
             {
                 moving = StartCoroutine(MoveIn(drawn));
-                return;
+                return true;
             }
-            if (!ChoosePlace(world, out var place))
+            if (!ChoosePlace(world, seen, out var place))
             {
-                Debug.LogWarning("CaveMonster: day " + day.DayNumber + ", this cave has no place for a monster that is far enough from the train.");
-                return;
+                if (seen) Debug.LogWarning("CaveMonster: day " + day.DayNumber + ", this cave has no place for a monster that is far enough from the crew.");
+                return false;
             }
             Lair = place;
             lastRoom = place.Room;
@@ -135,7 +174,9 @@ namespace MineYourBusiness.Core
             // It is no cargo: nothing may freeze it, hide it or carry it to the lobby in the train.
             if (TryGetComponent<CargoKeeper>(out var keeper)) keeper.Ignore(monster);
             Debug.Log("CaveMonster: day " + day.DayNumber + ", room " + place.Room + ", " + place.Walk.ToString("0") + " m of walking and " +
-                      place.Straight.ToString("0") + " m in a straight line from the crew, " + (place.Hidden ? "out of sight" : "in sight"));
+                      place.Straight.ToString("0") + " m in a straight line from the crew, " + (place.Hidden ? "out of sight" : "in sight") + ", " +
+                      day.SecondsLeft.ToString("0") + " s before the train leaves");
+            return true;
         }
 
         // One entry of this cave's pool. All are equally likely, unless a test asks for one.
@@ -162,7 +203,7 @@ namespace MineYourBusiness.Core
             Physics.SyncTransforms();
             moving = null;
             var made = Instantiate(colony);
-            if (!made.GetComponent<ICaveColony>().ServerEnter(GameServices.World))
+            if (!made.GetComponent<ICaveColony>().ServerEnter(GameServices.World, AtOnce ? 0f : settings.colonyStep * day.ShiftSeconds))
             {
                 Destroy(made.gameObject);
                 Debug.LogWarning("CaveMonster: day " + day.DayNumber + ", there is no cave for a colony.");
@@ -171,7 +212,7 @@ namespace MineYourBusiness.Core
             monster = made;
             monster.Spawn();
             if (TryGetComponent<CargoKeeper>(out var keeper)) keeper.Ignore(monster);
-            string line = "CaveMonster: day " + day.DayNumber + ", a colony with " + monster.GetComponent<ICaveColony>().Count + " places";
+            string line = "CaveMonster: day " + day.DayNumber + ", a colony with " + monster.GetComponent<ICaveColony>().Count + " places so far, " + day.SecondsLeft.ToString("0") + " s before the train leaves";
             if (monster.GetComponent<ICaveColony>().Count > 0) Debug.Log(line);
             else Debug.LogWarning(line);
         }
@@ -189,11 +230,11 @@ namespace MineYourBusiness.Core
 
         // ---------- where it starts ----------
 
-        // The place the monster starts the shift at. The whole choice is behind this one method, so another chooser
+        // The place the monster comes from. The whole choice is behind this one method, so another chooser
         // can take its place. The rules, in the order they give way when a cave is small: far enough to walk
         // (the band of the settings), far enough in a straight line, then half that straight line. Among the places
-        // that pass, a room other than yesterday's counts most, then a place nobody can see from the train.
-        private bool ChoosePlace(IWorldService world, out Place place)
+        // that pass, a room other than yesterday's counts most, then a place nobody can see. Without "seen" only places nobody can see pass.
+        private bool ChoosePlace(IWorldService world, bool seen, out Place place)
         {
             place = default;
             var spots = world.CaveSpots;
@@ -212,6 +253,7 @@ namespace MineYourBusiness.Core
                     float apart = Apart(middle);
                     if (apart < straight || !Fits(spot.Position) || !Facing(spots, spot, middle, out var forward)) continue;
                     bool hidden = Hidden(middle);
+                    if (!hidden && !seen) continue;
                     float score = UnityEngine.Random.value + (spot.Room != lastRoom ? 8f : 0f) + (hidden ? 2f : 0f);
                     if (score <= best) continue;
                     best = score;

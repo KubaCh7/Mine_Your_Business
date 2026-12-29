@@ -78,9 +78,11 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             string first = RockSum();
             Roll();
-            yield return Until(() => Marked("client", "digdone"), 150f, "day 1: the client has dug its ores out");
+            yield return Until(() => Marked("client", "digdone"), 190f, "day 1: the client has dug its ores out");
             Cut();
             if (failed) yield break;
+            string theirDents = Read("client", "DENTS");
+            Check(theirDents == null || theirDents == GameServices.World.WallDents.ToString(), "both machines have the same dents in the walls (" + GameServices.World.WallDents + " and " + theirDents + ")");
             var one = Thing(Read("client", "DUG 0"));
             var two = Thing(Read("client", "DUG 1"));
             Check(one && two, "day 1: the host knows the ores the client dug out");
@@ -152,9 +154,12 @@ namespace MineYourBusiness.Core
             {
                 // From where a player would stand the rock has to be the first thing a pickaxe meets.
                 var from = places[i].Stand + eye;
-                var to = places[i].Spot.Position + Vector3.up * .5f;
-                if (Physics.Raycast(from, to - from, out var hit, 3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
-                    hit.collider.GetComponentInParent<IOreDeposit>() != null && hit.distance < 2.25f) shown++;
+                var rock = rocks.OrderBy(r => Vector3.Distance(((Component)r).transform.position, places[i].Spot.Position)).First();
+                var core = ((Component)rock).transform.Find("Ore core");
+                var to = core ? core.position : places[i].Spot.Position + Vector3.up * .5f;
+                // In a wall the pickaxe may also land on the stone right beside the ore, it breaks all the same.
+                if (Physics.Raycast(from, to - from, out var hit, 3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && hit.distance < 2.25f &&
+                    (hit.collider.GetComponentInParent<IOreDeposit>() != null || Player.OreDeposit.Near(hit.point) == (Component)rock)) shown++;
                 else Step("  rock " + i + " at " + Text(to) + " is not in reach from " + Text(from));
             }
             Check(shown == places.Count, "day " + day + ": every rock is in reach of a pickaxe from its free side (" + shown + " of " + places.Count + ")");
@@ -173,6 +178,7 @@ namespace MineYourBusiness.Core
         private IEnumerator OreClient()
         {
             Devices();
+            Player.PlayerLook.Unattended = Application.isBatchMode;
             if (film != null) StartFilm();
             yield return Join("join");
             if (failed) yield break;
@@ -182,12 +188,14 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             caption = "Digging the ores out";
             for (int i = 0; i < Digs; i++) yield return Dig(i);
+            yield return DigWall();
             caption = "Ores in other rooms";
             if (film != null || shots != null) for (int i = 0; i < Looks; i++) yield return Look(i);
             caption = "";
             Mark("digdone");
             if (failed) yield break;
             yield return Until(() => Marked("host", "sorted"), 30f, "day 1: the host has put the first ore into the train");
+            if (failed) yield break;
             // The last ore goes home in the hands.
             yield return Hold(Digs - 1);
             yield return MapKeepsTheOre(Digs - 1);
@@ -243,7 +251,7 @@ namespace MineYourBusiness.Core
             int hits = 0;
             for (; hits < 25 && !deposit.Released; hits++)
             {
-                if (Cursor.lockState != CursorLockMode.Locked) yield return Grab();
+                yield return Grab();
                 LookAtOre(deposit);
                 yield return Click();
                 yield return Wait(.8f);
@@ -263,12 +271,54 @@ namespace MineYourBusiness.Core
             Write("DUG " + number + " " + ((NetworkBehaviour)ore).NetworkObjectId);
         }
 
+        // A bare wall gives way too, but only a little, and the ore's stone was part of the same wall.
+        private IEnumerator DigWall()
+        {
+            var world = GameServices.World;
+            int before = world.WallDents;
+            Check(before > 0, "the wall round the dug out ores is dented on the client (" + before + " dents)");
+            var spot = world.WallSpots.FirstOrDefault(w => w.Normal.y < .3f && Spawned<IOreDeposit>().All(d => Vector3.Distance(((Component)d).transform.position, w.Position) > 2f) &&
+                                                           world.CanDent(w.Position, w.Normal));
+            if (spot.Normal == Vector3.zero)
+            {
+                Step("measure wall: no bare wall is free for the test");
+                yield break;
+            }
+            var way = Vector3.ProjectOnPlane(spot.Normal, Vector3.up).normalized;
+            GameServices.LocalBody.Teleport(spot.Position + way * 1.25f + Vector3.down * .9f, 0f);
+            yield return Wait(.6f);
+            yield return Grab();
+            var face = world.WallFace(spot.Position, spot.Normal);
+            LookAt(spot.Position);
+            yield return Wait(.3f);
+            yield return Picture("wall_before");
+            for (int i = 0; i < 9; i++)
+            {
+                yield return Grab();
+                LookAt(spot.Position);
+                yield return Click();
+                yield return Wait(.8f);
+            }
+            float deep = Vector3.Dot(face - world.WallFace(spot.Position, spot.Normal), spot.Normal);
+            int now = world.WallDents;
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nodig") >= 0)
+            {
+                Check(now == before && Mathf.Abs(deep) < .01f, "with digging switched off a bare wall stays as it is (" + (now - before) + " new dents)");
+                Write("DENTS " + now);
+                yield break;
+            }
+            Check(now > before, "a bare wall gives way (" + (now - before) + " dents)");
+            Check(deep > .05f && deep < .5f && !world.CanDent(spot.Position, spot.Normal), "nine blows went " + deep.ToString("0.00", Plain) + " m deep and no further");
+            yield return Picture("wall_after");
+            Write("DENTS " + now);
+        }
+
         // The ore is a part of the rock with its own collider, called "Ore core".
         private static void LookAtOre(IOreDeposit deposit)
         {
             var root = ((Component)deposit).transform;
             var core = root.Find("Ore core");
-            LookAt(core ? core.position : root.position + Vector3.up * .5f);
+            LookAt(core ? core.position : root.position + root.up * .3f);
         }
 
         private static void LookAt(Vector3 point)
@@ -285,7 +335,10 @@ namespace MineYourBusiness.Core
             var at = Parse(line);
             var deposit = Spawned<IOreDeposit>().OrderBy(d => Vector3.Distance(((Component)d).transform.position, at)).First();
             var rock = ((Component)deposit).transform;
-            var front = Vector3.ProjectOnPlane(rock.forward, Vector3.up).normalized;
+            var front = Vector3.ProjectOnPlane(rock.up.y < .7f ? rock.up : rock.forward, Vector3.up).normalized;
+            // Into the ore, not only up to it: in a wall it hardly stands out.
+            var core = rock.Find("Ore core");
+            var inside = rock.up.y < .7f ? (core ? core.position : rock.position) - rock.up * .1f : rock.position + rock.up * .3f;
             foreach (float away in new[] { 4.5f, 5.5f, 3.8f, 3.2f, 2.6f })
                 foreach (float turn in new[] { 0f, 25f, -25f, 50f, -50f })
                 {
@@ -293,7 +346,7 @@ namespace MineYourBusiness.Core
                     if (!Physics.Raycast(from + Vector3.up * 1.6f, Vector3.down, out var floor, 3.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
                     var eye = floor.point + Vector3.up * 1.65f;
                     if (Physics.CheckCapsule(floor.point + Vector3.up * .62f, floor.point + Vector3.up * 1.5f, .36f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
-                        !Physics.Linecast(eye, rock.position + Vector3.up * .5f, out var hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                        !Physics.Linecast(eye, inside, out var hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
                         hit.collider.GetComponentInParent<IOreDeposit>() != deposit) continue;
                     GameServices.LocalBody.Teleport(floor.point + Vector3.up * .08f, 0f);
                     LookAtOre(deposit);
@@ -382,8 +435,29 @@ namespace MineYourBusiness.Core
 
         private IEnumerator Picture(string name)
         {
-            ScreenCapture.CaptureScreenshot(Path.Combine(folder, name + ".png"));
+            if (Application.isBatchMode) Render(Path.Combine(folder, name + ".png"));
+            else ScreenCapture.CaptureScreenshot(Path.Combine(folder, name + ".png"));
             yield return Wait(.3f);
+        }
+
+        // Without a window there is no screen to capture, so the eyes of the player draw one picture by hand.
+        private static void Render(string file)
+        {
+            var eyes = GameServices.LocalBody?.Eyes;
+            if (!eyes) return;
+            var target = RenderTexture.GetTemporary(1600, 900, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var old = eyes.targetTexture;
+            eyes.targetTexture = target;
+            eyes.Render();
+            eyes.targetTexture = old;
+            var active = RenderTexture.active;
+            RenderTexture.active = target;
+            var picture = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+            picture.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+            RenderTexture.active = active;
+            RenderTexture.ReleaseTemporary(target);
+            File.WriteAllBytes(file, picture.EncodeToPNG());
+            Destroy(picture);
         }
     }
 }

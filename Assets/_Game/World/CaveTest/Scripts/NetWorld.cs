@@ -43,6 +43,7 @@ namespace CaveTest
         public float TrainSeconds(TrainStage stage) { return game && game.train ? game.train.Seconds(stage) : 0; }
 
         public float WaterLevel { get { return game ? game.WaterY : -999; } }
+        public float WaterAt(Vector3 point) { return game ? game.WaterAt(point) : -999; }
         public float LiftLevel { get { return game && game.lobby && game.lobby.lift ? game.lobby.lift.Y : 0; } }
 
         static readonly float[] Stops = { 0, BossRoom.Floor };
@@ -88,6 +89,24 @@ namespace CaveTest
 
         public IReadOnlyList<CaveSpot> CaveSpots { get { return CaveReady ? game.world.Spots : None; } }
 
+        public IReadOnlyList<CaveSpot> RopeSpots { get { return CaveReady ? game.world.RopeSpots : None; } }
+
+        public IReadOnlyList<CaveSpot> WallSpots { get { return CaveReady ? game.world.WallSpots : None; } }
+
+        public bool WallLook(Vector3 point, out Material material, out Color32 look)
+        {
+            material = null; look = default; if (!CaveReady) return false;
+            game.world.Stone(point, out material, out look); return true;
+        }
+
+        public int WallDents { get { return CaveReady ? game.world.Dented : 0; } }
+
+        public bool CanDent(Vector3 point, Vector3 normal) { return CaveReady && game.world.CanDent(point, normal); }
+
+        public void DentWall(WallDent dent) { if (CaveReady) game.world.Dent(dent); }
+
+        public Vector3 WallFace(Vector3 point, Vector3 normal) { return CaveReady ? game.world.Front(point, normal) : point; }
+
         public int PickCaveSpots(float nearest, float farthest, int count, float spacing, List<CaveSpot> into)
         {
             return CaveReady ? game.world.Pick(nearest, farthest, count, spacing, into) : 0;
@@ -132,6 +151,8 @@ namespace CaveTest
             g.Clear();
             // Switched off first: no world script runs again this frame and touches a player that is going away.
             g.gameObject.SetActive(false);
+            // The cave is an object of its own. Left behind (the host quits during a shift) it would look for its player for ever.
+            if (g.world) { g.world.gameObject.SetActive(false); Destroy(g.world.gameObject); }
             if (g.player) g.player.Detach();
             Destroy(g.gameObject);
             Game.Lock(false);

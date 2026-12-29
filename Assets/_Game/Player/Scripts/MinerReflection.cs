@@ -67,14 +67,15 @@ namespace MineYourBusiness.Player
             foreach (var part in miner.parts) part.forceRenderingOff = !on;
         }
 
-        // The hands in front of the camera do not belong in the mirror. What they carry is moved to the reflection.
-        internal void Hide(Transform view, Transform keep)
+        // The hands in front of the camera do not belong in the mirror. What they carry is no child
+        // of the camera, it is moved to the reflection.
+        internal void Hide(Transform view)
         {
             hidden.Clear();
             view.GetComponentsInChildren(false, found);
             foreach (var part in found)
             {
-                if (part.forceRenderingOff || keep && part.transform.IsChildOf(keep)) continue;
+                if (part.forceRenderingOff) continue;
                 part.forceRenderingOff = true;
                 hidden.Add(part);
             }

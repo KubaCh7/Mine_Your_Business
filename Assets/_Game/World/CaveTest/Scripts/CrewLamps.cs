@@ -18,7 +18,7 @@ namespace CaveTest
             for (int i = 0; i < all.Count; i++)
             {
                 var p = all[i]; if (!p.Body || p.Body == self) continue; GameObject g; if (!lamps.TryGetValue(p.Body, out g) || !g) lamps[p.Body] = g = Make(p.Body);
-                bool on = dark && p.IsAlive; if (g.activeSelf != on) g.SetActive(on);
+                var own = p.Body.GetComponent<ILamp>(); bool on = dark && p.IsAlive && (own == null || own.LampOn); if (g.activeSelf != on) g.SetActive(on);
             }
             gone.Clear(); foreach (var k in lamps.Keys) if (!k) gone.Add(k); foreach (var k in gone) lamps.Remove(k);
         }

@@ -15,7 +15,7 @@ namespace MineYourBusiness.Player
     // Sits on the player prefab (Mine Your Business > Build Main scene adds it).
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(50)]   // LateUpdate after the block figure and FirstPersonRig are posed
-    public sealed class PlayerMiner : NetworkBehaviour
+    public sealed partial class PlayerMiner : NetworkBehaviour
     {
         // Command line, for two windows on one computer, which share the saved look: -look 0 to 3.
         private const string LookArgument = "-look";
@@ -222,7 +222,7 @@ namespace MineYourBusiness.Player
                 foreach (var part in heads) part.forceRenderingOff = true;
         }
 
-        // PlayerHealth throws copies of these pieces when the monster is done with a miner. They get the colours of the clothes.
+        // The simple pieces of the figure get the colours of the clothes.
         private void TintPieces()
         {
             if (tinted == null)
@@ -258,7 +258,7 @@ namespace MineYourBusiness.Player
             float dt = Mathf.Min(Time.deltaTime, .06f);
             if (!IsSpawned || !miner || dt <= 0f) return;
             if (IsOwner) lids.Tick(dt);
-            if (Fall(dt)) return;
+            if (Fall(dt) || Limp(dt)) return;
             if (after >= 0f) Settle(dt);
             if (!(IsOwner ? rig && rig.gameObject.activeInHierarchy : model.gameObject.activeInHierarchy)) return;
             foreach (var arm in miner.pose.ua) arm.localScale = Vector3.one;
@@ -276,6 +276,15 @@ namespace MineYourBusiness.Player
             {
                 Show(!tumble.Gone);
                 ShowHead(!IsOwner || dark);
+                return;
+            }
+            if (limp != null)
+            {
+                Show(true);
+                ShowHead(!IsOwner);
+                limp.Fists();
+                GripMiss = limp.Miss;
+                if (IsOwner) arms?.Follow(false, transform.rotation, dt);
                 return;
             }
             bool on = IsOwner ? rig && rig.gameObject.activeInHierarchy : model.gameObject.activeInHierarchy;
@@ -296,7 +305,7 @@ namespace MineYourBusiness.Player
         internal void Reflect(Action draw)
         {
             if (!IsSpawned || !IsOwner || !miner || !health.IsAlive) return;
-            if (tumble != null)
+            if (tumble != null || limp != null)
             {
                 // Physics has the whole body, arms and all.
                 ShowHead(true);
@@ -311,15 +320,10 @@ namespace MineYourBusiness.Player
                 reflection.Miner.Apply(miner.Code);
             }
             float dt = Mathf.Min(Time.deltaTime, .06f);
-            var thing = carry.Holding && !carry.Heavy ? carry.Held.Visual : carry.Lure ? carry.Lure.Visual : null;
-            Vector3 place = default, size = default;
-            var turn = Quaternion.identity;
-            if (thing)
-            {
-                thing.GetPositionAndRotation(out place, out turn);
-                size = thing.localScale;
-                thing.localScale = Vector3.one;
-            }
+            var thing = carry.Occupied && !carry.Heavy ? carry.Right.Visual : null;
+            var other = carry.Left?.Visual;
+            var before = Taken.Of(thing);
+            var otherBefore = Taken.Of(other);
             reflection.Copy();
             reflection.Miner.transform.SetPositionAndRotation(transform.position + Vector3.up * sole, transform.rotation);
             pickaxe.PoseFigure();
@@ -327,7 +331,7 @@ namespace MineYourBusiness.Player
 
             bool shown = visible;
             Show(false);
-            reflection.Hide(view.Eyes.transform, thing);
+            reflection.Hide(view.Eyes.transform);
             reflection.Show(true);
             model.gameObject.SetActive(true);
             try { draw(); }
@@ -338,11 +342,33 @@ namespace MineYourBusiness.Player
                 reflection.Restore();
                 pickaxe.HideGlass();
                 Show(shown);
-                if (thing)
-                {
-                    thing.SetPositionAndRotation(place, turn);
-                    thing.localScale = size;
-                }
+                before.Restore();
+                otherBefore.Restore();
+            }
+        }
+
+        // Where a carried thing was in front of the camera, while a mirror shows it in the hands of the reflection.
+        private readonly struct Taken
+        {
+            private readonly Transform thing;
+            private readonly Vector3 place, size;
+            private readonly Quaternion turn;
+
+            private Taken(Transform thing)
+            {
+                this.thing = thing;
+                thing.GetPositionAndRotation(out place, out turn);
+                size = thing.localScale;
+                thing.localScale = Vector3.one;
+            }
+
+            internal static Taken Of(Transform thing) => thing ? new Taken(thing) : default;
+
+            internal void Restore()
+            {
+                if (!thing) return;
+                thing.SetPositionAndRotation(place, turn);
+                thing.localScale = size;
             }
         }
 
@@ -356,13 +382,17 @@ namespace MineYourBusiness.Player
             if (tumble == null)
             {
                 if (!on || thrown.Start == seen) return false;
+                // Unity takes the parts of the last ragdoll away at the end of a frame.
+                if (limp == null && Time.frameCount <= backAt + 1) return false;
                 seen = thrown.Start;
                 // Somebody joined later: what is over is over.
-                if (health.ThrownAge > 3f) return false;
+                if (health.ThrownAge > 3f && thrown.Kind != PlayerHealth.ThrowKind.Death) return false;
                 dark = false;
                 after = -1f;
                 Show(true);
-                tumble = new MinerTumble(miner, transform, health, IsOwner, IsOwner ? view.Eyes.transform : null, lids);
+                limp?.LetGo();
+                tumble = new MinerTumble(miner, transform, health, IsOwner, IsOwner ? view.Eyes.transform : null, lids, limp?.Rag);
+                limp = null;
                 if (IsOwner)
                 {
                     movement.Controller.enabled = false;
@@ -406,16 +436,13 @@ namespace MineYourBusiness.Player
         // The fall is over on this machine: the player stands again, was put somewhere else, or came back to life.
         internal void Drop()
         {
+            EndLimp();
             if (tumble == null) return;
             bool alive = health.IsAlive;
             tumble.End();
             tumble = null;
             dark = false;
-            miner.transform.SetParent(transform, false);
-            miner.transform.localPosition = new Vector3(0f, sole, IsOwner ? BehindEyes : 0f);
-            miner.transform.localRotation = Quaternion.identity;
-            miner.transform.localScale = Vector3.one;
-            Still();
+            Back();
             if (!IsOwner) return;
             view.Eyes.nearClipPlane = near;
             view.SetTumbling(false);
@@ -424,9 +451,21 @@ namespace MineYourBusiness.Player
             if (alive) health.StandUpRpc();
         }
 
+        // The body is its player's again.
+        private void Back()
+        {
+            backAt = Time.frameCount;
+            miner.transform.SetParent(transform, false);
+            miner.transform.localPosition = new Vector3(0f, sole, IsOwner ? BehindEyes : 0f);
+            miner.transform.localRotation = Quaternion.identity;
+            miner.transform.localScale = Vector3.one;
+            Still();
+        }
+
         private void FixedUpdate()
         {
             if (tumble != null && !tumble.Gone) tumble.Step();
+            else limp?.Step();
         }
 
         // The camera glides from the head of the lying body to the eyes of the standing player.
@@ -482,8 +521,8 @@ namespace MineYourBusiness.Player
         {
             bool lying = health.OnBack || health.Grabbed;
             var walk = miner.pose.walk;
-            walk.Tick(lying ? Vector3.zero : pace, !lying && !airborne, dt);
-            float speed = lying ? 0f : walk.On > .5f ? walk.Speed : new Vector2(velocity.x, velocity.z).magnitude;
+            walk.Tick(lying || Carried ? Vector3.zero : pace, !lying && !airborne && !Carried, dt);
+            float speed = lying || Carried ? 0f : walk.On > .5f ? walk.Speed : new Vector2(velocity.x, velocity.z).magnitude;
             if (speed <= .35f) miner.Play("Idle");
             else if (walk.On > .5f) miner.Stride(speed > RunFrom ? "Run" : "Walk");
             else miner.Play(speed > RunFrom ? "Run" : "Walk");
@@ -496,7 +535,7 @@ namespace MineYourBusiness.Player
         {
             var pose = miner.pose;
             float vertical = velocity.y;
-            bool up = Mathf.Abs(vertical) > 1.2f && !health.OnBack && !Physics.Raycast(transform.position + Vector3.up * .2f,
+            bool up = !Carried && Mathf.Abs(vertical) > 1.2f && !health.OnBack && !Physics.Raycast(transform.position + Vector3.up * .2f,
                 Vector3.down, .55f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             airTime = up ? airTime + dt : 0f;
             bool air = airTime > .06f;
@@ -521,11 +560,12 @@ namespace MineYourBusiness.Player
             pose.rise = Mathf.Lerp(pose.rise, rise, k);
             pose.fall = Mathf.Lerp(pose.fall, fall, k);
             pose.tuck = Mathf.Lerp(pose.tuck, air && !kicking ? 1f - rise - fall : 0f, k);
-            pose.phase += dt * (kicking ? 8f : Mathf.Lerp(7f, 15f, Mathf.Clamp01(-vertical / 16f)));
+            Hang(pose, k);
+            pose.phase += dt * (Holds == HoldKind.Swim ? 5f : kicking ? 8f : Mathf.Lerp(7f, 15f, Mathf.Clamp01(-vertical / 16f)));
 
             bool moving = new Vector2(velocity.x, velocity.z).sqrMagnitude > .2f;
             low = Mathf.MoveTowards(low, movement.Crouching && !kicking ? .95f : 0f, dt * 5f);
-            pose.sink = Mathf.Lerp(.24f, DeepCrouch, low);
+            pose.sink = Mathf.Lerp(.24f, Holds == HoldKind.CartRide ? .5f : DeepCrouch, low);
             float since = Time.time - landedAt;
             float squash = air || kicking ? 0f : since < .07f ? landing * since / .07f :
                 landing * Mathf.Pow(Mathf.Clamp01(1f - (since - .07f) / Mathf.Lerp(.28f, .6f, landing)), 2f);
@@ -534,7 +574,8 @@ namespace MineYourBusiness.Player
             pose.land = Mathf.Clamp01(squash * 1.8f) * (1f - pose.crouch);
         }
 
-        // The own body: seen from the eyes when looking down. The arms are MinerArms, so the ones of the body are folded away.
+        // The own body: seen from the eyes when looking down. A raised arm is one of MinerArms,
+        // so the one of the body is folded away. An empty arm hangs at the side.
         private void Own(float dt)
         {
             lean = Mathf.MoveTowards(lean, health.OnBack ? 1f : 0f, dt * 3.5f);
@@ -544,7 +585,9 @@ namespace MineYourBusiness.Player
             miner.transform.localPosition = Vector3.Lerp(new Vector3(0f, sole, BehindEyes - .2f * miner.pose.crouch),
                 Vector3.up * .14f - stand * Vector3.up * 1.52f, amount);
             miner.transform.localRotation = stand;
-            foreach (var arm in miner.pose.ua) arm.localScale = Vector3.zero;
+            for (int i = 0; i < 2; i++)
+                miner.pose.ua[i].localScale = rig && (i == 0 ? rig.RightDown : rig.LeftDown && !(arms != null && arms.Raising)) ? Vector3.one : Vector3.zero;
+            HoldOn(miner, dt, true);
         }
 
         // A miner somebody else plays. Pickaxe has just posed the block figure.
@@ -585,7 +628,8 @@ namespace MineYourBusiness.Player
                 var handle = tool.position;
                 // The head of the miner is wide: the pickaxe goes past it, not through it.
                 float past = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.08f, 1.45f, model.InverseTransformPoint(handle).y));
-                var palm = handle + (right * .24f - up * .03f + ahead * .05f) * past;
+                // Between two blows it leans out a little, so the head of the pickaxe is beside the face.
+                var palm = handle + (right * .24f - up * .03f + ahead * .05f) * past + right * (.10f * (1f - past) * (1f - struck));
                 var got = MinerReach.Reach(pose, 0, palm, -tool.up, true, pole, rightHold);
                 ToolOffset = Vector3.Distance(got, handle);
                 tool.position = Vector3.Lerp(handle, got, rightHold);
@@ -596,34 +640,43 @@ namespace MineYourBusiness.Player
                 // The block arm points at the middle of a dragged crystal. The hand goes to its right side.
                 if (carry.Cart) MinerReach.Reach(pose, 0, carry.Cart.Grip(1f), right, true, pole, rightHold);
                 else if (carry.Heavy) MinerReach.Reach(pose, 0, palm + right * .2f, right, false, pole, rightHold);
-                else if (carry.Holding) Cradle(pose, 0, palm, pole, rightHold);
+                else if (carry.BothHands) MinerReach.Reach(pose, 0, pickaxe.RightPalm, right, false, pole, rightHold);
+                else if (carry.Occupied && !carry.HasDrink && !health.Drinking) Carry(pose, 0, carry.Right, pickaxe.RightPalm, pole, rightHold);
                 else
                 {
-                    // A glass or a jar stands in the fist and tips with the sip.
+                    // A glass stands in the fist and tips with the sip.
                     var stem = Quaternion.AngleAxis(-58f * sip, right) * up;
                     MinerReach.Reach(pose, 0, palm, -stem, true, pole, rightHold);
                 }
             }
 
             // ---------- left hand ----------
-            // It is needed for ore and for the gestures with a jar. Otherwise it swings with the walk.
-            float wanted = carry.Holding || carry.Cart ? 1f : thing ? Mathf.InverseLerp(.82f, 1.05f, leftGlove.localPosition.y) : 0f;
+            // It is needed for the big crystal, for a cart, for what F has put there and for the gestures with a glass.
+            // Otherwise it swings with the walk.
+            var second = carry.Left;
+            float wanted = carry.Heavy || carry.BothHands || carry.Cart || second != null ? 1f : thing ? Mathf.InverseLerp(.82f, 1.05f, leftGlove.localPosition.y) : 0f;
             leftHold = Mathf.MoveTowards(leftHold, wanted, dt * 7f);
             if (leftHold > 0f)
             {
                 var palm = leftGlove.position;
                 pole = -right * .6f - up * .8f - ahead * .5f;
                 if (carry.Cart) MinerReach.Reach(pose, 1, carry.Cart.Grip(-1f), right, true, pole, leftHold);
-                else if (carry.Holding && !carry.Heavy) Cradle(pose, 1, palm, pole, leftHold);
+                else if (second is NoiseLure { IsDrink: true }) MinerReach.Reach(pose, 1, palm, -up, true, pole, leftHold);
+                else if (second != null) Carry(pose, 1, second, palm, pole, leftHold);
                 else MinerReach.Reach(pose, 1, palm, -right, false, pole, leftHold);
             }
+            HoldOn(target, dt, false);
         }
 
-        // One of two hands around an ore, the palm turned to its middle and a little under it.
-        private void Cradle(MinerPose pose, int side, Vector3 palm, Vector3 pole, float weight)
+        // One hand under and behind a thing, or a fist around the handle of a pickaxe. The arms are short, so the thing
+        // then comes to where the palm really got to.
+        private void Carry(MinerPose pose, int side, IHandItem item, Vector3 palm, Vector3 pole, float weight)
         {
-            var inward = carry.Held.Visual.position - palm;
-            MinerReach.Reach(pose, side, palm + inward.normalized * .03f, -(inward + model.up * .06f).normalized, false, pole, weight);
+            bool fist = item is LooseItem { IsPickaxe: true } || HandItems.InFist(item);
+            var visual = item.Visual;
+            var axis = fist ? -visual.up : model.TransformDirection(HandItems.PalmSide(side));
+            var got = MinerReach.Reach(pose, side, palm, axis, fist, pole, weight);
+            visual.position += (got - palm) * weight;
         }
 
         private float GloveHeight => model.InverseTransformPoint(rightGlove.position).y;

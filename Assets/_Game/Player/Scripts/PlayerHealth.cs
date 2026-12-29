@@ -220,13 +220,22 @@ namespace MineYourBusiness.Player
             if (IsServer && HeldBy(monster)) grip.Value = default;
         }
 
+        // It throws the player out alive. The owner's machine has carried the body back over the ground by now, so the
+        // ragdoll goes on from there and nobody is moved.
+        internal void ServerSpit(ulong monster, Vector3 velocity)
+        {
+            if (!IsServer || !HeldBy(monster)) return;
+            grip.Value = default;
+            ServerThrow(Vector3.ClampMagnitude(velocity, HardestThrow), ThrowKind.Fall);
+        }
+
         internal void ServerDevour(ulong monster)
         {
             if (!IsServer || !HeldBy(monster)) return;
-            RemainsRpc(GripPosition + Vector3.up * 1.05f);
-            finished = true;
+            // The monster lets go of what is left, and the body drops out of its mouth.
+            var out_ = Vector3.ProjectOnPlane(grip.Value.From - grip.Value.Mouth, Vector3.up).normalized;
             ServerKill(DeathCause.Monster);
-            finished = false;
+            ServerThrow(out_ * 2.2f + Vector3.up * .8f, ThrowKind.Death);
         }
 
         internal void MoveInGrip(PlayerLook look)
@@ -253,59 +262,6 @@ namespace MineYourBusiness.Player
             GetComponent<PlayerLook>().SetHeld(held, IsAlive, newGrip.Kind == Finish.Drag || newGrip.Kind == Finish.Toss);
             GetComponent<PlayerInteractor>().TickOwner(false, default);
             GetComponent<Pickaxe>().Stow();
-        }
-
-        [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
-        private void RemainsRpc(Vector3 centre)
-        {
-            // Copy only the miner's meshes. No networking, pickup scripts or player colliders.
-            var miner = transform.Find("Miner");
-            if (!miner) return;
-            var meshes = miner.GetComponentsInChildren<MeshFilter>(true);
-            int index = 0;
-            foreach (var mesh in meshes)
-            {
-                if (mesh.name != "Leg" && mesh.name != "Sleeve" && mesh.name != "Helmet") continue;
-                float angle = index * 137.5f;
-                var outward = Quaternion.Euler(0, angle, 0) * Vector3.forward;
-                var piece = new GameObject("Pozostałość - " + mesh.name);
-                piece.layer = 2;
-                piece.transform.SetPositionAndRotation(centre + outward * .35f,
-                    Quaternion.Euler(48 + index * 23, angle, 12));
-                piece.transform.localScale = mesh.transform.lossyScale;
-                piece.AddComponent<MeshFilter>().sharedMesh = mesh.sharedMesh;
-                piece.AddComponent<MeshRenderer>().sharedMaterial = mesh.GetComponent<Renderer>().sharedMaterial;
-                // Keep gloves, boots and the brim with their respective pieces.
-                string end = mesh.name == "Leg" ? "Boot" : mesh.name == "Sleeve" ? "Glove" : "Brim";
-                foreach (var detail in meshes)
-                {
-                    if (detail.name != end) continue;
-                    var tip = new GameObject(end);
-                    tip.layer = piece.layer;
-                    tip.transform.SetParent(piece.transform, false);
-                    var scale = detail.transform.lossyScale;
-                    var parentScale = piece.transform.lossyScale;
-                    tip.transform.localScale = new Vector3(scale.x / parentScale.x, scale.y / parentScale.y,
-                        scale.z / parentScale.z);
-                    tip.transform.localRotation = Quaternion.identity;
-                    tip.transform.localPosition = end == "Boot" ? new Vector3(0, -.49f, .14f) :
-                        end == "Glove" ? Vector3.down * .6f : Vector3.down * .8f + Vector3.forward * .06f;
-                    tip.AddComponent<MeshFilter>().sharedMesh = detail.sharedMesh;
-                    tip.AddComponent<MeshRenderer>().sharedMaterial = detail.GetComponent<Renderer>().sharedMaterial;
-                    break;
-                }
-                var shape = piece.AddComponent<BoxCollider>();
-                shape.center = Vector3.down * .12f;
-                shape.size = new Vector3(1, 1.24f, 1);
-                var rigid = piece.AddComponent<Rigidbody>();
-                rigid.linearVelocity = outward * (1.1f + .18f * index) + Vector3.down * .7f;
-                rigid.angularVelocity = Vector3.Cross(outward, Vector3.up) * 5 + Vector3.up * 2;
-                foreach (var player in PlayerRegistry.All)
-                    if (player.Body && player.Body.TryGetComponent<CharacterController>(out var controller))
-                        Physics.IgnoreCollision(shape, controller);
-                Destroy(piece, 24f);
-                index++;
-            }
         }
 
         private float hurtUntil;
@@ -403,8 +359,7 @@ namespace MineYourBusiness.Player
             ResetSurvival();
             grip.Value = default;
             GetComponent<PlayerCarry>().ServerReleaseCargo(true);
-            if (finished) thrown.Value = default;
-            else ServerThrow(movement.ServerVelocity, ThrowKind.Death);
+            ServerThrow(movement.ServerVelocity, ThrowKind.Death);
             DeathRpc(transform.position);
             GameEvents.RaisePlayerDied(new PlayerDiedInfo { ClientId = ClientId, Position = transform.position, Cause = cause });
         }

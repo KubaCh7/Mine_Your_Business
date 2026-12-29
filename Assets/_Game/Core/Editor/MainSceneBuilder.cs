@@ -4,6 +4,7 @@ using System.Reflection;
 using MineYourBusiness.Economy;
 using MineYourBusiness.Player;
 using Unity.Netcode;
+using Unity.Netcode.Components;
 using Unity.Netcode.Transports.UTP;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -33,6 +34,13 @@ namespace MineYourBusiness.Core.EditorTools
         private const string OreSettingsPath = CoreFolder + "/Data/CaveOreSettings.asset";
         private const string DepositPath = "Assets/_Game/Player/Prefabs/OreDeposit.prefab";
         private const string QuotaSettingsPath = "Assets/_Game/Economy/Data/QuotaSettings.asset";
+        private const string LoosePath = "Assets/_Game/Player/Prefabs/LooseItem.prefab";
+        private const string PickaxePath = "Assets/_Game/Player/Prefabs/Pickaxe.prefab";
+        private const string PickaxeModel = "Assets/_Game/World/Models/Tools/PickaxeMiner.fbx";
+        private const string PickaxeColor = "Assets/_Game/World/Models/Tools/PickaxeMiner_Color.png";
+        private const string PickaxeMaterials = "Assets/_Game/Player/Prefabs/Mining/";
+        private const string ImpactPath = "Assets/_Game/Player/Prefabs/OreImpact.prefab";
+        private const string MiningPath = "Assets/_Game/Player/Data/MiningSettings.asset";
         private const string OreItemPath = "Assets/_Game/Player/Prefabs/OreItem.prefab";
         // The monster prefab of Monsters, by the id in its .meta file: the reference holds whatever becomes of the
         // prefab's content or name.
@@ -47,7 +55,7 @@ namespace MineYourBusiness.Core.EditorTools
         };
         private static readonly string[] SpawnedLater =
         {
-            "Assets/_Game/Player/Prefabs/NoiseLure.prefab", "Assets/_Game/Economy/Prefabs/Cart.prefab"
+            "Assets/_Game/Player/Prefabs/NoiseLure.prefab", "Assets/_Game/Economy/Prefabs/Cart.prefab", LoosePath
         };
 
         // The world brings its own camera, lights and post-processing. These template objects would change its look.
@@ -64,6 +72,8 @@ namespace MineYourBusiness.Core.EditorTools
             }
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             if (!AssetDatabase.IsValidFolder(CoreFolder + "/Prefabs")) AssetDatabase.CreateFolder(CoreFolder, "Prefabs");
+            BuildPickaxe();
+            BuildLoosePrefab();
             var day = BuildDayPrefab(BuildSettings());
             CompletePlayer();
             var prefab = BuildManagerPrefab(day);
@@ -165,6 +175,11 @@ namespace MineYourBusiness.Core.EditorTools
                 bill.FindProperty("settings").objectReferenceValue = quotaSettings;
                 bill.FindProperty("cashPrefab").objectReferenceValue = cash;
                 bill.ApplyModifiedPropertiesWithoutUndo();
+                var keeper = root.GetComponent<LooseKeeper>();
+                if (!keeper) keeper = root.AddComponent<LooseKeeper>();
+                var things = new SerializedObject(keeper);
+                things.FindProperty("prefab").objectReferenceValue = AssetDatabase.LoadAssetAtPath<LooseItem>(LoosePath);
+                things.ApplyModifiedPropertiesWithoutUndo();
                 PrefabUtility.SaveAsPrefabAsset(root, DayPath);
             }
             finally
@@ -172,15 +187,111 @@ namespace MineYourBusiness.Core.EditorTools
                 if (exists) PrefabUtility.UnloadPrefabContents(root);
                 else Object.DestroyImmediate(root);
             }
-            // Netcode works out a prefab's network id when Unity validates the asset. Make that happen now and save
-            // it, so the id stands in the file and not only in this editor's memory.
-            AssetDatabase.ImportAsset(DayPath, ImportAssetOptions.ForceSynchronousImport);
-            var network = AssetDatabase.LoadAssetAtPath<NetworkObject>(DayPath);
+            SaveNetworkId(DayPath);
+            return AssetDatabase.LoadAssetAtPath<GameObject>(DayPath);
+        }
+
+        // Netcode works out a prefab's network id when Unity validates the asset. Make that happen now and save
+        // it, so the id stands in the file and not only in this editor's memory.
+        private static void SaveNetworkId(string path)
+        {
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            var network = AssetDatabase.LoadAssetAtPath<NetworkObject>(path);
             typeof(NetworkObject).GetMethod("OnValidate", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
                 ?.Invoke(network, null);
             EditorUtility.SetDirty(network);
             AssetDatabase.SaveAssetIfDirty(network);
-            return AssetDatabase.LoadAssetAtPath<GameObject>(DayPath);
+        }
+
+        // The look of the pickaxe. Pickaxe.prefab is used by the arms, the figure and LooseItem, so only the mesh and
+        // the materials of its one part change, and every place gets the new model.
+        private static void BuildPickaxe()
+        {
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(PickaxeModel);
+            if (!model) throw new InvalidOperationException("Missing " + PickaxeModel);
+            var from = model.GetComponentInChildren<MeshFilter>();
+            var color = AssetDatabase.LoadAssetAtPath<Texture2D>(PickaxeColor);
+            var wood = PickaxeMaterial("PickaxeWood", color, 0f, .15f);
+            var steel = PickaxeMaterial("PickaxeSteel", color, .15f, .40f);
+            var names = from.GetComponent<MeshRenderer>().sharedMaterials;
+            var materials = Array.ConvertAll(names, m => m && m.name.Contains("Steel") ? steel : wood);
+            if (Array.IndexOf(materials, steel) < 0 || Array.IndexOf(materials, wood) < 0)
+                throw new InvalidOperationException(PickaxeModel + " has no materials PickaxeWood and PickaxeSteel.");
+            var root = PrefabUtility.LoadPrefabContents(PickaxePath);
+            try
+            {
+                var part = root.GetComponentInChildren<MeshFilter>();
+                var renderer = part.GetComponent<MeshRenderer>();
+                var turn = Quaternion.Inverse(model.transform.rotation) * from.transform.rotation;
+                // The importer may turn or scale the node instead of the mesh.
+                if (from.transform == model.transform) turn = model.transform.localRotation;
+                part.sharedMesh = from.sharedMesh;
+                part.transform.SetLocalPositionAndRotation(from.transform == model.transform ? Vector3.zero : from.transform.localPosition, turn);
+                part.transform.localScale = from.transform.lossyScale;
+                renderer.sharedMaterials = materials;
+                renderer.receiveShadows = true;
+                PrefabUtility.SaveAsPrefabAsset(root, PickaxePath);
+                var b = from.sharedMesh.bounds;
+                var middle = part.transform.TransformPoint(b.center);
+                var size = part.transform.TransformVector(b.size);
+                Debug.Log("Build Main scene: the pickaxe is " + size.ToString("0.000") + " m around " + middle.ToString("0.000") +
+                          " (expected 0.088, 0.689, 0.531 around 0.000, 0.073, 0.051).");
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
+        private static Material PickaxeMaterial(string name, Texture2D color, float metallic, float smoothness)
+        {
+            string path = PickaxeMaterials + name + ".mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material) return material;
+            material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = name };
+            material.SetTexture("_BaseMap", color);
+            material.SetFloat("_Metallic", metallic);
+            material.SetFloat("_Smoothness", smoothness);
+            AssetDatabase.CreateAsset(material, path);
+            return material;
+        }
+
+        // One prefab for every pickaxe, mug and barrel (LooseItem). Its body and its network settings are those of an ore.
+        private static void BuildLoosePrefab()
+        {
+            bool exists = AssetDatabase.LoadAssetAtPath<GameObject>(LoosePath);
+            var root = exists ? PrefabUtility.LoadPrefabContents(LoosePath) : new GameObject("LooseItem");
+            try
+            {
+                if (!root.GetComponent<NetworkObject>()) root.AddComponent<NetworkObject>();
+                var body = root.GetComponent<Rigidbody>();
+                if (!body) body = root.AddComponent<Rigidbody>();
+                body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+                var place = root.GetComponent<NetworkTransform>();
+                if (!place) place = root.AddComponent<NetworkTransform>();
+                place.SyncScaleX = place.SyncScaleY = place.SyncScaleZ = false;
+                if (!root.GetComponent<NetworkRigidbody>()) root.AddComponent<NetworkRigidbody>();
+                var item = root.GetComponent<LooseItem>();
+                if (!item) item = root.AddComponent<LooseItem>();
+                var wired = new SerializedObject(item);
+                wired.FindProperty("settings").objectReferenceValue = Need<MiningSettings>(MiningPath);
+                wired.FindProperty("pickaxe").objectReferenceValue = Need<GameObject>(PickaxePath);
+                wired.FindProperty("impactEffect").objectReferenceValue = Need<OreImpact>(ImpactPath);
+                wired.ApplyModifiedPropertiesWithoutUndo();
+                PrefabUtility.SaveAsPrefabAsset(root, LoosePath);
+            }
+            finally
+            {
+                if (exists) PrefabUtility.UnloadPrefabContents(root);
+                else Object.DestroyImmediate(root);
+            }
+            SaveNetworkId(LoosePath);
+        }
+
+        private static T Need<T>(string path) where T : Object
+        {
+            var asset = AssetDatabase.LoadAssetAtPath<T>(path);
+            return asset ? asset : throw new InvalidOperationException("Missing " + path);
         }
 
         private static void Furnish(LobbyFixtures lobby)

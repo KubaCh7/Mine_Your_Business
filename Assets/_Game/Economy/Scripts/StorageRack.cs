@@ -107,7 +107,7 @@ namespace MineYourBusiness.Economy
                 if (shelf[i] is NetworkBehaviour item && item && item.IsSpawned && shelf[i].IsStored) continue;
                 shelf[i] = goods;
                 // A pickaxe is longer than the board is deep: its head looks out at the front.
-                goods.ServerPlace(goods is NoiseLure { IsPickaxe: true } ? spots[i].position - spots[i].forward * .15f : spots[i].position, spots[i].rotation);
+                goods.ServerPlace(goods.ItemId == Goods.Pickaxe ? spots[i].position - spots[i].forward * .15f : spots[i].position, spots[i].rotation);
                 return;
             }
             // Full rack: line the rest up on the floor in front of it.

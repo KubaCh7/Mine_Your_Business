@@ -233,7 +233,7 @@ namespace MineYourBusiness.Monsters
             }
             else foreach (var view in wounds.Values) view.Hide();
             var keys = Keyboard.current;
-            bool pressing = best >= 0 && keys != null && keys[Binds.Of(Key.T)].isPressed;
+            bool pressing = best >= 0 && keys != null && keys[Binds.Of(Key.X)].isPressed;
             if (best != selected || focus != target || !pressing || !holding)
             {
                 if (holding) ExtractRpc(focus, -1, Vector3.zero);
@@ -282,7 +282,7 @@ namespace MineYourBusiness.Monsters
             }
             bool self = focus == id;
             float done = holding ? (float)(Now - began) / (self ? rules.selfSeconds : rules.helpSeconds) : 0f;
-            plate.Draw(Binds.Name(Key.T), self ? "HOLD TO PULL OUT A FANG (" + left + ")" : "HOLD TO PULL OUT A FANG OF YOUR MATE", top, done);
+            plate.Draw(Binds.Name(Key.X), self ? "HOLD TO PULL OUT A FANG (" + left + ")" : "HOLD TO PULL OUT A FANG OF YOUR MATE", top, done);
             // The fang it is about.
             GUI.color = TermTheme.Ice.Warn;
             GUI.DrawTexture(new Rect(pointer.x - 9, Screen.height - pointer.y + 13, 18, 3), Texture2D.whiteTexture);

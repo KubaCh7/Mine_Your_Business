@@ -103,6 +103,15 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "Swap",
+                    "type": "Button",
+                    "id": "9b2e6478-ab62-43ef-956f-000000000045",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
                     "name": "Slot1",
                     "type": "Button",
                     "id": "9b2e6478-ab62-43ef-956f-000000000042",
@@ -287,6 +296,17 @@
                     "processors": "",
                     "groups": "",
                     "action": "Throw",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "9b2e6478-ab62-43ef-956f-000000000055",
+                    "path": "<Keyboard>/f",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Swap",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

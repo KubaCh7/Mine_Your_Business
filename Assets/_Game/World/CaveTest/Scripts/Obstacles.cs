@@ -172,7 +172,7 @@ namespace CaveTest
         {
             if (closed) { if (spin < 1) { spin += Time.deltaTime; wheel.rotation = Quaternion.AngleAxis(Time.deltaTime * 420, dir) * wheel.rotation; } if (ps) { var e = ps.emission; e.rateOverTime = 0; } return; } var p = w.game.player.transform.position; if ((p - from).sqrMagnitude > 1600 || !w.events) return;
             if (!ps) { ps = w.events.Fx("Para", from, new Color(.86f, .88f, .9f, .5f), 0, .8f, 1.1f, 0, -.05f, Vector3.one * .15f); var v = ps.velocityOverLifetime; v.enabled = true; v.space = ParticleSystemSimulationSpace.World; v.x = dir.x * 6.5f; v.y = .5f; v.z = dir.z * 6.5f; } if (Time.time > next) { on = !on; next = Time.time + (on ? 2 : 2.7f); } { var e = ps.emission; e.rateOverTime = on ? 70 : 4; }
-            if (!on) return; var d = p + Vector3.up - from; float x = Vector3.Dot(d, dir); d -= dir * x; if (x > -.5f && x < reach + .3f && d.magnitude < 1.15f) w.game.player.Hurt(Time.deltaTime * 26, dir * Time.deltaTime * 9);
+            if (!on) return; var d = p + Vector3.up - from; float x = Vector3.Dot(d, dir); d -= dir * x; if (x > -.5f && x < reach + .3f && d.magnitude < 1.15f) w.game.Hit(dir * 6 + Vector3.up * 2.5f, 15, true, "Steam. Hot steam.");
         }
     }
 }

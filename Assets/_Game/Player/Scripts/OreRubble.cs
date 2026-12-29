@@ -7,11 +7,29 @@ namespace MineYourBusiness.Player
     internal sealed class OreRubble : MonoBehaviour
     {
         private static Mesh[] stones;
+        private static Material plain, broken;
         private Vector3 velocity, spin;
         private float floor, age, life, size;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void Reset() => stones = null;
+        private static void Reset()
+        {
+            stones = null;
+            plain = null;
+        }
+
+        // The ordinary material of loose stone, known from the first ore of a cave.
+        internal static void Use(Material stone) => plain = stone;
+
+        // A piece of bare cave wall comes off, in the colour of that wall.
+        internal static void Wall(Vector3 point, Vector3 normal)
+        {
+            if (!plain || Core.GameServices.World == null || !Core.GameServices.World.WallLook(point, out _, out var look)) return;
+            if (!broken) broken = new Material(plain);
+            broken.SetColor("_BaseColor", Color.Lerp(new Color32(look.r, look.g, look.b, 255), Color.white, .12f));
+            Burst(point + normal * .06f, broken, .075f, 7, 2.4f, normal);
+            Burst(point + normal * .06f, broken, .035f, 8, 3.1f, normal);
+        }
 
         internal static void Burst(Vector3 center, Material material, float size, int count, float speed, Vector3 away = default)
         {

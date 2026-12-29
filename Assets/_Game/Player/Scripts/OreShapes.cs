@@ -9,6 +9,7 @@ namespace MineYourBusiness.Player
     internal static class OreShapes
     {
         private static readonly Dictionary<int, Material[]> Cache = new();
+        private static readonly float[] GlowByRarity = { 0f, .07f, .12f, .18f, .26f };
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset() => Cache.Clear();
@@ -23,13 +24,20 @@ namespace MineYourBusiness.Player
                 Paint(template, type.accent, type.metallic, type.smoothness),
                 Paint(template, Color.Lerp(type.main, Color.black, .62f), 0f, .08f)
             };
+            // The rarer, the stronger the ore glows by itself in a dark cave. Metals only shimmer.
+            float glow = GlowByRarity[Mathf.Clamp((int)type.rarity, 0, GlowByRarity.Length - 1)] * Mathf.Lerp(1f, .3f, type.metallic * 2f);
+            ready[0].SetFloat("_Glow", glow);
+            ready[1].SetFloat("_Glow", glow);
             Cache[typeId] = ready;
             return ready;
         }
 
         internal static Material Paint(Material template, Color color, float metallic, float smoothness)
         {
-            var material = new Material(template);
+            // The shader of the caves (Gem.shader): crystals flash, metal is worn, paper is matt. The template is only the way out without it.
+            var gem = Resources.Load<Shader>("CaveTest/Gem");
+            if (gem) CaveTest.Grain.Load();
+            var material = gem ? new Material(gem) { enableInstancing = true } : new Material(template);
             material.SetColor("_BaseColor", color);
             // A mine has no reflections, so a full metal would look almost black instead of its colour.
             material.SetFloat("_Metallic", metallic * .4f);
@@ -144,12 +152,12 @@ namespace MineYourBusiness.Player
             var draft = new Draft();
             switch (shape)
             {
-                case OreShape.Lump: Ball(draft, random, new Vector3(1f, .88f, .94f), .76f, 1.1f, .26f); break;
-                case OreShape.Nugget: Ball(draft, random, new Vector3(1.05f, .74f, .88f), .86f, 1.08f, .18f); break;
-                case OreShape.Slab: Slab(draft, random); break;
-                case OreShape.Cut: Cut(draft); break;
-                case OreShape.Shard: Crystal(draft, Vector3.down * .9f, Vector3.up * .95f, .42f, 6, random); break;
-                default: Cluster(draft, random); break;
+                case OreShape.Lump: Heap(draft, random, 6, 1f, .16f); break;
+                case OreShape.Nugget: Heap(draft, random, 4, .92f, .12f); break;
+                case OreShape.Slab: Heap(draft, random, 5, .5f, .14f); break;
+                case OreShape.Cut: Fan(draft, random, 5, 1.7f, .8f); break;
+                case OreShape.Shard: Fan(draft, random, 3, 1.15f, .55f); break;
+                default: Fan(draft, random, 8, 1f, .95f); break;
             }
             draft.Fit(radius);
             return draft;
@@ -205,80 +213,45 @@ namespace MineYourBusiness.Player
                     random.NextDouble() < accent ? 1 : 0);
         }
 
-        private static void Slab(Draft draft, System.Random random)
+        // One of the nuggets or crystals of the team's models, see OreModels.
+        private static void Piece(Draft draft, (float[] at, int[] of) model, Vector3 place, Quaternion turn, Vector3 size,
+            System.Random random, float accent)
         {
-            Sphere();
-            var points = new Vector3[corners.Length];
-            for (int i = 0; i < points.Length; i++)
-            {
-                // Push the sphere out towards a flat box.
-                var p = corners[i];
-                float side = Mathf.Max(Mathf.Abs(p.x), Mathf.Max(Mathf.Abs(p.y), Mathf.Abs(p.z)));
-                p = Vector3.Lerp(p, p / side, .72f) * Range(random, .93f, 1.04f);
-                points[i] = Vector3.Scale(p, new Vector3(1f, .5f, .74f));
-            }
-            for (int i = 0; i < faces.Length; i += 3)
-                draft.Out(points[faces[i]], points[faces[i + 1]], points[faces[i + 2]], Vector3.zero,
-                    random.NextDouble() < .16 ? 1 : 0);
+            Vector3 At(int i) => place + turn * Vector3.Scale(new Vector3(model.at[i * 3], model.at[i * 3 + 1], model.at[i * 3 + 2]), size);
+            var inside = Vector3.zero;
+            for (int i = 0; i < model.at.Length / 3; i++) inside += At(i);
+            inside /= model.at.Length / 3;
+            for (int i = 0; i < model.of.Length; i += 3)
+                draft.Out(At(model.of[i]), At(model.of[i + 1]), At(model.of[i + 2]), inside, random.NextDouble() < accent ? 1 : 0);
         }
 
-        // Brilliant cut: flat table, crown, girdle and a pointed base.
-        private static void Cut(Draft draft)
+        // Nuggets grown together: a big one in the middle and smaller ones half sunk in it.
+        private static void Heap(Draft draft, System.Random random, int count, float flat, float accent)
         {
-            const int n = 8;
-            Vector3 Ring(float radius, float y, float turn, int i)
+            var size = new Vector3(1f, flat, 1f);
+            for (int i = 0; i < count; i++)
             {
-                float a = (i + turn) * Mathf.PI * 2f / n;
-                return new Vector3(Mathf.Cos(a) * radius, y, Mathf.Sin(a) * radius);
-            }
-            Vector3 top = Vector3.up * .48f, tip = Vector3.down * .82f;
-            for (int i = 0; i < n; i++)
-            {
-                Vector3 t0 = Ring(.56f, .48f, .5f, i), t1 = Ring(.56f, .48f, .5f, i + 1);
-                Vector3 g0 = Ring(1f, .10f, 0, i), g1 = Ring(1f, .10f, 0, i + 1), g2 = Ring(1f, .10f, 0, i + 2);
-                Vector3 b0 = Ring(.96f, -.04f, 0, i), b1 = Ring(.96f, -.04f, 0, i + 1);
-                draft.Out(top, t0, t1, Vector3.zero, 1);
-                draft.Out(t0, g0, g1, Vector3.zero, i % 2);
-                draft.Out(t0, t1, g1, Vector3.zero, 0);
-                draft.Out(g0, g1, b0, Vector3.zero, 0);
-                draft.Out(g1, b0, b1, Vector3.zero, 0);
-                draft.Out(b0, b1, tip, Vector3.zero, i % 2);
+                float a = (i + Range(random, -.25f, .25f)) * Mathf.PI * 2f / (count - 1);
+                float r = i == 0 ? .78f : Range(random, .36f, .56f);
+                var place = i == 0 ? Vector3.zero : new Vector3(Mathf.Cos(a) * .66f, Range(random, -.1f, .5f) * flat, Mathf.Sin(a) * .66f);
+                Piece(draft, OreModels.NuggetOf(random.Next(OreModels.Nuggets)), place,
+                    Quaternion.Euler(0f, Range(random, 0f, 360f), 0f), size * r, random, accent);
             }
         }
 
-        private static void Crystal(Draft draft, Vector3 from, Vector3 to, float radius, int sides, System.Random random)
+        // Crystals that grow out of one point: the longest upright, the others lean away from it.
+        private static void Fan(Draft draft, System.Random random, int count, float thick, float lean)
         {
-            var axis = (to - from).normalized;
-            var side = Vector3.Cross(axis, Mathf.Abs(axis.y) < .9f ? Vector3.up : Vector3.right).normalized;
-            var other = Vector3.Cross(axis, side);
-            float length = (to - from).magnitude;
-            Vector3 low = from + axis * length * .2f, high = from + axis * length * .74f;
-            var rim = new float[sides];
-            for (int i = 0; i < sides; i++) rim[i] = radius * Range(random, .86f, 1.08f);
-            for (int i = 0; i < sides; i++)
+            var root = Vector3.down * .55f;
+            for (int i = 0; i < count; i++)
             {
-                int j = (i + 1) % sides;
-                float a = i * Mathf.PI * 2f / sides, b = j * Mathf.PI * 2f / sides;
-                var p = (side * Mathf.Cos(a) + other * Mathf.Sin(a)) * rim[i];
-                var q = (side * Mathf.Cos(b) + other * Mathf.Sin(b)) * rim[j];
-                var inside = (low + high) / 2f;
-                int part = i % 3 == 0 ? 1 : 0;
-                draft.Out(from, low + p * .9f, low + q * .9f, inside, 0);
-                draft.Out(low + p * .9f, low + q * .9f, high + p, inside, part);
-                draft.Out(low + q * .9f, high + p, high + q, inside, part);
-                draft.Out(high + p, high + q, to, inside, 1 - part);
-            }
-        }
-
-        private static void Cluster(Draft draft, System.Random random)
-        {
-            Crystal(draft, Vector3.down * .5f, Vector3.up, .34f, 6, random);
-            for (int i = 0; i < 5; i++)
-            {
-                float a = (i + Range(random, -.2f, .2f)) * Mathf.PI * 2f / 5f;
-                var lean = new Vector3(Mathf.Cos(a), Range(random, .35f, .95f), Mathf.Sin(a)).normalized;
-                Crystal(draft, Vector3.down * .42f - lean * .12f, Vector3.down * .3f + lean * Range(random, .72f, 1f),
-                    Range(random, .19f, .27f), 5, random);
+                float a = (i + Range(random, -.25f, .25f)) * Mathf.PI * 2f / (count - 1);
+                float tilt = i == 0 ? Range(random, 0f, .12f) : lean * Range(random, .6f, 1.1f);
+                float length = i == 0 ? 1.5f : Range(random, .8f, 1.2f);
+                var way = new Vector3(Mathf.Cos(a) * Mathf.Sin(tilt), Mathf.Cos(tilt), Mathf.Sin(a) * Mathf.Sin(tilt));
+                Piece(draft, OreModels.CrystalOf(random.Next(OreModels.Crystals)), root - way * .08f,
+                    Quaternion.FromToRotation(Vector3.up, way) * Quaternion.Euler(0f, Range(random, 0f, 360f), 0f),
+                    new Vector3(thick, 1f, thick) * length, random, .3f);
             }
         }
 

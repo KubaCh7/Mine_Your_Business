@@ -89,9 +89,41 @@ namespace CaveTest
         }
         void Hinge(Rigidbody r, Rigidbody to, Vector3 axis) { var j = r.gameObject.AddComponent<HingeJoint>(); j.anchor = Vector3.zero; j.axis = r.transform.InverseTransformDirection(axis).normalized; j.limits = new JointLimits { min = -65, max = 65 }; j.useLimits = true; j.connectedBody = to; joints.Add(j); }
 
+        // ---------- cialo, ktore na czyms wisi albo dokads plynie ----------
+        readonly Rigidbody[] pins = new Rigidbody[2];
+        /// Rece nad glowa: zwykle barki tak daleko nie siegaja i cialo wisialoby glowa w dol
+        public void Hang()
+        {
+            for (int i = 0; i < 2; i++) { var j = b.ua[i].GetComponent<CharacterJoint>(); if (!j) continue; j.lowTwistLimit = new SoftJointLimit { limit = -170 }; j.highTwistLimit = new SoftJointLimit { limit = 170 }; j.swing1Limit = new SoftJointLimit { limit = 175 }; j.swing2Limit = new SoftJointLimit { limit = 175 }; }
+        }
+        /// Trzyma nadgarstek (0 = prawy) w tym miejscu. Reszta ciala zwisa
+        public void Pin(int side, Vector3 wrist)
+        {
+            var p = pins[side]; if (p) { p.MovePosition(wrist); return; }
+            var o = new GameObject("Uchwyt"); o.transform.position = wrist; p = pins[side] = o.AddComponent<Rigidbody>(); p.isKinematic = true; var arm = b.la[side].GetComponent<Rigidbody>(); if (!arm) return; arm.WakeUp();
+            var j = o.AddComponent<ConfigurableJoint>(); j.autoConfigureConnectedAnchor = false; j.anchor = Vector3.zero; j.connectedBody = arm; j.connectedAnchor = arm.transform.InverseTransformPoint(b.ha[side].position); j.xMotion = j.yMotion = j.zMotion = ConfigurableJointMotion.Locked; j.projectionMode = JointProjectionMode.PositionAndRotation; j.projectionDistance = .05f; j.projectionAngle = 180;
+        }
+        public void Loose(int side) { if (pins[side]) { pins[side].gameObject.SetActive(false); Object.Destroy(pins[side].gameObject); } pins[side] = null; }
+        public void Loose() { Loose(0); Loose(1); }
+        /// Lekko obraca wiszace cialo przodem w te strone, zeby nie krecilo sie w kolko
+        public void Face(Quaternion face, float power)
+        {
+            for (int i = 0; i < 2; i++) { var r = all[i]; Vector3 now = r.rotation * Quaternion.Inverse(muscles[i].rel) * Vector3.forward, to = face * Vector3.forward; now.y = to.y = 0; if (now.sqrMagnitude < .02f) continue; float a = Vector3.SignedAngle(now, to, Vector3.up) * Mathf.Deg2Rad; r.AddTorque(Vector3.up * ((Mathf.Clamp(a * 6, -7, 7) - r.angularVelocity.y) * power), ForceMode.VelocityChange); }
+            // glowa do gory, choc nogi moga latac
+            var up = Hips.rotation * Quaternion.Inverse(muscles[0].rel) * Vector3.up; var tip = Vector3.Cross(up, Vector3.up); if (tip.sqrMagnitude < 1e-4f && up.y < 0) tip = face * Vector3.right; all[1].AddTorque(tip * (power * 9), ForceMode.VelocityChange); Hips.AddTorque(tip * (power * 9), ForceMode.VelocityChange);
+        }
+        /// Woda niesie: 1 = nic nie wazy. Przy okazji hamuje
+        public void Float(float k) { foreach (var r in all) { r.WakeUp(); r.AddForce(-Physics.gravity * k - r.linearVelocity * .8f, ForceMode.Acceleration); } }
+        /// Przenosi cale cialo
+        public void Shift(Vector3 by) { foreach (var r in all) { r.position += by; r.transform.position = r.position; r.linearVelocity = Vector3.zero; } Physics.SyncTransforms(); }
+        /// Nadaje calemu cialu predkosc, nie prostujac go
+        public void Fling(Vector3 v) { var d = v - Hips.linearVelocity; foreach (var r in all) { r.WakeUp(); r.AddForce(d, ForceMode.VelocityChange); } }
+        public void Ignore(Collider c) { foreach (var a in cols) Physics.IgnoreCollision(a, c); }
+
         /// Oddaje cialo animacji
         public void End()
         {
+            Loose();
             foreach (var j in joints) if (j) Object.Destroy(j); foreach (var c in cols) if (c) { c.enabled = false; Object.Destroy(c); } foreach (var r in all) if (r) { r.isKinematic = true; r.interpolation = RigidbodyInterpolation.None; Object.Destroy(r); } if (miner) miner.Limp(false);
         }
     }

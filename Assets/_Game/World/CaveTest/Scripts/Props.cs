@@ -37,7 +37,7 @@ namespace CaveTest
 
         public static void Load()
         {
-            if (mesh != null && mat) return;
+            Grain.Load(); if (mesh != null && mat) return;
             water = Image("water", true, true); icons = Image("icons", false, false); cookie = Image("cookie", false, false);
             mesh = new Dictionary<string, Mesh>(); index = new Dictionary<string, int>(); rocky.Clear(); var data = Bytes("props"); if (data == null) return;
             var r = new BinaryReader(new MemoryStream(data)); r.ReadBytes(4); int m = r.ReadUInt16();
@@ -63,10 +63,10 @@ namespace CaveTest
             Scene(col, em, ms, m); var tr = Unzip("train"); if (tr != null) Packed(tr, m); // train.bytes: nowe pociagi, w kolorach z palety lobby
             mat = New("Prop", null); mat.SetTexture("_Pal", Strip(col, false, "paleta")); mat.SetTexture("_Emi", Strip(em, false, "swiecenie")); mat.SetTexture("_Mg", Strip(ms, true, "metal")); mat.SetFloat("_Glow", 2.4f);
             matOff = new Material(mat) { name = "CaveTest Prop (off)" }; matOff.SetFloat("_Glow", .05f);
-            glass = New("Glass", null); glass.SetTexture("_Pal", mat.GetTexture("_Pal")); glass.SetTexture("_Emi", mat.GetTexture("_Emi"));
+            glass = New("Glass", null); glass.SetTexture("_Pal", mat.GetTexture("_Pal")); glass.SetTexture("_Emi", mat.GetTexture("_Emi")); CaveModels.Load(); // cave.bytes: modele jaskin
         }
         static Vector3 V3(BinaryReader r) { return new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); }
-        static BinaryReader Unzip(string file) { var data = Bytes(file); if (data == null) return null; var mem = new MemoryStream(); using (var z = new GZipStream(new MemoryStream(data), CompressionMode.Decompress)) z.CopyTo(mem); mem.Position = 0; var r = new BinaryReader(mem); r.ReadBytes(4); return r; }
+        internal static BinaryReader Unzip(string file) { var data = Bytes(file); if (data == null) return null; var mem = new MemoryStream(); using (var z = new GZipStream(new MemoryStream(data), CompressionMode.Decompress)) z.CopyTo(mem); mem.Position = 0; var r = new BinaryReader(mem); r.ReadBytes(4); return r; }
         /// Siatki zapisane jak w lobby.bytes: wierzcholki, normalne, numer koloru i cien w zakamarkach
         static void Packed(BinaryReader r, int off)
         {

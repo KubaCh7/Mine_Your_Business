@@ -10,10 +10,11 @@ namespace CaveTest
     public partial class Cave
     {
         /// Jedna plaska scianka: punkt na skale, kierunek i losowy odcien
-        class Face { public Vector3 c, n, u; public bool ok, dyed; public float shade, warm; public Color col; }
+        class Face { public Vector3 c, n, u; public bool ok, dyed; public float shade, warm; public Color col; public List<Vector3> pts; /* corners of its triangles, for CaveCrust */ }
         struct Cut { public float size, tilt, step, lump, bulge, loose; public Vector3 scale; public Quaternion q, iq; }
         /// Do ktorych scianek nalezy wierzcholek siatki; b = odleglosc od krawedzi w metrach, e = jak ostra krawedz (plus wypukla, minus wklesla)
         struct Corner { public Face f0, f1, f2; public bool on0, on1, on2; public float b, e; }
+        /// A triangle of the wall between two facets, for CaveCrust
         readonly Dictionary<long, Face> faces = new Dictionary<long, Face>(); Cut[] cuts; readonly List<Corner> VC = new List<Corner>(); readonly List<Vector3> V0 = new List<Vector3>(), N0 = new List<Vector3>(); int wayA, wayB;
 
         void Cuts()
@@ -22,8 +23,8 @@ namespace CaveTest
             // wielkosc scianki, przechyl, uskok, wielkosc bryly, jak mocno bryly wystaja, proporcje, obrot, nieregularnosc
             if (Rusty)
             {
-                // wykute kilofem: wielkie, plaskie plyty ustawione rowno z chodnikami. 3 i 4 to dzika skala w przepasci
-                var grid = Quaternion.Euler(0, -landmark.yaw * Mathf.Rad2Deg, 0); cuts[0] = Make(4.4f, .035f, .10f, 4, 0, new Vector3(1.1f, .9f, 1.1f), grid, .16f); cuts[1] = Make(3.4f, .05f, .14f, 4, 0, new Vector3(1.5f, .7f, 1.5f), grid, .12f); cuts[2] = Make(3.0f, .07f, .16f, 4, 0, new Vector3(.8f, 1.6f, .8f), grid, .20f);
+                // wykute kilofem: plyty ustawione mniej wiecej rowno z chodnikami, ale kazda troche krzywo. 3 i 4 to dzika skala w przepasci
+                var grid = Quaternion.Euler(0, -landmark.yaw * Mathf.Rad2Deg, 0); cuts[0] = Make(3.0f, .11f, .20f, 4, 0, new Vector3(1.1f, .9f, 1.1f), grid, .34f); cuts[1] = Make(2.6f, .10f, .22f, 4, 0, new Vector3(1.5f, .7f, 1.5f), grid, .30f); cuts[2] = Make(2.4f, .13f, .22f, 4, 0, new Vector3(.8f, 1.6f, .8f), grid, .34f);
                 cuts[3] = Make(3.0f, .20f, .24f, 3.8f, 1.5f, new Vector3(1.1f, 1, 1.1f), flat); cuts[4] = Make(2.4f, .22f, .26f, 2.8f, 1.5f, new Vector3(.85f, 2.2f, .85f), flat);
             }
             else if (Fungal)
@@ -46,6 +47,7 @@ namespace CaveTest
         int CutAt(Vector3 p, out Room room)
         {
             float best = 1.7f; room = null; foreach (var s in secrets) if (D2(p, s.room.pos) < s.room.R * 1.3f && Mathf.Abs(p.y - s.room.pos.y) < 7) { room = s.room; return (int)room.cut; }
+            foreach (var s in shafts) if (D2(p, s.room.pos) < s.room.R * 1.3f && p.y < s.host.pos.y - 3.5f) { room = s.room; return (int)room.cut; }
             foreach (var r in rooms) { if (p.y > r.pos.y + (r.open ? 5 : r.h + 3) || p.y < r.pos.y - (r.open ? 60 : 11)) continue; float q = r.Q(p.x, p.z); q *= q; if (q < best) { best = q; room = r; } }
             if (room != null) return (int)room.cut; foreach (var z in zones) if (z.Q(p.x, p.z) < 1.5f) return zoneCut[z.id]; return Noise(p.x * .021f, 5, p.z * .021f) > 0 ? wayA : wayB;
         }
@@ -78,7 +80,7 @@ namespace CaveTest
         /// Dociaga wierzcholek do plaszczyzny, a przy granicy do przeciecia dwoch lub trzech plaszczyzn
         Corner Snap(ref Vector3 w, Vector3 no)
         {
-            Corner o; float m0, m1, m2; int cut = CutAt(w); Nearest(cut, w, no, out o, out m0, out m1, out m2); if (o.f0 == null) { o.b = .3f; return o; } var t = cuts[cut]; var a = o.f0; var p = w - a.n * Vector3.Dot(w - a.c, a.n); o.b = 1; const float near = S * .56f, max = S * .62f;
+            Corner o; float m0, m1, m2, bed; if (no.y > .6f && OnBed(w, out bed)) { w.y = bed; return new Corner { b = .3f }; } int cut = CutAt(w); Nearest(cut, w, no, out o, out m0, out m1, out m2); if (o.f0 == null) { o.b = .3f; return o; } var t = cuts[cut]; var a = o.f0; var p = w - a.n * Vector3.Dot(w - a.c, a.n); o.b = 1; const float near = S * .56f, max = S * .62f;
             if (o.f1 != null)
             {
                 var b = o.f1; float k = Vector3.Dot(a.n, b.n), det = 1 - k * k, b1 = Border(t, w, no, a, b, m1 - m0); o.b = Mathf.Clamp(b1, 0, 1); o.e = Mathf.Clamp((1 - k) * 4, 0, 1) * (Vector3.Dot(b.c - a.c, a.n) + Vector3.Dot(a.c - b.c, b.n) < 0 ? 1 : -1);
@@ -102,7 +104,7 @@ namespace CaveTest
         /// Ten sam promien, ale trafia dokladnie w plaska scianke, a nie w gladka skale pod nia
         bool Flatten(ref Vector3 hit, Vector3 dir)
         {
-            if (cuts == null) return true; Corner o; float m0, m1, m2; Nearest(CutAt(hit), hit, Normal(hit), out o, out m0, out m1, out m2); if (o.f0 == null) return true; float k = Vector3.Dot(dir, o.f0.n); if (Mathf.Abs(k) < .25f) return true;
+            if (cuts == null) return true; Corner o; float m0, m1, m2, bed; if (dir.y < -.9f && OnBed(hit, out bed)) { hit.y = bed; return true; } Nearest(CutAt(hit), hit, Normal(hit), out o, out m0, out m1, out m2); if (o.f0 == null) return true; float k = Vector3.Dot(dir, o.f0.n); if (Mathf.Abs(k) < .25f) return true;
             hit += dir * Mathf.Clamp(Vector3.Dot(o.f0.c - hit, o.f0.n) / k, -.8f, .8f); return true;
         }
 
@@ -136,7 +138,7 @@ namespace CaveTest
         void Tri(ChunkMesh c, Dictionary<long, int> map, int a, int b, int d)
         {
             if (InMouth((V[a] + V[b] + V[d]) / 3)) return;
-            var f = Common(a, b, d); Vector3 A = V[a], B = V[b], D = V[d], n = Vector3.Cross(B - A, D - A); float l = n.magnitude; n = l < 1e-6f ? Vector3.up : n / l; if (f != null && Vector3.Dot(n, f.n) < .985f) f = null;
+            var f = Common(a, b, d); Vector3 A = V[a], B = V[b], D = V[d], n = Vector3.Cross(B - A, D - A); float l = n.magnitude; n = l < 1e-6f ? Vector3.up : n / l; if (f != null && Vector3.Dot(n, f.n) < .985f) f = null; if (f != null && f.n.y < .6f) { if (f.pts == null) f.pts = new List<Vector3>(); f.pts.Add(A); f.pts.Add(B); f.pts.Add(D); }
             c.t.Add(Put(c, map, a, f, n)); c.t.Add(Put(c, map, b, f, n)); c.t.Add(Put(c, map, d, f, n));
         }
         Color[] dye; public static Color Hx(string h) { return new Color(System.Convert.ToInt32(h.Substring(0, 2), 16) / 255f, System.Convert.ToInt32(h.Substring(2, 2), 16) / 255f, System.Convert.ToInt32(h.Substring(4, 2), 16) / 255f); }
@@ -145,13 +147,14 @@ namespace CaveTest
         {
             if (dye == null) { dye = new Color[5]; for (int i = 0; i < 5; i++) dye[i] = Hx(spec.rock[i]); }
             float mo; Look(c, out mo); float big = Noise(c.x * .045f, c.y * .06f + 20, c.z * .045f), vein = Noise(c.x * .07f + 50, c.y * .17f, c.z * .07f); var k = Flooded && n.y < .7f ? Color.Lerp(dye[1], dye[0], .5f + .5f * Hash(Mathf.FloorToInt(Strata(c)), 71, seed % 89)) : Color.Lerp(dye[1], dye[0], Smooth(-.6f, .6f, big * 1.15f + shade * .32f));
-            if (n.y < .7f && vein + shade * .09f > .30f) k = Color.Lerp(k, dye[2], .8f); if (n.y > .70f) k = Color.Lerp(k, dye[3], .75f); if (mo * 1.3f + shade * .30f + n.y * .24f + big * .3f > .62f) k = Color.Lerp(k, dye[4], .85f); return k;
+            if (n.y < .7f && vein + shade * .09f > .30f) k = Color.Lerp(k, dye[2], .8f); if (n.y > .70f) k = Color.Lerp(k, dye[3], .75f); return k; // moss is painted by the shader, see MossAt
         }
+        float MossAt(Vector3 p, Vector3 n) { float mo; Look(p, out mo); return 2 + mo * 1.3f + n.y * .24f + .3f * Noise(p.x * .045f, p.y * .06f + 20, p.z * .045f); }
         int Put(ChunkMesh c, Dictionary<long, int> map, int g, Face f, Vector3 n)
         {
             var k = VC[g]; int slot = f == null ? 3 : f == k.f0 ? 0 : f == k.f1 ? 1 : 2, l; long key = ((long)g << 2) | (uint)slot; if (f != null && map.TryGetValue(key, out l)) return l; l = c.v.Count; if (f != null) map[key] = l;
             var w = V[g]; var q = VL[g]; float s = 1; if (f != null) { var up = Vector3.up - f.n * f.n.y; float ul = up.magnitude; s = 1 + .13f * f.shade + (ul > .2f ? .18f * Mathf.Clamp(Vector3.Dot(w - f.c, up) / (ul * 1.7f), -1, 1) : 0); }
-            if (f != null && !f.dyed) { f.dyed = true; f.col = Base(f.c, f.n, f.shade); } var b = f != null ? f.col : Base(w, n, 0); s *= 510; float hue = f == null ? 0 : f.warm * .06f; c.v.Add(w); c.n.Add(f != null ? f.n : n); int on = (k.on0 ? 1 : 0) + (k.on1 ? 1 : 0) + (k.on2 ? 1 : 0); c.uv.Add(new Vector4(VA[g].x, VA[g].y, f == null ? .22f : on > 1 ? 0 : k.b, f == null ? 0 : k.e)); c.look.Add(new Color32(By(b.r * (q.r / 255f) * s * (1 + hue)), By(b.g * (q.g / 255f) * s), By(b.b * (q.b / 255f) * s * (1 - hue)), q.a)); return l;
+            if (f != null && !f.dyed) { f.dyed = true; f.col = Base(f.c, f.n, f.shade); } var b = f != null ? f.col : Base(w, n, 0); s *= 510; float hue = f == null ? 0 : f.warm * .06f; c.v.Add(w); c.n.Add(f != null ? f.n : n); int on = (k.on0 ? 1 : 0) + (k.on1 ? 1 : 0) + (k.on2 ? 1 : 0); c.uv.Add(new Vector4(VA[g].x, MossAt(w, N0[g].normalized), f == null ? .22f : on > 1 ? 0 : k.b, f == null ? 0 : k.e)); c.look.Add(new Color32(By(b.r * (q.r / 255f) * s * (1 + hue)), By(b.g * (q.g / 255f) * s), By(b.b * (q.b / 255f) * s * (1 - hue)), q.a)); return l;
         }
         static byte By(float v) { return (byte)Mathf.Clamp(v, 0, 255); }
     }

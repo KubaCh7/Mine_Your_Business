@@ -1,3 +1,4 @@
+using MineYourBusiness.Core;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 namespace CaveTest
@@ -34,7 +35,7 @@ namespace CaveTest
             // The lamp is tuned for the world's own shaders, which compress bright light (CaveShade). Standard lit models, like the player models, burn out white in its beam, so the lamp skips everything on the default rendering layer. The world's shaders ignore rendering layers and are lit as before; shadows stay as before too.
             var d = p.lamp.GetUniversalAdditionalLightData(); d.customShadowLayers = true; d.shadowRenderingLayers = RenderingLayerMask.defaultRenderingLayerMask; d.renderingLayers = (uint)128;
             // The glow still lights those models, so the body's own arms and players close by are never black in the dark. It hangs higher and a little behind the head, because 30 cm from the arms (as in Create) it burned them out too, and it is stronger so the floor and walls around get about the same light.
-            var h = new GameObject("Lamp spill"); h.transform.SetParent(c.transform, false); h.transform.localPosition = new Vector3(0, .9f, -.25f); p.spill = h.AddComponent<Light>(); p.spill.type = LightType.Point; p.spill.range = 7; p.spill.intensity = 2.4f; p.spill.color = new Color(1, .88f, .72f); p.spill.shadows = LightShadows.None; return p;
+            var h = new GameObject("Lamp spill"); h.transform.SetParent(c.transform, false); h.transform.localPosition = new Vector3(0, .9f, -.25f); p.spill = h.AddComponent<Light>(); p.spill.type = LightType.Point; p.spill.range = 7; p.spill.intensity = 1.5f; p.spill.color = new Color(1, .88f, .72f); p.spill.shadows = LightShadows.None; return p;
         }
         /// Network mode: the world is going away, give the body back as it was (without the lamps and without the lock)
         public void Detach() { if (net == null) return; Shader.SetGlobalFloat("_MinerTrue", 0); Seat(null); net.InputLocked = net.UseTaken = net.ClickTaken = net.ThrowTaken = false; gameObject.layer = layer0; if (cc) { cc.stepOffset = step0; cc.slopeLimit = slope0; } if (lamp) Destroy(lamp.gameObject); if (spill) Destroy(spill.gameObject); var r = GetComponent<Rider>(); if (r) Destroy(r); Destroy(this); }
@@ -62,7 +63,7 @@ namespace CaveTest
         /// Przenosi gracza razem z pociagiem: nowe miejsce i obrot o tyle, o ile obrocil sie wagon
         public void Carry(Vector3 p, float turn) { if (net != null) { net.Teleport(p, transform.eulerAngles.y + turn); return; } cc.enabled = false; transform.position = p; cc.enabled = true; peak = p.y; yaw += turn; vy = 0; vel = push = Vector3.zero; transform.rotation = Quaternion.Euler(0, yaw, 0); }
         public void Hurt(float d, Vector3 kick) { if (net != null) return; health -= d; push += kick; shake = Mathf.Max(shake, .5f); if (health <= 0) game.Faint(); }
-        public void Bounce(float v) { vy = v; soft = true; }
+        public void Bounce(float v) { if (net != null) { CaveRig.Bounce(net, v); return; } vy = v; soft = true; }
         public bool Grounded { get { return cc.isGrounded; } }
         /// Predkosc w pionie, czy gracz jest w powietrzu (male uskoki sie nie licza) i jak gleboko ugina nogi po ladowaniu
         public float Lift { get { return vy; } } public bool Airborne { get { return airT > .12f || airT > 0 && vy > 2; } }
@@ -98,19 +99,22 @@ namespace CaveTest
         /// lampa przygasa na bliskich rzeczach, zeby ich nie przepalac
         void Dim(float dt)
         {
-            RaycastHit h; float d = Physics.Raycast(cam.transform.position, cam.transform.forward, out h, 12) ? h.distance : 12; float want = Beam * Mathf.Clamp(Mathf.Pow(d / 9, 1.5f), .03f, 1); lamp.intensity = Mathf.Lerp(lamp.intensity, want, dt * 7);
+            RaycastHit h; float d = Physics.Raycast(cam.transform.position, cam.transform.forward, out h, 12) ? h.distance : 12; float want = Beam * (game && game.world ? .68f : 1) * Mathf.Clamp(Mathf.Pow(d / 9, 1.5f), .03f, 1);
+            // network mode: the lamp sits up to 80 cm ahead of the eyes (below), so close to a wall it stands much nearer to it than the eyes do. Without this it burned the wall out
+            float ahead = net != null ? Mathf.Clamp(d - .45f, .05f, .8f) : 0, rest = Mathf.Max(.1f, d - ahead) / Mathf.Max(.1f, d); lamp.intensity = Mathf.Lerp(lamp.intensity, want * rest * rest, dt * 7);
             // network mode: the body's own arms and pickaxe hang right under the lamp and would throw their shadows into the beam, so the lamp sits just ahead of them (closer when a wall is near)
-            if (net != null) lamp.transform.localPosition = new Vector3(.12f, .16f, Mathf.Clamp(d - .45f, .05f, .8f));
+            if (net != null) lamp.transform.localPosition = new Vector3(.12f, .16f, ahead);
         }
         /// Ciezsze rzeczy (stolki, beczki, skrzynie) przesuwaja sie, gdy gracz na nie wejdzie
         void OnControllerColliderHit(ControllerColliderHit h)
         {
-            var r = h.collider.attachedRigidbody; if (!r || r.isKinematic || h.moveDirection.y < -.4f) return; var d = new Vector3(h.moveDirection.x, 0, h.moveDirection.z); if (d.sqrMagnitude < .01f) return; r.WakeUp(); float v = Mathf.Min(3.4f, vel.magnitude) * Mathf.Clamp(9 / r.mass, .22f, .9f); var now = r.linearVelocity; if (Vector3.Dot(now, d) < v) r.AddForceAtPosition(d * (v - Vector3.Dot(now, d)) * r.mass * .5f, h.point, ForceMode.Impulse);
+            var r = h.collider.attachedRigidbody; if (!r || h.moveDirection.y < -.4f) return; var d = new Vector3(h.moveDirection.x, 0, h.moveDirection.z); if (d.sqrMagnitude < .01f) return; if (Loose.Push != null && Loose.Push(r, d * (Mathf.Min(3.4f, vel.magnitude) * Mathf.Clamp(9 / r.mass, .22f, .9f)))) return; if (r.isKinematic) return; r.WakeUp(); float v = Mathf.Min(3.4f, vel.magnitude) * Mathf.Clamp(9 / r.mass, .22f, .9f); var now = r.linearVelocity; if (Vector3.Dot(now, d) < v) r.AddForceAtPosition(d * (v - Vector3.Dot(now, d)) * r.mass * .5f, h.point, ForceMode.Impulse);
         }
         /// Network mode, every frame: pass the lock on to the body, keep the lamp key, and copy from the body what the world asks about (speed, being in the air, landing)
         void Linked(float dt)
         {
-            net.InputLocked = locked || Inp.shut; if (Inp.Lamp && !locked) lamp.enabled = spill.enabled = !lamp.enabled; var v = net.Velocity; vel = new Vector3(v.x, 0, v.z); vy = v.y;
+            net.InputLocked = locked || Inp.shut; if (Inp.Lamp && !locked) lamp.enabled = spill.enabled = !lamp.enabled; var own = net as ILamp; if (own != null && own.LampOn != lamp.enabled) own.LampOn = lamp.enabled; var v = net.Velocity; vel = new Vector3(v.x, 0, v.z); vy = v.y;
+            float w = game.WaterAt(transform.position); underwater = cam.transform.position.y + .04f < w; swimming = net.Driver != null && net.Driver.Hold.Kind == MineYourBusiness.Core.HoldKind.Swim;
             bool g = cc.isGrounded; if (g) { if (!ground) { hit = -vy; hitAt = Time.time; } airT = 0; } else airT += dt; ground = g;
         }
         void Update()

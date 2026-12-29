@@ -47,6 +47,7 @@ namespace MineYourBusiness.Core
             public NetworkObject Thing;
             public ICargo Cargo;
             public IGoods Goods;
+            public ILoose Loose;
             public Rigidbody Body;
             public bool Held;             // somebody carried it a moment ago
             public byte Place;
@@ -173,7 +174,7 @@ namespace MineYourBusiness.Core
                     thing.transform.parent) continue;
                 items[pair.Key] = new Item
                 {
-                    Thing = thing, Cargo = thing.GetComponent<ICargo>(), Goods = thing.GetComponent<IGoods>(),
+                    Thing = thing, Cargo = thing.GetComponent<ICargo>(), Goods = thing.GetComponent<IGoods>(), Loose = thing.GetComponent<ILoose>(),
                     Body = thing.GetComponent<Rigidbody>(),
                     Place = here, Day = day.DayNumber
                 };
@@ -198,7 +199,7 @@ namespace MineYourBusiness.Core
         }
 
         private static bool Carried(Item item) =>
-            item.Cargo != null && item.Cargo.IsCarried || item.Goods != null && item.Goods.IsCarried;
+            item.Cargo != null && item.Cargo.IsCarried || item.Goods != null && item.Goods.IsCarried || item.Loose != null && item.Loose.IsCarried;
 
         // Other systems move things too, at any moment of a trip: somebody picks up a bottle that rides in the train,
         // puts a thing down in the moving train, or the rack takes the goods of a player who died in the cave.

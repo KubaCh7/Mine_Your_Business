@@ -18,13 +18,37 @@ namespace CaveTest
         /// Czego z modelu lobby juz nie stawiamy
         public static bool Skip(Props.Item i)
         {
+            var c = Middle(i); if (Bare(i.mesh, c) || Quarters.Holds(i.mesh, c) == Quarters.Never || Washing(i.mesh, c)) return true;
             // barierki na dwoch koncach galerii ustepuja miejsca nowym schodom
             return Gone.Contains(i.mesh) || i.mesh == Rail && i.p.x < -20;
         }
 
+        // ---------- puste budynki ----------
+        /// Sciany, slupy i lampy pod sufitem, ktore zostaja w pustych budynkach
+        static readonly string[] Shell = { "L_Dom_", "L_Klin_", "L_Naroznik_", "tite", N9 + "Sala_", N9 + "Front_", N9 + "Slup_", N9 + "Szczyt", N9 + "Lampy_", N9 + "P_pend" };
+        /// Odleglosc od srodka placu mierzona po osmiokacie: sciany frontowe stoja na 22 m, tylne na 32.4 m
+        public static float Out(Vector3 p) { float x = Mathf.Abs(p.x), z = Mathf.Abs(p.z); return Mathf.Max(x, Mathf.Max(z, (x + z) * .7071f)); }
+        /// Parter magazynu, sklepu Zed's Gear, baru albo kasyna. Ulepszenia (90 stopni) i strona peronu (180) zostaja, jak byly.
+        static bool Hall(Vector3 p) { float r = Out(p); if (p.y > 4.1f || p.y < -1 || r < 21.95f || r > 32.6f || p.x < -31.5f) return false; int side = Mathf.RoundToInt(Mathf.Atan2(p.z, p.x) * Mathf.Rad2Deg / 45); return side != 2 && Mathf.Abs(side) != 4; }
+        /// Rzecz z wyposazenia pustego budynku. Modele zostaja w lobby.bytes, wiec wystarczy zmienic Hall, zeby wrocily.
+        static bool Bare(string mesh, Vector3 c) { if (!Hall(c)) return false; foreach (var s in Shell) if (mesh.StartsWith(s, System.StringComparison.Ordinal)) return false; return true; }
+        /// Sznur z praniem, ktory zaslanialby ekran kloty
+        static bool Washing(string mesh, Vector3 c) { return c.y > 9.6f && c.y < 12 && c.x > 17 && c.x < 19.1f && c.z > 4.6f && c.z < 9.4f && (mesh.StartsWith(N9 + "Sznur") || mesh.StartsWith(N9 + "P_cloth")); }
+        /// Srodek przedmiotu w lobby
+        public static Vector3 Middle(Props.Item i) { Mesh m; return Props.mesh.TryGetValue(i.mesh, out m) ? i.p + i.q * Vector3.Scale(m.bounds.center, i.s) : i.p; }
+        /// Lampa po zabranym wyposazeniu. W pustych budynkach swieca tylko te, ktore wisza pod sufitem na kablach.
+        public static bool Skip(Props.Bulb b)
+        {
+            if (Quarters.At(b.p) == Quarters.Never) return true; if (!Hall(b.p)) return false;
+            if (Chandelier(b)) return false; foreach (var i in Props.scene) if (i.mesh == N9 + "P_pend" && new Vector2(i.p.x - b.p.x, i.p.z - b.p.z).sqrMagnitude < .1f) return false; return true;
+        }
+
+        /// Dwa mocne swiatla kasyna spod zyrandola i znad ruletki. Zostaja, tylko pod zwykla lampa, bo bez nich sala jest za ciemna.
+        static bool Chandelier(Props.Bulb b) { return b.kind == 0 && b.w > 125 && b.p.y > 2.45f && b.p.z < -17 && b.p.x < 2; }
+
         public static void Build(Lobby l)
         {
-            if (!Load()) return; var t = l.transform; Banners(t);
+            if (!Load()) return; var t = l.transform; Banners(t); Posts(t); foreach (var b in Props.lights) if (Hall(b.p) && Chandelier(b)) Props.Put(N9 + "P_pend", new Vector3(b.p.x, 3.8f, b.p.z), Quaternion.identity, Vector3.one, t);
             // schody przy scianie z kaczka i przy scianie z kartami; kolizja to osobna, gladka rampa
             foreach (var n in new[] { "schody", "schody2" }) { Props.Put(n, Vector3.zero, Quaternion.identity, Vector3.one, t); Hull(n + "_kol", Vector3.zero, Quaternion.identity, 1, t); }
             // trzy rogi galerii po starych schodach: dwa odcinki barierki schodza sie w narozniku
@@ -56,6 +80,29 @@ namespace CaveTest
                 for (int i = 0; i < id.Length; i += 3) { var p = v[id[i]]; if (p.x > -36.2f && p.x < -34 && Mathf.Abs(Mathf.Abs(p.z) - 6.4f) < .4f) continue; keep.Add(id[i]); keep.Add(id[i + 1]); keep.Add(id[i + 2]); }
                 // nowa siatka zostaje w slowniku, zeby drugie wejscie do lobby nie robilo kolejnej
                 if (keep.Count == id.Length) return; var m = Object.Instantiate(src); m.name = src.name; m.triangles = keep.ToArray(); Props.mesh[src.name] = f.sharedMesh = m; var c = t.GetComponent<MeshCollider>(); if (c) c.sharedMesh = m; return;
+            }
+        }
+
+        /// Filary w pustych salach (slup, stopa, glowica i zastrzaly) sa sklejone z podloga i scianami, wiec wycinamy ich trojkaty razem z kolizja. Belki pod sufitem zostaja.
+        static void Posts(Transform root)
+        {
+            var halls = new HashSet<string> { N9 + "Sala_STORAGE", N9 + "Sala_GEAR", N9 + "Sala_BAR", N9 + "Sala_CASINO" };
+            foreach (Transform t in root)
+            {
+                if (!halls.Contains(t.name)) continue; var f = t.GetComponent<MeshFilter>(); var src = f.sharedMesh; var v = src.vertices; var id = src.triangles;
+                // osobne bryly: trojkaty, ktore maja wspolne wierzcholki
+                var same = new Dictionary<Vector3, int>(); var up = new int[v.Length]; for (int i = 0; i < v.Length; i++) { int k; if (!same.TryGetValue(v[i], out k)) same[v[i]] = k = i; up[i] = k; }
+                System.Func<int, int> top = a => { while (up[a] != a) a = up[a] = up[up[a]]; return a; }; for (int i = 0; i < id.Length; i += 3) { up[top(id[i])] = top(id[i + 1]); up[top(id[i + 1])] = top(id[i + 2]); }
+                var body = new Dictionary<int, Bounds>(); foreach (int i in id) { int k = top(i); Bounds b; if (body.TryGetValue(k, out b)) b.Encapsulate(v[i]); else b = new Bounds(v[i], Vector3.zero); body[k] = b; }
+                var posts = new List<Vector3>(); foreach (var b in body.Values) if (b.size.y > 3.4f && Mathf.Max(b.size.x, b.size.z) < .8f) posts.Add(b.center);
+                var cut = new HashSet<int>(); foreach (var x in body)
+                {
+                    var b = x.Value; if (Mathf.Max(b.size.x, b.size.z) > 1.1f || !(b.size.y > 3.4f || b.min.y > 2.7f || b.min.y < .05f && b.size.y > .2f)) continue;
+                    foreach (var p in posts) if (new Vector2(p.x - b.center.x, p.z - b.center.z).sqrMagnitude < .49f) { cut.Add(x.Key); break; }
+                }
+                if (cut.Count == 0) continue; var keep = new List<int>(id.Length); for (int i = 0; i < id.Length; i += 3) if (!cut.Contains(top(id[i]))) { keep.Add(id[i]); keep.Add(id[i + 1]); keep.Add(id[i + 2]); }
+                // jak przy sztandarach: nowa siatka zostaje w slowniku na nastepne wejscie do lobby
+                var m = Object.Instantiate(src); m.name = src.name; m.triangles = keep.ToArray(); Props.mesh[src.name] = f.sharedMesh = m; var c = t.GetComponent<MeshCollider>(); if (c) c.sharedMesh = m;
             }
         }
 

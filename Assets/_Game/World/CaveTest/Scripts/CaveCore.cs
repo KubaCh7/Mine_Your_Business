@@ -29,7 +29,7 @@ namespace CaveTest
         // wyglad losowany osobno dla kazdego miejsca. step = wysokosc uskoku na srodku, neck = wciecie pod spodem, flare = szeroka podstawa
         public RockCut cut; public Color tint = Color.white; public float wet, moss, turn, step, neck, flare;
         /// Ksztalt zamknietej komory: kopula, kanciaste wyrobisko (yaw = obrot) albo kilka zlepionych kopul (dx, dz, promien, wysokosc)
-        public Shape shape; public float yaw; public bool pocket; public readonly List<Vector4> lobes = new List<Vector4>(); public readonly List<Bump> bumps = new List<Bump>();
+        public RoomUse use; public float depth; public Shape shape; public float yaw; public bool pocket; public readonly List<Vector4> lobes = new List<Vector4>(); public readonly List<Bump> bumps = new List<Bump>();
         /// 0 = srodek, 1 = sciana
         public float Q(float x, float z)
         {
@@ -45,7 +45,8 @@ namespace CaveTest
     /// Przejscie miedzy dwoma miejscami. pts = srodek sciezki razem z wysokoscia.
     public class Tunnel
     {
-        public Room a, b; public Way way; public float width, height; public bool loop, blocked; public int from, to; public List<Vector3> pts = new List<Vector3>();
+        public Room a, b; public Way way; public float width, height; public bool loop, blocked; /// Haulage drift with the track
+        public bool haul; public int from, to; public List<Vector3> pts = new List<Vector3>();
         /// Ciasne przejscie: w srodku zweza sie do ok. 2,3 m szerokosci i 2,6 m wysokosci. Sq = jak bardzo jest scisniete w danym punkcie (0-1)
         public bool tight;
         public float Sq(float i) { if (!tight || to <= from) return 0; float k = Mathf.Clamp01((i - from) / (to - from)), s = Mathf.Clamp01(Mathf.Min(k, 1 - k) * 4); return s * s * (3 - 2 * s); }
@@ -73,13 +74,13 @@ namespace CaveTest
         public static CaveSpec Get(CaveType t)
         {
             var s = new CaveSpec { type = t };
-            if (t == CaveType.RustyVein) { s.title = "RUSTY VEIN"; s.blurb = "Old copper mine. Cave-ins, power cuts, runaway carts."; s.hall = "The heart"; s.vaultName = "Foreman vault"; s.pay = 1.5f; s.danger = 2; }
+            if (t == CaveType.RustyVein) { s.title = "RUSTY VEIN"; s.blurb = "Old copper mine. Cave-ins, power cuts, runaway carts."; s.hall = "The heart"; s.vaultName = "Foreman vault"; s.pay = 1; s.danger = 2; }
             else if (t == CaveType.FungalHollow) { s.title = "FUNGAL HOLLOW"; s.blurb = "Giant glowing mushrooms. Jump on the caps, mind the spores."; s.hall = "Mother cap"; s.vaultName = "Hidden shelf"; s.pay = 1.8f; s.danger = 3; }
             else { s.title = "FLOODED SHAFT"; s.blurb = "The water keeps rising and it never goes back down."; s.hall = "The great lake"; s.vaultName = "Safe room"; s.pay = 2.2f; s.danger = 4; }
             s.Skin(0); return s;
         }
         /// Jak jasne sa cienie i mgla. 1 = wszystko widac, 0 = calkiem czarno poza swiatlami. Tym jednym pokretlem ustawia sie groze.
-        public static float Dark = .28f;
+        public static float Dark = .10f;
         /// r = kolory skaly, f = mgla w oddali, a = kolor cieni, l = lampy, t = lekki odcien calego obrazu
         void Set(string r, Color f, Color a, Color l, Color t) { rock = r.Split(' '); fog = f * Dark; fog.a = 1; f = fog; lamp = l; tint = t; a *= 1.75f * Dark; ambTop = a * 1.15f; ambLow = a * .60f + f * .5f; ambSide = new Color(a.r * .66f - a.b * .10f, a.g * .42f, a.b * .44f); }
         void Glow(float r, float g, float b, float sr, float sg, float sb, string a, string c) { deep = new Color(r, g, b); sky = new Color(sr, sg, sb); crysA = Cave.Hx(a); crysB = Cave.Hx(c); }
@@ -128,11 +129,18 @@ namespace CaveTest
 
         /// Tworzy jaskinie i sprawdza, czy da sie dojsc do kazdego miejsca i wrocic. Jak nie, losuje jeszcze raz.
         /// Ten sam typ i seed daja u kazdego gracza dokladnie ta sama jaskinie.
-        public static Cave Make(CaveType t, int seed) { Cave c = null; for (int i = 0; i < 14; i++) { c = new Cave(t, seed, i); c.tries = i + 1; if (c.whole && c.rail && c.Walkable()) break; } c.Mesh(); return c; }
+        public static Cave Make(CaveType t, int seed)
+        {
+            Cave c = null; for (int i = 0; i < 24 && (c == null || !c.Good); i++) { c = new Cave(t, seed, i); c.tries = i + 1; c.Good = c.whole && c.rail && c.Walkable() && c.Sound(); Faults?.Invoke(c); } c.Mesh(); return c;
+        }
+        /// Passed every check. Faults: tests hear about every drawn cave, the rejected ones too
+        public bool Good { get; private set; } public static Action<Cave> Faults;
         public Cave(CaveType t, int seed, int attempt = 0)
         {
             spec = CaveSpec.Get(t); this.seed = seed; rnd = new System.Random(seed * 7919 + (int)t * 101 + 17 + attempt * 1000003);
-            spec.Skin(Ri(0, 4)); for (int i = 0; i < 60 && !whole; i++) whole = Layout(); if (!whole) return; Looks(); Extras(); Cuts(); Fill(); Secrets();
+            spec.Skin(Ri(0, 4)); for (int i = 0; i < 60 && !whole; i++) whole = Layout(); if (!whole) return; Looks();
+            if (Flooded) FloodExtras(); else Extras();
+            Cuts(); Fill(); /* no Secrets(): dynamite does not work online yet, so there are no walls to blow up */
         }
         public float Rf(float a, float b) { return a + (float)rnd.NextDouble() * (b - a); }
         public int Ri(int a, int b) { return rnd.Next(a, b); }
@@ -140,7 +148,7 @@ namespace CaveTest
 
         // ---------- pomocnicze ----------
         /// Najnizsze dno w calej jaskini
-        public float Lowest { get { float l = 1e9f; foreach (var z in zones) l = Mathf.Min(l, z.floor); return l; } }
+        public float Lowest { get { float l = 1e9f; foreach (var z in zones) l = Mathf.Min(l, z.floor); foreach (var r in rooms) l = Mathf.Min(l, r.pos.y); foreach (var s in shafts) l = Mathf.Min(l, s.floor.y); return l; } }
         static float D2(Vector3 a, Vector3 b) { float x = a.x - b.x, z = a.z - b.z; return Mathf.Sqrt(x * x + z * z); }
         static Vector3 To(Vector3 a, Vector3 b) { var d = b - a; d.y = 0; return d.normalized; }
         static float SegD(Vector3 p, Vector3 a, Vector3 b, out float t)

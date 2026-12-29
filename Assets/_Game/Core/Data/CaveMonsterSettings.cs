@@ -2,11 +2,15 @@ using UnityEngine;
 
 namespace MineYourBusiness.Core
 {
-    // Where the monster of a shift starts. The game uses one asset, Core/Data/CaveMonsterSettings.asset, which
+    // When the monster of a shift comes and where it starts. The game uses one asset, Core/Data/CaveMonsterSettings.asset, which
     // Mine Your Business > Build Main scene creates and wires to the DayManager prefab.
     [CreateAssetMenu(menuName = "Mine Your Business/Cave monster settings", fileName = "CaveMonsterSettings")]
     public sealed class CaveMonsterSettings : ScriptableObject
     {
+        [Header("When it comes")]
+        [Range(0f, .9f)] public float arriveAt = .3f;    // share of the shift without a monster (.3 of 10 minutes = 3 minutes)
+        [Range(0f, .3f)] public float colonyStep = .07f; // share of the shift from one place of a colony to the next (.07 of 10 minutes = 42 seconds)
+
         [Header("How far from the train")]
         [Min(0f)] public float nearestWalk = 60f;        // metres of walking from the train stop, at least
         [Min(0f)] public float farthestWalk = 1000f;     // and at most

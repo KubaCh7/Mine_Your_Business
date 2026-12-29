@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace MineYourBusiness.Player
 {
-    // Falls from high up, a hit by the freight train and every death that is not the monster's finish: physics takes
+    // Falls from high up, a hit by the freight train and every death: physics takes
     // the body over (Ragdoll). The host decides that it happens, what it costs and who dies of it. Every machine then
     // drops its own copy of the miner, and the owner's machine says where the player got up again.
     public sealed partial class PlayerHealth
@@ -27,36 +27,65 @@ namespace MineYourBusiness.Player
             NetworkVariableWritePermission.Owner);
 
         private PlayerMiner figure;
-        private bool finished;   // the monster has torn this player apart, so there is no body to drop
 
         internal Throw Thrown => thrown.Value;
         internal float ThrownAge => Mathf.Max(0f, (float)(NetworkManager.ServerTime.Time - thrown.Value.Start));
         internal bool Tumbling => IsAlive && thrown.Value.Kind != ThrowKind.None;
         internal bool Rising => rising.Value;
-        internal float CorpseSeconds => settings.corpseSeconds;
+
+        // Where a dead body lies on the host. Every machine draws its own copy there, so all see it in one place.
+        private readonly NetworkVariable<Vector3> remains = new();
+        private float remainsAt;
+        internal Vector3 Remains => remains.Value;
+
+        internal void ServerRemains(Vector3 hips)
+        {
+            if (!IsServer || Time.time < remainsAt || (remains.Value - hips).sqrMagnitude < .0025f) return;
+            remainsAt = Time.time + .15f;
+            remains.Value = hips;
+        }
 
         // Host: the player has just landed after falling that many metres.
         internal void ServerFall(float metres, Vector3 velocity)
         {
             if (!IsServer || !IsAlive || Down || Grabbed || Tumbling || metres <= settings.ragdollFall) return;
-            int damage = Mathf.RoundToInt(Mathf.Max(0f, metres - settings.harmlessFall) * settings.fallDamagePerMetre);
             velocity.y = 0f;
-            var push = Vector3.ClampMagnitude(velocity * 1.15f, 7f) + Vector3.down * 2f;
-            if (damage >= Health)
-            {
-                ServerKill(DeathCause.Other);
-                ServerThrow(push, ThrowKind.Death);
-                return;
-            }
-            if (damage > 0) ServerTakeDamage(damage, DeathCause.Other);
-            ServerThrow(push, ThrowKind.Fall);
+            ServerHit(Vector3.ClampMagnitude(velocity * 1.15f, 7f) + Vector3.down * 2f, FallDamage(metres), DeathCause.Other);
         }
+
+        private int FallDamage(float metres) =>
+            Mathf.RoundToInt(Mathf.Max(0f, metres - settings.harmlessFall) * settings.fallDamagePerMetre);
+
+        // Host: a body that is limp already, or that balanced and stands, has reached the ground.
+        internal void ServerImpact(float metres)
+        {
+            if (!IsServer || !IsAlive) return;
+            ServerTakeDamage(FallDamage(metres), DeathCause.Other);
+        }
+
+        // Host: the one way in which something dangerous hits a player. Physics takes the body, dead or alive.
+        internal bool ServerHit(Vector3 velocity, int damage, DeathCause cause, bool canKill = true)
+        {
+            if (!IsServer || !IsAlive || float.IsNaN(velocity.sqrMagnitude)) return false;
+            // Whoever lies already is only hit again by something deadly.
+            if ((Down || Grabbed || Tumbling) && (!canKill || damage < Health)) return false;
+            velocity = Vector3.ClampMagnitude(velocity, HardestThrow);
+            if (!canKill) damage = Mathf.Min(damage, Health - PlayerMovement.SpareHealth);
+            ServerTakeDamage(damage, cause);
+            ServerThrow(velocity, IsAlive ? ThrowKind.Fall : ThrowKind.Death);
+            return true;
+        }
+
+        // Owner: a danger of the world has reached this player.
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        internal void HitRpc(Vector3 velocity, int damage, bool canKill) => ServerHit(velocity, damage, DeathCause.Other, canKill);
 
         private void ServerThrow(Vector3 velocity, ThrowKind kind)
         {
             wrapping.Value = -1;
             GetComponent<PlayerCarry>().ServerReleaseCargo();
             GetComponent<Pickaxe>().Stow();
+            if (kind == ThrowKind.Death) remains.Value = Vector3.zero;
             thrown.Value = new Throw { Start = NetworkManager.ServerTime.Time, Velocity = velocity, Kind = kind };
         }
 
@@ -67,6 +96,14 @@ namespace MineYourBusiness.Player
             if (!IsAlive || Grabbed || Tumbling || float.IsNaN(velocity.sqrMagnitude)) return;
             fall.Value = default;
             ServerThrow(Vector3.ClampMagnitude(velocity, HardestThrow), ThrowKind.Knockout);
+        }
+
+        // Owner: the cart, a rope or a hard landing took its feet away. Nothing is lost but a moment.
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        internal void TumbleRpc(Vector3 velocity)
+        {
+            if (!IsAlive || Down || Grabbed || Tumbling || float.IsNaN(velocity.sqrMagnitude)) return;
+            ServerThrow(Vector3.ClampMagnitude(velocity, HardestThrow), ThrowKind.Fall);
         }
 
         // Owner: it stands again, or the world has put it somewhere else.

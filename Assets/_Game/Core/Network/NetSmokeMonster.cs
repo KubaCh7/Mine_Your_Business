@@ -134,6 +134,7 @@ namespace MineYourBusiness.Core
             Check(lairs && lairs.Prefab, "the day manager carries the monster's prefab");
             Check(lairs && !lairs.Current && MonstersAlive() == 0, "there is no monster in the lobby");
             if (!lairs) yield break;
+            lairs.AtOnce = true;    // this test is about the monster itself, not about when it comes
 
             // ---------- day 1 ----------
             yield return MonsterTrip(1);
@@ -812,6 +813,7 @@ namespace MineYourBusiness.Core
             if (menu) menu.SampleAddress = SampleAddress;
             var world = GameServices.World;
             var lairs = Lairs;
+            if (lairs) lairs.AtOnce = true;
             var taken = new List<Vector3>();
             yield return Wait(1.5f);
 

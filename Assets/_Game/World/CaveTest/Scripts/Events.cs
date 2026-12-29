@@ -5,40 +5,57 @@ using UnityEngine.Rendering;
 
 namespace CaveTest
 {
-    /// Wydarzenia w jaskiniach. Odpalaja sie same co jakis czas, a w tescie takze klawiszami 1, 2, 3.
+    /// Wydarzenia w jaskiniach. Kiedy i co, ustala HazardPlan.cs (u hosta), jak to wyglada, HazardShow.cs. W grze solo takze klawisze 1, 2, 3.
     /// Sa nieodwracalne: zawal, zerwany most, ciemnosc, zarodniki i woda zostaja do konca wyprawy. Droga do pociagu zawsze zostaje wolna.
     public partial class EventRunner : MonoBehaviour
     {
         public string[] names; public string banner = "", sub = ""; public float next, rise; public int done; public bool[] busy = new bool[3];
         /// Dla testu i innych systemow: gdzie wlasnie cos sie dzieje
         public Vector3 cloud, caveAt, caveDir; public Transform cart; public float cloudR;
-        World w; Transform fx; float bannerEnd; readonly bool[] once = new bool[3]; readonly List<Vector4> clouds = new List<Vector4>();
+        World w; Transform fx; float bannerEnd; readonly List<Vector4> clouds = new List<Vector4>();
         CaveType T { get { return w.cave.spec.type; } }
         Vector3 P { get { return w.game.player.transform.position; } }
+        /// Orders of the host, the sounds and the choice of what comes next. The plays of the single events are in HazardShow.cs
+        HazardNet net; HazardSound sound; HazardPicker picker; List<float> beats; int beat; float shift, born;
+        HazardKind[] keys;
 
         public void Init(World world)
         {
-            w = world; fx = new GameObject("Efekty").transform; fx.SetParent(w.transform, false); next = Time.time + 25; rise = T == CaveType.FloodedShaft ? .004f : 0;
-            names = T == CaveType.RustyVein ? new[] { "Cave-in", "Power cut", "Runaway cart" } : T == CaveType.FungalHollow ? new[] { "Spore cloud", "Mushrooms go dark", "Super bounce" } : new[] { "Flood surge", "Short circuit", "Wall collapse" }; Air();
+            w = world; fx = new GameObject("Efekty").transform; fx.SetParent(w.transform, false); born = Time.time; rise = T == CaveType.FloodedShaft ? .004f : 0; w.cave.FindHazards();
+            keys = T == CaveType.RustyVein ? new[] { HazardKind.CeilingFall, HazardKind.Blackout, HazardKind.RunawayCart } : T == CaveType.FungalHollow ? new[] { HazardKind.Spores, HazardKind.Blackout, HazardKind.SuperBounce } : new[] { HazardKind.Surge, HazardKind.Blackout, HazardKind.CeilingFall };
+            names = System.Array.ConvertAll(keys, k => k.ToString()); picker = new HazardPicker(w.cave, w.cave.seed);
+            sound = new GameObject("Dzwieki eventow").AddComponent<HazardSound>(); sound.transform.SetParent(w.transform, false); sound.Init(w.game.player.cam.transform);
+            if (w.game.Net) net = new HazardNet(w.cave.Checksum(), w.cave.hazards.Count, Play); Air();
         }
+        void OnDestroy() { if (net != null) net.Dispose(); }
+        /// Napis po tym, co zrobil sam gracz (otwarta brama, ukryta komora). Eventow nie podpisujemy: maja byc widoczne i slyszalne
         public void Say(string a, string b, float t) { banner = a; sub = b; bannerEnd = Time.time + t; }
         void Update()
         {
-            if (Time.time > bannerEnd) banner = sub = ""; Choke(); if (rise > 0) w.waterTarget = Mathf.Min(w.waterTarget + rise * Time.deltaTime, Top);
-            // network mode: no cave events yet, every machine would roll its own
-            if (!w.game.Net && Time.time > next) { next = Time.time + Random.Range(35f, 60f); int k = Random.Range(0, 3); for (int i = 0; i < 3 && busy[k]; i++) k = (k + 1) % 3; Fire(k); }
+            if (Time.time > bannerEnd) banner = sub = ""; Choke(); if (rise > 0) w.waterTarget = Mathf.Min(w.waterTarget + rise * Time.deltaTime, Top); Conduct();
         }
+        /// Only the host (or the solo game) decides. next = no events before that time (tests hold them back with it)
+        void Conduct()
+        {
+            float past; if (net != null) { var d = MineYourBusiness.Core.GameServices.Day; if (!net.Host || d == null || d.Phase != MineYourBusiness.Core.DayPhase.Expedition || d.SecondsLeft <= 0) return; if (shift <= 0) shift = d.SecondsLeft; past = shift - d.SecondsLeft; } else { shift = 600; past = Time.time - born; }
+            if (beats == null) beats = HazardClock.Beats(w.cave.seed, shift); if (beat >= beats.Count || past < beats[beat] || Time.time < next) return;
+            picker.parked = Parked(); double start = HazardNet.Now + Lead; float share = past / shift; var crew = Crew(); if (crew.Count > 0) Give(beat == 0 ? picker.Arrival(start) : picker.Next(share, shift - past, crew, w.track, start)); beat++;
+        }
+        /// Head start of an order, so that every machine has it before it begins
+        const double Lead = .5;
+        List<Vector3> Crew()
+        {
+            var l = new List<Vector3>(); if (net == null) { l.Add(P); return l; } foreach (var p in MineYourBusiness.Core.PlayerRegistry.All) if (p.IsAlive && p.Body) l.Add(p.Body.position); return l;
+        }
+        void Give(HazardOrder o) { Debug.Log("Cave events: " + o.kind + " at place " + o.site); if (net != null) net.Send(o); else Play(o); }
+        /// Where on the rails the crew's own cart stands
+        public int Parked() { int at = -1; if (!w.cart) return at; float near = 25; var p = w.cart.transform.position; for (int i = 0; i < w.track.Count; i++) { float d = (w.track[i] - p).sqrMagnitude; if (d < near) { near = d; at = i; } } return at; }
+        /// For tests: that event now, at the best place near the player. Host or solo
+        public void Force(HazardKind k) { picker.parked = Parked(); if (net == null || net.Host) Give(picker.Force(k, P, w.track, HazardNet.Now + (net == null ? 0 : Lead))); }
         /// Najwyzszy poziom wody: hale da sie jeszcze przejsc w brod albo przeplynac
         float Top { get { return Mathf.Min(w.cave.waterline + 2.3f, w.cave.station.pos.y - 1.2f); } }
-        public void Fire(int i) { if (i < 0 || i > 2 || busy[i]) return; StartCoroutine(Run(i)); }
-        IEnumerator Run(int i)
-        {
-            busy[i] = true; done++; IEnumerator e;
-            if (T == CaveType.RustyVein) e = i == 0 ? CaveIn() : i == 1 ? Dark("POWER CUT", "It is not coming back. Use your lamp [F]") : Cart();
-            else if (T == CaveType.FungalHollow) e = i == 0 ? Spores() : i == 1 ? Dark("THE MUSHROOMS GO DARK", "They will not glow again") : Super();
-            else e = i == 0 ? Surge() : i == 1 ? Dark("SHORT CIRCUIT", "It is not coming back. Use your lamp [F]") : CaveIn();
-            yield return StartCoroutine(e); busy[i] = once[i];
-        }
+        /// Klawisze 1, 2, 3 w grze solo i test automatyczny
+        public void Fire(int i) { if (i >= 0 && i < keys.Length && !busy[i]) Force(keys[i]); }
 
         // ---------- czastki ----------
         static readonly Material[] mats = new Material[3];
@@ -70,77 +87,21 @@ namespace CaveTest
         public void Puff(ParticleSystem p, float on, float wait) { StartCoroutine(Burst(p, on, wait)); }
         IEnumerator Burst(ParticleSystem p, float t, float wait) { yield return new WaitForSeconds(t); Stop(p, wait); }
 
-        // ---------- RUSTY VEIN ----------
-        class Heap { public List<GameObject> g = new List<GameObject>(); }
-        IEnumerator CaveIn()
+        // ---------- zarodniki ----------
+        float choke, lungs;
+        void Choke()
         {
-            // tylko przejscie, bez ktorego nadal da sie dojsc do stacji: most sie urywa albo szczelina sie zasypuje
-            var c = w.cave.tunnels.FindAll(t => (t.bar == Bar.None && (t.way == Way.Gorge ? t.Length > 14 && t.width < 7 && t.b.kind != RoomKind.Station : t.way == Way.Bridge)) && w.cave.CanBlock(t)); if (c.Count == 0) { Say("The mine holds... for now", "", 3); yield break; }
-            c.Sort((x, y) => (Mid(x) - P).sqrMagnitude.CompareTo((Mid(y) - P).sqrMagnitude)); var tn = c[Random.Range(0, Mathf.Min(2, c.Count))]; if (tn.way == Way.Bridge) { yield return StartCoroutine(Tear(tn)); yield break; } int k = tn.pts.Count / 2; float bd = 1e9f;
-            for (int i = 3; i < tn.pts.Count - 3; i++) { if (w.cave.RoomAt(tn.pts[i]) != null) continue; float d = (tn.pts[i] - P).sqrMagnitude; if (d < bd) { bd = d; k = i; } }
-            Vector3 at = tn.pts[k], g; if (w.cave.Ground(at + Vector3.up * 1.5f, out g)) at = g; var dir = tn.pts[k + 1] - tn.pts[k - 1]; dir.y = 0; dir.Normalize(); caveAt = at; caveDir = dir; var sd = new Vector3(-dir.z, 0, dir.x);
-            Say("THE CEILING CREAKS!", "Get out of the tunnel", 4.5f); var pl = w.game.player; var dust = Fx("Sypiacy pyl", at + Vector3.up * 3.2f, new Color(.62f, .5f, .38f, .6f), 50, 1.6f, .5f, .1f, .45f, new Vector3(6, .3f, 6)); StartCoroutine(w.After(at, 3, 4));
-            // stemple w poblizu trzeszcza i pekaja jeden po drugim, zanim runie strop
-            foreach (var x in w.Near("Stemple", at, 6)) w.Crack(x, Random.Range(2.2f, 3.8f), at + Vector3.up * 3, 3, 7);
-            float t0 = Time.time, beat = 0; while (Time.time - t0 < 4) { float n = Mathf.Clamp01(1 - (P - at).magnitude / 45), k0 = (Time.time - t0) / 4; if (Time.time > beat) { beat = Time.time + Mathf.Lerp(.9f, .25f, k0); w.Rumble(at, .35f + k0 * .6f, 45); } pl.shake = Mathf.Max(pl.shake, n * .3f * k0); yield return null; }
-            tn.blocked = true; w.game.MapChanged(); var h = new Heap(); int N = 34; var to = new Vector3[N]; var from = new Vector3[N]; var go = new float[N]; var spin = new Vector3[N]; var land = new bool[N]; var rest = new Quaternion[N]; Vector3 top; float roof = w.cave.Ceiling(at + Vector3.up * 1.5f, out top) ? top.y - .5f : at.y + 6;
-            for (int i = 0; i < N; i++)
+            bool inside = false; foreach (var c in clouds) if (c.w > .5f && (P - new Vector3(c.x, c.y, c.z)).magnitude < c.w)
             {
-                // najpierw kilka drobnych, potem wielkie plyty, na koncu reszta
-                bool slab = i > 5 && i < 12; float s = i <= 5 ? Random.Range(.3f, .5f) : slab ? Random.Range(1.3f, 1.7f) : Random.Range(.65f, 1.15f); float lift = Mathf.Max(0, (i - 5f) / (N - 5f)); to[i] = at + sd * Random.Range(-.62f, .62f) * tn.width + dir * Random.Range(-1.9f, 1.9f) + Vector3.up * (lift * 3.8f - .1f); from[i] = new Vector3(to[i].x, Mathf.Max(roof + Random.Range(0, .8f), to[i].y + .4f), to[i].z); go[i] = i <= 5 ? i * .09f : slab ? .55f + (i - 6) * .13f : 1.05f + (i - 12) * .055f; spin[i] = Random.insideUnitSphere * 260; rest[i] = Random.rotation;
-                var o = Props.Put("boulder" + Random.Range(0, 4), from[i], rest[i], Vector3.one * s, fx); o.SetActive(false); h.g.Add(o);
+                w.game.haze = Mathf.MoveTowards(w.game.haze, 1, Time.deltaTime * .8f); inside = true; lungs += Time.deltaTime;
+                // too long in it: the legs give way, and the fall carries the body towards the edge of the cloud
+                if (lungs > 5) { lungs = 0; var off = P - new Vector3(c.x, c.y, c.z); off.y = 0; w.game.Hit((off.sqrMagnitude < .1f ? Vector3.forward : off.normalized) * 5 + Vector3.up * 2, 6, false, ""); }
+                if (!w.game.Net) { w.game.player.Hurt(Time.deltaTime * 4.5f, Vector3.zero); return; }
+                // in the network game health is whole points and belongs to the body; this never kills
+                choke += Time.deltaTime * 4.5f; if (choke >= 4) { choke -= 4; if (w.game.Alive) w.game.player.Wound(4); } return;
             }
-            bool struck = false; for (float a = 0; a < 3.4f; a += Time.deltaTime)
-            {
-                int left = 0; for (int i = 0; i < N; i++) { if (land[i]) continue; left++; float q = a - go[i]; if (q < 0) continue; var o = h.g[i]; if (!o.activeSelf) o.SetActive(true); float y = from[i].y - 1.2f * q - 9 * q * q; if (y > to[i].y) { o.transform.position = new Vector3(to[i].x, y, to[i].z); o.transform.rotation = Quaternion.Euler(spin[i] * q) * rest[i]; if (!struck && (P - o.transform.position).magnitude < 1.5f) { struck = true; pl.Hurt(40, (P - at).normalized * 9 + Vector3.up); } continue; } land[i] = true; o.transform.position = to[i]; Props.Solid(o, true); float big = o.transform.localScale.x; w.Rumble(to[i], .35f + big * .5f, 38); if (big > .9f || i % 3 == 0) Crumbs(to[i], .6f + big, new Color(.5f, .42f, .33f, .5f)); if (i == 8) Ring(at + Vector3.up * .3f, 5); }
-                if (left == 0) break; yield return null;
-            }
-            for (int i = 0; i < N; i++) if (!land[i]) { h.g[i].SetActive(true); h.g[i].transform.position = to[i]; Props.Solid(h.g[i], true); }
-            var wall = new GameObject("Zawal"); wall.transform.SetParent(fx, false); wall.transform.position = at + Vector3.up * 2; wall.transform.rotation = Quaternion.LookRotation(dir); wall.AddComponent<BoxCollider>().size = new Vector3(tn.width * 1.7f, 5.5f, 1.6f); h.g.Add(wall);
-            if (Mathf.Abs(Vector3.Dot(P - at, dir)) < 1.4f && (P - at).magnitude < 5) pl.Teleport(at + dir * 4 + Vector3.up * .6f, 0); var puff = Fx("Chmura pylu", at + Vector3.up, new Color(.5f, .42f, .33f, .5f), 90, 4, 3.6f, 1.2f, 0, new Vector3(5, 3, 5)); StartCoroutine(w.After(at, 5, 3)); yield return new WaitForSeconds(.7f); Stop(puff, 5); Stop(dust, 3); Say("CAVE-IN", "Nothing will move that. Find another way", 5);
+            if (!inside) lungs = Mathf.Max(0, lungs - Time.deltaTime * .5f);
         }
-        IEnumerator Tear(Tunnel t)
-        {
-            var s = w.spans.Find(x => x.t == t); caveAt = t.Deck(.5f); caveDir = Cave.Way2(t.p0, t.p1); Say("A BRIDGE IS GIVING WAY!", "Get off the planks", 4.5f); float t0 = Time.time, beat = 0; while (Time.time - t0 < 4) { float k = (Time.time - t0) / 4; if (Time.time > beat) { beat = Time.time + Mathf.Lerp(.8f, .2f, k); w.Rumble(caveAt, .3f + k * .5f, 30); Crumbs(t.Deck(Random.Range(.3f, .7f)), .35f, new Color(.56f, .45f, .32f, .4f)); } yield return null; }
-            yield return StartCoroutine(w.Unzip(s)); var puff = Fx("Kurz", caveAt, new Color(.5f, .42f, .33f, .5f), 60, 3, 2.4f, 1, 0, new Vector3(5, 1, 5)); Say("BRIDGE DOWN", "It is gone. Find another way", 5); yield return new WaitForSeconds(.8f); Stop(puff, 4);
-        }
-        static Vector3 Mid(Tunnel t) { return t.pts[t.pts.Count / 2]; }
-        IEnumerator Cart()
-        {
-            var tr = w.track; if (tr.Count < 20) yield break; int near = 0; for (int i = 0; i < tr.Count; i++) if ((tr[i] - P).sqrMagnitude < (tr[near] - P).sqrMagnitude) near = i; bool fwd = near > tr.Count / 2; int s = Mathf.Clamp(near + (fwd ? -40 : 40), 1, tr.Count - 2); if (Mathf.Abs(s - near) < 14) { fwd = !fwd; s = Mathf.Clamp(near + (fwd ? -40 : 40), 1, tr.Count - 2); } int st = fwd ? 1 : -1;
-            Say("RUNAWAY CART!", "Get off the tracks", 5); var g = Props.Put("cart", tr[s], Quaternion.identity, Vector3.one * 1.1f, fx); cart = g.transform; var lg = new GameObject("swiatlo"); lg.transform.SetParent(g.transform, false); lg.transform.localPosition = new Vector3(0, 1.8f, 0); var li = lg.AddComponent<Light>(); li.type = LightType.Point; li.color = new Color(1, .45f, .2f); li.intensity = 26; li.range = 15; float f = s; bool hit = false; var spark = Fx("Iskry spod kol", tr[s], new Color(1, .7f, .3f, 1), 90, .5f, .05f, 2, .7f, new Vector3(1, .1f, 1), true, 1);
-            while (f > 0 && f < tr.Count - 1 && Mathf.Abs(f - s) < 95)
-            {
-                f += st * Time.deltaTime * 6.4f; if (f <= 0 || f >= tr.Count - 1) break; int i = (int)f; var p = Vector3.Lerp(tr[i], tr[i + 1], f - i); var d = tr[i + 1] - tr[i]; g.transform.position = p + Vector3.up * .22f; spark.transform.position = p + Vector3.up * .3f; if (d.sqrMagnitude > .01f) g.transform.rotation = Quaternion.LookRotation(d * st) * Quaternion.Euler(0, 90, Mathf.Sin(Time.time * 17) * 1.6f);
-                float q = (P - p).magnitude; w.game.player.shake = Mathf.Max(w.game.player.shake, Mathf.Clamp01(.6f - q / 25)); if (q < 1.7f && !hit) { hit = true; w.game.player.Hurt(45, d.normalized * st * 11 + Vector3.up * 2); } yield return null;
-            }
-            Stop(spark, 1);
-            // wykoleja sie, podskakuje i rozpada na kawalki
-            var e0 = g.transform.position; var q0 = g.transform.rotation; var go = q0 * Quaternion.Euler(0, -90, 0) * Vector3.forward; for (float a = 0; a < .5f; a += Time.deltaTime) { float k = a / .5f; g.transform.position = e0 + go * (1.5f * k) + Vector3.up * (Mathf.Sin(k * Mathf.PI) * .8f); g.transform.rotation = Quaternion.AngleAxis(-55 * k, Vector3.Cross(Vector3.up, go)) * q0; yield return null; }
-            var c = g.transform.position + Vector3.up * .5f; cart = null; Boom2(c); Ring(c, 3); w.Rumble(c, 1, 30); w.Smash(g, c - go * 1.5f, 6, 9); w.Spill(c, go, 9); yield return new WaitForSeconds(.4f);
-        }
-
-        // ---------- ciemnosc ----------
-        IEnumerator Dark(string a, string b)
-        {
-            once[1] = true; for (int i = 0; i < 7; i++) { w.Power(i % 2 == 1); yield return new WaitForSeconds(Random.Range(.06f, .28f)); } w.Power(false); Say(a, b, 6);
-        }
-
-        // ---------- FUNGAL HOLLOW ----------
-        /// Zarodniki zostaja w tym miejscu na zawsze. Przebiegniecie boli, stanie w srodku zabija.
-        IEnumerator Spores()
-        {
-            var l = w.spores.FindAll(x => !clouds.Exists(c => (new Vector3(c.x, c.y, c.z) - x).sqrMagnitude < 200)); if (l.Count == 0 || clouds.Count > 3) { once[0] = true; yield break; } l.Sort((x, y) => (x - P).sqrMagnitude.CompareTo((y - P).sqrMagnitude)); var s = l[0]; Say("SPORE CLOUD", "This place is poisoned for good", 5); cloud = s + Vector3.up * 2; int k = clouds.Count; clouds.Add(new Vector4(s.x, s.y, s.z, 0));
-            Fx("Zarodniki", s + Vector3.up * 2, new Color(.50f, .72f, .34f, .30f), 11, 7, 5f, .6f, -.01f, new Vector3(8, 3, 8)); Fx("Iskry", s + Vector3.up * 2, new Color(.8f, 1, .5f, .9f), 60, 5, .08f, 1, -.02f, new Vector3(9, 4, 9), true, 1); float t = 0; while (t < 3) { t += Time.deltaTime; cloudR = Mathf.Min(7.5f, t * 3); clouds[k] = new Vector4(s.x, s.y + 2, s.z, cloudR); yield return null; }
-        }
-        void Choke() { foreach (var c in clouds) if ((P - new Vector3(c.x, c.y, c.z)).magnitude < c.w) { w.game.player.Hurt(Time.deltaTime * 4.5f, Vector3.zero); w.game.haze = Mathf.MoveTowards(w.game.haze, 1, Time.deltaTime * .8f); } }
-        IEnumerator Super()
-        {
-            Say("SUPER BOUNCE", "The caps are swollen. Jump on them!", 6); w.bounceV = 21; var l = new List<ParticleSystem>(); foreach (var b in w.bouncers) if ((b - P).magnitude < 90) l.Add(Fx("Bable", b + Vector3.up * 1.4f, new Color(.7f, 1, .75f, .9f), 34, 2.2f, .12f, .9f, -.06f, new Vector3(3, .3f, 3), true, 1)); once[2] = true; yield return new WaitForSeconds(12); foreach (var p in l) Stop(p, 3);
-        }
-
-        // ---------- FLOODED SHAFT ----------
-        IEnumerator Surge() { Say("THE DAM IS LEAKING!", "The water will not go back down", 5); float t = 0; while (t < 3) { t += Time.deltaTime; w.game.player.shake = Mathf.Max(w.game.player.shake, .5f); yield return null; } w.waterTarget = Mathf.Min(w.waterTarget + .8f, Top); if (w.waterTarget >= Top - .05f) once[0] = true; yield return new WaitForSeconds(2); }
     }
     /// Efekt podaza za graczem; z ground trzyma sie podlogi
     public class Follow : MonoBehaviour { public Transform t; public float up = 2; public World ground; void LateUpdate() { if (!t) return; Vector3 g, p = t.position; if (ground && ground.cave.Ground(p + Vector3.up, out g)) p = g; transform.position = Vector3.Lerp(transform.position, p + Vector3.up * up, (transform.position - p).sqrMagnitude > 900 ? 1 : Time.deltaTime * 4); } }
