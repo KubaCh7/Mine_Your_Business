@@ -389,7 +389,9 @@ namespace MineYourBusiness.Economy
             TickCounter();
             int free = System.Array.IndexOf(counter, null);
             if (free < 0) return;
-            goods.ServerPlace(counterSpots[free].position, counterSpots[free].rotation);
+            // A pickaxe is as long as the counter is deep, so it lies in the middle of it.
+            var spot = counterSpots[free];
+            goods.ServerPlace(goods is NoiseLure { IsPickaxe: true } ? spot.position + spot.forward * .12f : spot.position, spot.rotation);
             counter[free] = goods;
             TickCounter();
             SayRpc(Line.Next);

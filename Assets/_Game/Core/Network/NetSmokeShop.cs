@@ -628,6 +628,10 @@ namespace MineYourBusiness.Core
             yield return View("host paid", "Total $0 / Paid in $0", ThanksLine);
             yield return View("cart paid", "Total $0 / Paid in $0", CartLine);
             Check(Spawned<Cart>().Count == 1, "cart: the client sees it in front of the shop");
+            GameServices.LocalBody.Teleport(TheShop.transform.TransformPoint(new Vector3(-3.6f, .05f, -4.4f)), 0f);
+            yield return Wait(.3f);
+            LookTo(Spawned<Cart>()[0].transform.position + Vector3.up * .8f);
+            yield return Wait(.5f);
             yield return Snap("shop_client_cart");
             yield return View("pickaxe paid", "Total $0 / Paid in $0", ThanksLine);
             yield return View("short of cash", "Total $90 / Paid in $0", PoorLine);
@@ -712,6 +716,15 @@ namespace MineYourBusiness.Core
                 yield return Until(() => paid > 1370 ? CashText == "350 200 130" : TheShop.PaidIn == paid, 3f, "photo: $" + paid + " for the cart");
             }
             yield return Look("shop_counter", new Vector3(1.9f, 0f, -1f), new Vector3(2f, 1.15f, .1f));
+            var pickaxe = OnCounter(NewPickaxe, true);
+            Check(pickaxe, "photo: the paid pickaxe lies on the counter");
+            if (pickaxe)
+            {
+                TheRack.ServerHandover(0, pickaxe);
+                yield return Wait(.3f);
+                yield return AimAt(pickaxe.transform.position, TheRack.transform);
+                yield return Snap("rack_pickaxe");
+            }
             yield return Look("shop_cash", new Vector3(2.7f, 0f, -.9f), new Vector3(2.85f, 1.05f, .2f));
             yield return Look("shop_cart_delivered", new Vector3(1.2f, 0f, -4.2f), new Vector3(-1.2f, .5f, -1.7f));
             for (int i = 0; i < Clerk.Looks; i++)

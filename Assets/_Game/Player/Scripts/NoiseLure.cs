@@ -102,7 +102,8 @@ namespace MineYourBusiness.Player
         private Material gauze, ribbon, core;
         private Transform roll;
 
-        // Stands on its head with the handle up, the middle of it in the middle of this thing.
+        // Its head is down and the handle up, the middle of it in the middle of this thing. The hook on the wall of the
+        // shop is turned upside down, so there it hangs with the head up. Everywhere else it lies: see ServerPlace.
         private void BuildPickaxe()
         {
             roll = new GameObject("Pickaxe").transform;
@@ -174,6 +175,10 @@ namespace MineYourBusiness.Player
         public bool IsUsedUp => Empty || state.Value == Flying || state.Value == Spent;
         public ulong LastCarrierId => lastHolder;
 
+        // A pickaxe on its side, the head towards the one who stands in front of that place.
+        private const float FlatHeight = .065f;
+        private static readonly Quaternion Lying = Quaternion.LookRotation(Vector3.right, Vector3.forward);
+
         private float RestHeight => ItemKind switch
         {
             Kind.Beer => .125f, Kind.Vodka => .063f, Kind.Whisky => .081f,
@@ -198,7 +203,8 @@ namespace MineYourBusiness.Player
                 shelf = surface;
                 shelfRotation = rotation;
             }
-            Rest(surface, rotation);
+            if (IsPickaxe && (rotation * Vector3.up).y > .5f) Rest(surface, rotation * Lying, FlatHeight);
+            else Rest(surface, rotation, RestHeight);
             stored = true;
         }
 
@@ -218,10 +224,10 @@ namespace MineYourBusiness.Player
         }
 
         // Lies still on a surface until somebody picks it up. A spilled drink is full again.
-        private void Rest(Vector3 surface, Quaternion rotation)
+        private void Rest(Vector3 surface, Quaternion rotation, float height)
         {
             travels = true;
-            var point = surface + Vector3.up * RestHeight;
+            var point = surface + Vector3.up * height;
             if (glassBody)
             {
                 glassBody.isKinematic = true;
@@ -414,7 +420,7 @@ namespace MineYourBusiness.Player
             var place = player.transform.position;
             if (Physics.Raycast(from, Vector3.down, out var ground, 6f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) place = ground.point;
-            Rest(place, Quaternion.Euler(0, player.transform.eulerAngles.y, 0));
+            Rest(place, Quaternion.Euler(0, player.transform.eulerAngles.y, 0), RestHeight);
         }
 
         internal void ReleaseGlass(PlayerCarry player, Vector3 point, Quaternion rotation, Vector3 speed = default)
