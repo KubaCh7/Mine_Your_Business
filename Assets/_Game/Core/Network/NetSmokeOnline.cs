@@ -61,6 +61,8 @@ namespace MineYourBusiness.Core
             ear.SetActive(false);
             var tap = ear.AddComponent<VivoxChannelAudioTap>();
             tap.ChannelName = channel;
+            // The tests turn the whole game down, and Unity then skips what nobody can hear. The meter swallows the sound itself.
+            ear.GetComponent<AudioSource>().ignoreListenerVolume = true;
             var meter = ear.AddComponent<VoiceMeter>();
             ear.SetActive(true);
             return meter;
