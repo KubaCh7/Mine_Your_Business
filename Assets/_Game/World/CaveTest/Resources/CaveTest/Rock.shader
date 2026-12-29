@@ -76,7 +76,7 @@ Shader "CaveTest/Rock"
                 c *= lerp(1, .70, line_) * lerp(1, .42, pud); float sm = lerp(lerp(.04, .52, wet), .96, pud); N = normalize(lerp(N + tilt, float3(0, 1, 0), pud * .97));
                 // pyl lezy na plaskiej ziemi; na luznych glazach tylko przyciemnia gore
                 if (_Loose < .5) CaveDustOn(P, sn, (1 - pud) * (1 - line_), dot(i.c.rgb, half3(.30, .59, .11)), ao, c, N, sm); else if (_DustCol.a > 0) c = lerp(c, _DustCol.rgb * lerp(.30, 1.06, ao), smoothstep(.70, .80, sn.y) * .6);
-                return CaveShadeOn(P, i.cs, N, c, 0, sm, lerp(.45, 1, ao) * (1 - gap * .8), 0, smoothstep(.05, .35, sm), CaveTooth(g, b) * (1 - pud), .42 * (1 - pud));
+                return CaveShadeOn(P, i.cs, N, c, 0, sm, lerp(.45, 1, ao) * (1 - gap * .8), 0, smoothstep(.05, .35, sm), CaveTooth(g, b) * (1 - pud), .42 * (1 - pud), 1);
             }
             ENDHLSL
         }

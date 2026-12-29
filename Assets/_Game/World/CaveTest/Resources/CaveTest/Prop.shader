@@ -62,7 +62,7 @@ Shader "CaveTest/Prop"
                     else c *= lerp(.62, 1.08, pat * .7 + mid * .3); // liny, liscie, kapelusze: lekkie przybrudzenie
                 }
                 float wet = _CaveWater > -900 ? smoothstep(.5, 0, i.ws.y - _CaveWater) : 0; c *= lerp(1, .62, wet);
-                return CaveShadeOn(i.ws, i.cs, n, c, met, lerp(rough, .7, wet), ao, e * (_Glow * lerp(.45, 1.1, saturate(dot(n, v))) * lerp(.35, 1, ao)), max(shine, wet), CaveTooth(g, b) * .8, .34 * paint);
+                return CaveShadeOn(i.ws, i.cs, n, c, met, lerp(rough, .7, wet), ao, e * (_Glow * lerp(.45, 1.1, saturate(dot(n, v))) * lerp(.35, 1, ao)), max(shine, wet), CaveTooth(g, b) * .8, .34 * paint, 1);
             }
             ENDHLSL
         }

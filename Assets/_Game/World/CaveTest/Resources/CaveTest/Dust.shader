@@ -28,7 +28,7 @@ Shader "CaveTest/Dust"
                 VOut o; float k = saturate((_DustNear.w - distance(i.c.xyz, _DustNear.xyz)) / (_DustNear.w * .35)); k *= 1 - .85 * saturate(DustPress(i.c.xz, i.c.y) * 1.5);
                 o.ws = i.c.xyz + i.p.xyz * k; o.cs = TransformWorldToHClip(o.ws); o.n = i.n; o.tone = i.c.w; return o;
             }
-            half4 Frag(VOut i) : SV_Target { return CaveShadeOn(i.ws, i.cs, normalize(i.n), _DustCol.rgb * i.tone, 0, .04, .9, 0, 0, 0, 0); }
+            half4 Frag(VOut i) : SV_Target { return CaveShadeOn(i.ws, i.cs, normalize(i.n), _DustCol.rgb * i.tone, 0, .04, .9, 0, 0, 0, 0, 1); }
             ENDHLSL
         }
     }
