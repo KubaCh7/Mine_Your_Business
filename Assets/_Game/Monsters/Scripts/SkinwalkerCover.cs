@@ -60,6 +60,17 @@ namespace MineYourBusiness.Monsters
             return agent.SetPath(path);
         }
 
+        private bool TryObservation(Vector3 focus,float now)
+        {
+            if (now<nextHide) return false;
+            var aim=focus+Vector3.up*1.6f;
+            if (target!=null && target.visible) aim=target.viewpoint;
+            for (int j=0;j<3;j++)
+                if (SeekHide(aim,(Peek)((nextStyle+j)%3))) return true;
+            nextHide=now+rules.hideRest*.5f;
+            return false;
+        }
+
         private void Navigate(float now)
         {
             var state = mind.State;
@@ -118,30 +129,39 @@ namespace MineYourBusiness.Monsters
             bool stalk = solo && target != null && target.study >= rules.studySeconds && !escape;
             Vector3 focus = target?.known ?? Position;
             bool waitingForSplit = target != null && (solo || model == null || Witness(target) || Conflict(target,model));
-            if (state == Phase.Watch && waitingForSplit && now >= nextHide && (!stalk || now < cooldown) &&
-                (solo || target.study>=rules.studySeconds || !target.visible))
+            if (escape && !BodySeen() && !HeadSeen())
             {
-                var aim = focus + Vector3.up*1.5f;
-                bool high = now >= highAfter && previousHide != Vector3.zero;
-                if (SeekHide(aim,high) || SeekHide(aim,!high)) return;
-                nextHide=now+rules.hideRest*.5f;
-            }
-            if (stalk && target.visible && now>=cooldown)
-            {
-                agent.speed = rules.walk;
-                agent.SetDestination(focus);
+                agent.ResetPath();
                 return;
             }
+            if (state==Phase.Watch && waitingForSplit && (!stalk || now<cooldown) &&
+                (solo || target.study>=rules.studySeconds || !target.visible) && TryObservation(focus,now)) return;
 
-            // Prefer a dark corner with a view over a completely blind recess. During
-            // the lure, step into view, then draw the miner further away from the party.
+            if (stalk && target.visible && now>=cooldown)
+            {
+                // Reach from behind. Never give the agent an unchecked straight
+                // pursuit path or send its destination through the player.
+                var away=Vector3.ProjectOnPlane(Position-focus,Vector3.up).normalized;
+                var destinationBehind=focus+away*1.15f;
+                if (NavMesh.SamplePosition(destinationBehind,out var stop,.43f,agent.areaMask) &&
+                    float.IsFinite(Cost(stop.position,true)))
+                {
+                    agent.speed=rules.walk;
+                    agent.SetPath(path);
+                    return;
+                }
+                if (TryObservation(focus,now)) return;
+            }
+
+            // Escape towards the nearest screen. Once hidden, do not cross a
+            // second opening just to maximise the distance from the party.
             float best = float.NegativeInfinity;
             Vector3 destination = Position;
             atCover = false;
             for (int i = 0; i < 29; i++)
             {
                 float angle = i * 137.508f + 21 * Mathf.Floor(now / 5);
-                float radius = i == 0 ? 0 : (escape ? 5 + i % 6 : 1.5f + i % 5 * 1.7f);
+                float radius = i == 0 ? 0 : (escape ? 1.6f + i % 7*1.25f : 1.5f + i % 5 * 1.7f);
                 Vector3 p = Position + Quaternion.Euler(0, angle, 0) * Vector3.forward * radius;
                 if (!NavMesh.SamplePosition(p, out var hit, 1.35f, agent.areaMask)) continue;
                 p = hit.position;
@@ -149,25 +169,25 @@ namespace MineYourBusiness.Monsters
                 if (!Clear(p + Vector3.up * .25f, head + Vector3.up * .39f)) continue;
                 float gap = D(p, focus);
                 bool sight = target != null && Clear(head, focus + Vector3.up * 1.45f);
-                bool seen = false;
+                bool seen = Crossing(p,Vector3.ProjectOnPlane(focus-p,Vector3.up).normalized);
+                if (seen && !escape) continue;
                 float closest = 40;
                 foreach (var t in people)
                 {
                     float d = D(t.Head, head);
                     closest = Mathf.Min(closest, d);
-                    if (d < rules.sight && Watching(t, head) && Clear(t.Head, head)) seen = true;
                 }
-                float score = -Brightness(head) * (lure ? 1 : 5);
-                if (escape) score += Mathf.Min(16, closest) - (seen ? 11 : 0) - (sight ? 3 : 0);
-                else if (target == null) score += (seen ? -8 : 0) + Mathf.Min(5, radius);
+                float score = -Brightness(head)*5;
+                if (escape) score += Mathf.Min(16,closest)*.6f - (seen ? 30 : 0) - (sight ? 3 : 0);
+                else if (target == null) score += Mathf.Min(5, radius);
                 else
                 {
-                    score += (sight ? 5 : 0) - (seen ? 9 : 0) - Mathf.Abs(gap - (stalk ? 1 : 7));
+                    score += (sight ? 5 : 0) - Mathf.Abs(gap - (stalk ? 1 : 7));
                     if (model != null && D(head, model.Head) <= rules.voiceRange + .4f) score -= 7;
                 }
                 if (score <= best) continue;
-                float cost=Cost(p,!lure && !escape);
-                score -= cost * .28f;
+                float cost=Cost(p,!escape);
+                score -= cost*(escape && !seen ? 1.24f : .28f);
                 if (score <= best) continue;
                 best = score;
                 destination = p;
@@ -175,8 +195,8 @@ namespace MineYourBusiness.Monsters
             }
             agent.speed = escape ? rules.flee : rules.walk;
             if (D(destination, Position) < .45f) agent.ResetPath();
-            else if (!agent.hasPath || D(agent.destination,destination)>.65f)
-                agent.SetDestination(destination);
+            else if (float.IsFinite(Cost(destination,!escape))) agent.SetPath(path);
+            else agent.ResetPath();
         }
     }
 }

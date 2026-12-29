@@ -45,7 +45,9 @@ namespace MineYourBusiness.Monsters
             public ulong Id => player.ClientId;
             public Vector3 Feet => player.Body.position;
             public Vector3 Head => Feet + Vector3.up * 1.5f;
-            public Vector3 known;
+            public Vector3 known, viewpoint;
+            public Quaternion inverse;
+            public Vector2 slopes;
             public float seen = -999, heard = -999, spoke = -999, study;
             public bool visible, looking;
             public readonly List<Sample> calls = new(6);
@@ -163,7 +165,7 @@ namespace MineYourBusiness.Monsters
                         present = true;
                 if (!present)
                 {
-                    elevations.Remove(t.Id);
+                    lenses.Remove(t.Id);
                     uploads.Remove(t.Id);
                     t.calls.Clear();
                     if (target == t) target = null;
@@ -176,9 +178,10 @@ namespace MineYourBusiness.Monsters
             if (population != people.Count) { population = people.Count; nextPlan = 0; }
             foreach (var t in people)
             {
+                RefreshView(t);
                 float distance = D(t.Head, Eyes);
                 t.visible = distance <= rules.sight && Clear(Eyes, t.Head);
-                t.looking = t.visible && Watching(t, Eyes);
+                t.looking = InSight(t,Eyes);
                 if (t.visible)
                 {
                     t.known = t.Feet;
@@ -277,16 +280,14 @@ namespace MineYourBusiness.Monsters
             if (now < started + rules.startDelay) return;
             var old = mind.State;
             if (old == Phase.Watch && !stationed && !approaching) SelectPair(now);
+            if (old==Phase.Watch && !stationed && Brake()) nextPlan=0;
             HideUpdate(now);
             bool valid = target != null && people.Contains(target) &&
                 (solo ? people.Count == 1 : model != null && people.Contains(model));
-            bool exposed = false, talking = false;
-            float light = Brightness(Eyes);
-            foreach (var p in people)
-            {
-                exposed |= p.looking && D(p.Head, Eyes) < (light > .55f ? 13 : 7);
-                talking |= now - p.spoke < rules.quietSeconds;
-            }
+            bool exposed=(old==Phase.Watch || old==Phase.Change) &&
+                (BodySeen() || (!stationed && HeadSeen()));
+            bool talking=false;
+            foreach (var p in people) talking |= now - p.spoke < rules.quietSeconds;
             float distance = valid ? D(Position, target.Feet) : 999;
             var miner = valid ? target.player as PlayerHealth : null;
             bool available = valid && (!miner || !miner.Grabbed || miner.HeldBy(NetworkObjectId));
@@ -296,8 +297,7 @@ namespace MineYourBusiness.Monsters
                 tracked = available && now - Mathf.Max(target.seen, target.heard) < rules.memorySeconds,
                 studied = !stationed && !approaching && valid && now >= cooldown && (solo ? target : model).study >= rules.studySeconds,
                 solo = solo, exposed = exposed, speaking = talking,
-                hidden = valid && !target.looking && !exposed &&
-                    !Spotted(Position+Vector3.up*1.21f,rules.sight),
+                hidden = valid && !target.looking && !exposed && !stationed && !approaching,
                 unsafePair = !valid || (!solo && Conflict(target, model)),
                 plausible = valid && (solo || Plausible(target, model, now)),
                 witness = !valid || Witness(target), distance = distance,
@@ -328,7 +328,13 @@ namespace MineYourBusiness.Monsters
                     miner.ServerKill(DeathCause.Monster);
                 }
                 if (mind.State == Phase.Tear || mind.State == Phase.Retreat) cooldown = now + rules.retrySeconds;
-                if (mind.State == Phase.Retreat) Release();
+                if (mind.State == Phase.Retreat)
+                {
+                    Release();
+                    agent.ResetPath();
+                    approaching=false;
+                    if (stationed) descending=true;
+                }
                 if (mind.State == Phase.Watch) { likeness.Value = ulong.MaxValue; target = model = null; }
             }
             if (mind.Call && pick >= 0)

@@ -10,7 +10,7 @@ namespace MineYourBusiness.Monsters
 
     internal sealed partial class SkinwalkerBody
     {
-        private readonly Transform lung, heart;
+        private readonly Transform lung, heart, nape;
         private readonly Transform[] feet = new Transform[2], wrists = new Transform[2];
         private readonly Transform[] tips = new Transform[10];
         private readonly Dictionary<string,Mesh> sections = new();
@@ -36,14 +36,14 @@ namespace MineYourBusiness.Monsters
             return t;
         }
 
-        private SkinnedMeshRenderer Face(string section)
+        private SkinnedMeshRenderer Articulate(string section, Transform parent, Transform joint, Bounds bounds)
         {
-            var surface=Joint(head,section).gameObject.AddComponent<SkinnedMeshRenderer>();
+            var surface=Joint(parent,section).gameObject.AddComponent<SkinnedMeshRenderer>();
             surface.sharedMesh=sections[section];
             surface.sharedMaterial=tissue;
-            surface.bones=new[] { head,mouth };
-            surface.rootBone=head;
-            surface.localBounds=new Bounds(Vector3.down*.03f, new Vector3(.5f,.57f,.55f));
+            surface.bones=new[] { parent,joint };
+            surface.rootBone=parent;
+            surface.localBounds=bounds;
             return surface;
         }
 
@@ -57,14 +57,18 @@ namespace MineYourBusiness.Monsters
                 sections.Add(filter.name,filter.sharedMesh);
             pale = Joint(root,"Pale");
             spine = Joint(pale,"Spine",0,1.49f);
-            Attach(spine,"Back");
+            nape=Joint(spine,"Nape");
+            var trunkBounds=new Bounds(new Vector3(0,1,.28f),new Vector3(2.15f,2.7f,1.56f));
+            near.Add(Articulate("Back",spine,nape,trunkBounds));
+            far.Add(Articulate("Back_Far",spine,nape,trunkBounds));
             lung = Attach(spine,"Pleura");
             lung.localPosition = new Vector3(-.066f,.829f,.113f);
             head = Joint(spine,"Head",0,1.049f,.779f);
             mouth = Joint(head,"Hinge");
             mouth.localPosition = Skinwalker.JawHinge;
-            near.Add(Face("Cranium"));
-            far.Add(Face("Cranium_Far"));
+            var faceBounds=new Bounds(Vector3.down*.03f, new Vector3(.5f,.57f,.55f));
+            near.Add(Articulate("Cranium",head,mouth,faceBounds));
+            far.Add(Articulate("Cranium_Far",head,mouth,faceBounds));
             Attach(head,"Glints",glow);
             Attach(mouth,"Jaw").localPosition = -mouth.localPosition;
 

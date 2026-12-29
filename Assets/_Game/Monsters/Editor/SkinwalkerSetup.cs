@@ -15,6 +15,8 @@ namespace MineYourBusiness.Monsters.Editor
 {
     internal sealed class GauntImporter : AssetPostprocessor
     {
+        public override uint GetVersion() => 2;
+
         private void OnPreprocessModel()
         {
             if (assetPath != "Assets/_Game/Monsters/Resources/Gaunt.fbx") return;
@@ -30,7 +32,8 @@ namespace MineYourBusiness.Monsters.Editor
             if (assetPath != "Assets/_Game/Monsters/Resources/Gaunt.fbx") return;
             foreach (var filter in root.GetComponentsInChildren<MeshFilter>())
             {
-                if (filter.name is not ("Cranium" or "Cranium_Far")) continue;
+                bool neck=filter.name is "Back" or "Back_Far";
+                if (!neck && filter.name is not ("Cranium" or "Cranium_Far")) continue;
                 var mesh=filter.sharedMesh;
                 var vertices=mesh.vertices;
                 var weights=new BoneWeight[vertices.Length];
@@ -38,11 +41,13 @@ namespace MineYourBusiness.Monsters.Editor
                 {
                     Vector3 p=vertices[i];
                     float lower=Mathf.InverseLerp(.094f,.141f,-p.y-.11f*p.x);
-                    float influence=Mathf.SmoothStep(0,1,lower)*Mathf.InverseLerp(-.04f,.035f,p.z);
+                    float influence=neck
+                        ? Mathf.SmoothStep(0,1,Mathf.InverseLerp(.32f,.712f,p.z))*Mathf.InverseLerp(.92f,1.05f,p.y)
+                        : Mathf.SmoothStep(0,1,lower)*Mathf.InverseLerp(-.04f,.035f,p.z);
                     weights[i]=new BoneWeight { boneIndex0=0, weight0=1-influence,
                         boneIndex1=1, weight1=influence };
                 }
-                mesh.bindposes=new[] { Matrix4x4.identity, Matrix4x4.Translate(-Skinwalker.JawHinge) };
+                mesh.bindposes=new[] { Matrix4x4.identity, neck ? Matrix4x4.identity : Matrix4x4.Translate(-Skinwalker.JawHinge) };
                 mesh.boneWeights=weights;
             }
         }
@@ -125,8 +130,8 @@ namespace MineYourBusiness.Monsters.Editor
             Check(gaunt && gaunt.GetComponentsInChildren<MeshFilter>().Length==24, "anatomy");
             var jaw=gaunt.transform.Find("Jaw").GetComponent<MeshFilter>().sharedMesh;
             Check(jaw.bounds.center.z>0 && jaw.bounds.center.y<0, "jaw pivot axes");
-            foreach (string part in new[] { "Cranium","Cranium_Far" })
-                Check(gaunt.transform.Find(part).GetComponent<MeshFilter>().sharedMesh.bindposeCount==2, part+" jaw binding");
+            foreach (string part in new[] { "Cranium","Cranium_Far","Back","Back_Far" })
+                Check(gaunt.transform.Find(part).GetComponent<MeshFilter>().sharedMesh.bindposeCount==2, part+" skin binding");
             var prefab = Resources.Load<GameObject>("Skinwalker");
             Check(prefab && prefab.GetComponent<NetworkObject>() && prefab.GetComponent<NetworkTransform>(), "prefab");
             var rules = ScriptableObject.CreateInstance<SkinwalkerSettings>();
@@ -364,6 +369,50 @@ namespace MineYourBusiness.Monsters.Editor
             }
         }
 
+        private static Camera observer;
+        private static float focusSince;
+        private static bool InspectPeek(Skinwalker m,string label)
+        {
+            Check(m.TestBodyBlocked(m.TestFrom),label+" shoulders or limbs exposed");
+            if (Array.IndexOf(Environment.GetCommandLineArgs(),"-study")<0) return true;
+            if (!observer)
+            {
+                observer=new GameObject("Observer").AddComponent<Camera>();
+                observer.transform.position=m.TestFrom;
+                observer.transform.LookAt(m.TestEyes);
+                observer.fieldOfView=Mathf.Clamp(106/Vector3.Distance(m.TestFrom,m.TestEyes),6,23);
+                observer.nearClipPlane=.04f;
+                observer.useOcclusionCulling=false;
+                observer.clearFlags=CameraClearFlags.SolidColor;
+                observer.backgroundColor=new Color(.07f,.085f,.115f);
+                observer.targetTexture=RenderTexture.GetTemporary(760,900,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB,4);
+                focusSince=Time.time;
+                return false;
+            }
+            if (Time.time-focusSince<.19f) return false;
+            var old=RenderTexture.active;
+            var rt=observer.targetTexture;
+            var image=new Texture2D(760,900,TextureFormat.RGB24,false);
+            try
+            {
+                RenderTexture.active=rt;
+                image.ReadPixels(new Rect(0,0,760,900),0,0);
+                image.Apply();
+                System.IO.File.WriteAllBytes("Logs/"+label+".png",image.EncodeToPNG());
+            }
+            finally
+            {
+                observer.enabled=false;
+                observer.targetTexture=null;
+                RenderTexture.active=old;
+                RenderTexture.ReleaseTemporary(rt);
+                Object.Destroy(image);
+                Object.Destroy(observer.gameObject);
+                observer=null;
+            }
+            return true;
+        }
+
         private static void CheckCover(Skinwalker m)
         {
             if (Time.time-started < 1) return;
@@ -387,31 +436,65 @@ namespace MineYourBusiness.Monsters.Editor
                     return;
                 }
                 if (Time.time-stageTime < .45f) return;
+                var miner=PlayerRegistry.All[0].Body;
+                var camera=miner.GetComponentInChildren<Camera>();
+                Check(camera,"player camera");
+                Vector3 ahead=camera.transform.position+camera.transform.forward*.45f;
+                Check(m.TestCamera(ahead) && !m.TestCamera(camera.transform.position-camera.transform.forward),"front/back");
+                Check(m.TestCamera(camera.ViewportToWorldPoint(new Vector3(.965f,.82f,.42f))),"corner of viewport");
+                Check(!m.TestCamera(camera.ViewportToWorldPoint(new Vector3(1.13f,.5f,.42f))),"outside viewport");
+                Check(m.TestRouteBlocked(miner.position+miner.forward*2.7f),"reject a path into the camera");
                 Check(m.TestHide(false),"find a valid wall edge");
                 stageTime=Time.time;
                 stage=1;
             }
             var p=m.Posture;
             if (Time.time-stageTime>24) throw new Exception($"Cover stage {stage} timed out at {m.transform.position} pose {p}, sight {m.TestSight}");
-            if (stage==1 && Mathf.Abs(p.x)>.75f && m.TestSight && !m.TestTorso)
+            if (stage==1 && Mathf.Abs(p.x)>.98f && m.TestSight)
             {
+                if (!InspectPeek(m,"edge")) return;
                 Debug.Log($"SKINWALKER EDGE PASS {m.transform.position}, pose {p}");
+                var miner=PlayerRegistry.All[0];
+                var to=Vector3.ProjectOnPlane(m.TestEyes-miner.Body.position,Vector3.up);
+                miner.ServerTeleport(miner.Body.position+Vector3.up*.015f,Quaternion.LookRotation(to));
                 stage=2;
                 stageTime=Time.time;
             }
             if (stage==2 && !m.TestBusy)
             {
-                Check(m.TestHide(true),"find high corner");
+                Check(Time.time-stageTime<1.6f,"pull back when watched");
+                Debug.Log("SKINWALKER DUCK PASS");
+                var miner=PlayerRegistry.All[0];
+                miner.ServerTeleport(miner.Body.position+Vector3.up*.015f,Quaternion.Euler(0,180,0));
+                stageTime=Time.time;
                 stage=3;
+            }
+            if (stage==3 && Time.time-stageTime>.48f)
+            {
+                Check(m.TestHide(false,true),"find over-wall position");
+                stageTime=Time.time;
+                stage=4;
+            }
+            if (stage==4 && m.TestOver && m.TestSight)
+            {
+                if (!InspectPeek(m,"over")) return;
+                Debug.Log($"SKINWALKER OVER PASS {m.transform.position}, pose {p}, eyes {m.TestEyes}");
+                stageTime=Time.time;
+                stage=5;
+            }
+            if (stage==5 && !m.TestBusy)
+            {
+                Check(m.TestHide(true),"find high corner");
+                stage=6;
                 stageTime=Time.time;
             }
-            if (stage==3 && p.y>1.75f && m.TestSight)
+            if (stage==6 && p.y>1.75f && m.TestSight)
             {
                 Debug.Log($"SKINWALKER HIGH PASS {m.transform.position}, pose {p}");
-                stage=4;
+                stage=7;
                 stageTime=Time.time;
             }
-            if (stage==4 && !m.TestBusy && p.y < .01f)
+            if (stage==7 && !m.TestBusy && p.y < .01f)
             {
                 Check(errors==0,"cover runtime errors "+errors);
                 Debug.Log("SKINWALKER COVER PASS");

@@ -129,20 +129,28 @@ namespace MineYourBusiness.Monsters
             float breath = Mathf.Sin(Time.time*2.35f);
             float reach = state == Phase.Seize ? 1 : state == Phase.Reveal ? Mathf.Clamp01(age/rules.revealSeconds) : 0;
             float recoil = state == Phase.Tear ? Mathf.Clamp01(1-age*1.4f) : 0;
-            float climb = Mathf.SmoothStep(0,1,stance.y/.85f);
+            // Negative lift is a top-edge peek, positive lift a ceiling perch.
+            float rise=Mathf.Abs(stance.y);
+            float over=Mathf.Clamp01(-stance.y/.78f);
+            float climb=Mathf.SmoothStep(0,1,stance.y/.85f);
             float pull = state == Phase.Seize ? Mathf.SmoothStep(0,1,Mathf.InverseLerp(.46f,.94f,age/rules.breakSeconds)) : 0;
             if (heart) heart.gameObject.SetActive(pull>.13f || (state==Phase.Tear && age<2.6f));
             float lean = stance.x;
             float scuttle = state == Phase.Retreat ? speed : 0;
             float bob = .038f*Mathf.Abs(step);
-            float tuck = climb*.16f+scuttle*.12f+Mathf.Abs(lean)*.11f;
+            float tuck = climb*.16f+scuttle*.12f;
+            float liftBody=Mathf.Max(0,rise-over*.78f);
             float squat = (1-blend*.28f);
             pale.localScale = new Vector3(1-.8f*blend,squat,1-.78f*blend);
-            pale.localPosition = Vector3.down*(bob+tuck) + Vector3.up*stance.y + Vector3.right*(.235f*lean);
+            pale.localPosition = Vector3.down*(bob+tuck) + Vector3.up*liftBody;
             spine.localRotation = Quaternion.Euler(1+breath*1.8f+reach*23+scuttle*9-19*recoil,
-                3*step,-25*lean+2*step);
-            head.localRotation = Quaternion.Euler(stance.z+2*breath+reach*6,stance.w-5*lean,
-                -6+breath*4+10*lean);
+                3*step,2*step);
+            // Move the cranium and the skinned end of the neck together. Shoulders,
+            // hands and feet stay on the concealed side of the silhouette.
+            nape.localPosition=new Vector3(.745f*lean,.78f*over-.075f*Mathf.Abs(lean),-.048f*lean*lean);
+            head.localPosition=new Vector3(0,1.049f,.779f)+nape.localPosition;
+            head.localRotation = Quaternion.Euler(stance.z+2*breath+reach*6,stance.w,
+                -6+breath*4-37*lean);
             lung.localScale = Vector3.one*(1+.067f*breath);
             mouth.localRotation = Quaternion.Euler(2+breath*1.6f+reach*19+recoil*11,0,2.4f+reach*3);
             heart.localScale = Vector3.one*(1+.044f*Mathf.Max(0,Mathf.Sin(Time.time*11)));
@@ -154,17 +162,19 @@ namespace MineYourBusiness.Monsters
                 float lift = swing*(.14f+scuttle*.12f);
                 Vector3 ankle = new Vector3(s*(.126f+climb*.24f)-.15f*lean,
                     .081f+lift+bob+tuck+climb*(.57f+.13f*s),.339f*stride-.025f-climb*(.72f+.068f*s*Mathf.Sin(stance.y*8)));
+                ankle=Vector3.Lerp(ankle,new Vector3(s*.23f,.45f+s*.14f,.67f),Mathf.Clamp01(liftBody/.44f)*over);
                 Solve(hips[i], knees[i], pale.TransformPoint(ankle), pale.forward + pale.right*(s*(.19f+climb*.82f)),
                     .745f,.715f);
                 feet[i].rotation = pale.rotation*Quaternion.Euler(24*swing+climb*59,8*s,0);
-                float spread = .327f+.055f*breath+.54f*recoil;
+                float spread = .327f+.055f*breath+.54f*recoil-.106f*Mathf.Abs(lean);
                 Vector3 hand = new Vector3(s*spread,.976f+.09f*s*step,.291f-.34f*stride);
                 hand = Vector3.Lerp(hand,new Vector3(s*.185f,1.33f-.17f*s,1.27f),reach);
                 if (i==1) hand = Vector3.Lerp(hand,new Vector3(.43f,1.82f,.91f),Mathf.Max(pull,recoil));
                 hand = Vector3.Lerp(hand,new Vector3(s*.66f,2.83f+tuck,-.075f-.09f*s),climb);
+                hand=Vector3.Lerp(hand,new Vector3(s*.27f,2.52f+.09f*s,.91f),over);
                 Solve(arms[i],elbows[i],pale.TransformPoint(hand),
-                    pale.right*(s*(.54f+climb)) - pale.forward*(1-climb) + pale.up*climb,.69f,.646f);
-                wrists[i].rotation=pale.rotation*Quaternion.Euler(-14-reach*86-climb*85,0,s*(6+climb*37));
+                    pale.right*(s*(.54f+climb-.4f*Mathf.Abs(lean))) - pale.forward*(1-climb) + pale.up*climb,.69f,.646f);
+                wrists[i].rotation=pale.rotation*Quaternion.Euler(-14-reach*86-climb*85-over*124,0,s*(6+climb*37));
                 for (int j=0;j<5;j++)
                     tips[5*i+j].localRotation=Quaternion.Euler(0,0,-s*(10+reach*38+6*Mathf.Sin(3*Time.time+j)));
             }
@@ -180,6 +190,24 @@ namespace MineYourBusiness.Monsters
             Vector3 mid=start+axis*along+outward*Mathf.Sqrt(Mathf.Max(0,a*a-along*along));
             upper.rotation=Quaternion.FromToRotation(Vector3.down,mid-start);
             lower.rotation=Quaternion.FromToRotation(Vector3.down,start+axis*distance-mid);
+        }
+
+        internal const int ProbeCount=17;
+        internal Vector3 Probe(int index)
+        {
+            int side=index&1;
+            return (index/2) switch
+            {
+                0 => arms[side].position+root.right*(side==0?-.11f:.11f),
+                1 => elbows[side].position,
+                2 => wrists[side].position,
+                3 => tips[side*5+1].position,
+                4 => hips[side].position,
+                5 => knees[side].position,
+                6 => feet[side].position,
+                7 => spine.TransformPoint(new Vector3(side==0?-.16f:.16f,1.29f,.22f)),
+                _ => spine.TransformPoint(new Vector3(0,1.4f,.19f))
+            };
         }
 
         internal Vector3 Eyes => head.TransformPoint(new Vector3(0,.025f,.118f));
