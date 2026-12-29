@@ -155,6 +155,12 @@ namespace MineYourBusiness.Player
             if (!IsSpawned) return;
             if (!IsCarried)
             {
+                // Out of the world, like a LooseItem: nobody can reach it, and it would fall and count as money for ever.
+                if (IsServer && !body.isKinematic && transform.position.y < -20f && LooseKeeper.World && LooseKeeper.World.Fallen(transform.position))
+                {
+                    NetworkObject.Despawn();
+                    return;
+                }
                 if (IsServer) grounded.Value = HasSupport();
                 if (grounded.Value) fresh = false;
                 return;

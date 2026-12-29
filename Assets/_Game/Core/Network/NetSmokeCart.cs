@@ -159,6 +159,10 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
 
             // ---------- trip 1: along and back ----------
+            // A pickaxe left in the boss's room, which lies deeper than the bottom of many caves.
+            var deep = LooseKeeper.Current.ServerSpawnPickaxe(GameServices.World.Intake + Vector3.up * .6f, Quaternion.identity);
+            yield return Wait(1f);
+            Check(deep && deep.transform.position.y < -40f, "trip 1: a pickaxe lies in the boss's room");
             Line.Order(0);
             yield return Until(() => Stage(TrainStage.Boarding, true), Line.WaitSeconds + 10f, "trip 1: the train stands at the platform");
             if (failed) yield break;
@@ -179,6 +183,7 @@ namespace MineYourBusiness.Core
             yield return CartTripHome(1);
             if (failed) yield break;
             Check(cart && cart.Count == 3 && Shown(cart.NetworkObject) && Solid(cart.NetworkObject), "trip 1: the cart is home with its load");
+            Check(deep && deep.IsSpawned && deep.transform.position.y < -40f, "trip 1: the pickaxe still lies in the boss's room");
             yield return Until(() => Bill.Stash == stash + worth, 3f, "trip 1: the board counts it again ($" + Bill.Stash + ")");
             yield return SameCart("home again", "3/6");
 
