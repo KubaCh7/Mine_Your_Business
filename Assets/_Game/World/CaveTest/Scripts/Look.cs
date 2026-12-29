@@ -24,7 +24,7 @@ namespace CaveTest
         public static void Mist(float ride) { Shader.SetGlobalVector("_CaveTunK", new Vector4(Mathf.Lerp(1.5f, 14, ride), Mathf.Lerp(14, 18, ride), 0, 0)); }
         /// Lampa pociagu przebijajaca sie przez mgle; czarny = brak
         public static void Beam(Vector3 p, Color c) { Shader.SetGlobalVector("_CaveTunB", p); Shader.SetGlobalVector("_CaveTunC", c); }
-        public void Apply(CaveSpec s) { PushTunnel(); fog = s.fog; top = s.ambTop; low = s.ambLow; density = s.fogDensity; Shader.SetGlobalVector("_CaveAmbSide", s.ambSide); Air(fog, top, low, density, World.Hex(s.rock[3])); }
+        public void Apply(CaveSpec s) { PushTunnel(); Shader.SetGlobalFloat("_CaveDim", 1 - dim); fog = s.fog; top = s.ambTop; low = s.ambLow; density = s.fogDensity; Shader.SetGlobalVector("_CaveAmbSide", s.ambSide); Air(fog, top, low, density, World.Hex(s.rock[3])); }
         public static void Air(Color fog, Color top, Color low, float density, Color dust)
         {
             Shader.SetGlobalVector("_CaveFog", new Vector4(fog.r, fog.g, fog.b, density)); Shader.SetGlobalVector("_CaveAmbTop", top); Shader.SetGlobalVector("_CaveAmbLow", low); Shader.SetGlobalVector("_CaveDust", dust.linear);

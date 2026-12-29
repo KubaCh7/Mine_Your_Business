@@ -72,7 +72,9 @@ Shader "CaveTest/Water"
                 // od spodu: jasna, falujaca tafla, ktora przy ukosnym patrzeniu odbija juz tylko glebie
                 if (up < 0) { float open = smoothstep(.35, .8, saturate(dot(n, v))); o.rgb = lerp(_Deep.rgb * 1.6, _Shallow.rgb * 1.5 + o.rgb * .35, open); o.a = lerp(.96, .55, open); return o; }
                 // wlasny kolor wody, zeby w slabym swietle nie byla szara jak skala
-                o.rgb += lerp(_Shallow.rgb, _Deep.rgb, k) * .16; o.a = saturate(.42 + k * .55 + fr * .4 + foam); return o;
+                o.rgb += lerp(_Shallow.rgb, _Deep.rgb, k) * (.16 + .20 * _CaveDim);
+                // in a dark cave the bank has to be found without a lamp: the shallow water at the edge glows a little
+                o.rgb += _Shallow.rgb * (_CaveDim * .55 * (exp(-thick * 2.2) * (.6 + .8 * rough) + edge * 3)) / (1 + i.cs.w * .03); o.a = saturate(.42 + k * .55 + fr * .4 + foam); return o;
             }
             ENDHLSL
         }

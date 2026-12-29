@@ -20,6 +20,15 @@ float4 _CaveLampP[LAMPS];       // xyz pozycja, w promien poswiaty
 float4 _CaveLampC[LAMPS];       // rgb kolor * moc, w zasieg swiatla
 float4 _CaveHeadP, _CaveHeadD, _CaveHeadC; // latarka gracza: pozycja, kierunek (w = cos kata), kolor
 
+float _CaveDim;                 // how much darker than the lobby this place is (0 = lobby and scenes without a cave), set by Look.Apply
+
+// Edge of sight: a wide, faint and cold halo around the beam of the helmet lamp. Floor edges, banks and cracks stay readable in the dark, and it fades out over some 15 m
+half3 CaveRim(float3 ws, float3 n)
+{
+    if (_CaveDim <= 0 || _CaveHeadC.r + _CaveHeadC.g < .001) return 0;
+    float3 h = ws - _CaveHeadP.xyz; float d = max(length(h), .01); h /= d;
+    return (_CaveAmbTop.rgb * 5 + .035) * (_CaveDim * 2 * smoothstep(.30, .85, dot(h, _CaveHeadD.xyz)) * (.35 + .65 * saturate(dot(n, -h))) / (1 + d * d / 60));
+}
 half3 CaveAmbient(float3 n) { return max(0, lerp(_CaveAmbLow.rgb, _CaveAmbTop.rgb, n.y * .5 + .5) + _CaveAmbSide.rgb * (n.x * .62 + n.z * .78)); }
 
 // Ile swiatla lamp rozprasza sie w kurzu na odcinku od oka do punktu (dokladna calka, bez probkowania)
@@ -95,12 +104,12 @@ float3 CaveSize() { return float3(length(UNITY_MATRIX_M._m00_m10_m20), length(UN
 // gloss = 0 chalk-dry, 1 ordinary shine; tooth = grain of the surface (-1..1) on which the light breaks; chalk = how strongly; film = how much strong light bleaches the colour
 half4 CaveShadeOn(float3 ws, float4 cs, float3 n, half3 albedo, half metal, half smooth, half occ, half3 emission, half gloss, half tooth, half chalk, half film)
 {
-    InputData d = (InputData)0; d.positionWS = ws; d.positionCS = cs; d.normalWS = n; d.viewDirectionWS = GetWorldSpaceNormalizeViewDir(ws); d.bakedGI = CaveAmbient(n); d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(cs); d.shadowMask = half4(1, 1, 1, 1);
+    InputData d = (InputData)0; d.positionWS = ws; d.positionCS = cs; d.normalWS = n; d.viewDirectionWS = GetWorldSpaceNormalizeViewDir(ws); d.bakedGI = CaveAmbient(n) + CaveRim(ws, n); d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(cs); d.shadowMask = half4(1, 1, 1, 1);
     SurfaceData s = (SurfaceData)0; s.specular = lerp(.04 * gloss, albedo, metal); s.albedo = albedo * (.96 * (1 - metal) / max(.02, 1 - max(s.specular.r, max(s.specular.g, s.specular.b)))); s.smoothness = smooth; s.normalTS = half3(0, 0, 1); s.occlusion = occ; s.alpha = 1;
     float3 c = UniversalFragmentPBR(d, s).rgb; float fr = pow(1 - saturate(dot(n, d.viewDirectionWS)), 5); c += CaveAmbient(reflect(-d.viewDirectionWS, n)) * (smooth * smooth * occ * (.06 + fr)) * 1.5 * gloss;
     c *= CaveChalk(dot(c, float3(.30, .59, .11)), tooth, chalk); c = lerp(c, CaveFilm(c), film);
     // oswietlone rzeczy nie moga sie przepalac: rozblask maja tylko prawdziwe zrodla swiatla
-    float top = max(c.r, max(c.g, c.b)); if (top > .5) c *= (.5 + .6 * (1 - exp(-(top - .5) / .9))) / top; c += emission;
+    float top = max(c.r, max(c.g, c.b)); if (top > .5) c *= (.5 + (.6 - .45 * _CaveDim) * (1 - exp(-(top - .5) / .9))) / top; c += emission;
     return half4(CaveAir(c, ws, 1), 1);
 }
 half4 CaveShade(float3 ws, float4 cs, float3 n, half3 albedo, half metal, half smooth, half occ, half3 emission) { return CaveShadeOn(ws, cs, n, albedo, metal, smooth, occ, emission, 1, 0, 0, 1); }
