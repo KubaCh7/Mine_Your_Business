@@ -71,6 +71,9 @@ namespace MineYourBusiness.Core
     //         register it again, the way it does on a machine whose list was made before that prefab existed.
     //     -netsmoke host|client -lift [-port <n>] [-out <folder>] [-film <folder>] [-shots <folder>]
     //         Pickaxes from the lobby, loose things of the world, the left hand and the lamp (NetSmokeLift.cs).
+    //     -netsmoke host|client -quarters [-seat <1 to 3>] [-port <n>] [-out <folder>]
+    //         Four windows, every client with its own seat: who comes back sees the same crew quarters open as the
+    //         others (NetSmokeQuarters.cs).
     //     -netsmoke host|client -rig [-port <n>] [-out <folder>] [-shots <folder>]
     //         Ropes, a descent, the ore cart, a railing and water in an arena of their own (NetSmokeRig.cs). Works
     //         with -batchmode too, so no window opens. Not with -nographics: the lobby needs a graphics card.
@@ -147,6 +150,8 @@ namespace MineYourBusiness.Core
             smoke.oreRun = Array.IndexOf(args, "-ores") >= 0;
             smoke.handsRun = Array.IndexOf(args, "-hands") >= 0;
             smoke.liftRun = Array.IndexOf(args, "-lift") >= 0;
+            smoke.quartersRun = Array.IndexOf(args, "-quarters") >= 0;
+            if (int.TryParse(Arg(args, "-seat"), out int seat)) smoke.seat = seat;
             smoke.rigRun = Array.IndexOf(args, "-rig") >= 0;
             // Every other run is about something else and digs from the first second, so there each player gets a
             // pickaxe of its own in slot 1. In the game itself, and in this run, they lie in the lobby.
@@ -190,7 +195,7 @@ namespace MineYourBusiness.Core
         {
             Application.logMessageReceived += OnLog;
             Directory.CreateDirectory(folder);
-            path = Path.Combine(folder, mode + ".txt");
+            path = Path.Combine(folder, mode + (seat > 0 ? seat.ToString() : "") + ".txt");
             File.WriteAllText(path, "START " + mode + " port " + port + " Unity " + Application.unityVersion + "\n");
             began = Time.realtimeSinceStartup;
             yield return Until(() => (connection = GameServices.Connection as ConnectionManager) != null, 20f,
@@ -239,6 +244,7 @@ namespace MineYourBusiness.Core
                     yield return Host ? CartFilmHost() : CartFilmClient();
                     recording = false;
                 }
+                else if (quartersRun) yield return Host ? QuartersHost() : QuartersClient();
                 else if (rigRun) yield return Host ? RigHost() : RigClient();
                 else if (liftRun)
                 {

@@ -5,7 +5,8 @@ using UnityEngine;
 namespace CaveTest
 {
     /// Crew quarters: as many are open as there are players on the server (one in the solo scene). The four above the bar take turns, in the order of Order; the other ten of the lobby model never open and get no furniture.
-    /// Every machine counts PlayerRegistry on its own, nothing is sent. A quarter closes only when no player and nothing of the crew is left in it.
+    /// Every machine counts PlayerRegistry on its own, nothing is sent. A quarter stays open while a player or a thing of the crew is in it.
+    /// Only where they are counts, not what was open before: somebody who joins later sees the same quarters open as everybody else.
     public class Quarters : MonoBehaviour
     {
         /// Side of the ring in degrees and which half of it: the pair above the bar's front, then the pair around the corner
@@ -15,6 +16,7 @@ namespace CaveTest
         public static bool Everyone;
         class Room { public readonly List<GameObject> things = new List<GameObject>(); public readonly List<Lamp> lamps = new List<Lamp>(); public GameObject shutter; public bool open = true; }
         readonly Room[] rooms = new Room[Count]; Lobby lobby; float next; Mesh mesh; Material mat; readonly Collider[] found = new Collider[64];
+        public bool IsOpen(int i) { return rooms[i].open; }
         public int Open { get { int n = 0; foreach (var r in rooms) if (r.open) n++; return n; } }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -35,7 +37,7 @@ namespace CaveTest
             var o = new GameObject("Quarters"); o.transform.SetParent(l.transform, false); var q = o.AddComponent<Quarters>(); q.lobby = l; for (int i = 0; i < Count; i++) q.rooms[i] = new Room();
             foreach (var t in things) q.rooms[t.Key].things.Add(t.Value); if (l.mirrors) foreach (var m in l.mirrors.all) { int i = At(m.localPosition); if (i >= 0 && i < Count) q.rooms[i].things.Add(m.gameObject); }
             foreach (var a in l.look.lamps) { int i = At(a.p); if (i >= 0 && i < Count) q.rooms[i].lamps.Add(a); }
-            q.Shutters(); q.Tick(true); return q;
+            q.Shutters(); q.Tick(); return q;
         }
         /// A roller shutter in every way in
         void Shutters()
@@ -51,13 +53,13 @@ namespace CaveTest
             }
         }
         void OnDestroy() { if (mesh) Destroy(mesh); if (mat) Destroy(mat); }
-        void Update() { if (Time.time < next) return; next = Time.time + .5f; Tick(false); }
-        void Tick(bool now)
+        void Update() { if (Time.time < next) return; next = Time.time + .5f; Tick(); }
+        void Tick()
         {
             int want = Everyone ? Count : lobby.game.Net ? Mathf.Clamp(PlayerRegistry.All.Count, 1, Count) : 1;
             for (int i = 0; i < Count; i++)
             {
-                var r = rooms[i]; bool on = i < want; if (!on && r.open && !now && Used(i)) on = true; if (on != r.open) { r.open = on; foreach (var a in r.lamps) a.alive = on; if (on) foreach (var g in r.things) Show(g, true); }
+                var r = rooms[i]; bool on = i < want || Used(i); if (on != r.open) { r.open = on; foreach (var a in r.lamps) a.alive = on; if (on) foreach (var g in r.things) Show(g, true); }
                 if (r.shutter && r.shutter.activeSelf == on) r.shutter.SetActive(!on);
                 // again on every tick: tidying the lobby wakes loose things up. One that was carried out of the quarter stays where it is.
                 if (!on) foreach (var g in r.things) if (g && g.activeSelf && (!g.GetComponent<Loose>() || At(g.transform.localPosition) == i)) Show(g, false);
@@ -67,10 +69,23 @@ namespace CaveTest
         /// Is somebody, or something of the crew (ore, tools, bottles), still inside
         bool Used(int i)
         {
-            foreach (var p in PlayerRegistry.All) if (p != null && p.Body && At(transform.InverseTransformPoint(p.Body.position + Vector3.up * .9f)) == i) return true;
+            foreach (var p in PlayerRegistry.All) if (p != null && p.Body && In(i, p.Body.position + Vector3.up * .9f)) return true;
             float a = Order[i].x * Mathf.Deg2Rad, half = Order[i].y * 4; var mid = new Vector3(Mathf.Cos(a) * 27.4f - Mathf.Sin(a) * half, 6, Mathf.Sin(a) * 27.4f + Mathf.Cos(a) * half);
             int n = Physics.OverlapBoxNonAlloc(transform.TransformPoint(mid), new Vector3(5.6f, 1.7f, 4), found, transform.rotation * Quaternion.Euler(0, -Order[i].x, 0), ~0, QueryTriggerInteraction.Ignore);
-            for (int k = 0; k < n; k++) if (found[k].GetComponentInParent<Unity.Netcode.NetworkObject>()) return true; return false;
+            for (int k = 0; k < n; k++) { if (found[k] is CharacterController) continue; var thing = found[k].GetComponentInParent<Unity.Netcode.NetworkObject>(); if (thing && !thing.IsPlayerObject && In(i, thing.transform.position + Vector3.up * .2f)) return true; }
+            return false;
+        }
+        /// Behind the shutter of that quarter or in its way in. Somebody who leans on the shutter from outside is not.
+        bool In(int i, Vector3 world)
+        {
+            var p = transform.InverseTransformPoint(world); var s = rooms[i].shutter;
+            if (s)
+            {
+                float a = Order[i].x * Mathf.Deg2Rad; var q = Quaternion.Inverse(s.transform.localRotation) * (p - s.transform.localPosition);
+                float deep = q.z * Mathf.Sign((Quaternion.Inverse(s.transform.localRotation) * new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a))).z);
+                if (Mathf.Abs(q.x) < 1.2f && q.y > -.3f && q.y < 2.9f && deep < 1) return deep > -.3f;
+            }
+            return At(p) == i;
         }
     }
 }
