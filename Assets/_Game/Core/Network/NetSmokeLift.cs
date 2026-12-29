@@ -86,6 +86,7 @@ namespace MineYourBusiness.Core
             if (lost) lost.NetworkObject.Despawn();
             yield return Wait(4f);
             Check(Pickaxes.Length == 3, "lift: a lost pickaxe does not come back by itself (" + Pickaxes.Length + " left)");
+            yield return Until(() => Other().IsAlive, 4f, "lift: whoever dies in the lobby before a shift comes back after a moment");
             Mark("killed");
             yield return Wait(2f);
         }
