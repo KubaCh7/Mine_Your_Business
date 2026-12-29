@@ -13,7 +13,7 @@ using UnityEngine;
 namespace CaveTest
 {
     /// What the miners used a place for. The furnishing follows from it, nothing is put anywhere by chance.
-    public enum RoomUse { None, Junction, Drift, Stope, Face, Shaft, Hall }
+    public enum RoomUse { None, Junction, Drift, Stope, Face, Shaft, Hall, Quay, Isle, Pump, Sump }
 
     /// A shaft with a rope in the floor of a room, and the pocket of rich ore at its bottom. The rope is the only way in and out.
     public class Shaft
