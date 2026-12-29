@@ -107,10 +107,11 @@ namespace MineYourBusiness.Core
             return metres > .3f;
         }
 
-        // The cave is a shell that only shows its inside. Whoever looks at the back of it stands outside, in the rock.
+        // The cave is a shell that only shows its inside. Whoever has the back of it nearest stands outside, in the rock.
         private bool InRock(Vector3 at)
         {
-            int backs = 0;
+            bool rock = false;
+            float closest = float.MaxValue;
             bool was = Physics.queriesHitBackfaces;
             foreach (var way in new[] { Vector3.up, Vector3.down, Vector3.left, Vector3.right, Vector3.forward, Vector3.back })
             {
@@ -118,10 +119,12 @@ namespace MineYourBusiness.Core
                 float front = FirstFace(at, way);
                 Physics.queriesHitBackfaces = true;
                 float any = FirstFace(at, way);
-                if (any >= 0f && (front < 0f || any < front - .02f)) backs++;
+                if (any < 0f || any >= closest) continue;
+                closest = any;
+                rock = front < 0f || any < front - .02f;
             }
             Physics.queriesHitBackfaces = was;
-            return backs >= 4;
+            return rock;
         }
 
         private readonly RaycastHit[] faces = new RaycastHit[96];
