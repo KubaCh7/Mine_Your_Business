@@ -3,6 +3,11 @@ using UnityEngine;
 
 namespace MineYourBusiness.Monsters
 {
+    public sealed partial class Skinwalker
+    {
+        public static readonly Vector3 JawHinge = new(0,-.031f,.005f);
+    }
+
     internal sealed partial class SkinwalkerBody
     {
         private readonly Transform lung, heart;
@@ -31,6 +36,17 @@ namespace MineYourBusiness.Monsters
             return t;
         }
 
+        private SkinnedMeshRenderer Face(string section)
+        {
+            var surface=Joint(head,section).gameObject.AddComponent<SkinnedMeshRenderer>();
+            surface.sharedMesh=sections[section];
+            surface.sharedMaterial=tissue;
+            surface.bones=new[] { head,mouth };
+            surface.rootBone=head;
+            surface.localBounds=new Bounds(Vector3.down*.03f, new Vector3(.5f,.57f,.55f));
+            return surface;
+        }
+
         public SkinwalkerBody(Transform parent, Material glow)
         {
             root = parent;
@@ -45,9 +61,11 @@ namespace MineYourBusiness.Monsters
             lung = Attach(spine,"Pleura");
             lung.localPosition = new Vector3(-.066f,.829f,.113f);
             head = Joint(spine,"Head",0,1.049f,.779f);
-            Attach(head,"Cranium");
+            mouth = Joint(head,"Hinge");
+            mouth.localPosition = Skinwalker.JawHinge;
+            near.Add(Face("Cranium"));
+            far.Add(Face("Cranium_Far"));
             Attach(head,"Glints",glow);
-            mouth = Joint(head,"Hinge",0,-.031f,.005f);
             Attach(mouth,"Jaw").localPosition = -mouth.localPosition;
 
             for (int i=0; i<2; ++i)

@@ -88,7 +88,7 @@ class Sculpt:
         obj = bpy.data.objects.new(self.name,mesh)
         bpy.context.collection.objects.link(obj)
         # Decimate offline so weak clients never need to simplify a model at runtime.
-        if len(mesh.vertices)>1000:
+        if len(mesh.vertices)>1000 or self.name=="Jaw":
             low=mesh.copy()
             low.name=self.name+"_Far"
             far=bpy.data.objects.new(low.name,low)
@@ -104,15 +104,19 @@ def mottled(p,tint):
     pools = .18+.13*sin(33*x+29*y+sin(54*z))+.12*cos(65*z+61*y-25*x)
     return shade(mix(tint,(.264,.205,.251,.38),pools),rand(.936,1.065))
 
-# Face modelled as a continuous mask. The lower jaw pivots below the ear.
+# One skin from the crown to the chin. Unity weights the lower face to the
+# mandibular hinge, so the cheeks stretch without seams as the jaw drops.
 face = Sculpt("Cranium")
 jaw = Sculpt("Jaw")
 eyes = Sculpt("Glints")
-profile = list(map(V,[(-.134,.003,.004,.058),(-.113,.069,.061,.041),
-    (-.085,.085,.098,.022),(-.060,.093,.116,.017),(-.025,.119,.133,.008),
-    (.017,.127,.144,.001),(.057,.131,.15,-.002),(.09,.134,.158,-.013),
-    (.14,.118,.139,-.022),(.178,.077,.102,-.029),(.195,.033,.048,-.032),
-    (.2,.001,.002,-.033)]))
+profile = list(map(V,[
+    (-.216,.001,.002,.083),(-.208,.028,.029,.085),(-.196,.044,.046,.086),
+    (-.181,.056,.060,.078),(-.165,.063,.071,.061),(-.146,.073,.085,.043),
+    (-.118,.083,.101,.024),(-.091,.089,.111,.019),(-.066,.093,.119,.016),
+    (-.047,.098,.122,.011),(-.024,.117,.132,.007),(.001,.125,.139,.002),
+    (.026,.125,.144,.001),(.053,.129,.15,-.002),(.083,.134,.155,-.009),
+    (.123,.122,.145,-.019),(.164,.093,.115,-.026),(.188,.058,.079,-.027),
+    (.2,.021,.036,-.03),(.202,.001,.002,-.031)]))
 
 def mask(t,a):
     y,w,d,z = sample(profile,t)
@@ -122,104 +126,163 @@ def mask(t,a):
     f = max(0,cos(a))**.45
     def mark(h,v,sx,sy):
         return g(u-h,sx)*g(y-v,sy)*f
-    lid = y-.025+.09*(u-.058)+x*.042
-    socket = g(u-.056,.036)*g(lid,.029)*f
-    cheek = mark(.087,-.017,.03,.021)
-    ridge = mark(.05,.061-.14*u,.041,.016)
-    bridge = mark(0,.001,.015,.059)
-    nose = mark(0,-.038,.021,.015)
-    nostril = mark(.012,-.044,.006,.007)
-    crease = mark(.029-.51*(y+.047),-.061,.004,.031)
+    # Deep orbital rims, compressed nose cartilage and a bony, hollow cheek.
+    lid = y-.025-.24*(u-.058)+x*.049
+    socket = g(u-.053,.034)*g(lid,.025)*f
+    cheek = mark(.087,-.015+.37*(u-.08),.035,.013)
+    hollow = mark(.076,-.061,.026,.031)
+    ridge = mark(.054,.034+.34*u,.049,.015)
+    bridge = mark(0,.001,.014,.054)
+    nose = mark(0,-.033,.017,.013)
+    nostril = mark(.012,-.043+.36*(u-.011),.0055,.004)
+    ala = mark(.018,-.035,.007,.008)
+    eye_fold = mark(.054,.001+.14*(u-.054),.028,.0025)
+    scar = mark(.055+.34*(y+.057)+.004*sin(169*y),-.069,.002,.025)
+    fibres = sin(1140*u+342*y+sin(273*y))*mark(.061,-.109,.021,.051)
+    anger = mark(.023+.17*(y-.055),.063,.004,.03)
+    bag = g((lid+.019)-.32*(u-.056),.005)*g(u-.051,.028)*f
+    brow = mark(.068,.043+.37*u,.03,.004)
+    chip = brow*min(1,max(0,-24*x))*g(y-.067,.011)
+    # Displace the zygoma itself before colouring exposed bone and ragged skin.
+    fracture = y+.019-.31*(u-.079)-.003*sin(171*u)-.0018*sin(309*u+39*y)
+    crest = g(fracture,.007)*g(u-.083,.025)*f
+    wound = crest*min(1,max(0,39*x))
+    crease = mark(.023-.49*(y+.038),-.063,.0034,.028)
     temple = mark(.115,.05,.024,.044)
-    cleft = mark(.012,.073,.003,.025)
-    wrinkle = f*g(y-.101,.027)*g(x,.087)*sin(485*y+2.7*sin(19*x)+3*sin(47*u))
-    # Retreat of the muzzle leaves a real overhang above both rows of teeth.
-    z += .017*ridge-.039*socket+.018*cheek-.017*temple+.021*bridge+.034*nose
-    z += .011*mark(.017,-.036,.01,.012)-.01*nostril-.005*crease-.004*cleft+.00125*wrinkle
-    z += .009*mark(0,-.063,.045,.009)-.037*mark(0,-.099,.062,.025)
-    x *= 1-.12*mark(.091,-.051,.042,.022)
-    z += .002*sin(y*60+2*a)*sin(7*a)
+    cleft = mark(.011,.074,.003,.026)
+    wrinkle = f*g(y-.101,.032)*g(x,.087)*sin(485*y+2.7*sin(19*x)+3*sin(47*u))
+    z += .026*ridge-.045*socket+.018*cheek-.019*temple+.024*bridge+.026*nose
+    z += .012*mark(.017,-.036,.01,.012)-.016*nostril-.007*crease-.005*cleft+.00155*wrinkle
+    z += .003*bag+.006*brow+.003*chip
+    z += .009*ala+.012*crest-.003*eye_fold-.004*scar+.0018*fibres-.004*anger
+    z -= .026*hollow+.004*mark(0,-.193,.007,.013)
+    x *= 1-.16*hollow+.067*cheek-.06*temple
+    z += .0017*sin(y*60+2*a)*sin(7*a)
+    # Downturned labial corners and irregular wet folds around a recessed throat.
+    v = (y+.116+.16*x+.004*sin(94*x))/.047
+    h = (x+.004-.005*v)/(.039+.007*max(-1,min(1,v)))
+    r = (abs(h)**2.4+abs(v)**2.4)**(1/2.4)+.036*sin(11*h+4*v)+.026*sin(19*v+3*h)
+    r += .14*g(h+.93,.2)*g(v+.32,.37)-.21*g(h-.89,.23)*g(v-.1,.22)
+    opening = min(1,f*2)*max(0,min(1,(1.012-r)*5.5))
+    lip = g(r-1.024,.094)*f
+    jowl = g(abs(h)-1.21,.086)*g(v+.04,.81)*f
+    z += .009*lip+.006*jowl+.009*g(r-1,.43)*f-.057*opening
+    x += .007*g(y+.166,.053)*sin(2.5*a)-.003*g(y+.186,.041)
     p = (x,y,z)
-    c = mottled(p,shade(pallor,1+.11*cheek+.12*ridge-.29*temple-.2*crease-.21*cleft+.068*wrinkle))
-    c = mix(c,blue,1.47*socket+.6*mark(.05,.005,.046,.032))
-    c = mix(c,black,1.43*socket+1.6*nostril+mark(.04,-.089,.053,.025))
-    c = mix(c,rot,.82*mark(.025,-.071,.058,.01)+.4*mark(.045,-.011,.023,.02))
-    # Fine branching fissures in the skin below the sockets.
+    c = mottled(p,shade(pallor,1+.17*cheek+.17*ridge-.36*temple-.23*crease-.23*cleft+.08*wrinkle-.33*hollow))
+    c = mix(c,blue,1.56*socket+.73*mark(.051,.006,.043,.035))
+    c = mix(c,black,1.9*socket+1.74*nostril+.2*anger+.21*eye_fold)
+    c = mix(c,rot,.38*scar+.22*ala+.23*g(r-1.13,.14)*f)
+    c = shade(c,1+.11*fibres+.14*crest)
+    c = mix(c,shade(rot,.77),1.87*wound+.96*chip)
+    c = mix(c,bone,min(1,max(0,(chip-.41)*2.1)))
+    c = mix(c,shade(bone,.94+.15*sin(y*245)),min(1,max(0,(wound-.34)*4)))
+    c = mix(c,rot,.38*mark(.045,-.011,.023,.02)+.52*g(r-1,.23)*f)
     tear = u-.057+.13*y+.003*sin(y*152+sin(103*x))+.18*x
     tracks = g(tear,.004)+.62*g(tear-.009-.13*y,.0018)+.53*g(tear+.08*y+.013,.003)
-    c = mix(c,shade(rot,.55),tracks*g(y+.012,.044)*f*min(1,max(0,(.014-y)*200)))
+    c = mix(c,shade(rot,.55),tracks*g(y+.017,.052)*f*min(1,max(0,(.014-y)*200)))
+    c = mix(c,shade(rot,.68+.23*sin(27*h+33*v)),lip+.7*jowl)
+    c = mix(c,black,opening*1.35)
     return p,c
 
-face.skin(mask,96,112)
+face.skin(mask,152,132)
 for s in sides:
-    # Thin shadowed lids, a tiny cold pupil and raised tear ducts.
-    face.oval((s*.054,.025,.104),(.029,.017,.017),black,22)
-    eyes.oval((s*.053,.025,.121),(.011,.011,.007),pallor,16)
+    # Thin shadowed lids and pinpoint glints inside the sockets.
+    face.oval((s*.052,.024,.098),(.03,.018,.02),black,22)
+    eyes.oval((s*.051,.025,.118),(.0065,.0058,.0038),pallor,16)
     for k in sides:
         path=[]
         for j in range(13):
             t=j/12
             x=.024+.061*t
-            path.append((s*x,.026+k*(.016 if k>0 else .013)*sin(pi*t)-.003*t-s*.002,
-                         .126-.019*t+.002*sin(pi*t)))
-        face.line(path,[.0001,.002,.0017,.0001],mix(blue,rot,.43) if k<0 else black,7,1)
+            path.append((s*x,.018+k*(.011 if k>0 else .012)*sin(pi*t)+.014*t-s*.002,
+                         .122-.019*t+.002*sin(pi*t)))
+        face.line(path,[.0001,.002,.0017,.0001],mix(black,rot,.125) if k<0 else black,7,1)
+
+    # A splinter breaks free from the outer corner of the right eye.
+    if s>0:
+        edge=[mask(t,a)[0] for t,a in ((.515,.63),(.519,.71),(.535,.81),(.545,.89))]
+        edge[2]=V(edge[2])+V((.004,.003,.006))
+        edge[3]=V(edge[3])+V((.011,.008,.009))
+        face.line(edge,[.001,.006,.005,.0004],lambda t:mix(rot,bone,t*1.7),9,4)
+    # Raised temporal vessels follow the skull, far from the eyelids.
     for j in range(3):
         path=[]
-        for k in range(12):
-            t=.41+.095*j+.17*sin(k*.31+j)
-            a=s*(.22+.83*j/3+.39*k/11)
-            p=V(mask(t,a)[0])
-            path.append(p+V((sin(a),0,cos(a)))*.0003)
+        for k in range(14):
+            t=.68+.12*k/13+.017*sin(k*.5+j)
+            a=s*(.85+.22*j+.094*sin(k*.31+j)+.024*sin(k*2))
+            path.append(mask(t,a)[0])
         face.line(path,[.0001,.0015,.001,.0001],mix(blue,ash,.5),5,1)
-    # Torn ear rim and recessed cartilage.
     face.oval((s*.123,.002,-.014),(.021,.043,.025),ash,16)
     face.oval((s*.139,.005,-.009),(.008,.028,.016),blue)
     face.line([(s*.134,-.026,-.012),(s*.147,.005,-.031),(s*.15,.039,-.021),
         (s*.142,.035,.005),(s*.139,.012,.008),(s*.146,.002,-.011)],
         [.003,.006,.005,.003,.001],pallor)
-    # Sparse, lank strands clinging to the occiput.
-    for j in range(36):
-        a=s*rand(1.25,2.95)
-        t=rand(.73,.92)
-        path=[V(mask(t-i*.061,a+i*s*.032)[0])+V((sin(a),0,cos(a)))*(.001+.002*i) for i in range(6)]
-        path.append(path[-1]+V((s*.011,rand(-.16,-.043),-.03)))
-        face.line(path,[.0004,.0016,.001,.0001],shade(ash,rand(.25,.68)),4,1)
 
-face.oval((0,-.102,.089),(.078,.049,.036),black,26)
-mandible=list(map(V,[(-.19,.003,.003,.096),(-.183,.034,.027,.093),
-    (-.162,.057,.046,.09),(-.146,.074,.061,.074),(-.132,.074,.053,.072),
-    (-.117,.058,.032,.066),(-.11,.009,.009,.057)]))
-def chin(t,a):
-    y,w,d,z=sample(mandible,t)
-    x=w*sin(a)
-    p=(x,y,z+d*cos(a)-.004*g(x,.009)*max(0,cos(a)))
-    return p,mottled(p,mix(ash,pallor,.52-.34*cos(t*tau)))
-jaw.skin(chin,21,32)
-jaw.oval((0,-.122,.096),(.053,.009,.036),rot,18)
+# Isolated tufts, not a hair cap. A few wisps fall asymmetrically over the brow.
+hair_random=Random(967).uniform
+for t,a,length in ((.91,.39,.098),(.929,.87,.151),(.884,-.71,.105),(.89,1.13,.193),
+                   (.815,-1.23,.157),(.873,2.4,.15),(.798,1.68,.207),(.77,-2.14,.161)):
+    for i in range(2 if a<.45 and a>0 else 5):
+        angle=a+hair_random(-.074,.074)
+        s=1 if angle>0 else -1
+        root_t=t+hair_random(-.015,.015)
+        arc=[]
+        d=length*hair_random(.75,1.13)
+        drift=hair_random(.01,.027)
+        fly=hair_random(.003,.011)
+        for j in range(12):
+            q=j/11
+            rad=angle+s*.19*q
+            side=V((sin(rad),0,cos(rad)))
+            p=V(mask(root_t+(.716-root_t)*q,rad)[0])
+            arc.append(p+side*(.004*q+fly*sin(q*pi))+V((0,.006*sin(pi*q),0)))
+        arc[0]-=side*.002
+        for j in range(1,11):
+            q=j/10
+            arc.append(arc[11]+V((s*drift*(q+.21*sin(q*6)),-d*q,
+                                  .012*sin(q*5+angle)*q+.007*q)))
+        face.line(arc,[.00045,.00094,.001,.00077,.00042,.0001],
+                  shade((.156,.116,.096,.46),hair_random(.56,1.7)),4,1)
+
+# Ragged strands at the mouth corners stretch with the same weights as the lips.
 for s in sides:
-    jaw.line([(s*.108,-.034,.003),(s*.091,-.115,.019),(s*.053,-.148,.088),(0,-.151,.114)],
-        [.01,.021,.02,.018],ash,12,4)
-    for k,part in ((1,face),(-1,jaw)):
-        gum=[]
-        for j in range(10):
-            t=j/9
-            x=.069*t
-            y=(-.068 if k==1 else -.134)+.012*t*t
-            z=(.14 if k==1 else .131)-.039*t*t
-            gum.append((s*x,y,z))
-            if j==9: continue
-            root=V((s*(x+.004),y,z))
-            length=rand(.014,.028)+(.01 if j==4 else 0)
-            end=root+V((rand(-.003,.003),-k*length,.002))
-            part.line([root,root.lerp(end,.36)+V((0,0,.003)),end],
-                [.003,.0048,.0018 if j<3 else .0003],lambda t:mix(rot,bone,t*1.9),8)
-        part.line(gum,[.005,.006,.004],rot,8,1)
-        part.line([(x,y+.004*k,z+.003) for x,y,z in gum],[.002,.003,.001],shade(rot,.6),6,1)
+    for j in range(3):
+        x=s*(.033-j*.003)-.004
+        base=V((x+s*.008,-.081-.16*x,.124))
+        tip=V((x-s*.004,-.15-.16*x,.124))
+        mid=base.lerp(tip,.51)+V((.003*s,-.002*j,-.004*j))
+        face.line([base,base.lerp(mid,.31),mid,mid.lerp(tip,.77),tip],
+                  [.002,.0017,.00067,.0017,.002],shade(rot,.74+j*.19),5,3)
+
+# Discoloured, unevenly spaced roots. Leave the sides of the gape in shadow.
+teeth=Random(435).uniform
+for k,part in ((1,face),(-1,jaw)):
+    gum=[]
+    for j in range(21):
+        u=(j-10)/10
+        x=(.038 if k==1 else .029)*u-.004+.003*k
+        y=-.116-.16*x-.004*sin(94*x)+k*(.047-.018*u*u)
+        z=(.134 if k==1 else .127)-.019*u*u
+        gum.append((x,y,z))
+    part.line(gum,[.001,.006,.006,.004,.001],shade(rot,.62),10,1)
+    for j in range(1,20,2):
+        if (k==1 and j in (3,13)) or (k==-1 and j==7): continue
+        root=V(gum[j])
+        root.z+=.001
+        length=teeth(.009,.024)+(.009 if j in (5,17) else 0)
+        end=root+V((teeth(-.003,.003),-k*length,teeth(-.006,.002)))
+        radius=teeth(.003,.0044)
+        part.line([root,root.lerp(end,.36)+V((0,0,.001)),end],
+            [.0028,radius,.0018 if 6<j<14 else .00045],
+            lambda t:mix(rot,shade(bone,.78),t*1.75),9,3)
 for obj in (face,jaw,eyes):
     obj.finish()
 
 # One continuous arc from the base of the pelvis up over the hump to the nape.
 # Each section carries the outward tilt and radius of the ribs.
+# Keep the torso colours independent of the number of facial vertices.
+rand = Random(783).uniform
 trunk = Sculpt("Back")
 arc = list(map(V,[(-.169,-.044,.01,.01),(-.121,-.045,.139,.109),(-.03,-.061,.177,.148),
     (.066,-.074,.159,.131),(.137,-.09,.13,.107),(.277,-.108,.109,.101),

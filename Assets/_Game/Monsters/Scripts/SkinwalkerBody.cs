@@ -144,7 +144,7 @@ namespace MineYourBusiness.Monsters
             head.localRotation = Quaternion.Euler(stance.z+2*breath+reach*6,stance.w-5*lean,
                 -6+breath*4+10*lean);
             lung.localScale = Vector3.one*(1+.067f*breath);
-            mouth.localRotation = Quaternion.Euler(-4+breath*2.7f+reach*23+recoil*12,0,reach*4);
+            mouth.localRotation = Quaternion.Euler(2+breath*1.6f+reach*19+recoil*11,0,2.4f+reach*3);
             heart.localScale = Vector3.one*(1+.044f*Mathf.Max(0,Mathf.Sin(Time.time*11)));
             for (int i=0; i<2; ++i)
             {
@@ -182,7 +182,7 @@ namespace MineYourBusiness.Monsters
             lower.rotation=Quaternion.FromToRotation(Vector3.down,start+axis*distance-mid);
         }
 
-        internal Vector3 Eyes => head.TransformPoint(new Vector3(0,.025f,.121f));
+        internal Vector3 Eyes => head.TransformPoint(new Vector3(0,.025f,.118f));
         internal void Dispose()
         {
             if (pale) Object.Destroy(pale.gameObject);
