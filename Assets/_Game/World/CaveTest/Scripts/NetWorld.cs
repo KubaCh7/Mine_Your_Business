@@ -125,6 +125,8 @@ namespace CaveTest
             if (!game) return;
             var g = game;
             game = null;
+            // The cave is an object of its own. Left standing, it looked for the player that is gone in every frame of the menu.
+            g.Clear();
             // Switched off first: no world script runs again this frame and touches a player that is going away.
             g.gameObject.SetActive(false);
             if (g.player) g.player.Detach();

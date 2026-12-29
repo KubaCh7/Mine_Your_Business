@@ -49,7 +49,7 @@ namespace CaveTest
         // ---------- lobby ----------
         public void Hub() { StopAllCoroutines(); busy = false; fade = 0; Clear(); Home(); train.Away(); player.Teleport(home, homeYaw); player.locked = false; }
         void Home() { lobby.gameObject.SetActive(true); lobby.look.Apply(lobby.spec); Look.Water(-999); player.cam.backgroundColor = lobby.spec.fog; tint = Color.white; menu = map = false; lobby.look.Tick(player.cam.transform.position, true); }
-        void Clear() { if (world) { world.gameObject.SetActive(false); Destroy(world.gameObject); world = null; } if (view != null) { view.Free(); view = null; } haze = 0; }
+        public void Clear() { if (world) { world.gameObject.SetActive(false); Destroy(world.gameObject); world = null; } if (view != null) { view.Free(); view = null; } haze = 0; }
 
         // ---------- przejscia ----------
         public void Faint(string why = null) { if (net == null) Respawn(why); else if (!busy) Rescue(why ?? "You passed out. The crew dragged you back."); }
