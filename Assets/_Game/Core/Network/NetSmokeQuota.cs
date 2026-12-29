@@ -169,7 +169,7 @@ namespace MineYourBusiness.Core
             Mark("pay");
             yield return Until(() => Bill.Paid, 20f, "quota: the client paid with E");
             if (failed) yield break;
-            Check(met == 1 && Bill.Target == 3000 && Bill.Earned == 0 && Bill.DaysLeft == 3 && Bill.Change == 1730, "quota: paid once, the next one asks for $3000, change $1730 (" + BillText + ")");
+            Check(met == 1 && Bill.Target == 2000 && Bill.Earned == 0 && Bill.DaysLeft == 3 && Bill.Change == 1730, "quota: paid once, the next one asks for $2000, change $1730 (" + BillText + ")");
             yield return Until(() => Cash.Count == 1, 5f, "pipe: the first stack is out");
             yield return Wait(.45f);
             yield return Snap("pipe");
@@ -222,11 +222,11 @@ namespace MineYourBusiness.Core
                 {
                     Check(Day.DayInQuota == 1 && missed == 0, "quota 2: a paid quota lets the train go:" + DayText);
                     Check(Cash.Count == stacksLeft, "cash: it stayed in the lobby during the trip (" + Cash.Count + ")");
-                    yield return SameBill("after trip 1 of the second quota", "target 3000 earned 0 stash 0 days 2 open False paid False change 0");
+                    yield return SameBill("after trip 1 of the second quota", "target 2000 earned 0 stash 0 days 2 open False paid False change 0");
                 }
             }
             PutOre(GoldType, 10f, OreOnSquare);
-            yield return SameBill("the second quota is due", "target 3000 earned 0 stash 600 days 0 open True paid False change 0");
+            yield return SameBill("the second quota is due", "target 2000 earned 0 stash 600 days 0 open True paid False change 0");
             Line.Order(0);
             yield return Wait(1f);
             Check(missed == 1 && Day.Phase == DayPhase.GameOver && Stage(TrainStage.Waiting, false), "game over: the order without paying ended the game:" + DayText);

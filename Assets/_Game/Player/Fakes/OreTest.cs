@@ -133,7 +133,7 @@ namespace MineYourBusiness.Player.Fakes
                 if (!item) yield break;
                 yield return new WaitForSeconds(1.6f);
                 Check(item.Condition == 1f && item.CanPickUp, "the first fall is free, the ore can be picked up");
-                Check(item.Value == Mathf.RoundToInt(kg * 240 / 5) * 5, "value " + item.Value + " $");
+                Check(item.Value == OreCatalog.Main.ValueOf(item.OreTypeId, kg), "value " + item.Value + " $");
                 item.NetworkObject.Despawn();
                 int rest = 0;
                 for (; !deposit.Depleted && rest < 300; rest++) Strike(deposit, rest * 2.4f, .25f, true);

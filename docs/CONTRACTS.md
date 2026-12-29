@@ -540,7 +540,7 @@ Branch `kuba/one-game`. Opis dla ekipy: `docs/ONE_GAME.md`. Co się zmieniło pr
 
 ## Rudy w jaskini
 
-Host rozstawia rudy na każdą zmianę. Robi to `CaveOres` (Core, komponent na prefabie `DayManager`): po `DayStarted` losuje rudy, aż ich suma dojdzie do puli jaskini (`OreCatalog.PoolFor`, na Rusty Vein 10 000 $, najwyżej 2% obok), i stawia je w głazach (`Player/Prefabs/OreDeposit.prefab`) na wolnych punktach z `IWorldService.CaveSpots`. Droższe leżą raczej głębiej. Ta sama jaskinia (typ i seed) daje te same rudy.
+Host rozstawia rudy na każdą zmianę. Robi to `CaveOres` (Core, komponent na prefabie `DayManager`): po `DayStarted` losuje rudy, aż ich suma dojdzie do puli jaskini (`OreCatalog.PoolFor`, 2000 $ na każdej mapie, nigdy więcej, najwyżej 2% mniej), i stawia je w głazach (`Player/Prefabs/OreDeposit.prefab`) na wolnych punktach z `IWorldService.CaveSpots`. Droższe leżą raczej głębiej. Ta sama jaskinia (typ i seed) daje te same rudy.
 
 - `IOreDeposit` (nowy, implementuje `OreDeposit` z Player): głaz z rudą widziany przez Core. `ServerSetup(typ, kg, seed)` między `Instantiate` a `Spawn`. Lokalna oś +Z to strona, z której wystaje ruda, więc `CaveOres` obraca ją do miejsca, gdzie gracz ma gdzie stanąć.
 - `IWorldService.CaveMultiplier`: ile płaci ta jaskinia (1,5 na Rusty Vein), 0 poza jaskinią. Decyduje tylko o puli i rzadkości. Wartości rudy nie mnoży się przez to drugi raz.
@@ -601,7 +601,7 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 
 ## Kłota (norma)
 
-- **Zasady.** 1 dzień = 1 wyjazd, spłata po trzecim. Kolejne kwoty: 1000, 3000, 6000, 10 000 $, potem +50 % (`Economy/Data/QuotaSettings.asset`).
+- **Zasady.** 1 dzień = 1 wyjazd, spłata po trzecim. Kolejne kwoty: 1000, 2000, 3000, 4000 $, potem stale 4500 $. Trzy wyjazdy dają najwyżej 6000 $, więc żadna kłota nie może być wyższa (`Economy/Data/QuotaSettings.asset`).
 - **`QuotaManager`** (Economy) siedzi na prefabie `DayManager`. Dodaje go Mine Your Business > Build Main scene. Liczy host, wszyscy czytają przez `GameServices.Quota` (`IQuotaState`).
 - **`Stash`** to suma `ICargo.Value` rud w lobby (też niesionych). **`Earned`** to rudy już oddane. Ekran na placu (`QuotaBoard.cs`) pokazuje ich sumę.
 - **Szuflada u szefa** (`IWorldService.Intake`, `InIntake`) bierze upuszczone rudy tylko po trzecim wyjeździe (`Open`). Każda wywołuje `OreDelivered`. E przy szufladzie woła `Settle()`, a host sprawdza kwotę i odległość gracza.

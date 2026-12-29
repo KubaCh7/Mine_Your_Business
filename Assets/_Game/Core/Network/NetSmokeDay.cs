@@ -280,7 +280,7 @@ namespace MineYourBusiness.Core
             Below(new Vector3(-1f, 0f, 26.6f), new Vector3(0f, .8f, 28.5f));
             yield return Wait(.6f);
             GameServices.Quota.Settle();
-            yield return Until(() => Bill.Paid && Bill.Target == 3000, 5f, "bill: paid, the next one is up");
+            yield return Until(() => Bill.Paid && Bill.Target == 2000, 5f, "bill: paid, the next one is up");
             Step("bill after paying: " + BillText);
             GameServices.LocalBody.Teleport(Place(0), 0f);
             yield return Wait(1f);
