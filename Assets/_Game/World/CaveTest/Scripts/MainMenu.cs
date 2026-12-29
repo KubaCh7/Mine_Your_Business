@@ -192,7 +192,7 @@ namespace CaveTest
         }
 
         // ---------- uklad: wysokosc ekranu to zawsze 900 ----------
-        const float H = 900, ValueW = 380, PlateW = 430; float RowH { get { return rows.Count > 19 ? 28 : rows.Count > 17 ? 30 : rows.Count > 15 ? 36 : 38; } } static float W { get { return Screen.width * H / Screen.height; } }
+        const float H = 900, ValueW = 380, PlateW = 430; float RowH { get { return rows.Count > 20 ? 27 : rows.Count > 19 ? 28 : rows.Count > 17 ? 30 : rows.Count > 15 ? 36 : 38; } } static float W { get { return Screen.width * H / Screen.height; } }
         static Vector2 Point() { var p = Inp.Point; float k = H / Screen.height; return new Vector2(p.x * k, (Screen.height - p.y) * k); }
         static float Wide { get { return Mathf.Min(W - 120, 1000); } } static float Left { get { return (W - Wide) / 2; } }
         static Rect TabAt(int i) { float w = Wide / Tabs.Length; return new Rect(Left + i * w, 140, w - 8, 46); }
