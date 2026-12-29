@@ -138,7 +138,9 @@ namespace CaveTest
         /// Plytka rzeka na dnie
         void Pool(Zone z)
         {
-            var g = new GameObject("Rzeka"); g.transform.SetParent(transform, false); g.transform.position = new Vector3(z.pos.x, z.floor - 1.1f, z.pos.z); var v = new List<Vector3>(); var n = new List<Vector3>(); var t = new List<int>(); const int K = 24; float h = z.a * 1.25f; for (int j = 0; j <= K; j++) for (int i = 0; i <= K; i++) { v.Add(new Vector3((i / (float)K * 2 - 1) * h, 0, (j / (float)K * 2 - 1) * h)); n.Add(Vector3.up); if (i == K || j == K) continue; int a = i + j * (K + 1); t.AddRange(new[] { a, a + K + 1, a + K + 2, a, a + K + 2, a + 1 }); }
+            var g = new GameObject("Rzeka"); g.transform.SetParent(transform, false); g.transform.position = new Vector3(z.pos.x, Cave.River(z), z.pos.z); var v = new List<Vector3>(); var n = new List<Vector3>(); var t = new List<int>(); int K; float h; var wet = cave.Stream(z, out h, out K); var at = new Dictionary<int, int>();
+            System.Func<int, int, int> P_ = (i, j) => { int o, k = i + j * (K + 1); if (!at.TryGetValue(k, out o)) { at[k] = o = v.Count; v.Add(new Vector3((i / (float)K * 2 - 1) * h, 0, (j / (float)K * 2 - 1) * h)); n.Add(Vector3.up); } return o; };
+            for (int j = 0; j < K; j++) for (int i = 0; i < K; i++) if (wet[i, j] || wet[i + 1, j] || wet[i, j + 1] || wet[i + 1, j + 1]) { int a = P_(i, j), b = P_(i + 1, j), c = P_(i, j + 1), d = P_(i + 1, j + 1); t.AddRange(new[] { a, c, d, a, d, b }); }
             g.AddComponent<MeshFilter>().sharedMesh = Props.Build("rzeka", v, n, null, t.ToArray()); var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = Water_(); r.shadowCastingMode = ShadowCastingMode.Off;
         }
         Material wm; Material Water_() { if (!wm) { wm = Props.New("Water", Props.water); var d = cave.spec.river; wm.SetColor("_Deep", new Color(d.r * .10f, d.g * .10f, d.b * .10f)); wm.SetColor("_Shallow", new Color(d.r * .42f, d.g * .42f, d.b * .42f)); } return wm; }

@@ -80,7 +80,12 @@ namespace CaveTest
         /// Brackets on a wall, one above the other like steps. The lowest can be climbed.
         void Brackets(Room r, int groups)
         {
-            foreach (var d in Quiet(r)) { if (groups <= 0) return; bool any = false; Vector3 s = Side(d) * Any(-1, 1); for (int k = 0, n = Ri(2, 5); k < n; k++) { Placed got; if (Cling("fh_shelf_" + Any(AC), r.pos + s * (k * 1.7f) + Vector3.up * (1.05f + k * 1.25f), d, r.R * 1.7f, out got)) any = true; else if (k == 0) break; } if (any) groups--; }
+            foreach (var d in Quiet(r))
+            {
+                if (groups <= 0) return; Placed got, low = null; Vector3 s = Side(d) * Any(-1, 1); float turn = 1; for (int k = 0, n = Ri(3, 6); k < n; k++) { turn = -turn; if (Cling("fh_shelf_" + Any(AC), r.pos + s * (k == 0 ? 0 : turn * Rf(.7f, 1.7f)) + Vector3.up * (1.0f + k * Rf(.95f, 1.15f)), d, r.R * 1.7f, out got)) { if (low == null) low = got; } else if (k == 0) break; }
+                // a glow in front of them, or in the dark they seem to hang in the air
+                if (low != null) { groups--; Light(low.p - low.q * Vector3.forward * 1.9f + Vector3.up * 1.7f, "glow", .75f); }
+            }
         }
         void Hangers(Room r, string prefix, string[] kind, int n, float clear, bool lit, float q1 = .8f, float power = .9f) { for (int i = 0; i < n * 7 && n > 0; i++) if (Droop(prefix + Any(kind), r.At(Rf(0, 6.283f), Rf(.05f, q1)), clear, lit, power)) n--; }
         void WallRoots(Room r, int n) { foreach (var d in Quiet(r)) { if (n <= 0) return; Placed got; if (Cling("fh_roots_wall_" + Any("a", "b"), r.pos + Vector3.up * .25f, d, r.R * 1.7f, out got)) n--; } }
