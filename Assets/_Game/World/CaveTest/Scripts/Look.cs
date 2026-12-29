@@ -4,7 +4,8 @@ using UnityEngine;
 namespace CaveTest
 {
     public enum Flick { Steady, Fire, Broken, Beacon, Weld, Arc }
-    public class Lamp { public Light l; public MeshRenderer r; public float i, glow = 1, phase, shade, haze, room, order; public bool on = true, alive = true, power = true; public Vector3 p; public Flick f; }
+    public class Lamp { public Light l; public MeshRenderer r; public float i, glow = 1, phase, shade, haze, room, order; public bool on = true, alive = true, power = true; public Vector3 p; public Flick f; public bool cave; /// Modele jaskin maja wlasna palete
+        public Material Skin(bool lit) { return cave ? lit ? CaveModels.mat : CaveModels.matOff : lit ? Props.mat : Props.matOff; } }
 
     /// Swiatlo i powietrze: gasi dalekie lampy, robi migotanie, daje cienie najblizszym i wysyla shaderom dane o mgle i poswiacie.
     public class Look
@@ -60,7 +61,7 @@ namespace CaveTest
                 var a = lamps[i]; if (!a.l) continue; float d = (a.p - eye).magnitude; bool on = a.on && a.alive && i < cap && d < a.l.range + 78; if (a.l.enabled != on) a.l.enabled = on; if (!on) { if (a.shade > 0) { a.shade = 0; held--; a.l.shadows = LightShadows.None; } continue; }
                 float k = 1;
                 if (a.f == Flick.Fire) k = .78f + .30f * Mathf.PerlinNoise(t * 5.5f, a.phase) + .12f * Mathf.Sin(t * 17 + a.phase);
-                else if (a.f == Flick.Broken) { float q = Mathf.PerlinNoise(t * 1.3f, a.phase); k = q > .60f ? Mathf.PerlinNoise(t * 31, a.phase) > .48f ? .9f : .08f : 1; if (a.r) { var m = k > .3f ? Props.mat : Props.matOff; if (a.r.sharedMaterial != m) a.r.sharedMaterial = m; } }
+                else if (a.f == Flick.Broken) { float q = Mathf.PerlinNoise(t * 1.3f, a.phase); k = q > .60f ? Mathf.PerlinNoise(t * 31, a.phase) > .48f ? .9f : .08f : 1; if (a.r) { var m = a.Skin(k > .3f); if (a.r.sharedMaterial != m) a.r.sharedMaterial = m; } }
                 else if (a.f == Flick.Weld) k = Weld * (.55f + .75f * Mathf.PerlinNoise(t * 37, a.phase)); else if (a.f == Flick.Arc) k = Zap * (.4f + .9f * Mathf.PerlinNoise(t * 29, a.phase)); else if (a.f == Flick.Beacon) k = .25f + .95f * Mathf.Pow(Mathf.Max(0, Mathf.Sin(t * 2.6f + a.phase)), 2);
                 a.l.intensity = a.i * k;
                 // cienie tylko od najblizszych lamp, z plynnym wejsciem, zeby nic nie mrugalo
@@ -71,6 +72,6 @@ namespace CaveTest
             Shader.SetGlobalFloat("_CaveGlowN", n); for (int i = 0; i < off; i++) { pos[n] = side[i]; col[n++] = tint[i]; } Shader.SetGlobalFloat("_CaveLampN", n); Shader.SetGlobalVectorArray("_CaveLampP", pos); Shader.SetGlobalVectorArray("_CaveLampC", col);
         }
         /// Awaria pradu gasi tylko lampy na kable. Ogniska, swiece i latarnie swieca dalej.
-        public void Power(bool on, bool all) { foreach (var a in lamps) if (a.power || all) { a.on = on; if (a.r) a.r.sharedMaterial = on ? Props.mat : Props.matOff; } }
+        public void Power(bool on, bool all) { foreach (var a in lamps) if (a.power || all) { a.on = on; if (a.r) a.r.sharedMaterial = a.Skin(on); } }
     }
 }

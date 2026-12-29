@@ -109,7 +109,10 @@ namespace MineYourBusiness.Core
             var lair = GetComponent<CaveMonster>();
             var monster = lair && lair.Current ? lair.Current.transform.position : (Vector3?)null;
             var random = new System.Random(unchecked(day.Seed * 7919 + day.CaveType * 104729 + 17));
-            Plan(catalog, settings, world.CaveSpots, multiplier, random, monster, places);
+            var spots = new List<CaveSpot>(world.CaveSpots);
+            spots.AddRange(world.RopeSpots);
+            spots.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+            Plan(catalog, settings, spots, multiplier, random, monster, places);
             int sum = 0;
             foreach (var place in places) sum += place.Ore.Value;
             string line = "CaveOres: day " + info.DayNumber + ", " + places.Count + " ores worth $" + sum + " (pool $" + Pool + ")";

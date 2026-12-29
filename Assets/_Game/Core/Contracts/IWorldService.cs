@@ -71,6 +71,10 @@ namespace MineYourBusiness.Core
         // seed give the same list. Empty while CaveReady is false.
         IReadOnlyList<CaveSpot> CaveSpots { get; }
 
+        // Free floor spots at the bottom of rope shafts. For ore only: a player climbs down and back up, a monster that
+        // starts there never gets out. Same rules as CaveSpots.
+        IReadOnlyList<CaveSpot> RopeSpots { get; }
+
         // Metres of solid rock on the straight line between two points of the cave on this machine: from the first
         // solid thing seen from one end to the first seen from the other (or to the other end, when that one stands
         // on the rock). 0 when the way is free, and outside a cave. Players, loose things, rocks with ore

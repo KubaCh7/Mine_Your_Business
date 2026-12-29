@@ -172,7 +172,7 @@ namespace CaveTest
                 else if (Chance(.4f)) { r.use = RoomUse.Stope; r.rx = Rf(9, 10.5f); r.rz = Rf(6, 8); r.h = Rf(7, 10); }
             }
             ShaftRooms(Ri(1, 3));
-            if (!Ends(() => DriftWidth, DriftHeight, new[] { Bar.Ram, Bar.Climb, Bar.Steam })) return false;
+            if (!Ends(() => DriftWidth, DriftHeight, new[] { Bar.Climb, Bar.None })) return false;
             Sink();
             return true;
         }
@@ -240,6 +240,8 @@ namespace CaveTest
         void WearFloors()
         {
             worn.Clear(); beds.Clear(); for (int i = 1; i < track.Count; i++) Wear(track[i - 1], track[i], 1.5f, 0);
+            // level ground all round a rope shaft, so its collar stands firmly
+            foreach (var s in shafts) for (int i = 0; i < 12; i++) { Func<int, Vector3> at = k => new Vector3(s.mouth.x, s.host.pos.y, s.mouth.z) + new Vector3(Mathf.Cos(k * .5236f), 0, Mathf.Sin(k * .5236f)) * (s.radius + 1.1f); Wear(at(i), at(i + 1), 1.1f, 0); }
             foreach (var t in tunnels) if (!t.haul && t.way == Way.Gorge && t.bar == Bar.None) for (int i = Mathf.Max(1, t.from); i <= Mathf.Min(t.pts.Count - 1, t.to + 1); i++) Wear(t.pts[i - 1], t.pts[i], t.width * .5f - .8f, .05f);
         }
         /// Is this point of the floor worn flat, instead of being cut rock? y = its height then
