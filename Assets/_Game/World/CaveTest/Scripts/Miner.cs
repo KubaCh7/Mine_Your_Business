@@ -196,9 +196,14 @@ namespace CaveTest
         public bool Crash(Vector3 push, bool faint) { return Fall(Vector3.ClampMagnitude(push * 1.15f, 7) + Vector3.down * 2, faint, null); }
         /// Uderzenie pociagu, zawsze smiertelne. velocity = predkosc, z jaka odlatuje cialo (m/s, w swiecie), text = napis po przebudzeniu. false = gracz lezy, siedzi w wagonie albo jest zablokowany
         public bool Struck(Vector3 velocity, string text) { if (player.fly || !Fall(Vector3.ClampMagnitude(velocity, 18), true, text)) return false; player.health = 0; player.shake = 1; return true; }
-        bool Fall(Vector3 speed, bool kill, string text)
+        /// Zagrozenie z jaskini (Game.Hit): dziala tez na gracza, ktorego cos trzyma w miejscu (locked)
+        public bool Hit(Vector3 velocity, int damage, bool canKill, string text)
         {
-            if (Down || !miner || player.transform.parent || player.locked || player.game.busy) return false; dead = kill; why = text; t = 0; free = rising = after = -1; player.Loosen(); start = player.transform.position; var c = player.cam.transform; eye = c.position; view = c.rotation; look = Vector2.zero; player.locked = Inp.down = true; player.autoJump = false; player.cc.enabled = false; Show(true); lids.Clear();
+            float left = player.health - damage; if (!canKill) left = Mathf.Max(left, Mathf.Min(player.health, 10)); if (player.fly || !Fall(Vector3.ClampMagnitude(velocity, 18), left <= 0, text, true)) return false; player.health = Mathf.Max(0, left); return true;
+        }
+        bool Fall(Vector3 speed, bool kill, string text, bool held = false)
+        {
+            if (Down || !miner || player.transform.parent || player.locked && !held || player.game.busy) return false; dead = kill; why = text; t = 0; free = rising = after = -1; player.Loosen(); start = player.transform.position; var c = player.cam.transform; eye = c.position; view = c.rotation; look = Vector2.zero; player.locked = Inp.down = true; player.autoJump = false; player.cc.enabled = false; Show(true); lids.Clear();
             var p = miner.pose; p.rise = p.tuck = p.fall = p.land = p.crouch = 0; rag = new Ragdoll(miner, speed, transform.right * UnityEngine.Random.Range(1.2f, 2.2f) + transform.up * UnityEngine.Random.Range(-1.5f, 1.5f)); return true;
         }
         /// Ktos inny przeniosl albo odblokowal gracza (powrot do lobby): bez wstawania
@@ -221,6 +226,7 @@ namespace CaveTest
         {
             if (Taken) { Cancel(); return; } t += dt; var h = rag.Hips.position; var g = player.game; bool lost = !g.world && g.lobby.Lost(h) || h.y < start.y - 90;
             if (dead) { lids.Dying(t); Look(dt); if (t > Eyelids.Dead) Die(); return; }
+            if (g.world && g.world.Abyss(h)) { Cancel(); g.world.Rescue(player); return; }
             if (lost) { dead = true; why = why ?? "That was close. Mind the gap."; t = 1.2f; return; }
             // w wodzie cialo wyplywa od razu, plywac mozna bez wstawania
             if (h.y + .3f < g.WaterY) { Vector3 swim = h - Vector3.up * .7f, floor; if (Fits(h, out floor) && floor.y > swim.y) swim = floor; Stand(swim); return; }

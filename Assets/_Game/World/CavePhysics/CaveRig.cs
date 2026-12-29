@@ -181,23 +181,23 @@ namespace CaveTest
             foreach (var c in carts) if (c.Meets(body, dt, out var push)) { Trip(body, push); return; }
             if (body.Driver == null) foreach (var r in rails) if (r.Meets(body, dt, out var over)) { Trip(body, over); return; }
         }
-        // A springy cap or a geyser throws the local player up. The landing is soft, however high it was.
+        // A springy cap or a geyser throws the local player up. It sways on the way and lands on its feet; the landing hurts nobody.
         public static void Bounce(ILocalBody body, float up)
         {
-            if (body == null || !body.Root || body.Down || body.Driver != null && !(body.Driver is SpringDriver)) return; body.Driver = new SpringDriver(body, up);
+            if (body == null || !body.Root || body.Down || body.Driver != null && !(body.Driver is FlightDriver)) return; var v = body.Velocity; v.y = up; body.Driver = new FlightDriver(body, v, UnityEngine.Random.insideUnitCircle * .06f, UnityEngine.Random.insideUnitCircle * .25f, true);
         }
         internal void Trip(ILocalBody body, Vector3 speed) { tripped = Time.time + 1.2f; body.Tumble(speed); }
 
         // ---------- hands, for the third person body ----------
 
         // Where a hand belongs that holds a thing of this cave. side 0 = right. axis: along the bar or rope in the fist.
-        public static bool Grip(Transform body, Hold h, int side, float raise, out Vector3 palm, out Vector3 axis)
+        public static bool Grip(Transform body, Hold h, int side, out Vector3 palm, out Vector3 axis)
         {
             palm = axis = Vector3.up; if (!on || !body) return false; float e = side == 0 ? 1 : -1;
             switch (h.Kind)
             {
-                case HoldKind.Rope: if (h.Id >= on.ropes.Count) return false; if (!on.ropes[h.Id].Line.Fist(body.position.y + raise + (side == 0 ? RigDriver.Fists : RigDriver.Fists - .2f), out palm, out axis)) return false; axis *= -e; return true;
-                case HoldKind.Descent: { if (h.Id >= on.downs.Count) return false; float move = body.position.y * 1.35f + (side == 0 ? 0 : .5f); if (!on.downs[h.Id].Line.Fist(body.position.y + raise + RigDriver.Fists - .25f + .3f * (1 - Mathf.Repeat(move, 1)), out palm, out axis)) return false; axis *= -e; return true; }
+                case HoldKind.Rope: if (h.Id >= on.ropes.Count) return false; if (!on.ropes[h.Id].Line.Fist(body.position.y + (side == 0 ? RigDriver.Fists : RigDriver.Fists - .18f), out palm, out axis)) return false; axis *= -e; return true;
+                case HoldKind.Descent: { if (h.Id >= on.downs.Count) return false; float move = body.position.y * 1.35f + (side == 0 ? 0 : .5f); if (!on.downs[h.Id].Line.Fist(body.position.y + RigDriver.Fists - .3f + .3f * (1 - Mathf.Repeat(move, 1)), out palm, out axis)) return false; axis *= -e; return true; }
                 case HoldKind.CartPush: if (h.Id >= on.carts.Count) return false; on.carts[h.Id].Bar(h.Far, body, e, out palm, out axis); return true;
                 case HoldKind.CartRide: { if (h.Id >= on.carts.Count) return false; var c = on.carts[h.Id].transform; palm = c.TransformPoint(new Vector3(e * OreCart.Wide * .5f, OreCart.Rim, .1f)); axis = c.forward * -e; return true; }
             }
@@ -209,28 +209,6 @@ namespace CaveTest
     [DefaultExecutionOrder(-58)]
     sealed class RigLate : MonoBehaviour { public CaveRig rig; void LateUpdate() { if (rig) rig.Late(Mathf.Min(Time.deltaTime, .1f)); } }
 
-    // The flight after a springy cap. The heights in the caves are worked out for this gravity, so v * v / 36 metres up.
-    sealed class SpringDriver : IBodyDriver
-    {
-        readonly ILocalBody body; readonly float from; Vector3 speed; float t; const float Pull = 18, Along = 6.2f;
-        public SpringDriver(ILocalBody b, float up) { body = b; speed = b.Velocity; speed.y = up; from = b.Root.position.y; }
-        public Hold Hold { get { return new Hold(HoldKind.Fly, 0); } }
-        public bool Crouched { get { return false; } }
-        public bool HandsBusy { get { return false; } }
-        public bool Drive(in BodyInput input, float dt, out Vector3 leave)
-        {
-            leave = speed; if (!body.Root) return false; t += dt; var a = input.Look * Vector3.forward; a.y = 0; a.Normalize(); var r = new Vector3(a.z, 0, -a.x); var want = (a * input.Move.y + r * input.Move.x) * Along;
-            var flat = Vector3.Lerp(new Vector3(speed.x, 0, speed.z), want, 3 * dt); int n = Mathf.Clamp(Mathf.CeilToInt(dt * 90), 1, 12); float h = dt / n;
-            for (int i = 0; i < n; i++)
-            {
-                float y = speed.y * h - .5f * Pull * h * h; speed = new Vector3(flat.x, speed.y - Pull * h, flat.z); var f = body.Controller.Move(flat * h + Vector3.up * y); if ((f & CollisionFlags.Above) != 0 && speed.y > 0) speed.y = 0;
-                if ((f & CollisionFlags.Below) != 0 && speed.y < 0 && t > .1f) { leave = flat; return false; }
-            }
-            // into deep water, or past the place it started from into a hole: an ordinary fall from here on
-            leave = speed; var p = body.Root.position; return p.y > from - 4 && !(GameServices.World != null && GameServices.World.WaterAt(p) - p.y > Swim.In);
-        }
-    }
-
     // A driver that E can let go of.
     abstract class RigDriver : IBodyDriver
     {
@@ -238,8 +216,8 @@ namespace CaveTest
         public abstract Hold Hold { get; }
         public virtual bool Crouched { get { return false; } }
         public virtual bool HandsBusy { get { return true; } }
-        // Where a body holds a rope: an arm in front of the chest. The arms of the miner are short and its head is wide.
-        internal const float Ahead = .42f, Fists = 1.25f;
+        // Where a body holds a rope: above its head, because it hangs there limp by its hands.
+        internal const float Ahead = .06f, Fists = 1.95f;
         internal static Vector3 Front(Transform b) { return b.position + b.forward * Ahead + Vector3.up * Fists; }
         protected bool drop;
         public abstract string Text { get; }

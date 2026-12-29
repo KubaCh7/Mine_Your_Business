@@ -1,3 +1,4 @@
+using CaveTest;
 using MineYourBusiness.Core;
 using Unity.Netcode;
 using UnityEngine;
@@ -25,7 +26,38 @@ namespace MineYourBusiness.Player
         public float Air { get; set; } = 1f;
 
         // Neither a fall nor steps count now. Pushing the cart is walking.
-        private bool OffFeet => Holding.Kind is HoldKind.Rope or HoldKind.Descent or HoldKind.CartRide or HoldKind.Swim or HoldKind.Fly;
+        private bool OffFeet => Holding.Kind is HoldKind.Rope or HoldKind.Descent or HoldKind.CartRide or HoldKind.Swim || Holding.Soft;
+
+        // How fast the world carries this body, on every machine.
+        internal Vector3 CarriedSpeed => IsOwner ? Velocity : seenSpeed;
+        private Vector3 seenSpeed, seenAt;
+
+        private void SeeSpeed()
+        {
+            var step = transform.position - seenAt;
+            seenAt = transform.position;
+            seenSpeed = step.sqrMagnitude > 9f ? Vector3.zero : Vector3.Lerp(seenSpeed, step / Time.deltaTime, 1f - Mathf.Exp(-12f * Time.deltaTime));
+        }
+
+        // Host: when this body last balanced in the air.
+        private float leaned = -9f;
+
+        private static bool InWater(Vector3 point) =>
+            GameServices.World != null && point.y + .5f < GameServices.World.WaterAt(point);
+
+        private float top, limpAt;
+
+        // Owner: after a few metres of free fall the body goes limp, long before it hits the ground.
+        private void GoLimp(bool driven)
+        {
+            var at = transform.position;
+            if (driven || body.isGrounded || verticalSpeed > 0f || rider && rider.Platform != Platforms.None || InWater(at)) top = at.y;
+            top = Mathf.Max(top, at.y);
+            if (top - at.y < settings.limpFall || Time.time < limpAt || !health.IsAlive || Down ||
+                Physics.Raycast(at + Vector3.up * .1f, Vector3.down, 1f, MinerBody.Solid, QueryTriggerInteraction.Ignore)) return;
+            limpAt = Time.time + 1f;
+            health.TumbleRpc(Velocity);
+        }
 
         public void Tumble(Vector3 velocity)
         {

@@ -504,6 +504,11 @@ namespace MineYourBusiness.Monsters
             vaultHit = true;
             var cfg = settings.jump;
             var push = Vector3.ProjectOnPlane(landing - takeoff, Vector3.up).normalized * cfg.vaultPush;
+            if (hit is PlayerHealth miner)
+            {
+                miner.ServerHit(push * 3f + Vector3.up * 3.4f, settings.strikeDamage, DeathCause.Monster);
+                return;
+            }
             hit.ServerTakeDamage(settings.strikeDamage, DeathCause.Monster);
             if (hit.IsAlive && hit is IVaultReceiver receiver)
                 receiver.ServerPush(push, cfg.vaultRecoil, cfg.vaultPitch);
