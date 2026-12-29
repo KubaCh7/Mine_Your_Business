@@ -36,6 +36,20 @@ namespace MineYourBusiness.Player
             body = GetComponent<Rigidbody>();
             scrape = GetComponent<AudioSource>();
             debris = GetComponentInChildren<ParticleSystem>();
+            Colour();
+        }
+
+        // The model was made in blue. It gets the two colours of its ore, the grey stone parts stay.
+        private void Colour()
+        {
+            var model = ore.Visual.GetComponent<MeshRenderer>();
+            var parts = model.sharedMaterials;
+            if (parts.Length != 6) return;
+            var own = OreShapes.Materials(OreCatalog.Main.HeavyTypeId, parts[0]);
+            parts[0] = parts[3] = own[0];
+            parts[1] = own[1];
+            model.sharedMaterials = parts;
+            debris.GetComponent<ParticleSystemRenderer>().sharedMaterial = own[0];
         }
 
         public void ServerSetup(float kg) => ore.ServerSetup(OreCatalog.Main.HeavyTypeId, kg, 1);
