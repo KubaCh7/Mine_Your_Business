@@ -67,6 +67,22 @@ namespace MineYourBusiness.Monsters
             if (distance < .001f) return true;
             int count = Physics.SphereCastNonAlloc(from, .285f, delta / distance, casts, distance,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            bool leaning = false;
+            for (int i = 0; i < count; i++)
+            {
+                if (!Surface(casts[i].collider)) continue;
+                // A body that already leans on a rock may still step away from it, or it would never get off.
+                if (casts[i].distance > 0f || Vector3.Dot(delta, from - Nearest(casts[i].collider, from)) <= 0f) return false;
+                leaning = true;
+            }
+            return count < casts.Length && (!leaning || ClearBehind(from, delta, distance));
+        }
+
+        // The same way seen from its far end, up to the rock the body leans on.
+        private bool ClearBehind(Vector3 from, Vector3 delta, float distance)
+        {
+            int count = Physics.SphereCastNonAlloc(from + delta, .285f, -delta / distance, casts, Mathf.Max(.01f, distance - .2f),
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
                 if (Surface(casts[i].collider)) return false;
             return count < casts.Length;
