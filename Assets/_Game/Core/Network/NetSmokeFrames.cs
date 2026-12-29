@@ -15,6 +15,8 @@ namespace MineYourBusiness.Core
     {
         private const float TurnSeconds = 5f;
         private const int Views = 5;
+        // From the place where a player appears, on the square.
+        private static readonly Vector3[] LobbySteps = { Vector3.zero, new Vector3(-3f, 0f, 0f), new Vector3(0f, 0f, 3f) };
 
         private IEnumerator FramesScript()
         {
@@ -26,6 +28,16 @@ namespace MineYourBusiness.Core
             if (!hosting.Result) yield break;
             yield return Until(() => InLobby() && Day != null && Line != null, 30f, "the host stands in the lobby");
             if (failed) yield break;
+            yield return Wait(4f);
+            var home = new List<float>();
+            var middle = Self.position;
+            foreach (var step in LobbySteps)
+            {
+                GameServices.LocalBody.Teleport(middle + step, 0f);
+                yield return Wait(1f);
+                yield return Round("lobby " + (middle + step).ToString("0"), home, true);
+            }
+            Report("LOBBY", home);
             // The day manager draws the seed of the cave from this generator, right now.
             UnityEngine.Random.InitState(seed);
             Lairs.AtOnce = true;

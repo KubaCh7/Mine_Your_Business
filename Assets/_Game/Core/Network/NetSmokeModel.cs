@@ -525,12 +525,15 @@ namespace MineYourBusiness.Core
         private void PalmsOnOre()
         {
             var pose = OtherMiner.Body.pose;
-            var ore = Hands(Other().Body).Held.Visual.position;
+            var carry = Hands(Other().Body);
+            var ore = carry.Held.Visual.position;
             for (int side = 0; side < 2; side++)
             {
                 var palm = pose.ha[side].position + pose.ha[side].rotation * Quaternion.Inverse(pose.arm[side, 2]) * MinerReach.Palm;
                 float away = Vector3.Distance(palm, ore);
-                Check(away < .4f, "model: the " + (side == 0 ? "right" : "left") + " hand is at the ore (" + away.ToString("0.00", Plain) + " m from its middle)");
+                // The left hand helps only with something wide.
+                if (side == 1 && !carry.BothHands) Check(away > .4f, "model: the left hand stays free (" + away.ToString("0.00", Plain) + " m from the ore)");
+                else Check(away < .4f, "model: the " + (side == 0 ? "right" : "left") + " hand is at the ore (" + away.ToString("0.00", Plain) + " m from its middle)");
             }
         }
 

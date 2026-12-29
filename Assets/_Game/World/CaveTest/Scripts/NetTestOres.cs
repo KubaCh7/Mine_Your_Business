@@ -8,7 +8,8 @@ using UnityEngine;
 namespace CaveTest
 {
     /// Self-test "ores": builds many caves of every type one after another, lets CaveOres plan their ores and walks from
-    /// the train stop to every one of them with a body the size of a player, the rocks standing in the way. Where the quick
+    /// the train stop to every one of them with a body the size of a player. The ores sit in the walls: from where the
+    /// player stands the pickaxe has to reach them, with nothing in between. Some lie behind a rope, a dive or a gate. Where the quick
     /// look (floor and room for the body) says no, a real CharacterController with the numbers of the player tries the step.
     /// "-caves 100" on the command line sets how many of each type (30 otherwise), "-firstseed 1" where the seeds start.
     public partial class NetTest
@@ -31,19 +32,20 @@ namespace CaveTest
             g.lobby.gameObject.SetActive(false); g.train.gameObject.SetActive(false);
             for (int type = 0; type < 3; type++)
             {
-                int total = 0, fewest = 999, most = 0, unreached = 0, blocked = 0, off = 0, spotsLow = 9999, tries = 0, hops = 0, richest = 0, over = 0; float worst = 0, slowest = 0; var kinds = new HashSet<int>(); var next = Job(type, first);
+                int total = 0, fewest = 999, most = 0, unreached = 0, blocked = 0, off = 0, spotsLow = 9999, tries = 0, hops = 0, richest = 0, over = 0, all = 0, special = 0, hidden = 0, wet = 0; float far = 0; float worst = 0, slowest = 0; var kinds = new HashSet<int>(); var next = Job(type, first);
                 for (int k = 0; k < caves; k++)
                 {
                     int seed = first + k; var job = next; next = k + 1 < caves ? Job(type, seed + 1) : null; while (!job.IsCompleted) yield return null;
                     if (job.IsFaulted) { Ok(false, (CaveType)type + " " + seed + " could not be built: " + job.Exception.InnerException); continue; }
                     var w = World.Create(g, job.Result); g.player.Teleport(w.spawn, w.spawnYaw); Physics.SyncTransforms(); yield return null;
                     var places = new List<CaveOres.Place>(); float pay = w.cave.spec.pay, pool = catalog.PoolFor(pay), t = Time.realtimeSinceStartup;
-                    CaveOres.Plan(catalog, settings, w.Spots, pay, new System.Random(seed), null, places); slowest = Mathf.Max(slowest, Time.realtimeSinceStartup - t);
-                    int sum = places.Sum(p => p.Ore.Value); float error = Mathf.Abs(sum - pool) / pool; worst = Mathf.Max(worst, error); spotsLow = Mathf.Min(spotsLow, w.Spots.Count);
-                    richest = Mathf.Max(richest, sum); if (sum > pool) over++; if (error > settings.tolerance || sum > pool) { off++; W("off " + (CaveType)type + " " + seed + ": $" + sum + " in " + places.Count + " ores, " + w.Spots.Count + " spots"); }
+                    CaveOres.Plan(catalog, settings, w.WallSpots, pay, new System.Random(seed), null, places); slowest = Mathf.Max(slowest, Time.realtimeSinceStartup - t);
+                    int sum = places.Sum(p => p.Ore.Value); float error = Mathf.Abs(sum - pool) / pool; worst = Mathf.Max(worst, error); spotsLow = Mathf.Min(spotsLow, w.WallSpots.Count);
+                    richest = Mathf.Max(richest, sum); if (sum > pool) over++; if (error > settings.tolerance || sum > pool) { off++; W("off " + (CaveType)type + " " + seed + ": $" + sum + " in " + places.Count + " ores, " + w.WallSpots.Count + " spots"); }
                     total += places.Count; fewest = Mathf.Min(fewest, places.Count); most = Mathf.Max(most, places.Count); foreach (var p in places) kinds.Add(p.Ore.TypeId);
-                    var rocks = new GameObject("Rocks"); foreach (var p in places) { var s = new GameObject("Rock").AddComponent<SphereCollider>(); s.transform.SetParent(rocks.transform, false); s.transform.position = p.Spot.Position + Vector3.up * .4f; s.radius = Rock; }
-                    Physics.SyncTransforms(); tried = passed = 0; var lost = Walk(w.spawn, places); hops += passed; tries += tried;
+                    var rocks = new GameObject("Rocks"); foreach (var p in places) { all++; Hit(w, p, ref far, ref hidden, ref wet); if (p.Spot.Normal.y < .7f) continue; var s = new GameObject("Rock").AddComponent<SphereCollider>(); s.transform.SetParent(rocks.transform, false); s.transform.position = p.Spot.Position + Vector3.up * .4f; s.radius = Rock; }
+                    // looking for what nobody can walk to would mean trying every rock of the cave
+                    special += places.RemoveAll(p => !w.OnFoot(p.Spot.Room)); Physics.SyncTransforms(); tried = passed = 0; float began = Time.realtimeSinceStartup; var lost = Walk(w.spawn, places); W("  " + (CaveType)type + " " + seed + ": " + places.Count + " ores to walk to, took " + (Time.realtimeSinceStartup - began).ToString("0.0") + " s"); hops += passed; tries += tried;
                     if (lost.Count > 0)
                     {
                         rocks.SetActive(false); Physics.SyncTransforms(); var still = Walk(w.spawn, places); unreached += lost.Count; blocked += lost.Count(i => !still.Contains(i));
@@ -56,9 +58,18 @@ namespace CaveTest
                 Ok(over == 0, n + "no cave holds more than its pool, the richest $" + richest + ", above in " + over);
                 Ok(blocked == 0, n + "no rock stands in the way to another ore, blocked " + blocked);
                 Ok(unreached == 0, n + "a player can walk to every ore, not reached " + unreached + " of " + total);
+                Ok(hidden == 0 && far < 2.25f, n + "every ore can be hit from its place, nothing in between (" + hidden + " hidden), the farthest " + far.ToString("0.00") + " m from the eyes");
+                W("OK   " + n + special + " of " + all + " ores lie behind a rope, a dive or a gate, " + wet + " are hit by somebody whose head is under water");
                 W("OK   " + n + fewest + " to " + most + " ores, " + (total / (float)caves).ToString("0.0") + " on average, " + kinds.Count + " kinds, at least " + spotsLow + " spots, planning took " + (slowest * 1000).ToString("0") + " ms at most, the body tried " + tries + " hard steps and made " + hops);
             }
             g.lobby.gameObject.SetActive(true); g.train.gameObject.SetActive(true); g.player.Teleport(back, 0); End();
+        }
+
+        /// From the eyes of somebody who stands before the ore: how far it is, and is it in sight
+        static void Hit(World w, CaveOres.Place p, ref float far, ref int hidden, ref int wet)
+        {
+            var eye = p.Stand + Vector3.up * 1.65f; var ore = p.Spot.Position + p.Spot.Normal * .2f; far = Mathf.Max(far, Vector3.Distance(eye, ore)); int mask = ~((1 << Loose.Man) | (1 << Loose.Small) | (1 << 2));
+            if (Physics.Linecast(eye, ore, mask, QueryTriggerInteraction.Ignore)) hidden++; if (w.game.WaterAt(eye) > eye.y) wet++;
         }
 
         /// How high a step the way to each of these ores asks for at least (up or down), and where it is

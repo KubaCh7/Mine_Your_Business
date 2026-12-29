@@ -539,7 +539,9 @@ namespace MineYourBusiness.Core
             lift.Send(LiftBottom);
             yield return Until(() => world.LiftLevel < -.5f, 3f, "lift: the host's request started the ride down");
             Check(Platforms.Riding == Platforms.Lift, "lift: the world counts the host as riding the platform");
-            Check(Keeper && Keeper.Stowed == 1 + Tools(), "lift: the keeper holds the piece of ore and the pickaxes on the moving platform (" + (Keeper ? Keeper.Stowed : -1) + ", pickaxes " + Tools() + ")");
+            // The shop sells one more pickaxe, far from the lift.
+            int free = Tools() - Spawned<IGoods>().Count(g => g is ILoose && !g.IsPaid);
+            Check(Keeper && Keeper.Stowed == 1 + free, "lift: the keeper holds the piece of ore and the pickaxes on the moving platform (" + (Keeper ? Keeper.Stowed : -1) + ", pickaxes " + free + ")");
             yield return Until(() => Mathf.Abs(world.LiftLevel - LiftBottom) < .01f, 25f, "lift: the platform reached the bottom");
             if (failed) yield break;
             Write("LIFTDONE down1 " + Line.Now.ToString("0.000", Plain));

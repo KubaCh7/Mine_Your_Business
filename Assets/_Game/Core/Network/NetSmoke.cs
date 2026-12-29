@@ -77,6 +77,8 @@ namespace MineYourBusiness.Core
     //     -netsmoke host|client -rig [-port <n>] [-out <folder>] [-shots <folder>]
     //         Ropes, a descent, the ore cart, a railing and water in an arena of their own (NetSmokeRig.cs). Works
     //         with -batchmode too, so no window opens. Not with -nographics: the lobby needs a graphics card.
+    //     -netsmoke host|client -walls [-cave <0 to 2>] [-seed <n>] [-alone]
+    //         Thousands of blows into bare cave walls (NetSmokeWalls.cs).
     //     -fps <n>   with any of the runs above
     //         Never draws faster than that. A window that nobody sees is not slowed down by the monitor.
     // Each run writes <folder>/<role>.txt. The last line is "END errors <n>".
@@ -152,6 +154,7 @@ namespace MineYourBusiness.Core
             smoke.liftRun = Array.IndexOf(args, "-lift") >= 0;
             smoke.quartersRun = Array.IndexOf(args, "-quarters") >= 0;
             if (int.TryParse(Arg(args, "-seat"), out int seat)) smoke.seat = seat;
+            smoke.wallsRun = Array.IndexOf(args, "-walls") >= 0;
             smoke.rigRun = Array.IndexOf(args, "-rig") >= 0;
             // Every other run is about something else and digs from the first second, so there each player gets a
             // pickaxe of its own in slot 1. In the game itself, and in this run, they lie in the lobby.
@@ -163,7 +166,7 @@ namespace MineYourBusiness.Core
                 CaveMonster.Wanted = CaveMonster.Encounter.Spiders;
                 Player.PlayerLook.Unattended = Application.isBatchMode;
             }
-            if (!smoke.oreRun && !smoke.spiderRun && role != "frames" && role != "manual") CaveOres.Off = true;
+            if (!smoke.oreRun && !smoke.wallsRun && !smoke.spiderRun && role != "frames" && role != "manual") CaveOres.Off = true;
             smoke.billRun = Array.IndexOf(args, "-bill") >= 0;
             smoke.cartRun = Array.IndexOf(args, "-cart") >= 0;
             smoke.leaveRun = Array.IndexOf(args, "-leave") >= 0;
@@ -245,6 +248,7 @@ namespace MineYourBusiness.Core
                     recording = false;
                 }
                 else if (quartersRun) yield return Host ? QuartersHost() : QuartersClient();
+                else if (wallsRun) yield return Host ? WallsHost() : WallsClient();
                 else if (rigRun) yield return Host ? RigHost() : RigClient();
                 else if (liftRun)
                 {

@@ -428,8 +428,18 @@ namespace MineYourBusiness.Core
             yield return RigSnap("rig_3_railing");
             yield return To(Spot(-7f, 0f, 78f), 90f);
             Keep(Key.W, Key.LeftShift);
+            float quickest = 0f, slowestFrame = 0f, nearest = 9f;
+            FrameWatch.Now(() =>
+            {
+                quickest = Mathf.Max(quickest, GameServices.LocalBody.Velocity.x);
+                slowestFrame = Mathf.Max(slowestFrame, Time.deltaTime);
+                nearest = Mathf.Min(nearest, RigArena.O.x - Self.position.x);
+            });
             yield return Until(() => MyHealth.Tumbling, 4f, "railing: a running player goes over it");
+            FrameWatch.Now(null);
             Keep();
+            Step("measure railing: ran up to " + quickest.ToString("0.0", Plain) + " m/s with health " + MyHealth.Health + ", came as near as " + nearest.ToString("0.00", Plain) + " m, slowest frame " +
+                 (slowestFrame * 1000f).ToString("0", Plain) + " ms");
             yield return Fresh("railing");
             Check(Self.position.x > RigArena.O.x, "railing: it lands on the other side, " + Place3(Self.position));
 
