@@ -126,17 +126,31 @@ namespace MineYourBusiness.Player.EditorTools
                 System.Array.TrueForAll(colony.stride, mesh => mesh && mesh.vertexCount > colony.distant.vertexCount),
                 "missing spider mesh or stride");
             Debug.Log($"BROOD {game.world.cave.spec.type} count={colony.Count} site={site}");
-            float distance = game.world.cave.spec.type == CaveType.FloodedShaft ? 1.43f : .85f;
-            p.Teleport(site + Vector3.up*.08f + Vector3.back*distance,0);
+            float distance = game.world.cave.spec.type == CaveType.FloodedShaft ? 1.43f : 2.61f;
+            // Find actual footing on the generated tunnel instead of assuming north is open.
+            Vector3 stand = site + Vector3.back*.8f;
+            float yaw = 0;
+            for (int j = 0; j < 16; j++)
+            {
+                var point = site + Quaternion.Euler(0,22.5f*j,0)*Vector3.back*distance;
+                if (!Physics.Raycast(point+Vector3.up*.45f,Vector3.down,out var hit,.8f) ||
+                    Mathf.Abs(hit.point.y-site.y) > .25f || hit.normal.y < .9f ||
+                    Physics.CheckCapsule(hit.point+Vector3.up*.42f,hit.point+Vector3.up*1.52f,.34f) ||
+                    Physics.Linecast(site+Vector3.up*.32f,hit.point+Vector3.up*.6f)) continue;
+                stand = hit.point;
+                yaw = j*22.5f;
+                break;
+            }
+            p.Teleport(stand + Vector3.up*.08f,yaw);
             p.Tilt(55);
             bool preview = System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-broodPreview");
             float start = Time.time;
             while (!colony.At(0).Active && Time.time - start < 1) yield return null;
-            Require(p.locked && colony.At(0).Active, "no grab");
+            Require(p.locked && colony.At(0).Active, $"no grab at {p.transform.position} grounded={p.Grounded} radius={pools.grabRadius}");
             if (!colony.At(0).Active) yield break;
             int frame = 0;
             double elapsed = 0;
-            string prefix = "brood-" + game.world.cave.spec.type;
+            string prefix = "rush-" + game.world.cave.spec.type;
             while (elapsed < pools.pullSeconds + .35f)
             {
                 elapsed = colony.NetworkManager.ServerTime.Time - colony.At(0).Began;

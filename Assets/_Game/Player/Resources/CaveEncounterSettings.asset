@@ -29,8 +29,8 @@ MonoBehaviour:
   runRadius: 12
   minPits: 3
   maxPits: 4
-  grabRadius: 1.65
-  pullSeconds: 2.4
+  grabRadius: 2.85
+  pullSeconds: 3.25
   darknessSeconds: 1.65
   ejectSeconds: 0.8
   scatterSeconds: 2.4

@@ -41,10 +41,6 @@ namespace MineYourBusiness.Monsters.EditorTools
         {
             using (var edit = new PrefabUtility.EditPrefabContentsScope(Path))
                 Bind(edit.prefabContentsRoot.GetComponent<SpiderColony>());
-            var settings = Resources.Load<CaveEncounterSettings>("CaveEncounterSettings");
-            settings.pullSeconds = 2.4f;
-            EditorUtility.SetDirty(settings);
-            AssetDatabase.SaveAssetIfDirty(settings);
         }
 
         public static void BuildCheck()

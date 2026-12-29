@@ -182,6 +182,21 @@ namespace MineYourBusiness.Player
                         piece.gameObject.SetActive(!bitten);
             }
             var miner = shoulder.parent;
+            if (health.Grabbed && health.Ending == PlayerHealth.Finish.Pit)
+            {
+                // Use host time, not the interpolated network root, for contact with the swarm.
+                var pose = health.SwarmMotion;
+                pose.Pose(miner, transform.rotation, Vector3.zero);
+                miner.localScale = Vector3.one;
+                stride.Struggle(pose);
+                worldTool.gameObject.SetActive(false);
+                mug?.Hide();
+                float brace = Ease(.18f,.39f,pose.Beat)*(1-pose.Sink);
+                float wave = Mathf.Sin(pose.Beat*47)*pose.Strain;
+                shoulder.localRotation = Quaternion.Euler(-14-72*brace+32*wave, 0, -13+52*brace);
+                SetLeftArm(new Vector3(-.39f-.28f*brace, .71f+.43f*brace+.24f*wave, .06f+.34f*brace));
+                return;
+            }
             if (health.OnBack)
             {
                 float lean = health.FloorPose;

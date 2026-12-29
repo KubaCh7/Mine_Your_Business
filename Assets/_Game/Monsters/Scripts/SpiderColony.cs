@@ -85,17 +85,6 @@ namespace MineYourBusiness.Monsters
             return null;
         }
 
-        public static Vector3 CapturePosition(Vector3 from, Vector3 mouth, float age, float pull, float dark, float eject)
-        {
-            float drag = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.72f * pull, pull, age));
-            var inside = mouth - Vector3.up * 1.94f;
-            var slide = Vector3.Lerp(from, mouth, drag) - Vector3.up * (1.94f * drag * drag * drag);
-            if (age < pull) return slide;
-            float t = Mathf.Clamp01((age - pull - dark) / eject);
-            // Return along the cleared approach, landing on the player's original footing.
-            return Vector3.Lerp(inside, from, t) + Vector3.up * (5.5f * t * (1 - t));
-        }
-
         private void LateUpdate()
         {
             if (!IsSpawned) return;
@@ -139,6 +128,8 @@ namespace MineYourBusiness.Monsters
                         cave.Miner.locked = true;
                         cave.Miner.cc.enabled = false;
                         startView = cave.Miner.cam.transform.rotation;
+                        startEye = cave.Miner.cam.transform.localPosition;
+                        if (cave.Miner.body) startBody = cave.Miner.body.miner.transform.localPosition;
                     }
                     break;
                 }
@@ -172,19 +163,21 @@ namespace MineYourBusiness.Monsters
             else if (target is CaveEncounter solo)
             {
                 var p = solo.Miner;
-                p.transform.position = CapturePosition(pit.From, pit.Point, age, rules.pullSeconds, rules.darknessSeconds, rules.ejectSeconds);
-                p.cam.transform.rotation = PitGaze(startView, pit.From, pit.Point, age / rules.pullSeconds);
+                var motion = new PitMotion(pit.From, pit.Point, age, rules.pullSeconds, rules.darknessSeconds, rules.ejectSeconds);
+                p.transform.position = motion.Feet;
+                motion.View(p.cam.transform, startEye, startView);
+                // CaveTest hides the skinned body when the camera leaves standing height.
+                if (p.body)
+                {
+                    var model = p.body.miner;
+                    foreach (var part in model.parts) part.enabled = true;
+                    motion.Pose(model.transform, p.transform.rotation, startBody);
+                    motion.Brace(model.pose);
+                }
             }
         }
 
-        internal static Quaternion PitGaze(Quaternion initial, Vector3 from, Vector3 mouth, float progress)
-        {
-            Vector3 face = Vector3.ProjectOnPlane(from - mouth, Vector3.up);
-            if (face.sqrMagnitude < .001f) face = Vector3.forward * .04f;
-            var gaze = Quaternion.LookRotation(-face - Vector3.up * .74f, -face.normalized);
-            return Quaternion.Slerp(initial, gaze, Mathf.SmoothStep(0, 1, progress / .18f));
-        }
-
+        private Vector3 startEye, startBody;
         private readonly double[] nextMove = new double[4];
         private Quaternion startView;
 
@@ -202,13 +195,103 @@ namespace MineYourBusiness.Monsters
                 p.locked = false;
                 p.cc.enabled = true;
                 p.Carry(pit.From, 0);
+                p.cam.transform.localPosition = startEye;
                 p.cam.transform.rotation = startView;
+                if (p.body)
+                {
+                    p.body.miner.transform.localPosition = startBody;
+                    p.body.miner.transform.localRotation = Quaternion.identity;
+                    p.body.Whole(false);
+                }
                 p.shake = .65f;
             }
             else return;
             if (!bite) return;
             immune[pit.Victim] = Now + rules.scatterSeconds;
             Bite(player);
+        }
+    }
+
+    // Reconstruct from the host's two endpoints and clock on every peer. Feet are
+    // the pivot: the boots get yanked forward before the shoulders hit the ground.
+    internal readonly struct PitMotion
+    {
+        internal readonly Vector3 Feet;
+        internal readonly Quaternion Facing, Body;
+        internal readonly float Beat, Fall, Impact, Sink, Strain;
+        private readonly float turn, height;
+
+        internal static float Ease(float a, float b, float t) =>
+            Mathf.SmoothStep(0, 1, Mathf.InverseLerp(a,b,t));
+
+        internal PitMotion(Vector3 from, Vector3 mouth, float age, float pull, float dark, float eject)
+        {
+            Beat = Mathf.Clamp01(age / pull);
+            float exit = Mathf.Clamp01((age - pull - dark) / eject);
+            var toward = Vector3.ProjectOnPlane(mouth - from, Vector3.up);
+            Facing = Quaternion.LookRotation(toward.sqrMagnitude < .001f ? Vector3.forward : toward);
+            turn = Ease(0,.21f,Beat) * (1-Ease(.48f,1,exit));
+            float tip = Mathf.InverseLerp(.255f,.415f,Beat);
+            Fall = tip * tip;
+            float hit = Mathf.Max(0, Beat-.415f);
+            Impact = Mathf.Sin(98*hit)*Mathf.Exp(-27*hit);
+            Sink = Ease(.765f,1,Beat);
+            Strain = Fall * (1-Ease(.7f,.89f,Beat));
+            float drag = .36f*Ease(.235f,.412f,Beat) + .29f*Ease(.456f,.593f,Beat)
+                + .35f*Ease(.618f,.803f,Beat);
+            var basePoint = Vector3.Lerp(from,mouth,drag);
+            float rim = 1-Ease(.36f,.88f,Vector3.Distance(basePoint,mouth));
+            height = Fall * (.145f + .047f*Impact + .16f*rim) * (1-Sink);
+            float angle = -(90+5*rim)*Fall*(1-Mathf.Pow(Sink,.72f)) + 3*Impact + 1.4f*Strain*Mathf.Sin(Beat*46);
+            Body = Facing * Quaternion.Euler(angle, 0, 6*Mathf.Sin(tip*Mathf.PI)+3*Strain*Mathf.Sin(Beat*33));
+            // Follow the rim feet first, then straighten below the lip.
+            Feet = basePoint + Vector3.up * (.09f*Mathf.Sin(Mathf.PI*tip) - 1.94f*Sink);
+            if (age >= pull)
+                Feet = Vector3.Lerp(mouth - Vector3.up*1.94f, from, exit) + Vector3.up*(5.5f*exit*(1-exit));
+        }
+
+        internal Vector3 At(float x, float y, float z) =>
+            Feet + Vector3.up * height + Body * new Vector3(x,y,z);
+
+        internal void Pose(Transform model, Quaternion initial, Vector3 offset)
+        {
+            model.SetPositionAndRotation(At(0,0,0) + initial * offset * (1-turn),
+                Quaternion.Slerp(initial, Body, turn));
+        }
+
+        // CaveTest uses the skinned miner in place of the network view rig.
+        // Adjust the animated bones after the idle clip has run for this frame.
+        internal void Brace(CaveTest.MinerPose rig)
+        {
+            float weight = Ease(.18f,.37f,Beat)*(1-Sink);
+            if (weight <= 0) return;
+            for (int i = 0; i < 2; i++)
+            {
+                float side = i == 0 ? 1 : -1;
+                float wave = side*Mathf.Sin(Beat*47);
+                Aim(rig.ua[i],rig.la[i],Body*new Vector3(side*.52f,-.79f,.39f+.23f*wave),weight);
+                Aim(rig.la[i],rig.ha[i],Body*new Vector3(-side*.48f,-.68f,.57f-.21f*wave),weight);
+                float kick = (.5f+.5f*side*Mathf.Sin(Beat*54))*Strain;
+                Aim(rig.th[i],rig.sh[i],Body*new Vector3(.1f*side,-1,.49f*kick),weight);
+                Aim(rig.sh[i],rig.ft[i],Body*new Vector3(0,-1,-.12f*kick),weight);
+            }
+        }
+
+        private static void Aim(Transform joint, Transform end, Vector3 direction, float weight)
+        {
+            var turn = Quaternion.FromToRotation(end.position-joint.position,direction);
+            joint.rotation = Quaternion.Slerp(Quaternion.identity,turn,weight)*joint.rotation;
+        }
+
+        internal void View(Transform eyes, Vector3 initialOffset, Quaternion initial)
+        {
+            float recoil = Ease(.26f,.41f,Beat) - Ease(.415f,.53f,Beat);
+            float sway = Mathf.Sin(Beat*44)*Strain;
+            float pitch = 38 - 19*Ease(.245f,.39f,Beat) - 25*recoil + 6*Impact + 19*Sink;
+            var tilt = Quaternion.Euler(pitch, 2*sway, 12*recoil - 7*Impact + 3*sway);
+            var start = eyes.parent.TransformPoint(initialOffset);
+            var eye = At(.024f*sway,1.59f,.43f*Fall*(1-Sink));
+            eyes.SetPositionAndRotation(Vector3.Lerp(start, eye, turn), Quaternion.Slerp(initial, Facing * tilt, turn));
         }
     }
 }
