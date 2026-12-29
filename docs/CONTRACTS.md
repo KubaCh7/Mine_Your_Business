@@ -601,4 +601,4 @@ Kod: `Assets/_Game/World/CavePhysics`. Generator woła `CaveRig` podczas budowan
 - **`IWorldService.WaterAt(point)`**: wysokość wody w danym miejscu, z falą. `WaterLevel` to dalej jedno wspólne lustro.
 - **Wózek:** jadący trzyma ładunek na sztywno, stojący oddaje go fizyce i wtedy można podnosić. Puszczony na postoju stoi na hamulcu, puszczony w biegu toczy się dalej.
 - **Woda:** pływa się od 1,2 m głębokości. Powietrza starcza na 24 s, potem host odejmuje zdrowie.
-- **Test:** `-netsmoke host|client -rig`, działa też z `-batchmode -nographics`. Arena jest w `RigArena.cs`.
+- **Test:** `-netsmoke host|client -rig`, działa też z `-batchmode` (bez `-nographics`, bo lobby potrzebuje karty graficznej). Arena jest w `RigArena.cs`.

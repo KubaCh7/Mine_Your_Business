@@ -63,7 +63,7 @@ namespace MineYourBusiness.Core
     //         Pickaxes from the lobby, loose things of the world, the left hand and the lamp (NetSmokeLift.cs).
     //     -netsmoke host|client -rig [-port <n>] [-out <folder>] [-shots <folder>]
     //         Ropes, a descent, the ore cart, a railing and water in an arena of their own (NetSmokeRig.cs). Works
-    //         with -batchmode -nographics too, so no window opens.
+    //         with -batchmode too, so no window opens. Not with -nographics: the lobby needs a graphics card.
     //     -fps <n>   with any of the runs above
     //         Never draws faster than that. A window that nobody sees is not slowed down by the monitor.
     // Each run writes <folder>/<role>.txt. The last line is "END errors <n>".
