@@ -79,7 +79,7 @@ namespace CaveTest
             if (!stale)
             {
                 // the warning: the timber screams, stones trickle, dust runs out of cracks that open one after the other
-                sound.Play("creak", at + Vector3.up * 2, 1, 55, R(rnd, .8f, .95f)); StartCoroutine(w.After(at, 3, Creaking)); foreach (var x in w.Near("Stemple", at, 6)) w.Crack(x, Random.Range(Creaking - 2, Creaking), at + Vector3.up * 3, 3, 7);
+                sound.Play("creak", at + Vector3.up * 2, 1, 55, R(rnd, .8f, .95f)); StartCoroutine(w.After(at, 3, Creaking)); foreach (var x in w.Near("Stemple", at, 6)) w.Crack(x, Random.Range(Creaking - 2, Creaking), at + Vector3.up * 3, 5, 15);
                 var dust = new List<ParticleSystem>(); float shot = 0, open = 0; int n = 0;
                 for (float t = Age(o); t < Creaking; t = Age(o))
                 {
@@ -133,7 +133,7 @@ namespace CaveTest
         }
         /// Loose boulders are drawn lighter than the walls. In the heap that looks like foreign stone, so these are toned down.
         static MaterialPropertyBlock tone; static readonly string[] Tones = { "_C0", "_C1", "_C2", "_C3" };
-        static void Darken(GameObject g)
+        internal static void Darken(GameObject g)
         {
             var r = g.GetComponent<MeshRenderer>(); if (!r || !r.sharedMaterial) return; var m = r.sharedMaterial; if (tone == null) tone = new MaterialPropertyBlock(); tone.Clear(); foreach (var n in Tones) if (m.HasProperty(n)) { var c = m.GetColor(n) * .68f; c.a = 1; tone.SetColor(n, c); } r.SetPropertyBlock(tone);
         }
@@ -197,7 +197,9 @@ namespace CaveTest
             // a sick yellow-green haze creeps over the floor, blue flames wander in it, then they catch
             var gas = Fx("Gaz", at + Vector3.up * .5f, new Color(.62f, .72f, .22f, .34f), 26, 4, 2.6f, .35f, -.004f, new Vector3(1.5f, .4f, 1.5f)); var wisp = Fx("Blekitne plomyki", at + Vector3.up * .4f, new Color(.35f, .6f, 1, .95f), 26, 1.1f, .16f, .3f, -.05f, new Vector3(2, .3f, 2), true, 1); var glow = new GameObject("Blask gazu").AddComponent<Light>(); glow.transform.SetParent(fx, false); glow.transform.position = at + Vector3.up; glow.type = LightType.Point; glow.color = new Color(.5f, .72f, .5f); glow.range = 9; glow.intensity = 0; var gs = gas.shape; var ws = wisp.shape;
             for (float a = Age(o); a < Leaking; a = Age(o)) { float k = Mathf.Clamp01(a / Leaking), r = Mathf.Lerp(1.5f, BlastR * 1.7f, k); gs.scale = new Vector3(r, .5f, r); ws.scale = new Vector3(r, .3f, r); hiss.Pitch = 1 + .5f * k * k; glow.intensity = (3 + 9 * k) * (.6f + .5f * Mathf.PerlinNoise(Time.time * (4 + 14 * k), 1)); yield return null; }
-            hiss.End(.05f); Stop(gas, 4); Stop(wisp, 1.5f); sound.Play("blast", at + Vector3.up, 1, 150); Boom(at + Vector3.up * 1.2f, 5); Boom(at + Vector3.up * 2.4f, 3); Ring(at + Vector3.up * .3f, BlastR * 1.5f); w.Rumble(at, 1.1f, 48); StartCoroutine(w.After(at, 6, 3.5f));
+            hiss.End(.05f); Stop(gas, 4); Stop(wisp, 1.5f); sound.Play("blast", at + Vector3.up, 1, 150); Boom(at + Vector3.up * 1.2f, 5); Boom(at + Vector3.up * 2.4f, 3); Ring(at + Vector3.up * .3f, BlastR * 1.5f);
+            // the gas itself burns off, low over the whole floor, after the bang
+            Puff(Fx("Plonacy gaz", at + Vector3.up * .4f, new Color(1, .5f, .16f, .95f), 260, .8f, 1.5f, 1.4f, -.35f, new Vector3(BlastR * 1.5f, .3f, BlastR * 1.5f), true, 1), 1.1f, 2); w.Rumble(at, 1.1f, 48); StartCoroutine(w.After(at, 6, 3.5f));
             var off = P + Vector3.up * .9f - at; if (off.magnitude < BlastR && !Physics.Linecast(at + Vector3.up * 1.2f, P + Vector3.up * 1.2f, 1, QueryTriggerInteraction.Ignore)) { off.y = 0; float close = 1 - off.magnitude / BlastR; Knock(off.normalized * (8 + 6 * close) + Vector3.up * (4 + 4 * close), Mathf.RoundToInt(25 + 55 * close)); }
             StartCoroutine(Shred(at)); glow.color = new Color(1, .7f, .35f); glow.range = 26; for (float a = 0; a < .7f; a += Time.deltaTime) { glow.intensity = 260 * Mathf.Pow(1 - a / .7f, 2); yield return null; } Destroy(glow.gameObject);
         }
