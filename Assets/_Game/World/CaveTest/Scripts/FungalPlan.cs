@@ -60,7 +60,7 @@ namespace CaveTest
             // brackets need a real wall that goes on above them, not a hump on the floor
             if (shelf && c.Sample(got.p + got.q * new Vector3(0, m.max.y + 2.8f, 1)) > 0) gap = 9;
             if (gap > (shelf ? .5f : .7f)) { things.RemoveAt(things.Count - 1); lots.RemoveAt(lots.Count - 1); got = null; return false; }
-            got.p += got.q * Vector3.forward * (gap * .8f); return true;
+            var back = got.q * Vector3.forward * (gap * .8f); got.p += back; var lot = lots[lots.Count - 1]; lot.x += back.x; lot.z += back.z; lots[lots.Count - 1] = lot; return true; // the wall blocks keep clear of the place it takes
         }
         /// Soft green that is walked through. It leaves room for everything solid.
         bool Soft(string model, Vector3 at, float scale)
