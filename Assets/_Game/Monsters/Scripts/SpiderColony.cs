@@ -69,8 +69,15 @@ namespace MineYourBusiness.Monsters
         private void Fill()
         {
             retry = Now + 1;
-            while (pits.Count < desired && sites.Choose(pits, out var point))
+            while (pits.Count < desired && Site(out var point))
                 pits.Add(new Pit { Point = point });
+        }
+
+        private bool Site(out Vector3 point)
+        {
+            var taken = new List<Vector3>();
+            foreach (var pit in pits) taken.Add(pit.Point);
+            return sites.Choose(taken, PitSites.Rocks(), out point);
         }
 
         public override void OnNetworkDespawn()
@@ -162,7 +169,7 @@ namespace MineYourBusiness.Monsters
                 if (age > Release + rules.scatterSeconds && Now >= nextMove[index])
                 {
                     nextMove[index] = Now + 1;
-                    if (sites.Choose(pits, out var point)) pits[index] = new Pit { Point = point };
+                    if (Site(out var point)) pits[index] = new Pit { Point = point };
                 }
                 return;
             }

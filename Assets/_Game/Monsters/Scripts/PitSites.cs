@@ -44,20 +44,27 @@ namespace MineYourBusiness.Monsters
             }
         }
 
-        internal bool Choose(Unity.Netcode.NetworkList<SpiderColony.Pit> occupied, out Vector3 site)
+        // The rocks a pit likes to be near: the ores that still stand.
+        internal static List<Vector3> Rocks()
+        {
+            var rocks = new List<Vector3>();
+            foreach (var deposit in Object.FindObjectsByType<OreDeposit>(FindObjectsSortMode.None))
+                if (!deposit.Depleted) rocks.Add(deposit.transform.position);
+            return rocks;
+        }
+
+        internal bool Choose(List<Vector3> occupied, List<Vector3> rocks, out Vector3 site)
         {
             site = default;
-            var deposits = Object.FindObjectsByType<OreDeposit>(FindObjectsSortMode.None);
-            int start = Random.Range(0, deposits.Length);
-            for (int i = 0; i < deposits.Length; i++)
+            int start = Random.Range(0, rocks.Count);
+            for (int i = 0; i < rocks.Count; i++)
             {
-                var deposit = deposits[(start + i) % deposits.Length];
-                if (deposit.Depleted) continue;
+                var rock = rocks[(start + i) % rocks.Count];
                 float angle = Random.value * 360;
                 for (int j = 0; j < 12; j++)
                 {
                     var offset = Quaternion.Euler(0, angle + j * 137, 0) * Vector3.forward * Random.Range(1.6f, 3.2f);
-                    if (TrySite(deposit.transform.position + offset, occupied, out site)) return true;
+                    if (TrySite(rock + offset, occupied, out site)) return true;
                 }
             }
 
@@ -83,7 +90,7 @@ namespace MineYourBusiness.Monsters
             return false;
         }
 
-        private bool TrySite(Vector3 sample, Unity.Netcode.NetworkList<SpiderColony.Pit> occupied, out Vector3 point)
+        private bool TrySite(Vector3 sample, List<Vector3> occupied, out Vector3 point)
         {
             point = default;
             if (world && !world.cave.Ground(sample + Vector3.up * 2, out sample)) return false;
@@ -96,7 +103,7 @@ namespace MineYourBusiness.Monsters
             foreach (var player in PlayerRegistry.All)
                 if (player.Body && Vector3.Distance(player.Body.position, point) < 4) return false;
             foreach (var pit in occupied)
-                if (Vector3.Distance(pit.Point, point) < (world ? 8 : 3.8f)) return false;
+                if (Vector3.Distance(pit, point) < (world ? 8 : 3.8f)) return false;
             if (Physics.CheckCapsule(point + Vector3.up * 1.12f, point + Vector3.up * 1.4f, .94f, Layers, Ignore))
                 return false;
             // The dark centre sits lower than the teeth. A ledge inside the lip can
