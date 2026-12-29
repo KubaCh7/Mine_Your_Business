@@ -201,6 +201,9 @@ namespace MineYourBusiness.Core
 
         private IEnumerator Start()
         {
+            // No test plays out loud, only a run that records the sound (-soundrec) looks after that by itself.
+            CaveTest.Options.Silent = Array.IndexOf(Environment.GetCommandLineArgs(), "-soundrec") < 0;
+            CaveTest.Options.Hear();
             Application.logMessageReceived += OnLog;
             Directory.CreateDirectory(folder);
             path = Path.Combine(folder, mode + (seat > 0 ? seat.ToString() : "") + ".txt");
