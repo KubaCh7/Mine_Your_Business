@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace MineYourBusiness.Player
 {
-    // One solid rock with an ore sticking out of it. Each hit breaks a piece off where it landed. When
+    // One solid rock with an ore sticking out of it, on the floor or (in the caves) grown together with a wall. Each hit breaks a piece off where it landed. When
     // the stone around the ore is gone, the ore falls out with its own physics. The rest of the rock
     // stays and can be dug away completely.
     // Local +Y points away from the surface, so it also works on a wall. The ore is on the +Z side.
@@ -26,10 +26,14 @@ namespace MineYourBusiness.Player
         private float setupKg;
         private OreBoulder boulder;
         private GameObject rock, core;
+        private readonly List<GameObject> crumbs = new();   // one for each of boulder.Crumbs, null = none there
         private Mesh mesh;
         private MeshCollider shell;
         private Collider coreHull;
         private Material skin, inner;
+        private Material wallRock;   // the rock of the cave, when the deposit sits in a wall
+        private Color32 wallLook;
+        private Material wallSkin;
         private int applied;
         private readonly List<Vector3> loose = new();
 
@@ -98,8 +102,12 @@ namespace MineYourBusiness.Player
         {
             if (rock) Destroy(rock);
             if (core) Destroy(core);
+            foreach (var crumb in crumbs)
+                if (crumb) Destroy(crumb);
+            crumbs.Clear();
             if (mesh) Destroy(mesh);
             if (inner) Destroy(inner);
+            if (wallSkin) Destroy(wallSkin);
             boulder = null;
         }
 
@@ -108,6 +116,14 @@ namespace MineYourBusiness.Player
             Clear();
             skin = solids[0].GetComponentInChildren<MeshRenderer>(true).sharedMaterial;
             foreach (var solid in solids) solid.SetActive(false);
+            bool wall = transform.up.y < .7f;
+            wallRock = null;
+            if (wall && GameServices.World != null && GameServices.World.WallLook(transform.position, out wallRock, out wallLook))
+            {
+                // The splinters use the ordinary material in the colour of this wall.
+                skin = wallSkin = new Material(skin);
+                skin.SetColor("_BaseColor", (Color)new Color32(wallLook.r, wallLook.g, wallLook.b, 255));
+            }
             // Freshly broken stone is lighter than the skin.
             inner = new Material(skin);
             inner.SetColor("_BaseColor", Color.Lerp(skin.GetColor("_BaseColor"), Color.white, .22f));
@@ -116,11 +132,11 @@ namespace MineYourBusiness.Player
 
             var type = OreCatalog.Main.Get(kind.Value);
             float radius = OreCatalog.RadiusOf(weight.Value);
-            boulder = new OreBoulder(seed.Value, radius);
+            boulder = new OreBoulder(seed.Value, radius, wall);
             mesh = new Mesh { name = "Boulder" };
             mesh.MarkDynamic();
             rock = Part("Boulder", mesh);
-            rock.GetComponent<MeshRenderer>().sharedMaterials = new[] { skin, inner };
+            rock.GetComponent<MeshRenderer>().sharedMaterials = wallRock ? new[] { wallRock, wallRock } : new[] { skin, inner };
             shell = rock.AddComponent<MeshCollider>();
 
             core = Part("Ore core", OreShapes.Build(type.shape, seed.Value, radius, 0f));
@@ -131,6 +147,21 @@ namespace MineYourBusiness.Player
             hull.convex = true;
             hull.sharedMesh = OreShapes.Hull(type.shape, seed.Value, radius);
             coreHull = hull;
+
+            for (int i = 0; i < boulder.Crumbs.Length; i++)
+            {
+                var at = boulder.Crumbs[i];
+                if (at.w <= 0f)
+                {
+                    crumbs.Add(null);
+                    continue;
+                }
+                var crumb = Part("Ore crumb", OreShapes.Build(type.shape, seed.Value + i + 1, at.w, 0f));
+                crumb.GetComponent<MeshRenderer>().sharedMaterials = core.GetComponent<MeshRenderer>().sharedMaterials;
+                crumb.transform.localPosition = at;
+                crumb.transform.localRotation = Quaternion.Euler(i * 67f, i * 131f, i * 29f);
+                crumbs.Add(crumb);
+            }
 
             // Late joiners get the current state without replaying the hits.
             for (applied = 0; applied < bites.Count; applied++) Bite(bites[applied]);
@@ -158,10 +189,35 @@ namespace MineYourBusiness.Player
         private void Refresh()
         {
             bool solid = boulder.Fill(mesh);
+            if (solid && wallRock) Paint();
             shell.sharedMesh = null;
             if (solid) shell.sharedMesh = mesh;
             rock.SetActive(solid);
+            // A crumb goes with the stone it sits in.
+            for (int i = 0; i < crumbs.Count; i++)
+                if (crumbs[i]) crumbs[i].SetActive(solid && boulder.At((Vector3)boulder.Crumbs[i] - Vector3.up * .04f) > 0f);
         }
+
+        // The cave's rock takes its colour from the corners of the mesh: here that of the wall around, lighter where it is freshly broken.
+        private void Paint()
+        {
+            var looks = new Color32[mesh.vertexCount];
+            var light = new List<Vector4>(looks.Length);
+            for (int i = 0; i < looks.Length; i++) light.Add(new Vector4(.85f, 0f, .3f, 0f));
+            for (int part = 0; part < 2; part++)
+            {
+                var corners = mesh.GetTriangles(part);
+                for (int i = 0; i < corners.Length; i++)
+                {
+                    float tone = (part == 0 ? 1f : 1.3f);
+                    looks[corners[i]] = new Color32(Tone(wallLook.r, tone), Tone(wallLook.g, tone), Tone(wallLook.b, tone), wallLook.a);
+                }
+            }
+            mesh.SetColors(looks);
+            mesh.SetUVs(0, light);
+        }
+
+        private static byte Tone(byte part, float tone) => (byte)Mathf.Clamp(part * tone, 0f, 255f);
 
         private void Bitten(NetworkListEvent<Vector4> change)
         {
@@ -209,7 +265,7 @@ namespace MineYourBusiness.Player
             released.Value = true;
             // Make room, so the ore does not start inside the stone. Only the host simulates the fall.
             bites.Add(new Vector4(boulder.Gem.x, boulder.Gem.y, boulder.Gem.z, boulder.GemRadius * 1.25f + .05f));
-            var item = Instantiate(orePrefab, origin + way * .05f, turn);
+            var item = Instantiate(orePrefab, origin + way * (transform.up.y < .7f ? .05f + boulder.GemRadius * .5f : .05f), turn);
             item.ServerSetup(kind.Value, weight.Value, seed.Value, settings);
             item.NetworkObject.Spawn(true);
             item.Launch(Vector3.ProjectOnPlane(way, Vector3.up).normalized * 1.6f);

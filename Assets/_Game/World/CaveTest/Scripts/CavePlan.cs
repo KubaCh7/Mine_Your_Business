@@ -58,6 +58,9 @@ namespace CaveTest
         /// Is a round place free
         public bool Vacant(Vector3 p, float r) { return Clear(new Lot { x = p.x, z = p.z, a = r, b = r, c = 1, y0 = p.y + .1f, y1 = p.y + 2 }, 0); }
 
+        /// Does nothing hang on or stand at this piece of wall
+        public bool Bare(Vector3 p, float r) { return Clear(new Lot { x = p.x, z = p.z, a = r, b = r, c = 1, y0 = p.y - r, y1 = p.y + r }, .1f); }
+
         // ---------- putting things down ----------
 
         /// The plan of a cave, or null for a type that is still furnished the old way

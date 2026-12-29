@@ -7,7 +7,7 @@ using UnityEngine;
 namespace MineYourBusiness.Core
 {
     // The ores of every shift. When the shift starts (DayStarted) the host rolls ores until their value reaches the
-    // pool of this cave (OreCatalog.PoolFor), and stands them in rocks on free spots of the cave floor, the better
+    // pool of this cave (OreCatalog.PoolFor), and sets them into the bare stone of the cave walls, the better
     // ones rather deeper. The same cave gets the same ores. When the train is gone, the rocks and every ore left in
     // the cave are removed. Ores in the lobby, in the train and in somebody's hands are never touched.
     //
@@ -38,7 +38,7 @@ namespace MineYourBusiness.Core
         {
             public Ore Ore;
             public CaveSpot Spot;
-            public Quaternion Rotation;   // local +Z looks to the free side
+            public Quaternion Rotation;   // local +Y points out of the wall or the floor, on a floor local +Z looks to the free side
             public Vector3 Stand;         // on the floor in front of the ore, a player fits there
         }
 
@@ -109,9 +109,7 @@ namespace MineYourBusiness.Core
             var lair = GetComponent<CaveMonster>();
             var monster = lair && lair.Current ? lair.Current.transform.position : (Vector3?)null;
             var random = new System.Random(unchecked(day.Seed * 7919 + day.CaveType * 104729 + 17));
-            var spots = new List<CaveSpot>(world.CaveSpots);
-            spots.AddRange(world.RopeSpots);
-            spots.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+            var spots = world.WallSpots;
             Plan(catalog, settings, spots, multiplier, random, monster, places);
             int sum = 0;
             foreach (var place in places) sum += place.Ore.Value;
@@ -266,6 +264,15 @@ namespace MineYourBusiness.Core
                 if (into.Count >= count) return;
                 var spot = spots[index];
                 if (monster.HasValue && Vector3.Distance(monster.Value, spot.Position) < MonsterRoom || !Apart(into, spot, settings.spacing)) continue;
+                if (spot.Normal.y < .7f)
+                {
+                    if (!BeforeWall(spot, out var before)) continue;
+                    into.Add(new Place
+                    {
+                        Spot = spot, Stand = before, Rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(Vector3.up, spot.Normal), spot.Normal)
+                    });
+                    continue;
+                }
                 var room = middles[spot.Room];
                 if (InTheWay(spot.Position) || !Facing(spot, room.sum / room.count, out var way, out var stand)) continue;
                 var up = Vector3.Slerp(Vector3.up, spot.Normal, .5f);
@@ -281,6 +288,24 @@ namespace MineYourBusiness.Core
             foreach (var place in places)
                 if ((place.Spot.Position - spot.Position).sqrMagnitude < spacing * spacing) return false;
             return true;
+        }
+
+        // Where somebody can stand and swing at an ore in a wall. Nothing may be in between or hang where the ore comes.
+        private static bool BeforeWall(CaveSpot spot, out Vector3 stand)
+        {
+            stand = default;
+            var way = Vector3.ProjectOnPlane(spot.Normal, Vector3.up).normalized;
+            if (Physics.CheckSphere(spot.Position + spot.Normal * .75f, .35f, Layers, QueryTriggerInteraction.Ignore)) return false;
+            foreach (float ahead in new[] { 1.3f, 1.55f, 1.1f })
+            {
+                if (!Physics.Raycast(spot.Position + way * ahead + Vector3.up * .4f, Vector3.down, out var floor, 2.6f, Layers, QueryTriggerInteraction.Ignore) ||
+                    floor.normal.y < .7f) continue;
+                stand = floor.point;
+                if (Physics.CheckCapsule(stand + Vector3.up * (BodyRadius + .25f), stand + Vector3.up * (1.8f - BodyRadius), BodyRadius, Layers, QueryTriggerInteraction.Ignore)) continue;
+                var eye = stand + Vector3.up * 1.65f;
+                if (!Physics.Linecast(eye, spot.Position + spot.Normal * .3f, Layers, QueryTriggerInteraction.Ignore)) return true;
+            }
+            return false;
         }
 
         // A rock may stand against a wall or in the open, but never so that it cuts the floor round it in two: free

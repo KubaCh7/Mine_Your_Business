@@ -61,7 +61,7 @@ namespace CaveTest
             }
             Ok(shut == 0, "a miner fits through " + (seen - shut) + " of " + seen + " places in the passages" + first);
             int none = 0; foreach (var r in c.rooms) { RaycastHit h; if (!Physics.Raycast(r.pos + Vector3.up * 2, Vector3.down, out h, 8, 1 | 1 << 28 | 1 << 29, QueryTriggerInteraction.Ignore)) none++; } Ok(none == 0, "rooms without a floor in the middle: " + none);
-            Ok(w.Spots.Count >= 60, "places for ore " + w.Spots.Count + ", at the end of a rope " + w.RopeSpots.Count + ", " + w.Walk);
+            Ok(w.WallSpots.Count >= 60, "places for ore in the walls " + w.WallSpots.Count + ", free places on the floor " + w.Spots.Count + ", " + w.Walk);
             if (w.cart) W("CART on " + c.track.Count + " m of rails");
         }
         static Vector3 Side(Tunnel t, int i) { var d = t.pts[i + 1] - t.pts[i - 1]; return new Vector3(-d.z, 0, d.x).normalized; }
