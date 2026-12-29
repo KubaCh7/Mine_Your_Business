@@ -7,7 +7,24 @@ namespace CaveTest
     public partial class Cave
     {
         /// What Flooded Shaft promises: dry tunnels a monster fits in, a waterway without a dead end, islands above the water, and a way out of the water wherever somebody falls in, now and when it has risen
-        bool FloodSound() { return PassagesFit() && Afloat() && WaterwayOpen() && Landings(waterline, 50) && Landings(waterline + Rise_, 60) && LeadsIn(); }
+        bool FloodSound() { return PassagesFit() && Afloat() && WaterwayOpen() && Landings(waterline, 50) && Landings(waterline + Rise_, 60) && Climbs() && LeadsIn(); }
+
+        /// Whoever dives through a sump walks out of it at both ends: nowhere a step that is too steep, on the middle line and beside it
+        bool Climbs()
+        {
+            foreach (var t in tunnels)
+            {
+                if (t.bar != Bar.Sump) continue; for (int e = -1; e <= 1; e++)
+                {
+                    float last = 1e9f; for (int i = 1; i < t.pts.Count; i++) for (float k = 0; k < 1; k += .25f)
+                        {
+                            var d = To(t.pts[i - 1], t.pts[i]); var p = Vector3.Lerp(t.pts[i - 1], t.pts[i], k) + new Vector3(-d.z, 0, d.x) * (e * .5f); Vector3 g; if (!Ground(p + Vector3.up * 1.3f, out g) || Mathf.Abs(g.y - p.y) > .9f || Sample(g + Vector3.up * 1.7f) <= 0) { fault = "sump that is not open"; return false; }
+                            if (last < 1e8f && Mathf.Abs(g.y - last) > .62f) { fault = "step in a sump"; return false; } last = g.y;
+                        }
+                }
+            }
+            return true;
+        }
 
         /// Every place starts dry, and what has to stay dry lies above the highest water
         bool Afloat()
@@ -82,7 +99,7 @@ namespace CaveTest
                     score = steep; steep = Mathf.Max(steep, .5f); best = new List<Vector3> { b - d * .8f }; for (float s = 0; s <= drop / steep + 1.6f; s += .8f) best.Add(b + d * s + Vector3.down * (s * steep));
                 }
             }
-            if (best == null || score > .95f) return false; best[0] = new Vector3(best[0].x, best[1].y, best[0].z); Clear(best, 1.2f, 2.6f, .3f); Ridge(best, 1.3f, null); beaches.Add(best); return true;
+            if (best == null || score > .95f) return false; best[0] = new Vector3(best[0].x, best[1].y, best[0].z); Clear(best, 1.2f, 2.6f, .3f); Ridge(best, 1.3f, null); beaches.Add(best); foreach (var t in tunnels) if (t.bar == Bar.Sump && Off(t.pts, best[0], best[best.Count - 1]) < 5) Dive(t); return true;
         }
         /// For the tests: where the last patch without a landing was
         public Vector3 Lost;
