@@ -46,6 +46,7 @@ namespace CaveTest
         int CutAt(Vector3 p, out Room room)
         {
             float best = 1.7f; room = null; foreach (var s in secrets) if (D2(p, s.room.pos) < s.room.R * 1.3f && Mathf.Abs(p.y - s.room.pos.y) < 7) { room = s.room; return (int)room.cut; }
+            foreach (var s in shafts) if (D2(p, s.room.pos) < s.room.R * 1.3f && p.y < s.host.pos.y - 3.5f) { room = s.room; return (int)room.cut; }
             foreach (var r in rooms) { if (p.y > r.pos.y + (r.open ? 5 : r.h + 3) || p.y < r.pos.y - (r.open ? 60 : 11)) continue; float q = r.Q(p.x, p.z); q *= q; if (q < best) { best = q; room = r; } }
             if (room != null) return (int)room.cut; foreach (var z in zones) if (z.Q(p.x, p.z) < 1.5f) return zoneCut[z.id]; return Noise(p.x * .021f, 5, p.z * .021f) > 0 ? wayA : wayB;
         }
@@ -78,7 +79,7 @@ namespace CaveTest
         /// Dociaga wierzcholek do plaszczyzny, a przy granicy do przeciecia dwoch lub trzech plaszczyzn
         Corner Snap(ref Vector3 w, Vector3 no)
         {
-            Corner o; float m0, m1, m2; int cut = CutAt(w); Nearest(cut, w, no, out o, out m0, out m1, out m2); if (o.f0 == null) { o.b = .3f; return o; } var t = cuts[cut]; var a = o.f0; var p = w - a.n * Vector3.Dot(w - a.c, a.n); o.b = 1; const float near = S * .56f, max = S * .62f;
+            Corner o; float m0, m1, m2, bed; if (no.y > .6f && OnBed(w, out bed)) { w.y = bed; return new Corner { b = .3f }; } int cut = CutAt(w); Nearest(cut, w, no, out o, out m0, out m1, out m2); if (o.f0 == null) { o.b = .3f; return o; } var t = cuts[cut]; var a = o.f0; var p = w - a.n * Vector3.Dot(w - a.c, a.n); o.b = 1; const float near = S * .56f, max = S * .62f;
             if (o.f1 != null)
             {
                 var b = o.f1; float k = Vector3.Dot(a.n, b.n), det = 1 - k * k, b1 = Border(t, w, no, a, b, m1 - m0); o.b = Mathf.Clamp(b1, 0, 1); o.e = Mathf.Clamp((1 - k) * 4, 0, 1) * (Vector3.Dot(b.c - a.c, a.n) + Vector3.Dot(a.c - b.c, b.n) < 0 ? 1 : -1);
@@ -102,7 +103,7 @@ namespace CaveTest
         /// Ten sam promien, ale trafia dokladnie w plaska scianke, a nie w gladka skale pod nia
         bool Flatten(ref Vector3 hit, Vector3 dir)
         {
-            if (cuts == null) return true; Corner o; float m0, m1, m2; Nearest(CutAt(hit), hit, Normal(hit), out o, out m0, out m1, out m2); if (o.f0 == null) return true; float k = Vector3.Dot(dir, o.f0.n); if (Mathf.Abs(k) < .25f) return true;
+            if (cuts == null) return true; Corner o; float m0, m1, m2, bed; if (dir.y < -.9f && OnBed(hit, out bed)) { hit.y = bed; return true; } Nearest(CutAt(hit), hit, Normal(hit), out o, out m0, out m1, out m2); if (o.f0 == null) return true; float k = Vector3.Dot(dir, o.f0.n); if (Mathf.Abs(k) < .25f) return true;
             hit += dir * Mathf.Clamp(Vector3.Dot(o.f0.c - hit, o.f0.n) / k, -.8f, .8f); return true;
         }
 

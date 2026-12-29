@@ -1,5 +1,5 @@
 // Uklad map. Kazdy typ jaskini ma wlasny sposob generowania:
-//   RUSTY VEIN    - kopalnia: siatka ciasnych chodnikow, skrzyzowania, male wyrobiska, jedna wielka hala, jedna przepasc ze stalowymi kladkami
+//   RUSTY VEIN    - kopalnia: glowny chodnik z torem w dol, boczne wyrobiska, przepasc, szyby z lina (CaveRusty.cs)
 //   FUNGAL HOLLOW - nory: organiczne, zlepione z kilku kopul komory na roznych wysokosciach, szerokie krete gardziele, luki skalne, bez desek
 //   FLOODED SHAFT - otwarta woda: kilka ogromnych hal z jeziorami, filarami i groblami, szerokie przejscia i male pompownie na obrzezach
 // Glowne trasy to zawsze petle o szerokosci co najmniej 3 m (miejsce dla potworow). Przeszkody stoja tylko na skrotach i w bocznych komorach.
@@ -33,7 +33,7 @@ namespace CaveTest
         bool Layout()
         {
             zones.Clear(); rooms.Clear(); tunnels.Clear(); hides.Clear(); lairs.Clear(); station = landmark = vault = exit = null; bool ok = Rusty ? Mine() : Fungal ? Burrow() : Lakes(); if (!ok) return false;
-            landmark.name = spec.hall; vault.name = spec.vaultName; Level(); Loops(ways); Bars(); Narrow(); Paths(); Fittings(); if (Chance(.5f)) Crevices(); return true;
+            landmark.name = spec.hall; vault.name = spec.vaultName; Level(); Loops(ways); Bars(); if (!Rusty) Narrow(); Paths(); if (Rusty) { if (!PlaceShafts()) return false; LayTrack(); } Fittings(); if (Chance(.5f)) Crevices(); if (Rusty) WearFloors(); Depths(); return true;
         }
         Bag<Way> ways;
 
@@ -77,7 +77,7 @@ namespace CaveTest
         /// Laczy wszystko najkrotsza siecia, a potem dodaje petle. Slepe konce dostaja drugie wyjscie w pierwszej kolejnosci.
         bool Web(List<Edge_> l, int loops, Func<float> width, Func<float> height)
         {
-            var set = new Dictionary<int, int>(); foreach (var r in rooms) set[Unit(r)] = Unit(r); Func<int, int> root = null; root = x => set[x] == x ? x : set[x] = root(set[x]); int left = -1; foreach (var k in set) if (k.Key == k.Value) left++;
+            var set = new Dictionary<int, int>(); foreach (var r in rooms) set[Unit(r)] = Unit(r); Func<int, int> root = null; root = x => set[x] == x ? x : set[x] = root(set[x]); foreach (var t in tunnels) set[root(Unit(t.a))] = root(Unit(t.b)); int left = -1; foreach (var k in set) if (k.Key == k.Value) left++;
             foreach (var e in l) { if (left == 0) break; int a = root(Unit(e.a)), b = root(Unit(e.b)); if (a == b || Tangled(e.a, e.b)) continue; set[a] = b; left--; Bore(e.a, e.b, width(), height(), false); }
             if (left > 0) return false;
             for (int pass = 0; pass < 2; pass++) foreach (var e in l)
@@ -106,36 +106,13 @@ namespace CaveTest
         bool Ends(Func<float> width, float th, Bar[] pocket)
         {
             var h = rooms.FindAll(r => r != landmark && (!r.open || r.zone.Q(r.pos.x, r.pos.z) > .85f)); var mid = Vector3.zero; foreach (var r in rooms) mid += r.pos / rooms.Count; h.Sort((x, y) => (D2(y.pos, mid) - (y.open ? 60 : 0)).CompareTo(D2(x.pos, mid) - (x.open ? 60 : 0)));
-            foreach (var r in h) { if (Deg(r) > 3) continue; station = Side(RoomKind.Station, r, 10, 7, 13, 7); if (station == null) continue; station.shape = Shape.Dome; station.yaw = 0; station.rz = 8.5f; station.h = 8; Bore(r, station, 7.5f, 7, false); break; } if (station == null) return false;
+            if (station == null) foreach (var r in h) { if (Deg(r) > 3) continue; station = Side(RoomKind.Station, r, 10, 7, 13, 7); if (station == null) continue; station.shape = Shape.Dome; station.yaw = 0; station.rz = 8.5f; station.h = 8; Bore(r, station, 7.5f, 7, false); break; } if (station == null) return false;
             var dist = Dist(station); h.Sort((x, y) => dist[y.id].CompareTo(dist[x.id])); foreach (var r in h) { exit = Side(RoomKind.Exit, r, 6.6f, 6, 12); if (exit != null) { Bore(r, exit, width(), th, false); break; } } if (exit == null) return false; Mix(h);
             // schowki: najpierw skarbiec (brama z dzwignia), potem reszta
             for (int i = 0; i < pocket.Length; i++) { var b = pocket[i]; float lo = Need(b); foreach (var r in h) { if (r == station || r.open && !Lock(b)) continue; var s = Side(i == 0 ? RoomKind.Vault : RoomKind.Small, r, i == 0 ? 6.2f : Rf(5, 7.2f), lo, lo + 5); if (s == null) continue; var t = Bore(r, s, Mathf.Clamp(width(), 3.6f, 5), Mathf.Clamp(th, 4, 6), false); t.bar = b; if (i == 0) vault = s; else s.pocket = true; h.Remove(r); break; } }
             return vault != null;
         }
         void Mix<T>(List<T> l) { for (int i = l.Count - 1; i > 0; i--) { int k = Ri(0, i + 1); var x = l[i]; l[i] = l[k]; l[k] = x; } }
-
-        // ---------- RUSTY VEIN: kopalnia ----------
-        bool Mine()
-        {
-            // co czwarta kopalnia w ogole nie ma kladek
-            bool steel = Chance(.75f); ways = new Bag<Way>(rnd, steel ? new[] { Way.Bridge, Way.Bridge, Way.Bridge, Way.Ramp, Way.Bridge, Way.Ramp } : new[] { Way.Ramp, Way.Arch, Way.Ramp });
-            const int GX = 7, GZ = 5; float sx = Rf(28, 31), sz = Rf(27, 30), turn = Rf(-.22f, .22f), ct = Mathf.Cos(turn), st = Mathf.Sin(turn); Func<float, float, Vector3> P = (x, z) => { x = (x - (GX - 1) * .5f) * sx; z = (z - (GZ - 1) * .5f) * sz; return new Vector3(x * ct - z * st, 0, x * st + z * ct); };
-            var cell = new Room[GX, GZ]; var no = new int[GX, GZ]; int zx = Ri(0, GX - 2), zz = Ri(0, GZ - 1), hx = 0, hz = 0; bool ok = false; for (int i = 0; i < 40 && !ok; i++) { hx = Ri(0, GX - 1); hz = Ri(0, GZ - 1); ok = hx + 1 < zx || hx > zx + 2 || hz + 1 < zz || hz > zz + 1; } if (!ok) return false;
-            for (int x = 0; x < 3; x++) for (int z = 0; z < 2; z++) no[zx + x, zz + z] = 1; for (int x = 0; x < 2; x++) for (int z = 0; z < 2; z++) no[hx + x, hz + z] = 2;
-            if (!Chasm(P(zx + 1, zz + .5f), sx * 1.5f - 12.5f, sz - 9, turn, Ri(5, 7), Chance(.6f) ? Bottom.Abyss : Bottom.Basin)) return false;
-            landmark = Hall(RoomKind.Landmark, P(hx + .5f, hz + .5f), sx * .5f + Rf(2, 5), sz * .5f + Rf(0, 3), Rf(17, 21), Shape.Box, turn); int drop = Ri(4, 7);
-            for (int i = 0; i < drop; i++) { int x = Ri(0, GX), z = Ri(0, GZ); if (no[x, z] == 0) no[x, z] = 3; }
-            for (int x = 0; x < GX; x++) for (int z = 0; z < GZ; z++) if (no[x, z] == 0) { float r = Rf(5.6f, 8.6f); cell[x, z] = Hall(RoomKind.Medium, P(x + Rf(-.09f, .09f), z + Rf(-.09f, .09f)), r, r * Rf(.6f, .9f), Rf(4.6f, 6.4f), Shape.Box, turn + (Chance(.5f) ? 1.5708f : 0)); }
-            // chodniki tylko wzdluz osi siatki
-            var l = new List<Edge_>(); Action<Room, Room> pair = (a, b) => { if (a != null && b != null && Straight(a, b)) l.Add(new Edge_ { a = a, b = b, cost = Rf(0, 1) + (a.open || b.open || a == landmark || b == landmark ? .3f : 0) }); };
-            for (int x = 0; x < GX; x++) for (int z = 0; z < GZ; z++)
-                {
-                    var a = cell[x, z]; if (a == null) continue; for (int k = 0; k < 4; k++) { int dx = k == 0 ? 1 : k == 1 ? -1 : 0, dz = k == 2 ? 1 : k == 3 ? -1 : 0, u = x + dx, v = z + dz; if (u >= 0 && v >= 0 && u < GX && v < GZ && no[u, v] == 3) { u += dx; v += dz; } if (u < 0 || v < 0 || u >= GX || v >= GZ) continue; if (no[u, v] == 2) pair(a, landmark); else if (no[u, v] == 1) { Room best = null; float bd = 34; foreach (var r in zones[0].rooms) if (zones[0].Q(r.pos.x, r.pos.z) > .85f && D2(r.pos, a.pos) < bd) { bd = D2(r.pos, a.pos); best = r; } pair(a, best); } else if (k == 0 || k == 2) pair(a, cell[u, v]); }
-                }
-            l.Sort((x, y) => x.cost.CompareTo(y.cost)); if (!Web(l, Ri(7, 10), () => Rf(3.3f, 4.1f), () => Rf(3.3f, 4))) return false;
-            foreach (var r in rooms) if (!r.open && r != landmark) { int n = Deg(r); if (n >= 3 && Chance(.5f)) { r.kind = RoomKind.Small; r.rx = Rf(3.8f, 4.8f); r.rz = r.rx * Rf(.9f, 1); r.h = Rf(4.2f, 5); } else if (Chance(.22f)) { r.rx = Rf(9, 10.5f); r.rz = Rf(4, 5); r.h = Rf(8, 11); } }
-            return Ends(() => Rf(3.4f, 4), 3.9f, new[] { Bar.Ram, Bar.Climb, steel ? Bar.Steam : Bar.Gap });
-        }
 
         /// Losuje kilka wolnych miejsc obok istniejacych komor i bierze to blizej srodka: mapa wychodzi zwarta i ma duzo petli
         bool Near_(float fit, float reach, float gap, float lo, float hi, out Vector3 best)
@@ -176,11 +153,11 @@ namespace CaveTest
         }
 
         // ---------- wysokosci ----------
-        float Lim(Tunnel t) { float g = Mathf.Max(3, Gap(t.a, t.b)); return t.bar == Bar.Raft ? 1.6f : Pit(t.bar) ? Mathf.Max(1, (g - Half(t.bar) * 2 - 4) * .34f) : t.bar == Bar.Sump ? 2.5f : Ledge(t.bar) ? 1 : Mathf.Max(1.2f, g * Steep(t.way) * (Rusty && t.way == Way.Gorge ? .72f : .9f)); }
+        float Lim(Tunnel t) { float g = Mathf.Max(3, Gap(t.a, t.b)); if (t.haul) return g * HaulSlope; return t.bar == Bar.Raft ? 1.6f : Pit(t.bar) ? Mathf.Max(1, (g - Half(t.bar) * 2 - 4) * .34f) : t.bar == Bar.Sump ? 2.5f : Ledge(t.bar) ? 1 : Mathf.Max(1.2f, g * Steep(t.way) * (Rusty && t.way == Way.Gorge ? DriftSlope / .42f : .9f)); }
         /// Wysokosci plyna plynnie przez cala mape, potem kazde przejscie dociaga oba konce tak, zeby nie bylo za strome
         void Level()
         {
-            float amp = Rusty ? 9 : Fungal ? 12 : .8f, isl = Rusty ? 8 : Fungal ? 8 : 1.5f, o = Rf(0, 500); foreach (var r in rooms) r.pos.y = amp * 1.6f * Noise(r.pos.x * .014f + o, .5f, r.pos.z * .014f) + (r.open ? Rf(Flooded ? -.3f : -isl, isl) : Flooded ? Rf(-.4f, .4f) : Rf(-1.2f, 1.2f)); if (Flooded) station.pos.y += 5;
+            float amp = Fungal ? 12 : .8f, isl = Fungal ? 8 : 1.5f, o = Rf(0, 500); if (!Rusty) foreach (var r in rooms) r.pos.y = amp * 1.6f * Noise(r.pos.x * .014f + o, .5f, r.pos.z * .014f) + (r.open ? Rf(Flooded ? -.3f : -isl, isl) : Flooded ? Rf(-.4f, .4f) : Rf(-1.2f, 1.2f)); if (Flooded) station.pos.y += 5;
             for (int i = 0; i < 400; i++) foreach (var t in tunnels) { float d = t.b.pos.y - t.a.pos.y, m = Lim(t); if (Mathf.Abs(d) <= m) continue; float c = (Mathf.Abs(d) - m) * .5f * Mathf.Sign(d); t.a.pos.y += c; t.b.pos.y -= c; }
             float s = station.pos.y; foreach (var r in rooms) r.pos.y -= s; foreach (var t in tunnels) if (Ledge(t.bar)) t.b.pos.y = t.a.pos.y + Rf(4.4f, 6.2f);
             floorMin = 1e9f; floorMax = -1e9f; foreach (var r in rooms) { floorMin = Mathf.Min(floorMin, r.pos.y); floorMax = Mathf.Max(floorMax, r.pos.y); } if (Flooded) waterline = floorMin - .55f;
@@ -209,7 +186,7 @@ namespace CaveTest
         {
             foreach (var t in tunnels)
             {
-                Vector3 a = t.a.pos, b = t.b.pos; var u = To(a, b); float ea = E(t.a, u) * .92f, eb = E(t.b, -u) * .92f, L = D2(a, b), g = Mathf.Max(3, L - ea - eb); var line = new List<Vector3> { a }; bool still = Pit(t.bar) || Ledge(t.bar) || t.bar == Bar.Sump || t.bar == Bar.Ram || t.way != Way.Gorge; var p = new Vector3(-u.z, 0, u.x);
+                Vector3 a = t.a.pos, b = t.b.pos; var u = To(a, b); float ea = E(t.a, u) * .92f, eb = E(t.b, -u) * .92f, L = D2(a, b), g = Mathf.Max(3, L - ea - eb); var line = new List<Vector3> { a }; bool still = Pit(t.bar) || Ledge(t.bar) || t.bar == Bar.Sump || t.bar == Bar.Ram || t.way != Way.Gorge || t.haul; var p = new Vector3(-u.z, 0, u.x);
                 if (Rusty && t.way == Way.Gorge && !still && g > 9 && !t.a.open && !t.b.open)
                 {
                     // zalamanie pod katem, jak w prawdziwym chodniku
@@ -223,6 +200,13 @@ namespace CaveTest
                 }
                 if (!Ledge(t.bar)) { float want = (ea + gg * .5f) / full * N; int k = Mathf.Clamp(Mathf.FloorToInt(want), 0, N - 1); t.mid = Vector3.Lerp(t.pts[k], t.pts[k + 1], want - k); } if (t.bar == Bar.Steam || t.bar == Bar.Puff || Lock(t.bar)) { int k = Lock(t.bar) ? Mathf.Clamp(t.to - (t.bar == Bar.Ram ? 1 : 2), t.from + 1, t.to) : (t.from + t.to) / 2; t.mid = t.pts[k]; }
             }
+        }
+        /// How far into the cave every place lies: 0 at the train stop, 1 at the farthest one
+        void Depths()
+        {
+            var d = new float[rooms.Count]; for (int i = 0; i < d.Length; i++) d[i] = 1e9f; d[station.id] = 0; bool more = true; float far = 1;
+            while (more) { more = false; foreach (var t in tunnels) { float l = Mathf.Max(1, t.Length), a = d[t.a.id], b = d[t.b.id]; if (a + l < b - .01f) { d[t.b.id] = a + l; more = true; } else if (b + l < a - .01f) { d[t.a.id] = b + l; more = true; } } }
+            foreach (float x in d) if (x < 1e8f) far = Mathf.Max(far, x); foreach (var r in rooms) r.depth = Mathf.Clamp01(d[r.id] / far);
         }
         static Vector3 Turned(float a) { return new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); }
 
