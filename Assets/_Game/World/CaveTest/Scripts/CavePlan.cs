@@ -12,7 +12,7 @@ namespace CaveTest
     /// What the planner has to know about a model. In the game it comes from CaveModels.
     public struct ModelSize { public Vector3 min, max; public Vector3 lamp; public Vector3 Size { get { return max - min; } } }
 
-    public class Placed { public string model; public Vector3 p, s = Vector3.one; public Quaternion q; public bool solid = true, fine; }
+    public class Placed { public string model; public Vector3 p, s = Vector3.one; public Quaternion q; public bool solid = true, fine; /* the bridge it belongs to */ public Tunnel span; }
     /// A light, and the model it comes out of (-1 = none). dead: the lamp hangs there but does not work
     public class Bulb { public Vector3 p; public string kind; public float power; public int of = -1; public bool dead; }
 
@@ -60,6 +60,14 @@ namespace CaveTest
 
         // ---------- putting things down ----------
 
+        /// The plan of a cave, or null for a type that is still furnished the old way
+        public static CavePlan Of(Cave cave, Func<string, ModelSize> size)
+        {
+            var p = new CavePlan(cave, size);
+            if (cave.spec.type == CaveType.RustyVein) { p.Rusty(); return p; }
+            return null;
+        }
+
         Placed Add(string model, Vector3 p, Quaternion q, Vector3 s) { var t = new Placed { model = model, p = p, q = q, s = s }; things.Add(t); return t; }
         Vector3 Corner(Lot l, float u, float v) { u *= l.a; v *= l.b; return new Vector3(l.x + u * l.c + v * l.s, 0, l.z - u * l.s + v * l.c); }
 
@@ -83,7 +91,10 @@ namespace CaveTest
         {
             Vector3 g, f; if (!c.Ground(at + Vector3.up * 1.6f, out g) || Mathf.Abs(g.y - at.y) > 1.6f) return false; var m = size(model); var lot = Around(model, m, g, yaw, Vector3.one * scale); float low = g.y;
             for (int u = -1; u <= 1; u++) for (int v = -1; v <= 1; v++) { var k = Corner(lot, u, v); k.y = g.y; if (c.PathDist(k) < way) return false; k = Corner(lot, u * .6f, v * .6f); k.y = g.y + 1; if (c.Sample(k) > 0 && c.Ground(k, out f)) { if (g.y - f.y > .9f) return false; low = Mathf.Min(low, f.y); } }
-            if (g.y - low > .45f * scale + .15f) return false; g.y = Mathf.Lerp(g.y, low, .6f); lot.y0 = low; lot.y1 = g.y + m.max.y * scale; if (!Clear(lot, .02f)) return false; lots.Add(lot); Add(model, g, Quaternion.Euler(0, yaw, 0), Vector3.one * scale); return true;
+            if (g.y - low > .45f * scale + .15f) return false; g.y = Mathf.Lerp(g.y, low, .6f);
+            // most of it has to stick out of the wall
+            int free = 0; for (int u = -1; u <= 1; u++) for (int v = -1; v <= 1; v++) { var k = Corner(lot, u * .5f, v * .5f); k.y = g.y + m.max.y * scale * .5f; if (c.Sample(k) > 0) free++; } if (free < 6) return false;
+            lot.y0 = low; lot.y1 = g.y + m.max.y * scale; if (!Clear(lot, .02f)) return false; lots.Add(lot); Add(model, g, Quaternion.Euler(0, yaw, 0), Vector3.one * scale); return true;
         }
 
         /// The wall in this direction: a point on it and the way it looks

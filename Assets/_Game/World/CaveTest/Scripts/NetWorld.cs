@@ -86,6 +86,8 @@ namespace CaveTest
 
         public IReadOnlyList<CaveSpot> CaveSpots { get { return CaveReady ? game.world.Spots : None; } }
 
+        public IReadOnlyList<CaveSpot> RopeSpots { get { return CaveReady ? game.world.RopeSpots : None; } }
+
         public int PickCaveSpots(float nearest, float farthest, int count, float spacing, List<CaveSpot> into)
         {
             return CaveReady ? game.world.Pick(nearest, farthest, count, spacing, into) : 0;
