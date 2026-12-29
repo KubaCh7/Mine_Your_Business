@@ -91,6 +91,11 @@ namespace CaveTest
 
         // ---------- cialo, ktore na czyms wisi albo dokads plynie ----------
         readonly Rigidbody[] pins = new Rigidbody[2];
+        /// Rece nad glowa: zwykle barki tak daleko nie siegaja i cialo wisialoby glowa w dol
+        public void Hang()
+        {
+            for (int i = 0; i < 2; i++) { var j = b.ua[i].GetComponent<CharacterJoint>(); if (!j) continue; j.lowTwistLimit = new SoftJointLimit { limit = -170 }; j.highTwistLimit = new SoftJointLimit { limit = 170 }; j.swing1Limit = new SoftJointLimit { limit = 175 }; j.swing2Limit = new SoftJointLimit { limit = 175 }; }
+        }
         /// Trzyma nadgarstek (0 = prawy) w tym miejscu. Reszta ciala zwisa
         public void Pin(int side, Vector3 wrist)
         {
@@ -104,6 +109,8 @@ namespace CaveTest
         public void Face(Quaternion face, float power)
         {
             for (int i = 0; i < 2; i++) { var r = all[i]; Vector3 now = r.rotation * Quaternion.Inverse(muscles[i].rel) * Vector3.forward, to = face * Vector3.forward; now.y = to.y = 0; if (now.sqrMagnitude < .02f) continue; float a = Vector3.SignedAngle(now, to, Vector3.up) * Mathf.Deg2Rad; r.AddTorque(Vector3.up * ((Mathf.Clamp(a * 6, -7, 7) - r.angularVelocity.y) * power), ForceMode.VelocityChange); }
+            // glowa do gory, choc nogi moga latac
+            var up = Hips.rotation * Quaternion.Inverse(muscles[0].rel) * Vector3.up; var tip = Vector3.Cross(up, Vector3.up); if (tip.sqrMagnitude < 1e-4f && up.y < 0) tip = face * Vector3.right; all[1].AddTorque(tip * (power * 9), ForceMode.VelocityChange); Hips.AddTorque(tip * (power * 9), ForceMode.VelocityChange);
         }
         /// Woda niesie: 1 = nic nie wazy. Przy okazji hamuje
         public void Float(float k) { foreach (var r in all) { r.WakeUp(); r.AddForce(-Physics.gravity * k - r.linearVelocity * .8f, ForceMode.Acceleration); } }

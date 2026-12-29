@@ -11,12 +11,14 @@ namespace MineYourBusiness.Player
     {
         internal enum Way { None, Hang, Drift, Lie }
 
+        private const float Late = .18f;     // how far a wrist may be off its forearm, in metres
         private const float Grab = 5.5f;     // how fast a hand goes to a new place on the rope, metres per second
 
         private readonly Miner miner;
         private readonly Transform body;
         private readonly PlayerMovement movement;
         private readonly Vector3[] palms = new Vector3[2], ropes = new Vector3[2], wrists = new Vector3[2];
+        private readonly Vector3[] rest = new Vector3[2];   // where a wrist sits on its forearm
         private readonly bool[] held = new bool[2];
         private float age;
 
@@ -40,14 +42,20 @@ namespace MineYourBusiness.Player
             // It moves inside the capsule of its own player.
             foreach (var shape in body.GetComponentsInChildren<Collider>())
                 if (shape.enabled) Rag.Ignore(shape);
-            for (int i = 0; i < 2; i++) wrists[i] = miner.pose.ha[i].position;
+            if (mode == Way.Hang) Rag.Hang();
+            for (int i = 0; i < 2; i++)
+            {
+                wrists[i] = miner.pose.ha[i].position;
+                rest[i] = miner.pose.ha[i].localPosition;
+            }
         }
 
         internal void Turn(Way mode)
         {
             if (mode == Mode) return;
             Mode = mode;
-            if (mode != Way.Hang) Rag.Loose();
+            if (mode == Way.Hang) Rag.Hang();
+            else LetGo();
         }
 
         // Physics steps.
@@ -89,14 +97,17 @@ namespace MineYourBusiness.Player
         // After physics has drawn the body: the fists close around the rope.
         internal void Fists()
         {
+            Wrists();
             Miss = 0f;
             if (Mode != Way.Hang) return;
             for (int i = 0; i < 2; i++)
             {
-                if (!held[i]) continue;
+                if (!held[i] || !CaveRig.Grip(body, movement.Holding, i, out palms[i], out ropes[i])) continue;
                 var hand = Hand(i);
                 var wrist = miner.pose.ha[i];
                 wrist.rotation = hand * miner.pose.arm[i, 2];
+                // Physics draws the body a step late, and at full swing that is a hand's breadth. The fist stays on the rope.
+                if (age > .4f) wrist.position += Vector3.ClampMagnitude(palms[i] - wrist.position - hand * MinerReach.Palm, Late);
                 if (age > .4f) Miss = Mathf.Max(Miss, Vector3.Distance(wrist.position + hand * MinerReach.Palm, palms[i]));
             }
         }
@@ -104,6 +115,22 @@ namespace MineYourBusiness.Player
         private Quaternion Hand(int side) =>
             MinerReach.Fist(miner.pose.ha[side].position - miner.pose.la[side].position, held[side] ? ropes[side] : Vector3.up);
 
-        internal void End() => Rag.End();
+        private void Wrists()
+        {
+            for (int i = 0; i < 2; i++) miner.pose.ha[i].localPosition = rest[i];
+        }
+
+        // Somebody else goes on with this body.
+        internal void LetGo()
+        {
+            Wrists();
+            Rag.Loose();
+        }
+
+        internal void End()
+        {
+            LetGo();
+            Rag.End();
+        }
     }
 }

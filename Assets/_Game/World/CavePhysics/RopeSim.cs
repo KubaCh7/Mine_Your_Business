@@ -17,7 +17,7 @@ namespace CaveTest
         public readonly bool Tied;
         public Vector3 Top, End;
         public float Floor = float.NegativeInfinity;
-        float calm, rest;
+        float calm, rest; int firm;   // firm: up to this point the weight of a body keeps it straight
 
         public bool Asleep { get { return calm > 1.2f; } }
         public float Link { get { return rest; } }
@@ -58,22 +58,22 @@ namespace CaveTest
 
         public void Tick()
         {
-            int n = P.Length, last = Tied ? n - 1 : n; float moved = 0;
-            for (int i = 1; i < last; i++)
+            int n = P.Length, last = Tied ? n - 1 : n, from = firm + 1; firm = 0; float moved = 0;
+            for (int i = from; i < last; i++)
             {
-                var v = P[i] - old[i]; v *= v.sqrMagnitude < 9e-6f ? Slack : Air; old[i] = P[i]; if (v.sqrMagnitude > .25f) v = v.normalized * .5f;
+                var v = P[i] - old[i]; v *= v.sqrMagnitude < 9e-6f ? Slack : Air; old[i] = P[i]; if (v.sqrMagnitude > .03f) v = v.normalized * .173f;
                 P[i] += v + Vector3.down * (9.81f * Step * Step); if (P[i].y < Floor) P[i].y = Floor;
             }
             P[0] = Top; if (Tied) P[n - 1] = End;
             for (int r = 0, k = Mathf.Max(Rounds, n); r < k; r++)
-                for (int i = 1; i < n; i++)
+                for (int i = from; i < n; i++)
                 {
                     var d = P[i] - P[i - 1]; float m = d.magnitude; if (m < 1e-6f) continue;
-                    d *= (m - rest) / m; bool a = i == 1, b = Tied && i == n - 1;
+                    d *= (m - rest) / m; bool a = i == from, b = Tied && i == n - 1;
                     if (a && b) continue; if (a) P[i] -= d; else if (b) P[i - 1] += d; else { P[i - 1] += d * .5f; P[i] -= d * .5f; }
                 }
             // a long rope does not stretch visibly, whatever pulls on it
-            if (!Tied) for (int i = 1; i < n; i++) { var d = P[i] - P[i - 1]; float m = d.magnitude; if (m > rest * 1.02f) { var to = P[i - 1] + d * (rest * 1.02f / m); old[i] += (to - P[i]) * .9f; P[i] = to; } }
+            if (!Tied) for (int i = from; i < n; i++) { var d = P[i] - P[i - 1]; float m = d.magnitude; if (m > rest * 1.02f) { var to = P[i - 1] + d * (rest * 1.02f / m); old[i] += (to - P[i]) * .9f; P[i] = to; } }
             for (int i = 1; i < last; i++) moved = Mathf.Max(moved, (P[i] - old[i]).magnitude);
             calm = moved < Still ? calm + Step : 0;
         }
@@ -82,8 +82,9 @@ namespace CaveTest
         public void Hold(Vector3 hands, float weight)
         {
             float far = (hands - Top).magnitude; int k = Mathf.Clamp(Mathf.RoundToInt(far / rest), 1, P.Length - 1);
-            for (int i = 1; i <= k; i++) { var to = Vector3.Lerp(Top, hands, i / (float)k); P[i] = Vector3.Lerp(P[i], to, weight); if (weight >= 1) old[i] = Vector3.Lerp(old[i], to, .5f); }
-            calm = 0;
+            for (int i = 1; i <= k; i++) { var to = Vector3.Lerp(Top, hands, i / (float)k); P[i] = Vector3.Lerp(P[i], to, weight); if (weight >= 1) old[i] = P[i]; }
+            // the tail follows the hands, it is not whipped by them
+            if (weight >= 1) firm = k; calm = 0;
         }
 
         public Vector3 At(float metres)

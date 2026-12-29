@@ -218,7 +218,9 @@ namespace CaveTest
         public virtual bool HandsBusy { get { return true; } }
         // Where a body holds a rope: above its head, because it hangs there limp by its hands.
         internal const float Ahead = .06f, Fists = 1.95f;
-        internal static Vector3 Front(Transform b) { return b.position + b.forward * Ahead + Vector3.up * Fists; }
+        // The rope is straight down to just under the lower fist. From there the tail hangs in front of the body.
+        internal static Vector3 Front(Transform b, float under) { return b.position + b.forward * Ahead + Vector3.up * (Fists - under); }
+        internal static void Tail(RopeSim sim, Transform b) { sim.Clear(b.position - b.forward * .1f, 1.5f, .34f); }
         protected bool drop;
         public abstract string Text { get; }
         public string Hint(out Action act) { act = () => drop = true; return Text; }

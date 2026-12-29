@@ -250,6 +250,7 @@ namespace MineYourBusiness.Core
                 off = Mathf.Max(off, OtherMiss);
             });
             yield return Wait(1f);
+            Check(MinerFigure(true).HangsUp, "swing: it hangs with the head up");
             yield return ViewOther("rig_host_1_swing", new Vector3(0f, .6f, -3.6f));
             for (float end = Time.time + 12f; OtherHolds.Kind == HoldKind.Rope && Time.time < end;) yield return null;
             FrameWatch.Now(null);
@@ -262,6 +263,7 @@ namespace MineYourBusiness.Core
             yield return Until(() => OtherHolds.Kind == HoldKind.Descent && Other().Body.position.y < RigArena.O.y - 2.5f || Marked("client", "bottom"), 60f, "descent: the client is on its way");
             Check(OtherHolds.Kind == HoldKind.Descent, "descent: the host sees the client on the rope");
             Check(OtherMiss < .12f, "descent: its hands are on the rope, off by " + OtherMiss.ToString("0.00", Plain));
+            Check(MinerFigure(true).HangsUp, "descent: it hangs with the head up");
             yield return ViewOther("rig_host_2_descent", new Vector3(-.9f, 1.6f, -1.6f));
             yield return Until(() => Marked("client", "bottom"), 60f, "descent: the client is down");
             if (failed) yield break;
@@ -389,6 +391,8 @@ namespace MineYourBusiness.Core
             yield return TapE();
             Keep(Key.S);
             yield return Wait(2.2f);
+            GameServices.LocalBody.LookAt(90f, -28f);
+            yield return Wait(.15f);
             yield return RigSnap("rig_2_descent");
             Check(MyMiss < .12f, "descent: the own hands are on the rope, off by " + MyMiss.ToString("0.00", Plain));
             Step("descent: under way at " + Place3(Self.position));
@@ -487,7 +491,7 @@ namespace MineYourBusiness.Core
             for (float end = Time.time + 40f; Time.time < end && !MyHealth.Tumbling;)
             {
                 yield return null;
-                top = Mathf.Max(top, body.Velocity.magnitude);
+                top = Mathf.Max(top, Mathf.Abs(cart.Sim.V));
             }
             Check(MyHealth.Tumbling, "ride: thrown out at the end of the rails, fastest " + top.ToString("0.0", Plain));
             yield return Fresh("ride");

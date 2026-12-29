@@ -382,6 +382,7 @@ namespace MineYourBusiness.Player
                 dark = false;
                 after = -1f;
                 Show(true);
+                limp?.LetGo();
                 tumble = new MinerTumble(miner, transform, health, IsOwner, IsOwner ? view.Eyes.transform : null, lids, limp?.Rag);
                 limp = null;
                 if (IsOwner)

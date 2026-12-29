@@ -79,7 +79,7 @@ namespace CaveTest
             foreach (var m in rig.crew)
             {
                 if (!m.Body) continue; if (m.Own) eye = m.Body.position; var h = m.Holds; bool mine = h.Kind == HoldKind.Rope && h.Id == Id && m.Player.IsAlive;
-                if (mine) hold = RigDriver.Front(m.Body);
+                if (mine) { hold = RigDriver.Front(m.Body, .22f); RigDriver.Tail(Line.Sim, m.Body); }
                 else if (new Vector2(m.Body.position.x - Top.x, m.Body.position.z - Top.z).sqrMagnitude < (Length + 1) * (Length + 1) && m.Body.position.y < Top.y) Line.Sim.Clear(m.Body.position, 1.85f, .38f);
             }
             grab = hold.HasValue ? Mathf.MoveTowards(grab, 1, dt * 5) : 0; Line.Tick(dt, eye, hold, grab); PutKnot();
@@ -146,7 +146,7 @@ namespace CaveTest
             {
                 if (!m.Body) continue; if (m.Own) eye = m.Body.position; var h = m.Holds; var p = m.Body.position;
                 // with several people on it the rope is tight down to the lowest one
-                if (h.Kind == HoldKind.Descent && h.Id == Id && m.Player.IsAlive) { if (p.y < lowest) { lowest = p.y; hold = RigDriver.Front(m.Body); if (hold.Value.y > Anchor.y - .1f) hold = new Vector3(hold.Value.x, Anchor.y - .1f, hold.Value.z); } }
+                if (h.Kind == HoldKind.Descent && h.Id == Id && m.Player.IsAlive) { if (p.y < lowest) { lowest = p.y; hold = RigDriver.Front(m.Body, .34f); RigDriver.Tail(Line.Sim, m.Body); if (hold.Value.y > Anchor.y - .1f) hold = new Vector3(hold.Value.x, Anchor.y - .1f, hold.Value.z); } }
                 else if (new Vector2(p.x - Anchor.x, p.z - Anchor.z).sqrMagnitude < 4) Line.Sim.Clear(p, 1.85f, .36f);
             }
             grab = hold.HasValue ? Mathf.MoveTowards(grab, 1, dt * 4) : 0; Line.Tick(dt, eye, hold, grab);

@@ -34,6 +34,7 @@ namespace MineYourBusiness.Player
         private MinerLimp limp;
         private int backAt = -9;
         internal bool IsLimp => limp != null;
+        internal bool HangsUp => limp != null && limp.Rag.Upright > .5f;
 
         // What makes the body hang loose although nobody has thrown it.
         private MinerLimp.Way Wanted
