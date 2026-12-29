@@ -23,7 +23,7 @@ namespace CaveTest
                 // zawsze peka najwiekszy kawalek, w poprzek najdluzszego boku i troche na ukos
                 int big = 0; float bs = 0; for (int i = 0; i < l.Count; i++) { float z = l[i].Box().size.magnitude; if (z > bs) { bs = z; big = i; } } if (bs < .22f) break; var b = l[big].Box(); var e = b.size; var ax = e.x > e.y && e.x > e.z ? Vector3.right : e.y > e.z ? Vector3.up : Vector3.forward; var no = (ax + Random.insideUnitSphere * .55f).normalized; Chunk x, y; Cut(l[big], b.center + ax * (Vector3.Dot(e, ax) * Random.Range(-.18f, .18f)), no, out x, out y); if (x.t.Count == 0 || y.t.Count == 0) continue; l[big] = x; l.Add(y);
             }
-            Color dust = r.sharedMaterial == Props.stone ? new Color(.5f, .46f, .42f, .5f) : new Color(.56f, .45f, .32f, .5f); foreach (var c in l) Bit_(c, at, r.sharedMaterial, from, power); var heart = at + q * Vector3.Scale(m.bounds.center, s); if (events && (heart - game.player.transform.position).sqrMagnitude < 1600) events.Crumbs(heart, Mathf.Min(2.4f, Vector3.Scale(m.bounds.size, s).magnitude), dust); Destroy(g);
+            Color dust = r.sharedMaterial == Props.stone ? new Color(.5f, .46f, .42f, .5f) : new Color(.56f, .45f, .32f, .5f); var mat = r.sharedMaterial; var heart = at + q * Vector3.Scale(m.bounds.center, s); if (events && (heart - game.player.transform.position).sqrMagnitude < 1600) events.Crumbs(heart, Mathf.Min(2.4f, Vector3.Scale(m.bounds.size, s).magnitude), dust); Destroy(g); int made = 0; foreach (var c in l) { if (made++ >= few) { made = 1; yield return null; } Bit_(c, at, mat, from, power); }
         }
         void Bit_(Chunk c, Vector3 at, Material mat, Vector3 from, float power)
         {
@@ -65,7 +65,7 @@ namespace CaveTest
             float wait = .34f; foreach (var g in part)
             {
                 var p = g.transform.position; for (float a = 0; a < wait; a += Time.deltaTime) { g.transform.position = p + Vector3.down * (a / wait * .16f) + Random.insideUnitSphere * .02f; yield return null; }
-                var r = g.AddComponent<Rigidbody>(); r.mass = 25; r.angularVelocity = Vector3.Cross(Vector3.up, d) * Random.Range(-1.6f, 1.6f) + Random.insideUnitSphere * .7f; r.linearVelocity = Vector3.down * 1.5f; var x = g.AddComponent<Shard>(); x.w = this; x.life = Random.Range(9, 14f); shards++; Rumble(p, .55f, 28); if (events) events.Crumbs(p, 1.3f, new Color(.56f, .45f, .32f, .45f)); wait = Mathf.Max(.09f, wait * .82f);
+                var r = g.AddComponent<Rigidbody>(); r.mass = 25; r.angularVelocity = Vector3.Cross(Vector3.up, d) * Random.Range(-1.6f, 1.6f) + Random.insideUnitSphere * .7f; r.linearVelocity = Vector3.down * 1.5f; var x = g.AddComponent<Shard>(); x.w = this; x.life = Random.Range(9, 14f); shards++; Rumble(p, .55f, 28); if (events) events.Crumbs(p, .55f, new Color(.56f, .45f, .32f, .3f)); wait = Mathf.Max(.09f, wait * .82f);
             }
         }
         /// Po wybuchu i zawale jeszcze przez chwile sypie sie ze stropu
