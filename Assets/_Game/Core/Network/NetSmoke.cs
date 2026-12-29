@@ -58,7 +58,8 @@ namespace MineYourBusiness.Core
     //         Two quotas with three trips each: see NetSmokeQuota.cs. In all other runs nobody asks for a payment.
     //         With -film <folder> one quota is paid for the camera: see NetSmokeQuotaFilm.cs.
     //     -netsmoke host|client -cart [-shift <seconds>]
-    //         A cart is pushed, loaded, taken to the cave and left there: see NetSmokeCart.cs.
+    //         A cart is pushed, loaded, taken to the cave and left there: see NetSmokeCart.cs. With -ores -film <folder>
+    //         a day with the cart is played for the camera: see NetSmokeCartFilm.cs.
     //     -netsmoke host|client -leave
     //         The host quits while both stand in the cave: see NetSmokeLeave.cs.
     //     -runtimeprefab   with any of the runs above
@@ -206,7 +207,14 @@ namespace MineYourBusiness.Core
                     recording = false;
                 }
                 else if (leaveRun) yield return Host ? LeaveHost() : LeaveClient();
-                else if (cartRun) yield return Host ? CartHost() : CartClient();
+                else if (cartRun && film == null) yield return Host ? CartHost() : CartClient();
+                else if (cartRun)
+                {
+                    Devices();
+                    StartFilm();
+                    yield return Host ? CartFilmHost() : CartFilmClient();
+                    recording = false;
+                }
                 else if (handsRun)
                 {
                     yield return Host ? HandsHost() : HandsClient();

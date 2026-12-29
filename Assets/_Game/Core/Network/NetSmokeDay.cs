@@ -986,7 +986,7 @@ namespace MineYourBusiness.Core
             Vector3 truth = default;
             bool known = false;
             float worst = 0f, raw = 0f, fastest = 0f;
-            int frames = 0;
+            int frames = 0, wrong = 0;
             var before = train.position;
             var rider = other.Body.GetComponent<PlatformRider>();
             var end = new WaitForEndOfFrame();
@@ -1004,8 +1004,15 @@ namespace MineYourBusiness.Core
                 }
                 float speed = (train.position - before).magnitude / Mathf.Max(Time.deltaTime, .0001f);
                 before = train.position;
-                worst = Mathf.Max(worst, (train.InverseTransformPoint(other.Body.position) - truth).magnitude);
+                float off = (train.InverseTransformPoint(other.Body.position) - truth).magnitude;
+                worst = Mathf.Max(worst, off);
                 frames++;
+                // The first frames that are wrong say what the network knew and how long the frame took.
+                if (off > .15f && wrong++ < 12)
+                    Step("  " + label + ": frame " + frames + ", " + (Line.Now - Line.StageStart).ToString("0.000", Plain) + " s into the stage, " +
+                         (Time.unscaledDeltaTime * 1000f).ToString("0", Plain) + " ms: " + off.ToString("0.00", Plain) + " m off, floor " +
+                         (rider ? rider.Platform + " place " + Text(rider.Place) + " drift " + rider.Drift.ToString("0.00", Plain) : "?") +
+                         ", drawn at " + Text(train.InverseTransformPoint(other.Body.position)) + ", should be " + Text(truth) + ", train at " + Text(train.position));
                 // A frame in which this machine swapped its world moves the train to another rail: not a ride.
                 if (speed > 30f) continue;
                 fastest = Mathf.Max(fastest, speed);
