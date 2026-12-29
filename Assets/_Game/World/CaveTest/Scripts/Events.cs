@@ -88,15 +88,19 @@ namespace CaveTest
         IEnumerator Burst(ParticleSystem p, float t, float wait) { yield return new WaitForSeconds(t); Stop(p, wait); }
 
         // ---------- zarodniki ----------
-        float choke;
+        float choke, lungs;
         void Choke()
         {
-            foreach (var c in clouds) if (c.w > .5f && (P - new Vector3(c.x, c.y, c.z)).magnitude < c.w)
+            bool inside = false; foreach (var c in clouds) if (c.w > .5f && (P - new Vector3(c.x, c.y, c.z)).magnitude < c.w)
             {
-                w.game.haze = Mathf.MoveTowards(w.game.haze, 1, Time.deltaTime * .8f); if (!w.game.Net) { w.game.player.Hurt(Time.deltaTime * 4.5f, Vector3.zero); return; }
+                w.game.haze = Mathf.MoveTowards(w.game.haze, 1, Time.deltaTime * .8f); inside = true; lungs += Time.deltaTime;
+                // too long in it: the legs give way, and the fall carries the body towards the edge of the cloud
+                if (lungs > 5) { lungs = 0; var off = P - new Vector3(c.x, c.y, c.z); off.y = 0; w.game.Hit((off.sqrMagnitude < .1f ? Vector3.forward : off.normalized) * 5 + Vector3.up * 2, 6, false, ""); }
+                if (!w.game.Net) { w.game.player.Hurt(Time.deltaTime * 4.5f, Vector3.zero); return; }
                 // in the network game health is whole points and belongs to the body; this never kills
                 choke += Time.deltaTime * 4.5f; if (choke >= 4) { choke -= 4; if (w.game.Alive) w.game.player.Wound(4); } return;
             }
+            if (!inside) lungs = Mathf.Max(0, lungs - Time.deltaTime * .5f);
         }
     }
     /// Efekt podaza za graczem; z ground trzyma sie podlogi

@@ -72,7 +72,7 @@ namespace CaveTest
 
         static int Limit(HazardKind k)
         {
-            switch (k) { case HazardKind.Bats: return 3; case HazardKind.Blackout: return 3; case HazardKind.CeilingFall: return 3; case HazardKind.BridgeTear: return 2; case HazardKind.RunawayCart: return 4; case HazardKind.GasBlast: return 4; case HazardKind.Spores: return 8; case HazardKind.SuperBounce: return 1; case HazardKind.Surge: return 3; default: return 99; }
+            switch (k) { case HazardKind.Bats: return 5; case HazardKind.Blackout: return 3; case HazardKind.CeilingFall: return 4; case HazardKind.BridgeTear: return 2; case HazardKind.RunawayCart: return 6; case HazardKind.GasBlast: return 6; case HazardKind.Spores: return 8; case HazardKind.SuperBounce: return 1; case HazardKind.Surge: return 3; default: return 99; }
         }
 
         /// Weights of the kinds in a phase; what a cave does not have stays out
@@ -104,7 +104,8 @@ namespace CaveTest
                 else if (k == HazardKind.Blackout) way = (sbyte)(phase == 3 ? 1 : 0);
                 if (ok) return Make(k, site, way, start); bag.RemoveAll(x => x == k);
             }
-            return Make(HazardKind.Tremor, -1, 0, start);
+            // nothing fits here (the crew sits in the train, all places are used up): not one tremor after the other
+            return Make(last == HazardKind.Tremor ? HazardKind.Bats : HazardKind.Tremor, -1, 0, start);
         }
 
         /// An event asked for by hand (tests, solo keys): the best place for it near a point
