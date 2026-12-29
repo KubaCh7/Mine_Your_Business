@@ -141,18 +141,27 @@ namespace CaveTest
             // the rails sing where the player stands before anything is in sight, and small stones dance on the sleepers
             var ring = sound.Play("rails", Closest(path, P), .8f, 28, 1, true); ring.level = 0; float jump = 0;
             for (float a = Age(o); a < Sing; a = Age(o)) { var q = Closest(path, P); ring.transform.position = q; ring.level = Mathf.Clamp01(a / Sing) * .8f; if (a > jump) { jump = a + .3f; Puff(Fx("Drzace kamyki", q + Vector3.up * .15f, new Color(.6f, .5f, .4f, 1), 60, .35f, .04f, .8f, 1, new Vector3(1.4f, .05f, 3)), .12f, 1); } yield return null; }
-            var g = Props.Put("cart", path[0], Quaternion.identity, Vector3.one * 1.1f, fx); cart = g.transform; var lamp = new GameObject("Lampa wozka").AddComponent<Light>(); lamp.transform.SetParent(cart, false); lamp.transform.localPosition = new Vector3(0, 1.5f, 0); lamp.type = LightType.Point; lamp.color = new Color(1, .52f, .2f); lamp.range = 16;
+            var axles = new List<Transform>(); bool iron = CaveModels.Get("rv_cart_body") != null; var g = iron ? Iron(axles) : Props.Put("cart", path[0], Quaternion.identity, Vector3.one * 1.1f, fx); g.transform.position = path[0]; cart = g.transform; float ride = iron ? RigLook.RailTop : .2f, yaw = iron ? 0 : 90; var lamp = new GameObject("Lampa wozka").AddComponent<Light>(); lamp.transform.SetParent(cart, false); lamp.transform.localPosition = new Vector3(0, 1.6f, 0); lamp.type = LightType.Point; lamp.color = new Color(1, .52f, .2f); lamp.range = 16;
             var roll = sound.Play("wheels", path[0], 1, 60, 1, true); var spark = Fx("Iskry spod kol", path[0], new Color(1, .7f, .3f, 1), 110, .5f, .05f, 2.4f, .7f, new Vector3(1, .1f, 1), true, 1); var smoke = Fx("Kurz za wozkiem", path[0], Haze, 16, 2.2f, 1.1f, .3f, 0, new Vector3(1, .2f, 1)); bool hit = false; int k = 1; Vector3 go = Vector3.forward, last = path[0];
             for (float d = (Age(o) - Sing) * CartSpeed; d < len; d = (Age(o) - Sing) * CartSpeed)
             {
                 while (k < path.Count - 1 && far[k] < d) k++; float u = Mathf.InverseLerp(far[k - 1], far[k], d), T0 = Time.time; var p = Vector3.Lerp(path[k - 1], path[k], u); var v = path[k] - path[k - 1]; if (v.sqrMagnitude > .01f) go = Vector3.Slerp(go, v.normalized, d < 1 ? 1 : 1 - Mathf.Exp(-Time.deltaTime * 9)).normalized;
                 // it jumps on the joints and leans in the bends
-                float bounce = Mathf.Abs(Mathf.Sin(d * 1.6f)) * .05f; cart.position = p + Vector3.up * (.2f + bounce); cart.rotation = Quaternion.LookRotation(go) * Quaternion.Euler(Mathf.Sin(d * 1.6f) * 2, 90, Mathf.Sin(T0 * 15) * 2.4f); lamp.intensity = 24 + 8 * Mathf.PerlinNoise(T0 * 14, 3); spark.transform.position = p + Vector3.up * .25f; smoke.transform.position = p + Vector3.up * .2f - go; roll.transform.position = p + Vector3.up; ring.transform.position = Closest(path, P); ring.level = .8f;
-                var to = P - p; w.Rumble(p, .6f, 20); if (!hit && Mathf.Abs(to.y) < 1.8f && Apart(P, last, p) < 1.25f) { hit = true; sound.Play("crack", p, .9f, 30, .7f); Knock(go * 9 + Vector3.up * 5, 45); } last = p; yield return null;
+                float bounce = Mathf.Abs(Mathf.Sin(d * 1.6f)) * .05f; cart.position = p + Vector3.up * (ride + bounce); cart.rotation = Quaternion.LookRotation(go) * Quaternion.Euler(0, yaw, 0) * Quaternion.Euler(Mathf.Sin(d * 1.6f) * 2, 0, Mathf.Sin(T0 * 15) * 2.4f); foreach (var x in axles) x.localRotation = Quaternion.Euler(d / .17f * Mathf.Rad2Deg, 0, 0); lamp.intensity = 24 + 8 * Mathf.PerlinNoise(T0 * 14, 3); spark.transform.position = p + Vector3.up * .25f; smoke.transform.position = p + Vector3.up * .2f - go; roll.transform.position = p + Vector3.up; ring.transform.position = Closest(path, P); ring.level = .8f;
+                var to = P - p; w.Rumble(p, .6f, 20); if (!hit && Mathf.Abs(to.y) < 1.8f && Apart(P, last, p) < 1.25f) { hit = true; sound.Play("crack", p, .9f, 30, .7f); Knock(go * 9 + Vector3.up * 5, 45); } last = p;
+                // the crew's own cart stands on the same rails
+                if (w.cart && (w.cart.transform.position - p).sqrMagnitude < 3.6f) break; yield return null;
             }
             // it jumps the rail, turns over and breaks up
             ring.End(.4f); roll.End(.15f); Stop(spark, 1); Stop(smoke, 3); var e0 = cart.position; var q0 = cart.rotation; sound.Play("wreck", e0, 1, 80); for (float a = 0; a < .55f; a += Time.deltaTime) { float z = a / .55f; cart.position = e0 + go * (3 * z) + Vector3.up * (Mathf.Sin(z * Mathf.PI) * .9f); cart.rotation = Quaternion.AngleAxis(-70 * z, Vector3.Cross(Vector3.up, go)) * q0; yield return null; }
-            var c = cart.position + Vector3.up * .5f; cart = null; Destroy(lamp.gameObject); Boom2(c); Ring(c, 3); w.Rumble(c, 1, 30); yield return null; w.Spill(c, go, 9); yield return null; if (g) w.Smash(g, c - go * 1.5f, 6, 6);
+            var c = cart.position + Vector3.up * .5f; cart = null; Destroy(lamp.gameObject); Boom2(c); Ring(c, 3); w.Rumble(c, 1, 30); yield return null; w.Spill(c, go, 9); yield return null; if (!iron) { if (g) w.Smash(g, c - go * 1.5f, 6, 6); yield break; }
+            // what is left lies next to the rails until the end of the shift
+            var end = c; w.cave.Ground(c, out end); var q1 = Quaternion.Euler(0, new System.Random(o.seed).Next(360), 0); Destroy(g); CaveModels.Put("rv_cart_wreck", end, q1, Vector3.one, fx);
+        }
+        /// The ore cart of the mine, wheels apart so that they can turn
+        GameObject Iron(List<Transform> axles)
+        {
+            var g = new GameObject("Runaway cart"); g.transform.SetParent(fx, false); CaveModels.Put("rv_cart_body", Vector3.zero, Quaternion.Euler(0, 180, 0), Vector3.one, g.transform, false); for (int i = 0; i < 2; i++) { var a = CaveModels.Put("rv_cart_wheels", new Vector3(0, .17f, i == 0 ? .36f : -.36f), Quaternion.identity, Vector3.one, g.transform, false); if (a) { a.layer = 0; axles.Add(a.transform); } } return g;
         }
         static Vector3 Closest(List<Vector3> l, Vector3 p) { var b = l[0]; foreach (var q in l) if ((q - p).sqrMagnitude < (b - p).sqrMagnitude) b = q; return b; }
         /// Flat distance of a point from the way the cart made in this frame
@@ -214,11 +223,16 @@ namespace CaveTest
         }
 
         // ---------- FUNGAL HOLLOW ----------
-        /// Zarodniki zostaja w tym miejscu na zawsze. Przebiegniecie boli, stanie w srodku zabija.
+        /// A chimney coughs, then a cloud of spores stands there for most of a minute. Running through hurts, standing in it hurts a lot.
+        const float Cough = 3, Cloudy = 55;
         IEnumerator Spores(HazardOrder o)
         {
-            var l = w.spores.FindAll(x => !clouds.Exists(c => (new Vector3(c.x, c.y, c.z) - x).sqrMagnitude < 200)); if (l.Count == 0 || clouds.Count > 3) yield break; var s = l[new System.Random(o.seed).Next(l.Count)]; cloud = s + Vector3.up * 2; int k = clouds.Count; clouds.Add(new Vector4(s.x, s.y + 2, s.z, 0)); sound.Play("hiss", cloud, .8f, 40, .6f).End(3);
-            Fx("Zarodniki", s + Vector3.up * 2, new Color(.50f, .72f, .34f, .30f), 11, 7, 5f, .6f, -.01f, new Vector3(8, 3, 8)); Fx("Iskry", s + Vector3.up * 2, new Color(.8f, 1, .5f, .9f), 60, 5, .08f, 1, -.02f, new Vector3(9, 4, 9), true, 1); float t = 0; while (t < 3) { t += Time.deltaTime; cloudR = Mathf.Min(7.5f, t * 3); clouds[k] = new Vector4(s.x, s.y + 2, s.z, cloudR); yield return null; }
+            var place = Place(o); if (place == null || Age(o) > Cloudy) yield break; var s = place.pos; foreach (var x in w.spores) if ((x - place.pos).sqrMagnitude < 16) { s = x; break; }
+            var green = new Color(.50f, .72f, .34f, .30f); for (float t = Age(o), puff = 0; t < Cough; t = Age(o)) { if (t >= puff) { puff = t + 1; sound.Play("hiss", s + Vector3.up, .5f + .15f * t, 40, .5f + .12f * t).End(.5f); Puff(Fx("Kaszel komina", s + Vector3.up * 1.2f, green, 60, 2.5f, 1.2f + .4f * t, 1.6f, -.03f, Vector3.one * .4f), .25f, 3); } yield return null; }
+            cloud = s + Vector3.up * 2; sound.Play("hiss", cloud, .9f, 45, .6f).End(3); int k = clouds.Count; clouds.Add(new Vector4(s.x, s.y + 2, s.z, 0));
+            var a = Fx("Zarodniki", cloud, green, 11, 7, 5f, .6f, -.01f, new Vector3(8, 3, 8)); var b = Fx("Iskry", cloud, new Color(.8f, 1, .5f, .9f), 60, 5, .08f, 1, -.02f, new Vector3(9, 4, 9), true, 1);
+            for (float t = Age(o); t < Cloudy; t = Age(o)) { cloudR = Mathf.Min(7, (t - Cough) * 2.5f); clouds[k] = new Vector4(s.x, s.y + 2, s.z, cloudR); if (t > Cloudy - 6) { Stop(a, 7); Stop(b, 7); break; } yield return null; }
+            while (Age(o) < Cloudy) { clouds[k] = new Vector4(s.x, s.y + 2, s.z, 7 * Mathf.Clamp01((Cloudy - Age(o)) / 6)); yield return null; } clouds[k] = Vector4.zero;
         }
         IEnumerator Super(HazardOrder o)
         {

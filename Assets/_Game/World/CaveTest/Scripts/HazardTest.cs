@@ -76,6 +76,10 @@ namespace CaveTest
                 if (w.track.Count > 50) { int a = Beside(w); ev.Order(HazardKind.RunawayCart, Mathf.Max(1, a - 30), 1); yield return new WaitForSeconds(3); yield return Row(n + "cart", .35f, 15); yield return new WaitForSeconds(9); }
                 site = c.hazards.FindAll(h => h.kind == SiteKind.Vent); foreach (var h in site) if (From(h.pos, h.dir, 9, .8f) || From(h.pos, -h.dir, 9, .8f)) { ev.Order(HazardKind.GasBlast, c.hazards.IndexOf(h), 1); yield return new WaitForSeconds(1.5f); yield return Row(n + "gas", .5f, 15); break; }
             }
+            if (t == CaveType.FungalHollow)
+            {
+                foreach (var h in c.hazards) if (h.kind == SiteKind.Vent && (From(h.pos, h.dir, 11, 1.5f) || From(h.pos, -h.dir, 11, 1.5f))) { ev.Order(HazardKind.Spores, c.hazards.IndexOf(h), 1); yield return Row(n + "spores", .8f, 12); Ok(ev.cloudR > 5, "the spore cloud grew to " + ev.cloudR + " m"); break; }
+            }
             // where the bats come past: a passage on their way, seen along it
             var from = c.station; var walk = c.WalkHome(); foreach (var r in c.rooms) if (walk[r.id] > walk[from.id]) from = r; var way = c.Route(from, c.station); var pass = way[way.Count - 1]; bool inward = pass.b == c.station; int p0 = pass.pts.Count / 2; Vector3 floor; if (c.Ground(pass.pts[p0] + Vector3.up * 1.5f, out floor)) { int look = Mathf.Clamp(p0 + (inward ? -6 : 6), 0, pass.pts.Count - 1); Eye(floor + Vector3.up * 1.65f, pass.pts[look] + Vector3.up * 1.9f); }
             float len = 0; foreach (var x in way) len += x.Length; ev.Order(HazardKind.Bats, -1, 1); yield return new WaitForSeconds(Mathf.Max(0, (len - pass.Length * .5f) / 11 - 1)); yield return Row(n + "bats", .3f, 15); yield return new WaitForSeconds(5);
@@ -94,7 +98,7 @@ namespace CaveTest
             }
             if (c.hazards.Exists(x => x.kind == SiteKind.Bridge))
             {
-                var h = c.hazards.Find(x => x.kind == SiteKind.Bridge); var span = w.spans.Find(x => x.t == c.tunnels[h.tunnel]); Eye(span.t.Deck(0) + Vector3.up * 1.7f, span.t.Deck(.5f)); Begin(); ev.Order(HazardKind.BridgeTear, c.hazards.IndexOf(h), 5); int parts = 0; float deck = span.t.Deck(.5f).y, low = deck; for (float e = Time.time + 10; Time.time < e;) { int on = 0; foreach (Transform x in w.transform) if (x.name == "Przeslo") { on++; if (x.GetComponent<Rigidbody>()) low = Mathf.Min(low, x.position.y); } parts = Mathf.Max(parts, on); yield return null; } Stop_("bridge"); Ok(span.down, "the bridge is down"); Ok(parts > 3 && low < deck - 2, "the bridge came apart and fell: " + parts + " pieces, " + (deck - low).ToString("0.0", CultureInfo.InvariantCulture) + " m deep"); Ok(!Physics.Raycast(c.tunnels[h.tunnel].Deck(.5f) + Vector3.up * .6f, Vector3.down, 1.4f, 1, QueryTriggerInteraction.Ignore), "nothing to stand on where the bridge was");
+                var h = c.hazards.Find(x => x.kind == SiteKind.Bridge); var span = w.spans.Find(x => x.t == c.tunnels[h.tunnel]); Eye(span.t.Deck(0) + Vector3.up * 1.7f, span.t.Deck(.5f)); Begin(); ev.Order(HazardKind.BridgeTear, c.hazards.IndexOf(h), 5); int parts = 0; float deck = span.t.Deck(.5f).y, low = deck; for (float e = Time.time + 10; Time.time < e;) { int on = 0; foreach (Transform x in w.transform) if (x.name == "Przeslo" || x.name.StartsWith("rv_bridge")) { on++; if (x.GetComponent<Rigidbody>()) low = Mathf.Min(low, x.position.y); } parts = Mathf.Max(parts, on); yield return null; } Stop_("bridge"); Ok(span.down, "the bridge is down"); Ok(parts > 3 && low < deck - 2, "the bridge came apart and fell: " + parts + " pieces, " + (deck - low).ToString("0.0", CultureInfo.InvariantCulture) + " m deep"); Ok(!Physics.Raycast(c.tunnels[h.tunnel].Deck(.5f) + Vector3.up * .6f, Vector3.down, 1.4f, 1, QueryTriggerInteraction.Ignore), "nothing to stand on where the bridge was");
             }
             if (t == CaveType.RustyVein && w.track.Count > 60)
             {

@@ -176,7 +176,7 @@ namespace MineYourBusiness.Player
             var held = carry ? carry.Right : null;
             bool carrying = carry && carry.Occupied;
             bool drinking = health && health.Drinking;
-            bool toolOut = !carry || carry.PickaxeOut;
+            bool toolOut = !carry || carry.ToolShown;
             strain = Mathf.MoveTowards(strain, carrying && carry.Dragging ? 1 : 0, dt * 5);
             var bob = new Vector3(sway.x + .012f * stride * Mathf.Sin(phase - .3f) - .002f * localSpeed.x,
                 breath + sway.y + .014f * stride * Mathf.Sin(phase * 2f - .5f) - .021f * lift - .05f * land, 0f);

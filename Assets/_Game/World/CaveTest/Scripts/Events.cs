@@ -86,7 +86,16 @@ namespace CaveTest
         IEnumerator Burst(ParticleSystem p, float t, float wait) { yield return new WaitForSeconds(t); Stop(p, wait); }
 
         // ---------- zarodniki ----------
-        void Choke() { foreach (var c in clouds) if ((P - new Vector3(c.x, c.y, c.z)).magnitude < c.w) { w.game.player.Hurt(Time.deltaTime * 4.5f, Vector3.zero); w.game.haze = Mathf.MoveTowards(w.game.haze, 1, Time.deltaTime * .8f); } }
+        float choke;
+        void Choke()
+        {
+            foreach (var c in clouds) if (c.w > .5f && (P - new Vector3(c.x, c.y, c.z)).magnitude < c.w)
+            {
+                w.game.haze = Mathf.MoveTowards(w.game.haze, 1, Time.deltaTime * .8f); if (!w.game.Net) { w.game.player.Hurt(Time.deltaTime * 4.5f, Vector3.zero); return; }
+                // in the network game health is whole points and belongs to the body; this never kills
+                choke += Time.deltaTime * 4.5f; if (choke >= 4) { choke -= 4; if (w.game.Alive) w.game.player.Wound(4); } return;
+            }
+        }
     }
     /// Efekt podaza za graczem; z ground trzyma sie podlogi
     public class Follow : MonoBehaviour { public Transform t; public float up = 2; public World ground; void LateUpdate() { if (!t) return; Vector3 g, p = t.position; if (ground && ground.cave.Ground(p + Vector3.up, out g)) p = g; transform.position = Vector3.Lerp(transform.position, p + Vector3.up * up, (transform.position - p).sqrMagnitude > 900 ? 1 : Time.deltaTime * 4); } }

@@ -3,7 +3,7 @@ using UnityEngine;
 namespace MineYourBusiness.Core
 {
     // What a body is held or carried by instead of its own feet.
-    public enum HoldKind : byte { None, Rope, Descent, CartPush, CartRide, Swim }
+    public enum HoldKind : byte { None, Rope, Descent, CartPush, CartRide, Swim, Fly }
 
     // What a player holds, small enough to be sent with every change. The owner writes it, everybody reads it.
     public readonly struct Hold

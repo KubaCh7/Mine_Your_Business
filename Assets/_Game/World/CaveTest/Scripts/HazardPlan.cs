@@ -72,7 +72,7 @@ namespace CaveTest
 
         static int Limit(HazardKind k)
         {
-            switch (k) { case HazardKind.Bats: return 3; case HazardKind.Blackout: return 3; case HazardKind.CeilingFall: return 3; case HazardKind.BridgeTear: return 2; case HazardKind.RunawayCart: return 4; case HazardKind.GasBlast: return 4; case HazardKind.Spores: return 4; case HazardKind.SuperBounce: return 1; case HazardKind.Surge: return 3; default: return 99; }
+            switch (k) { case HazardKind.Bats: return 3; case HazardKind.Blackout: return 3; case HazardKind.CeilingFall: return 3; case HazardKind.BridgeTear: return 2; case HazardKind.RunawayCart: return 4; case HazardKind.GasBlast: return 4; case HazardKind.Spores: return 8; case HazardKind.SuperBounce: return 1; case HazardKind.Surge: return 3; default: return 99; }
         }
 
         /// Weights of the kinds in a phase; what a cave does not have stays out
@@ -81,7 +81,7 @@ namespace CaveTest
             void Add(HazardKind k, int w1, int w2, int w3) { int w = phase <= 1 ? w1 : phase == 2 ? w2 : w3; if (k == last || count[(int)k] >= Limit(k)) return; for (int i = 0; i < w; i++) into.Add(k); }
             Add(HazardKind.Tremor, 3, 3, 4); if (!dark) Add(HazardKind.Blackout, 2, 2, 3); Add(HazardKind.Bats, 0, 1, 1);
             if (type == CaveType.RustyVein) { Add(HazardKind.CeilingFall, 3, 4, 4); Add(HazardKind.RunawayCart, 3, 4, 6); Add(HazardKind.GasBlast, 2, 4, 6); Add(HazardKind.BridgeTear, 0, 3, 4); }
-            else if (type == CaveType.FungalHollow) { Add(HazardKind.Spores, 4, 5, 6); Add(HazardKind.SuperBounce, 1, 2, 4); }
+            else if (type == CaveType.FungalHollow) { Add(HazardKind.Spores, 4, 6, 9); Add(HazardKind.SuperBounce, 1, 2, 4); }
             else { Add(HazardKind.Surge, 3, 3, 3); Add(HazardKind.CeilingFall, 2, 3, 3); Add(HazardKind.GasBlast, 0, 2, 3); }
         }
 
@@ -99,6 +99,7 @@ namespace CaveTest
                 if (k == HazardKind.CeilingFall) ok = (site = Site(SiteKind.Ceiling, target, crew, left)) >= 0;
                 else if (k == HazardKind.BridgeTear) ok = (site = Site(SiteKind.Bridge, target, crew, left)) >= 0;
                 else if (k == HazardKind.GasBlast) ok = (site = Site(SiteKind.Vent, target, crew, left)) >= 0;
+                else if (k == HazardKind.Spores) ok = (site = Site(SiteKind.Vent, target, crew, left)) >= 0;
                 else if (k == HazardKind.RunawayCart) ok = Rail(target, track, out site, out way);
                 else if (k == HazardKind.Blackout) way = (sbyte)(phase == 3 ? 1 : 0);
                 if (ok) return Make(k, site, way, start); bag.RemoveAll(x => x == k);
@@ -110,7 +111,7 @@ namespace CaveTest
         public HazardOrder Force(HazardKind k, Vector3 at, IList<Vector3> track, double start)
         {
             int site = -1; sbyte way = 0; var crew = new[] { at };
-            if (k == HazardKind.CeilingFall) site = Site(SiteKind.Ceiling, at, crew, 9999); else if (k == HazardKind.BridgeTear) site = Site(SiteKind.Bridge, at, crew, 9999); else if (k == HazardKind.GasBlast) site = Site(SiteKind.Vent, at, crew, 9999);
+            if (k == HazardKind.CeilingFall) site = Site(SiteKind.Ceiling, at, crew, 9999); else if (k == HazardKind.BridgeTear) site = Site(SiteKind.Bridge, at, crew, 9999); else if (k == HazardKind.GasBlast || k == HazardKind.Spores) site = Site(SiteKind.Vent, at, crew, 9999);
             else if (k == HazardKind.RunawayCart) Rail(at, track, out site, out way); else if (k == HazardKind.Blackout) way = 1;
             return Make(k, site, way, start);
         }
