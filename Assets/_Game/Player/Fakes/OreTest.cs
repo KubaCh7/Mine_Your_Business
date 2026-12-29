@@ -298,6 +298,9 @@ namespace MineYourBusiness.Player.Fakes
                 deposit.NetworkObject.Despawn();
                 var ore = Drop(plan[i].Item1, plan[i].Item2, place + Vector3.up * .5f);
                 yield return new WaitForSeconds(.7f);
+                // A small one rolls on for a moment, and then the camera would look beside it.
+                var fallen = ore.GetComponent<Rigidbody>();
+                for (float wait = 0f; wait < 4f && fallen.linearVelocity.magnitude + fallen.angularVelocity.magnitude > .02f; wait += Time.deltaTime) yield return null;
                 Look(eye, ore.transform.position);
                 yield return new WaitForSeconds(.8f);
                 yield return new WaitForEndOfFrame();
