@@ -80,7 +80,7 @@ namespace CaveTest
             s.Skin(0); return s;
         }
         /// Jak jasne sa cienie i mgla. 1 = wszystko widac, 0 = calkiem czarno poza swiatlami. Tym jednym pokretlem ustawia sie groze.
-        public static float Dark = .28f;
+        public static float Dark = .10f;
         /// r = kolory skaly, f = mgla w oddali, a = kolor cieni, l = lampy, t = lekki odcien calego obrazu
         void Set(string r, Color f, Color a, Color l, Color t) { rock = r.Split(' '); fog = f * Dark; fog.a = 1; f = fog; lamp = l; tint = t; a *= 1.75f * Dark; ambTop = a * 1.15f; ambLow = a * .60f + f * .5f; ambSide = new Color(a.r * .66f - a.b * .10f, a.g * .42f, a.b * .44f); }
         void Glow(float r, float g, float b, float sr, float sg, float sb, string a, string c) { deep = new Color(r, g, b); sky = new Color(sr, sg, sb); crysA = Cave.Hx(a); crysB = Cave.Hx(c); }

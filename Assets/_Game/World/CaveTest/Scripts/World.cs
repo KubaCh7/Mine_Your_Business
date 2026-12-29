@@ -18,7 +18,7 @@ namespace CaveTest
 
         public static World Create(Game g, Cave c)
         {
-            Props.Load(); Models(); CavePlan plan = CavePlan.Of(c, SizeOf); Look.Dirt(plan != null ? 0 : 1); Dye(c.spec); CaveModels.Dye(c.spec); var o = new GameObject("Cave " + c.spec.type + " #" + c.seed); var w = o.AddComponent<World>(); w.game = g; w.cave = c; w.plan = plan; w.look.Apply(c.spec); Look.Water(-999); Props.stone = Props.Rock(c.spec, true); w.skin = Props.Rock(c.spec, false);
+            Props.Load(); Models(); CavePlan plan = CavePlan.Of(c, SizeOf); Look.Dirt(plan != null ? 0 : 1); Dye(c.spec); CaveModels.Dye(c.spec); var o = new GameObject("Cave " + c.spec.type + " #" + c.seed); var w = o.AddComponent<World>(); w.game = g; w.cave = c; w.plan = plan; w.look.dim = .55f; w.look.Apply(c.spec); Look.Water(-999); Props.stone = Props.Rock(c.spec, true); w.skin = Props.Rock(c.spec, false);
             w.shell = new GameObject("Skala").transform; w.shell.SetParent(o.transform, false); w.deco = new GameObject("Dekoracje").transform; w.deco.SetParent(o.transform, false); for (int i = 0; i < c.chunks.Length; i++) w.Piece(i); if (plan != null) w.Crust();
             CaveRig.Open(o.transform, c.seed);
             if (plan != null) w.Planned(); else { w.WaterLevel(); w.Station(); w.Landmark(); w.Hurdles(); w.Machines(); w.Furnish(); w.Hideouts(); w.Extras(); w.Pebbles(); w.wires.Flush(w.deco); w.Junk(); }

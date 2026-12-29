@@ -12,7 +12,7 @@ namespace CaveTest
     {
         public readonly List<Lamp> lamps = new List<Lamp>(); readonly Vector4[] pos = new Vector4[16], col = new Vector4[16], side = new Vector4[16], tint = new Vector4[16]; float sort; public Color fog, top, low; public float density;
         /// Ile lamp swieci naraz i czy gracz jest w budynku (lampy zza scian ustepuja wtedy miejsca tym z placu)
-        public int lit = 44; public bool indoor;
+        public int lit = 44; public bool indoor; public float dim = 1; /* how strongly the lamps of the place shine: World lowers it, because caves are darker than the lobby */
 
         /// Czy ramie wlasnie spawa i czy cewka strzela (ustawia LobbyLife)
         public float Weld, Zap;
@@ -63,7 +63,7 @@ namespace CaveTest
                 if (a.f == Flick.Fire) k = .78f + .30f * Mathf.PerlinNoise(t * 5.5f, a.phase) + .12f * Mathf.Sin(t * 17 + a.phase);
                 else if (a.f == Flick.Broken) { float q = Mathf.PerlinNoise(t * 1.3f, a.phase); k = q > .60f ? Mathf.PerlinNoise(t * 31, a.phase) > .48f ? .9f : .08f : 1; if (a.r) { var m = a.Skin(k > .3f); if (a.r.sharedMaterial != m) a.r.sharedMaterial = m; } }
                 else if (a.f == Flick.Weld) k = Weld * (.55f + .75f * Mathf.PerlinNoise(t * 37, a.phase)); else if (a.f == Flick.Arc) k = Zap * (.4f + .9f * Mathf.PerlinNoise(t * 29, a.phase)); else if (a.f == Flick.Beacon) k = .25f + .95f * Mathf.Pow(Mathf.Max(0, Mathf.Sin(t * 2.6f + a.phase)), 2);
-                a.l.intensity = a.i * k;
+                k *= dim; a.l.intensity = a.i * k;
                 // cienie tylko od najblizszych lamp, z plynnym wejsciem, zeby nic nie mrugalo
                 bool s = sh < casters && d < 22 && a.l.range > 7; if (s) { sh++; if (a.shade <= 0) { if (held < casters) { held++; Gfx.Soft(a.l); } else s = false; } } a.shade = Mathf.MoveTowards(a.shade, s ? 1 : 0, Time.deltaTime * 2.5f); a.l.shadows = a.shade > .01f ? LightShadows.Soft : LightShadows.None; a.l.shadowStrength = a.shade * .92f;
                 if (n + off < halos && a.glow > 0 && d < 90) { var c = a.l.color.linear; float g = a.i * k * a.glow; float R = a.haze > 0 ? a.haze : Mathf.Clamp(1.4f + a.l.range * .15f, 1.8f, 5); var P = new Vector4(a.p.x, a.p.y, a.p.z, R); var C = new Vector4(c.r * g * .0014f, c.g * g * .0014f, c.b * g * .0014f, a.l.range); if (Gfx.Sees(a.p, R)) { pos[n] = P; col[n++] = C; } else { side[off] = P; tint[off++] = C; } }
