@@ -35,6 +35,9 @@ namespace CaveTest
 
         // ---------- stage 2: the train, the lift and places for other systems ----------
 
+        /// The cave that stands right now, null in the lobby. For monsters that need its map (SpiderColony)
+        public World Cave { get { return CaveReady ? game.world : null; } }
+
         public bool CaveReady { get { return game && game.world && !game.busy; } }
 
         public float TrainSeconds(TrainStage stage) { return game && game.train ? game.train.Seconds(stage) : 0; }
@@ -146,6 +149,8 @@ namespace CaveTest
             game = null;
             // Switched off first: no world script runs again this frame and touches a player that is going away.
             g.gameObject.SetActive(false);
+            // The cave is an object of its own. Left behind (the host quits during a shift) it would look for its player for ever.
+            if (g.world) { g.world.gameObject.SetActive(false); Destroy(g.world.gameObject); }
             if (g.player) g.player.Detach();
             Destroy(g.gameObject);
             Game.Lock(false);

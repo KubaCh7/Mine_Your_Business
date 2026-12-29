@@ -65,6 +65,12 @@ namespace MineYourBusiness.Player
         internal float ToolOffset { get; private set; }
         internal string Code => miner ? miner.Code : "";
         internal Miner Body => miner;
+        internal bool Shown => miner && visible;
+        // The owner holds up its left forearm to look at it. Whoever wants that says so in every frame.
+        internal bool HoldForearm { get; set; }
+        internal MinerArms Arms => arms;
+        // Goes up with every change of clothes.
+        internal int Outfits { get; private set; }
         // The owner lies, or physics has the body of somebody who is alive.
         internal bool Tumbling => tumble != null && health.IsAlive;
         internal MinerTumble Tumble => tumble;
@@ -153,6 +159,7 @@ namespace MineYourBusiness.Player
         private void Wear(string code)
         {
             if (!miner) return;
+            Outfits++;
             miner.Apply(code);
             arms?.Wear(code);
             reflection?.Miner.Apply(code);
@@ -277,7 +284,7 @@ namespace MineYourBusiness.Player
                 ShowHead(!IsOwner);
                 limp.Fists();
                 GripMiss = limp.Miss;
-                if (IsOwner) arms?.Follow();
+                if (IsOwner) arms?.Follow(false, transform.rotation, dt);
                 return;
             }
             bool on = IsOwner ? rig && rig.gameObject.activeInHierarchy : model.gameObject.activeInHierarchy;
@@ -285,7 +292,8 @@ namespace MineYourBusiness.Player
             if (!on) { Still(); return; }
             if (IsOwner)
             {
-                arms?.Follow();
+                arms?.Follow(HoldForearm && !health.Busy, transform.rotation, dt);
+                HoldForearm = false;
                 Own(dt);
                 return;
             }
@@ -578,7 +586,7 @@ namespace MineYourBusiness.Player
                 Vector3.up * .14f - stand * Vector3.up * 1.52f, amount);
             miner.transform.localRotation = stand;
             for (int i = 0; i < 2; i++)
-                miner.pose.ua[i].localScale = rig && (i == 0 ? rig.RightDown : rig.LeftDown) ? Vector3.one : Vector3.zero;
+                miner.pose.ua[i].localScale = rig && (i == 0 ? rig.RightDown : rig.LeftDown && !(arms != null && arms.Raising)) ? Vector3.one : Vector3.zero;
             HoldOn(miner, dt, true);
         }
 

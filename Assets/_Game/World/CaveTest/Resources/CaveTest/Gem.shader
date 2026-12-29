@@ -49,6 +49,8 @@ Shader "CaveTest/Gem"
                 // facets flash one by one in the light of the helmet lamp
                 float3 l = _CaveHeadP.xyz - i.ws; float d = max(length(l), .2); l /= d; float cone = saturate((dot(-l, _CaveHeadD.xyz) - _CaveHeadD.w) / max(.001, 1 - _CaveHeadD.w)), flash = pow(saturate(dot(n, normalize(l + v))), lerp(60, 140, gem)) * cone / (d * d + 3);
                 half3 e = _CaveHeadC.rgb * lerp(dull, 1, gem) * (flash * (gem * .9 + metal * .5)) + body * (gem * .055);
+                // in the dark a facet of an ore lights up for a moment now and then, so that it is not lost outside the lamp
+                if (_CaveDim > 0) { float t = _Time.y * (.5 + .5 * k) + k * 60 + dot(floor(TransformObjectToWorld(float3(0, 0, 0)) * 2), float3(1.7, 2.9, 4.1)); e += lerp(c, 1, .25) * (max(gem, metal) * _CaveDim * (.03 + .9 * pow(saturate(sin(t)), 40)) * smoothstep(26, 8, d)); }
                 // scenes without a cave have no light of the cave: take the light of the scene
                 if (_CaveFog.a <= 0) e += c * SampleSH(n);
                 return CaveShadeOn(i.ws, i.cs, n, c, _Metallic, _Smoothness * lerp(lerp(.5, .8, metal), .95, gem) * lerp(.6 + .8 * b.a, 1, gem), 1, e, lerp(lerp(.3, 1, metal), 1, gem), CaveTooth(g, b) * .8, .3 * (1 - gem), 1 - gem); // a gem keeps its full colour even right under the lamp

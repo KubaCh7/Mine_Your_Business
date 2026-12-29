@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 
 namespace MineYourBusiness.Player.Fakes
 {
-    // Test_Antek only. No playback, files or audio packets. The capture buffer loops in memory.
+    // Test_Antek only. Level only unless Skinwalker imitation is explicitly enabled. The capture buffer loops in memory.
     public sealed class FakeMicrophone : MonoBehaviour
     {
         internal sealed class Meter
@@ -87,6 +87,7 @@ namespace MineYourBusiness.Player.Fakes
         {
             if (ring)
             {
+                Monsters.Skinwalker.Active?.Withdraw();
                 Microphone.End(device);
                 Destroy(ring);
                 ring = null;
@@ -150,7 +151,7 @@ namespace MineYourBusiness.Player.Fakes
             }
             float now = Time.unscaledTime;
             if (!ring || now < nextPoll) return;
-            nextPoll = now + .05f;
+            nextPoll = now + .02f;
             int pos = Microphone.GetPosition(device);
             if (pos < 0 || pos == lastPosition)
             {
@@ -158,10 +159,18 @@ namespace MineYourBusiness.Player.Fakes
                 return;
             }
             timeout = now + 1;
-            lastPosition = pos;
-            int start = (pos + ring.samples - samples.Length / ring.channels) % ring.samples;
-            if (!ring.GetData(samples, start)) { Close("Read error - M retry"); return; }
-            player.Report(meter.Sample(Decibels(samples), now));
+            // Keep the entire utterance contiguous even on a slow rendering frame.
+            int frames = samples.Length / ring.channels;
+            int available = (pos + ring.samples - lastPosition) % ring.samples;
+            while (available >= frames)
+            {
+                if (!ring.GetData(samples, lastPosition)) { Close("Read error - M retry"); return; }
+                lastPosition = (lastPosition + frames) % ring.samples;
+                available -= frames;
+                player.Report(meter.Sample(Decibels(samples), now));
+                if (!meter.Calibrating)
+                    Monsters.Skinwalker.Active?.MicrophoneFrame(samples, ring.channels, meter.Level > .12f);
+            }
         }
 
         internal static float Decibels(float[] samples)

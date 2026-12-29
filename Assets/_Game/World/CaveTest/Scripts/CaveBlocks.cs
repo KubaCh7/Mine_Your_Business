@@ -41,14 +41,14 @@ namespace CaveTest
         void Blocks(ChunkMesh[] o, Func<Vector3, float, bool> free)
         {
             // the rock that has to be covered: everything but the ground
-            var pieces = new List<Piece>(1 << 17); var seeds = new List<Seed>(1 << 18); Vector3 low = Vector3.one * 1e6f, high = -low; float widest = 0; var r = new System.Random(seed * 9176 + 41);
+            var pieces = new List<Piece>(1 << 17); var pieceOf = new List<int>(1 << 17); var seeds = new List<Seed>(1 << 18); Vector3 low = Vector3.one * 1e6f, high = -low; float widest = 0; var r = new System.Random(seed * 9176 + 41);
             foreach (var k in chunks)
             {
                 if (k == null) continue;
                 for (int t = 0; t < k.t.Count; t += 3)
                 {
                     var p = new Piece { a = k.v[k.t[t]], b = k.v[k.t[t + 1]], d = k.v[k.t[t + 2]] }; p.n = Vector3.Cross(p.b - p.a, p.d - p.a); p.area = p.n.magnitude * .5f; if (p.area < 1e-5f) continue; p.n /= p.area * 2; if (p.n.y > .58f) continue; p.m = (p.a + p.b + p.d) / 3; p.r = Mathf.Max((p.a - p.m).magnitude, Mathf.Max((p.b - p.m).magnitude, (p.d - p.m).magnitude));
-                    pieces.Add(p); low = Vector3.Min(low, p.m); high = Vector3.Max(high, p.m); widest = Mathf.Max(widest, p.r);
+                    pieces.Add(p); pieceOf.Add(k.id); low = Vector3.Min(low, p.m); high = Vector3.Max(high, p.m); widest = Mathf.Max(widest, p.r);
                     float want = p.area * 5; for (int i = (int)want + (r.NextDouble() < want - (int)want ? 1 : 0); i > 0; i--)
                     {
                         float a = (float)r.NextDouble(), b = (float)r.NextDouble(); if (a + b > 1) { a = 1 - a; b = 1 - b; } var c = p.a + (p.b - p.a) * a + (p.d - p.a) * b; int cut = CutAt(c); var g = GrainOf(cut, p.n.y < Roof);
@@ -57,7 +57,20 @@ namespace CaveTest
                     }
                 }
             }
-            var rock = pieces.ToArray(); if (rock.Length == 0) return; var near = new Cells(low, high, rock.Length); for (int i = 0; i < rock.Length; i++) near.Add(i, rock[i].m); var order = new int[seeds.Count]; var size = new float[seeds.Count]; for (int i = 0; i < order.Length; i++) { order[i] = i; size[i] = -seeds[i].r; } Array.Sort(size, order);
+            var rock = pieces.ToArray(); if (rock.Length == 0) return; var near = new Cells(low, high, rock.Length); for (int i = 0; i < rock.Length; i++) near.Add(i, rock[i].m); var hidden = new bool[rock.Length];
+            Lay(o, seeds, rock, near, widest, hidden, low, high, free);
+            // corners and hollows where no big block fits: smaller ones close them, so no dark gaps stay between the blocks
+            for (int round = 0; round < 2; round++)
+            {
+                seeds.Clear(); for (int i = 0; i < rock.Length; i++) if (!hidden[i]) { var p = rock[i]; seeds.Add(new Seed { c = p.m, n = p.n, r = Mathf.Lerp(.3f, round == 0 ? .75f : .45f, (float)r.NextDouble()), q = pieceOf[i], cut = CutAt(p.m) }); }
+                Lay(o, seeds, rock, near, widest, hidden, low, high, free);
+            }
+        }
+
+        /// Fits blocks round these points against each other, biggest first, and builds them
+        void Lay(ChunkMesh[] o, List<Seed> seeds, Piece[] rock, Cells near, float widest, bool[] hidden, Vector3 low, Vector3 high, Func<Vector3, float, bool> free)
+        {
+            var order = new int[seeds.Count]; var size = new float[seeds.Count]; for (int i = 0; i < order.Length; i++) { order[i] = i; size[i] = -seeds[i].r; } Array.Sort(size, order);
             var blocks = new List<Block>(); var there = new Cells(low, high, seeds.Count); var dip = new Vector3(Hash(seed, 5, 1), 0, Hash(seed, 5, 2)) * .10f;
             foreach (int i in order)
             {
@@ -68,7 +81,7 @@ namespace CaveTest
             }
            
             // the outlines and heights only look at the rock, so they are worked out side by side. The result does not depend on the order
-            var all = blocks.ToArray(); Parallel.For(0, all.Length, i => Outline(all[i], rock, near, widest, all, there)); blocks.RemoveAll(b => b.poly == null); foreach (var b in blocks) b.n = b.front;
+            var all = blocks.ToArray(); Parallel.For(0, all.Length, i => Outline(all[i], rock, near, widest, all, there, hidden)); blocks.RemoveAll(b => b.poly == null); foreach (var b in blocks) b.n = b.front;
             Parallel.For(0, blocks.Count, i => { var b = blocks[i]; Vector3 ground; float over = Smoothly(b.c + b.n * .6f, Vector3.down, 14, out ground) ? b.c.y - ground.y : 9; b.room = Mathf.Lerp(Out, .42f, Smooth(2.3f, 3.6f, over)); if (Sample(b.c + b.n * (b.room + .45f)) < .05f || !free(b.c, b.r * .8f)) b.room = .05f; });
             Parallel.For(0, blocks.Count, i => Raise(blocks[i], rock)); Base(Vector3.zero, Vector3.up, 0); // reads the colours once, before the parts share them
             // every part of the cave has its own mesh, so the parts can be built side by side
@@ -76,7 +89,7 @@ namespace CaveTest
             Parallel.For(0, parts.Length, i => { if (parts[i] != null) foreach (var b in parts[i]) Finish(o, b, rock, dip); });
         }
 
-        void Outline(Block b, Piece[] rock, Cells near, float widest, Block[] all, Cells there)
+        void Outline(Block b, Piece[] rock, Cells near, float widest, Block[] all, Cells there, bool[] hidden)
         {
             var some = new List<int>(64); var poly = new List<Vector2>(16); var spare = new List<Vector2>(16); int cx, cy, cz; float wide = b.r * 1.9f + .25f;
             // the rock round it and the way it looks there
@@ -94,6 +107,7 @@ namespace CaveTest
                         }
                     }
             for (int i = 0; i < 3; i++) { float before = Area(poly); if (!Trim(poly, rock, some, b.c, n, u, v)) return; if (Area(poly) > before * .985f) break; } Tidy(poly); if (poly.Count < 3 || Area(poly) < .03f) return;
+            foreach (int i in some) { var q = rock[i].m - b.c; if (Mathf.Abs(Vector3.Dot(q, n)) < .7f && Inside(poly, new Vector2(Vector3.Dot(q, u), Vector3.Dot(q, v)))) hidden[i] = true; }
             size = Size(poly) + .1f; some.RemoveAll(i => { float d = size + rock[i].r; var q = rock[i].m - b.c; q -= n * Vector3.Dot(q, n); return q.sqrMagnitude > d * d; });
             b.front = n; b.u = u; b.v = v; // the others still ask for b.n, so it changes when all are done
             b.poly = poly; b.some = some;

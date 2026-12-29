@@ -173,6 +173,7 @@ namespace MineYourBusiness.Core
         private IEnumerator OreClient()
         {
             Devices();
+            Player.PlayerLook.Unattended = Application.isBatchMode;
             if (film != null) StartFilm();
             yield return Join("join");
             if (failed) yield break;
@@ -189,6 +190,7 @@ namespace MineYourBusiness.Core
             Mark("digdone");
             if (failed) yield break;
             yield return Until(() => Marked("host", "sorted"), 30f, "day 1: the host has put the first ore into the train");
+            if (failed) yield break;
             // The last ore goes home in the hands.
             yield return Hold(Digs - 1);
             yield return MapKeepsTheOre(Digs - 1);
@@ -244,7 +246,7 @@ namespace MineYourBusiness.Core
             int hits = 0;
             for (; hits < 25 && !deposit.Released; hits++)
             {
-                if (Cursor.lockState != CursorLockMode.Locked) yield return Grab();
+                yield return Grab();
                 LookAtOre(deposit);
                 yield return Click();
                 yield return Wait(.8f);
@@ -287,7 +289,7 @@ namespace MineYourBusiness.Core
             yield return Picture("wall_before");
             for (int i = 0; i < 9; i++)
             {
-                if (Cursor.lockState != CursorLockMode.Locked) yield return Grab();
+                yield return Grab();
                 LookAt(spot.Position);
                 yield return Click();
                 yield return Wait(.8f);
@@ -323,6 +325,9 @@ namespace MineYourBusiness.Core
             var deposit = Spawned<IOreDeposit>().OrderBy(d => Vector3.Distance(((Component)d).transform.position, at)).First();
             var rock = ((Component)deposit).transform;
             var front = Vector3.ProjectOnPlane(rock.up.y < .7f ? rock.up : rock.forward, Vector3.up).normalized;
+            // Into the ore, not only up to it: in a wall it hardly stands out.
+            var core = rock.Find("Ore core");
+            var inside = rock.up.y < .7f ? (core ? core.position : rock.position) - rock.up * .1f : rock.position + rock.up * .3f;
             foreach (float away in new[] { 4.5f, 5.5f, 3.8f, 3.2f, 2.6f })
                 foreach (float turn in new[] { 0f, 25f, -25f, 50f, -50f })
                 {
@@ -330,7 +335,7 @@ namespace MineYourBusiness.Core
                     if (!Physics.Raycast(from + Vector3.up * 1.6f, Vector3.down, out var floor, 3.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
                     var eye = floor.point + Vector3.up * 1.65f;
                     if (Physics.CheckCapsule(floor.point + Vector3.up * .62f, floor.point + Vector3.up * 1.5f, .36f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
-                        !Physics.Linecast(eye, rock.position + rock.up * .3f, out var hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                        !Physics.Linecast(eye, inside, out var hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
                         hit.collider.GetComponentInParent<IOreDeposit>() != deposit) continue;
                     GameServices.LocalBody.Teleport(floor.point + Vector3.up * .08f, 0f);
                     LookAtOre(deposit);
@@ -419,8 +424,29 @@ namespace MineYourBusiness.Core
 
         private IEnumerator Picture(string name)
         {
-            ScreenCapture.CaptureScreenshot(Path.Combine(folder, name + ".png"));
+            if (Application.isBatchMode) Render(Path.Combine(folder, name + ".png"));
+            else ScreenCapture.CaptureScreenshot(Path.Combine(folder, name + ".png"));
             yield return Wait(.3f);
+        }
+
+        // Without a window there is no screen to capture, so the eyes of the player draw one picture by hand.
+        private static void Render(string file)
+        {
+            var eyes = GameServices.LocalBody?.Eyes;
+            if (!eyes) return;
+            var target = RenderTexture.GetTemporary(1600, 900, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var old = eyes.targetTexture;
+            eyes.targetTexture = target;
+            eyes.Render();
+            eyes.targetTexture = old;
+            var active = RenderTexture.active;
+            RenderTexture.active = target;
+            var picture = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+            picture.ReadPixels(new Rect(0, 0, target.width, target.height), 0, 0);
+            RenderTexture.active = active;
+            RenderTexture.ReleaseTemporary(target);
+            File.WriteAllBytes(file, picture.EncodeToPNG());
+            Destroy(picture);
         }
     }
 }
