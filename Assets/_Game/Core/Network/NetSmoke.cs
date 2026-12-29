@@ -295,6 +295,12 @@ namespace MineYourBusiness.Core
 
         // ---------- the test: two instances check each other ----------
 
+        // As many crew quarters are open as there are players, on every machine.
+        private static CaveTest.Quarters Rooms => FindFirstObjectByType<CaveTest.Quarters>();
+
+        private IEnumerator QuartersOpen(int count) =>
+            Until(() => Rooms && Rooms.Open == count, 5f, "crew quarters open: " + count);
+
         private IEnumerator HostScript()
         {
             var hosting = connection.HostAsync();
@@ -304,17 +310,26 @@ namespace MineYourBusiness.Core
             yield return Until(InLobby, 30f, "the host stands in the lobby");
             yield return Until(() => Players == 2, 90f, "the host sees 2 players");
             if (failed) yield break;
+            yield return QuartersOpen(2);
             yield return Duel(0, 1);
             if (failed) yield break;
 
+            // The host waits in the second quarter: it must not close around somebody.
+            GameServices.LocalBody.Teleport(new Vector3(25.5f, 4.4f, -4f), 90f);
             yield return Until(() => Players == 1, 60f, "the client left and the host sees 1 player");
             if (failed) yield break;
+            yield return Wait(1.5f);
+            Check(Rooms && Rooms.Open == 2, "the quarter the host stands in stays open");
+            yield return Snap("host_3_quarter");
+            GameServices.LocalBody.Teleport(Place(0), -90f);
+            yield return QuartersOpen(1);
             int before = errors;
             yield return Wait(3f);
             Check(Players == 1 && InLobby() && errors == before, "the host keeps running alone, players " + Players);
 
             yield return Until(() => Players == 2, 60f, "the client is back and the host sees 2 players");
             if (failed) yield break;
+            yield return QuartersOpen(2);
             yield return Wait(2f);
             Check(Flat(OtherPosition(), Place(1)) < Near, "the returning client stands on lobby place 1, seen at " + Text(OtherPosition()));
             yield return Shoot("host_2_rejoined");
@@ -329,9 +344,10 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             yield return Until(() => InLobby() && Players == 2, 30f, "the client stands in the lobby and sees 2 players");
             if (failed) yield break;
+            yield return QuartersOpen(2);
             yield return Duel(1, 0);
             if (failed) yield break;
-            // The host takes its own screenshot of this player first.
+            // The host takes its own screenshot of this player first and walks up to the crew quarters.
             yield return Wait(3f);
 
             Step("the client leaves");
@@ -339,7 +355,8 @@ namespace MineYourBusiness.Core
             yield return Until(InMenu, 15f, "the client is back in the menu after leaving");
             Check(Players == 0, "no players are registered in the menu, players " + Players);
             Check(string.IsNullOrEmpty(connection.Message), "leaving on purpose shows no error, message \"" + connection.Message + "\"");
-            yield return Wait(4f);
+            // Long enough for the host to check that it goes on alone.
+            yield return Wait(10f);
 
             yield return Join("second join");
             if (failed) yield break;

@@ -86,10 +86,9 @@ Wartość łupu jest mnożona przez mnożnik jaskini. Gdy zdrowie spadnie do zer
 Plac z barem, kasynem, ulepszeniami, magazynem, kwaterami i peronem. Większość miejsc to na razie scenografia. Działają:
 
 - komputer na peronie (zamawianie pociągu),
-- bilard i pianino w barze,
-- 14 komputerów w kwaterach (garderoba) i 14 luster,
+- cztery puste budynki: magazyn, Zed's Gear, bar i kasyno. Bilard i pianino czekają w kodzie (`Parlor.Placed`),
+- kwatery nad barem: otwartych jest tyle, ilu graczy na serwerze (1-4), w każdej komputer z garderobą i lustro. Pozostałe są zamknięte (`Quarters.cs`),
 - komputer na windzie pośrodku placu,
-- automaty w kasynie, które można zakręcić, bez obstawiania,
 - dwoje schodów na galerię, przy ścianach od strony peronu,
 - kolejka pod sufitem: wózki jadą z tunelu do tunelu, zawsze w jedną stronę,
 - 638 przedmiotów z fizyką. Leżą uśpione i ruszają się dopiero po dotknięciu.
@@ -144,7 +143,7 @@ Model to `MinerCharacter.fbx` z paczki modeli, a strój składa `CharacterCustom
 
 ## Bilard i pianino
 
-Oba stoją w barze. Podejdź, spójrz na stół albo pianino i wciśnij E. Esc kończy grę.
+Na razie nie stoją w lobby, bo bar jest pusty. Wracają na swoje miejsca po ustawieniu `Parlor.Placed` na `true`. Podejdź, spójrz na stół albo pianino i wciśnij E. Esc kończy grę.
 
 **Bilard** to uproszczona ósemka: jedna drużyna gra pełnymi, druga połówkami, na końcu czarna. Nie trzeba zapowiadać łuz. Po faulu przeciwnik stawia białą bilę, gdzie chce. Jedna osoba gra na zmianę za obie strony.
 

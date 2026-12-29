@@ -62,13 +62,22 @@ namespace MineYourBusiness.Core
             LookAt(Room + lookAt);
         }
 
-        // The board from the side it faces, a little left of the middle, so the pickaxe does not stand in front of it.
+        // The board hangs above the balcony of the bar. This is the floor in front of it, and the middle of its screen.
+        private static Vector3 BoardFloor(Vector3 board, float yaw, float away, float aside = 0f)
+        {
+            var spot = board + Quaternion.Euler(0f, yaw, 0f) * new Vector3(aside, 0f, -away);
+            spot.y = 0f;
+            return spot;
+        }
+
+        private static Vector3 BoardMiddle(Vector3 board) => board + Vector3.up * 2.9f;
+
+        // The board from the side it faces, next to the tree in front of it.
         private IEnumerator LookAtBoard(string picture)
         {
             GameServices.World.GetLobbyPlace(LobbyPlaces.QuotaBoard, out var board, out float yaw);
-            var turn = Quaternion.Euler(0f, yaw, 0f);
-            Stand(board + turn * new Vector3(0f, 0f, -7f), board);
-            LookAt(board + turn * new Vector3(1.3f, 3.6f, 0f));
+            Stand(BoardFloor(board, yaw, 11f, -3f), board);
+            LookAt(BoardMiddle(board));
             yield return Wait(.6f);
             yield return Snap(picture);
         }
@@ -123,7 +132,7 @@ namespace MineYourBusiness.Core
             foreach (var (from, name) in new[] { (new Vector3(-34f, 0f, 1.5f), "board_from_train"), (new Vector3(1f, 0f, 12f), "board_from_shop") })
             {
                 Stand(from, board);
-                LookAt(board + Vector3.up * 3.6f);
+                LookAt(BoardMiddle(board));
                 yield return Wait(.6f);
                 yield return Snap(name);
             }

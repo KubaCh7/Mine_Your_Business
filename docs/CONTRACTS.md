@@ -588,5 +588,5 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **Stos gotówki** to `OreItem` z `ICash.Amount` > 0. Nosi się go i rzuca jak rudę, ale `ICargo.Value` = 0 i nic go nie niszczy.
 - **Sklep.** `OreDelivered` nie dodaje już kasy. Stos puszczony nad ladą albo kasjerem (`ICashReceiver`) i stos rzucony na ladę zwiększają kasę ekipy (`Shop.ServerEarn`). Fizyczna reszta u kasjera będzie później.
 - **Koniec gry.** Zamówienie pociągu bez spłaty wywołuje `RunFailed`. Nowa gra usuwa z lobby rudy i gotówkę.
-- Miejsce ekranu: `LobbyPlaces.QuotaBoard` w `Lobby.cs`.
+- Miejsce ekranu: `LobbyPlaces.QuotaBoard` w `Lobby.cs`. Ekran wisi nad balkonem baru, a punkt to środek jego dolnej krawędzi, nie podłoga.
 - Test na dwa okna: `-netsmoke host|client -quota`. W innych testach spłata jest wyłączona (`QuotaManager.Off`, argument `-noquota`).
