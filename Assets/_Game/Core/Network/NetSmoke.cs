@@ -1359,7 +1359,7 @@ namespace MineYourBusiness.Core
 
         private void OnLog(string message, string stack, LogType type)
         {
-            if (dayRun) DayLog(message);
+            if (dayRun || voyageRun) DayLog(message);
             if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
             if (expected != null && message.Contains(expected))
             {
