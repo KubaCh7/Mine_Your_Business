@@ -317,7 +317,7 @@ namespace MineYourBusiness.Core
         }
 
         // A picture in the middle of something, without the wait of Snap.
-        private void Picture(string name)
+        private void PitPicture(string name)
         {
             System.IO.Directory.CreateDirectory(shots);
             string file = System.IO.Path.Combine(shots, name + ".png");
@@ -467,7 +467,7 @@ namespace MineYourBusiness.Core
                 if (!shot && age > rules.pullSeconds * .62f)
                 {
                     shot = true;
-                    if (shots != null) Picture("spiders_02_pull_" + mode);
+                    if (shots != null) PitPicture("spiders_02_pull_" + mode);
                 }
                 // The dark lies over the whole window, a camera alone does not see it, so this needs a window.
                 if (!dark && !Application.isBatchMode && age > rules.pullSeconds + rules.darknessSeconds * .5f)
@@ -542,7 +542,7 @@ namespace MineYourBusiness.Core
                 if (!shot && Time.realtimeSinceStartup - began > 1.5f)
                 {
                     shot = true;
-                    if (shots != null) Picture("spiders_03_watched_" + role);
+                    if (shots != null) PitPicture("spiders_03_watched_" + role);
                 }
                 yield return null;
             }
