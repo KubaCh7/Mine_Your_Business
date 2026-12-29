@@ -113,6 +113,12 @@ MonoBehaviour:
   - prefab: {fileID: 3010332314513094816, guid: caf12710d6012d849a93e9ffdd70ea57, type: 3}
     place: StorageRack
     middle: {x: 0, y: 0, z: 0.01}
+  - prefab: {fileID: 2828245156717432768, guid: ca75233a11a75e64ab0a9483f8d7192d, type: 3}
+    place: Bar
+    middle: {x: 0.03, y: 0, z: 0.43}
+  - prefab: {fileID: 8882285462337625050, guid: 4e59031cfdc9b114897684899a426498, type: 3}
+    place: Casino
+    middle: {x: 0.18, y: 0, z: 0.36}
   spawnedLater:
   - {fileID: 3952946827822786710, guid: a2e89d90b04b92a4cb05bf7f7396ec7f, type: 3}
   - {fileID: 1540250795164944835, guid: 4e868bd174533f24eb16b17abf675f23, type: 3}
