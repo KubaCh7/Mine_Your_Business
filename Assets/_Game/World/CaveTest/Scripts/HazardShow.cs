@@ -16,7 +16,10 @@ namespace CaveTest
         /// An order this old is not played any more, only what it leaves behind is put in place
         const float Stale = 20;
 
-        void Play(HazardOrder o) { StartCoroutine(Run(o)); }
+        /// The last event of this cave and what is changed for good so far, for tests: must read the same on every machine
+        public HazardOrder last;
+        public string Left { get { int shut = 0, down = 0; foreach (var t in w.cave.tunnels) if (t.blocked) shut++; foreach (var s in w.spans) if (s.down) down++; return "passages shut " + shut + ", bridges down " + down + ", dark " + (gone && w.dark); } }
+        void Play(HazardOrder o) { last = o; StartCoroutine(Run(o)); }
         IEnumerator Run(HazardOrder o)
         {
             int key = System.Array.IndexOf(keys, o.kind); if (key >= 0) busy[key] = true; done++; while (Age(o) < 0) yield return null; IEnumerator e = null;
@@ -34,6 +37,7 @@ namespace CaveTest
                 case HazardKind.Surge: e = Surge(o); break;
             }
             if (e != null) yield return StartCoroutine(e); if (key >= 0) busy[key] = o.kind == HazardKind.Blackout && w.dark || o.kind == HazardKind.SuperBounce;
+            Debug.Log("Cave events: " + o.id + " " + o.kind + " at place " + o.site + " way " + o.way + " seed " + o.seed + " is over: " + Left);
         }
         HazardSite Place(HazardOrder o) { return o.site >= 0 && o.site < w.cave.hazards.Count ? w.cave.hazards[o.site] : null; }
         static float R(System.Random r, float a, float b) { return a + (float)r.NextDouble() * (b - a); }
@@ -48,12 +52,21 @@ namespace CaveTest
         // ---------- the mountain shakes ----------
         IEnumerator Tremor(HazardOrder o)
         {
-            if (Age(o) > 7) yield break; sound.Around("rumble", .85f); StartCoroutine(w.After(P + Vector3.up * .5f, 11, 5)); float drop = 0;
+            if (Age(o) > 7) yield break; sound.Around("rumble", .85f); StartCoroutine(w.After(P + Vector3.up * .5f, 9, 5.5f)); StartCoroutine(w.After(P + Vector3.up * .5f, 5, 4)); float drop = 0, spit = 0; int n = 0;
             for (float t = Age(o); t < 6.5f; t = Age(o))
             {
                 float k = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 6.5f)); var pl = w.game.player; pl.shake = Mathf.Max(pl.shake, .62f * k);
                 // dust breaks loose from the ceiling all around, in curtains
-                if (t > drop) { drop = t + Mathf.Lerp(.5f, .16f, k); Vector3 c, q = P + new Vector3(Random.Range(-10f, 10f), 1.4f, Random.Range(-10f, 10f)); if (w.cave.Sample(q) > .3f && w.cave.Ceiling(q, out c)) Puff(Fx("Kurtyna pylu", c + Vector3.down * .2f, Dusty, 90, 1.7f, .34f, .1f, .5f, new Vector3(1.6f, .1f, .5f)), .5f, 3); }
+                if (t > drop)
+                {
+                    drop = t + Mathf.Lerp(.42f, .12f, k); Vector3 c, q = P + new Vector3(Random.Range(-8f, 8f), 1.4f, Random.Range(-8f, 8f));
+                    // under a high vault the dust would never come down in time, so it is let go at most 5 m up
+                    if (w.cave.Sample(q) > .3f && w.cave.Ceiling(q, out c)) { c.y = Mathf.Min(c.y - .2f, P.y + 5); Puff(Fx("Kurtyna pylu", c, Dusty, 120, 2, .45f, .1f, .55f, new Vector3(2, .1f, .6f)), .6f, 3); }
+                    // and the floor itself jumps: grit and dust off the ground
+                    if (n++ % 2 == 0 && w.cave.Ground(q, out c)) Crumbs(c + Vector3.up * .1f, .5f + .6f * k, Haze);
+                }
+                // the lamps shake loose contacts
+                if (t > spit && k > .5f && !w.dark) { spit = t + Random.Range(.9f, 1.5f); Spit(); }
                 yield return null;
             }
         }
@@ -139,7 +152,7 @@ namespace CaveTest
             }
             // it jumps the rail, turns over and breaks up
             ring.End(.4f); roll.End(.15f); Stop(spark, 1); Stop(smoke, 3); var e0 = cart.position; var q0 = cart.rotation; sound.Play("wreck", e0, 1, 80); for (float a = 0; a < .55f; a += Time.deltaTime) { float z = a / .55f; cart.position = e0 + go * (3 * z) + Vector3.up * (Mathf.Sin(z * Mathf.PI) * .9f); cart.rotation = Quaternion.AngleAxis(-70 * z, Vector3.Cross(Vector3.up, go)) * q0; yield return null; }
-            var c = cart.position + Vector3.up * .5f; cart = null; Destroy(lamp.gameObject); Boom2(c); Ring(c, 3); w.Rumble(c, 1, 30); w.Smash(g, c - go * 1.5f, 6, 9); w.Spill(c, go, 9);
+            var c = cart.position + Vector3.up * .5f; cart = null; Destroy(lamp.gameObject); Boom2(c); Ring(c, 3); w.Rumble(c, 1, 30); yield return null; w.Spill(c, go, 9); yield return null; if (g) w.Smash(g, c - go * 1.5f, 6, 6);
         }
         static Vector3 Closest(List<Vector3> l, Vector3 p) { var b = l[0]; foreach (var q in l) if ((q - p).sqrMagnitude < (b - p).sqrMagnitude) b = q; return b; }
         /// Flat distance of a point from the way the cart made in this frame
@@ -155,9 +168,10 @@ namespace CaveTest
             for (float a = Age(o); a < Leaking; a = Age(o)) { float k = Mathf.Clamp01(a / Leaking), r = Mathf.Lerp(1.5f, BlastR * 1.7f, k); gs.scale = new Vector3(r, .5f, r); ws.scale = new Vector3(r, .3f, r); hiss.Pitch = 1 + .5f * k * k; glow.intensity = (3 + 9 * k) * (.6f + .5f * Mathf.PerlinNoise(Time.time * (4 + 14 * k), 1)); yield return null; }
             hiss.End(.05f); Stop(gas, 4); Stop(wisp, 1.5f); sound.Play("blast", at + Vector3.up, 1, 150); Boom(at + Vector3.up * 1.2f, 3.6f); Ring(at + Vector3.up * .3f, BlastR); w.Rumble(at, 1.1f, 48); StartCoroutine(w.After(at, 6, 3.5f));
             var off = P + Vector3.up * .9f - at; if (off.magnitude < BlastR && !Physics.Linecast(at + Vector3.up * 1.2f, P + Vector3.up * 1.2f, 1, QueryTriggerInteraction.Ignore)) { off.y = 0; Knock(off.normalized * 9 + Vector3.up * 6, 45); }
-            foreach (string n in Light_) foreach (var x in w.Near(n, at + Vector3.up * .5f, 4.5f)) w.Smash(x, at, 9, 4);
-            glow.color = new Color(1, .7f, .35f); glow.range = 26; for (float a = 0; a < .7f; a += Time.deltaTime) { glow.intensity = 260 * Mathf.Pow(1 - a / .7f, 2); yield return null; } Destroy(glow.gameObject);
+            StartCoroutine(Shred(at)); glow.color = new Color(1, .7f, .35f); glow.range = 26; for (float a = 0; a < .7f; a += Time.deltaTime) { glow.intensity = 260 * Mathf.Pow(1 - a / .7f, 2); yield return null; } Destroy(glow.gameObject);
         }
+        /// One thing per frame, so the blast does not stop the picture
+        IEnumerator Shred(Vector3 at) { foreach (string n in Light_) foreach (var x in w.Near(n, at + Vector3.up * .5f, 4.5f)) { yield return null; if (x) w.Smash(x, at, 9, 4); } }
         /// Things light enough to go to pieces next to a blast
         static readonly string[] Light_ = { "barrel", "crate", "pallet", "planks", "spool" };
 

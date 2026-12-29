@@ -18,9 +18,10 @@ namespace CaveTest
 
         public static World Create(Game g, Cave c)
         {
-            Props.Load(); Models(); Look.Dirt(1); Dye(c.spec); var o = new GameObject("Cave " + c.spec.type + " #" + c.seed); var w = o.AddComponent<World>(); w.game = g; w.cave = c; w.look.Apply(c.spec); Look.Water(-999); Props.stone = Props.Rock(c.spec, true); w.skin = Props.Rock(c.spec, false);
+            Props.Load(); Models(); CavePlan plan = CavePlan.Of(c, SizeOf); Look.Dirt(plan != null ? 0 : 1); Dye(c.spec); CaveModels.Dye(c.spec); var o = new GameObject("Cave " + c.spec.type + " #" + c.seed); var w = o.AddComponent<World>(); w.game = g; w.cave = c; w.plan = plan; w.look.Apply(c.spec); Look.Water(-999); Props.stone = Props.Rock(c.spec, true); w.skin = Props.Rock(c.spec, false);
             w.shell = new GameObject("Skala").transform; w.shell.SetParent(o.transform, false); w.deco = new GameObject("Dekoracje").transform; w.deco.SetParent(o.transform, false); for (int i = 0; i < c.chunks.Length; i++) w.Piece(i);
-            w.WaterLevel(); w.Station(); w.Landmark(); w.Hurdles(); w.Machines(); w.Furnish(); w.Hideouts(); w.Extras(); w.Pebbles(); w.wires.Flush(w.deco); w.Junk();
+            CaveRig.Open(o.transform, c.seed);
+            if (plan != null) w.Planned(); else { w.WaterLevel(); w.Station(); w.Landmark(); w.Hurdles(); w.Machines(); w.Furnish(); w.Hideouts(); w.Extras(); w.Pebbles(); w.wires.Flush(w.deco); w.Junk(); }
             w.events = o.AddComponent<EventRunner>(); w.events.Init(w); w.look.Tick(w.spawn, true); return w;
         }
         /// Krysztaly dostaja kolory tej jaskini
@@ -32,7 +33,7 @@ namespace CaveTest
             if (!g) { g = new GameObject("Kawalek " + i); g.transform.SetParent(shell, false); g.AddComponent<MeshFilter>(); g.AddComponent<MeshRenderer>().sharedMaterial = skin; g.AddComponent<MeshCollider>(); pieces[i] = g; }
             g.SetActive(true); var old = g.GetComponent<MeshFilter>().sharedMesh; var m = Props.Build("skala", c.v, c.n, null, c.t.ToArray()); m.SetUVs(0, c.uv); m.SetColors(c.look); g.GetComponent<MeshFilter>().sharedMesh = m; g.GetComponent<MeshCollider>().sharedMesh = m; if (old) Destroy(old);
         }
-        void OnDestroy() { Look.Dirt(0); Look.Weak(null, Vector3.zero); foreach (var g in pieces.Values) if (g) { var m = g.GetComponent<MeshFilter>(); if (m && m.sharedMesh) Destroy(m.sharedMesh); } }
+        void OnDestroy() { foreach (var x in merged) if (x) Destroy(x); Look.Dirt(0); Look.Weak(null, Vector3.zero); foreach (var g in pieces.Values) if (g) { var m = g.GetComponent<MeshFilter>(); if (m && m.sharedMesh) Destroy(m.sharedMesh); } }
 
         // ---------- pomocnicze ----------
         public static Color Hex(string h) { return new Color(System.Convert.ToInt32(h.Substring(0, 2), 16) / 255f, System.Convert.ToInt32(h.Substring(2, 2), 16) / 255f, System.Convert.ToInt32(h.Substring(4, 2), 16) / 255f); }

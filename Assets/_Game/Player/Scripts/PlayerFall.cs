@@ -69,6 +69,14 @@ namespace MineYourBusiness.Player
             ServerThrow(Vector3.ClampMagnitude(velocity, HardestThrow), ThrowKind.Knockout);
         }
 
+        // Owner: the cart, a rope or a hard landing took its feet away. Nothing is lost but a moment.
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        internal void TumbleRpc(Vector3 velocity)
+        {
+            if (!IsAlive || Down || Grabbed || Tumbling || float.IsNaN(velocity.sqrMagnitude)) return;
+            ServerThrow(Vector3.ClampMagnitude(velocity, HardestThrow), ThrowKind.Fall);
+        }
+
         // Owner: it stands again, or the world has put it somewhere else.
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         internal void StandUpRpc()

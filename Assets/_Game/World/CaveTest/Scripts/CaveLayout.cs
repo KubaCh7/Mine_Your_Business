@@ -171,7 +171,7 @@ namespace CaveTest
         void Bars()
         {
             // kazda przeszkoda najwyzej raz na mape, wyjatkiem sa pekniete rury i purchawki
-            var l = tunnels.FindAll(t => t.loop && t.way == Way.Gorge && t.bar == Bar.None && t.a != station && t.b != station); Mix(l); var want = new List<Bar>(Rusty ? new[] { Bar.Steam, Bar.Climb, Bar.Ram } : Fungal ? new[] { Bar.Puff, Bar.Caps, Bar.Door } : new[] { Bar.Raft, Bar.Sump });
+            var l = tunnels.FindAll(t => t.loop && t.way == Way.Gorge && t.bar == Bar.None && t.a != station && t.b != station); Mix(l); var want = new List<Bar>(Rusty ? new Bar[0] : Fungal ? new[] { Bar.Puff, Bar.Caps, Bar.Door } : new[] { Bar.Raft, Bar.Sump });
             foreach (var b in want) { if (Ledge(b) || b != Bar.Steam && b != Bar.Puff && tunnels.Exists(t => t.bar == b)) continue; foreach (var t in l) { float g = Gap(t.a, t.b), dy = Mathf.Abs(t.a.pos.y - t.b.pos.y); if (t.bar != Bar.None || g < Need(b) || Pit(b) && dy > (g - Half(b) * 2 - 4) * .3f || (b == Bar.Sump || b == Bar.Raft) && (t.a.open || t.b.open)) continue; t.bar = b; break; } }
             foreach (var t in tunnels) if (t.way == Way.Gorge) { if (Lock(t.bar)) { t.width = Mathf.Min(t.width, 4); t.height = Mathf.Min(t.height, 4.4f); } else if (Pit(t.bar) || Ledge(t.bar) || t.bar == Bar.Sump) { t.width = Mathf.Min(t.width, 5); t.height = Mathf.Min(t.height, 6); } }
             foreach (var t in tunnels) if (t.bar == Bar.Gate) { var d = Dist(station, t); var o = rooms.FindAll(r => !r.open && !r.pocket && r != station && r != t.a && r != t.b && r != landmark && d[r.id] < 90); o.Sort((x, y) => D2(x.pos, t.a.pos).CompareTo(D2(y.pos, t.a.pos))); t.lever = o.Count == 0 ? t.a : o[Ri(0, Mathf.Min(3, o.Count))]; }

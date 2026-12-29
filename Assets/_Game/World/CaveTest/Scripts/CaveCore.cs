@@ -138,7 +138,7 @@ namespace CaveTest
         public Cave(CaveType t, int seed, int attempt = 0)
         {
             spec = CaveSpec.Get(t); this.seed = seed; rnd = new System.Random(seed * 7919 + (int)t * 101 + 17 + attempt * 1000003);
-            spec.Skin(Ri(0, 4)); for (int i = 0; i < 60 && !whole; i++) whole = Layout(); if (!whole) return; Looks(); Extras(); Cuts(); Fill(); Secrets();
+            spec.Skin(Ri(0, 4)); for (int i = 0; i < 60 && !whole; i++) whole = Layout(); if (!whole) return; Looks(); Extras(); Cuts(); Fill(); if (!Rusty) Secrets(); // dynamite does not work online yet, so Rusty Vein has no walls to blow up
         }
         public float Rf(float a, float b) { return a + (float)rnd.NextDouble() * (b - a); }
         public int Ri(int a, int b) { return rnd.Next(a, b); }

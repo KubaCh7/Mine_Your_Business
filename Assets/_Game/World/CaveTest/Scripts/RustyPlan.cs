@@ -14,10 +14,14 @@ namespace CaveTest
 
         public void Rusty()
         {
-            Reserve(); Track(); Timber(); foreach (var s in c.shafts) Hoist(s);
+            foreach (var t in c.tunnels) if (t.way == Way.Bridge) Span(t);
+            Reserve();
+            // a lantern at the end of every bridge: from the other side of the dark it says where the way goes on
+            foreach (var t in c.tunnels) if (t.way == Way.Bridge) for (int e = 0; e < 2; e++) { var p = e == 0 ? t.p0 : t.p1; var d = Flat(e == 0 ? t.p0 - t.p1 : t.p1 - t.p0); if (e == 1 && P(.4f)) continue; for (int k = -1; k <= 1; k += 2) if (Stand("rv_lamp_floor", p + d * 1.5f + Side(d) * (k * 1.6f), Rf(0, 360), 1, -9, .4f)) { var l = things[things.Count - 1]; Light(l.p + size("rv_lamp_floor").lamp + Vector3.up * .25f, "lantern", 1.5f, things.Count - 1); break; } }
+            Track(); Timber(); foreach (var s in c.shafts) Hoist(s);
             foreach (var r in c.rooms)
             {
-                if (r == c.station || r == c.exit || r == c.vault || r.pocket) continue;
+                if (r == c.station || r.pocket) continue; if (r == c.vault) { Grotto(r); continue; }
                 if (r.open) { Ledge(r); continue; }
                 switch (r.use) { case RoomUse.Junction: Junction(r); break; case RoomUse.Stope: Stope(r); break; case RoomUse.Face: Face(r); break; case RoomUse.Hall: Heart(r); break; case RoomUse.Shaft: ShaftRoom(r); break; default: Crosscut(r); break; }
             }
@@ -28,8 +32,8 @@ namespace CaveTest
         void Reserve()
         {
             for (float s = -c.railA; s <= c.railB; s += 2) Keep("platform", c.railP + c.railF * s + c.railD * 1.5f, 3.4f, -1, 5);
-            foreach (var s in c.shafts) Keep("shaft", s.top + (s.top - s.mouth).normalized * 1.2f, .7f, -.5f, 2.4f);
-            foreach (var t in c.tunnels) { if (t.bar != Bar.None) { Keep("obstacle", t.p0, 1.6f); Keep("obstacle", t.p1, 1.6f); Keep("obstacle", t.mid, 2); } else if (t.way == Way.Bridge) { Keep("bridge", t.p0, 1.5f); Keep("bridge", t.p1, 1.5f); } }
+            foreach (var s in c.shafts) Keep("landing", s.floor, 1.6f, -.5f, 3); foreach (var s in c.shafts) Keep("shaft", s.top + (s.top - s.mouth).normalized * 1.2f, .7f, -.5f, 2.4f);
+            foreach (var t in c.tunnels) { if (t.bar != Bar.None && t.way != Way.Bridge) { Keep("obstacle", t.p0, 1.6f); Keep("obstacle", t.p1, 1.6f); Keep("obstacle", t.mid, 2); } else if (t.way == Way.Bridge) { Keep("bridge", t.p0, 1, -.5f, 2); Keep("bridge", t.p1, 1, -.5f, 2); } }
             foreach (var s in c.secrets) { Keep("weak wall", s.wall - s.dir * 1.2f, 1.3f); }
         }
 
@@ -52,6 +56,33 @@ namespace CaveTest
         }
         /// Buffer stop: the front of the model looks along the track
         void End(Vector3 p, Vector3 along) { var q = p - along * .3f; float yaw = Facing(along); lots.Add(Around("rv_track_end", size("rv_track_end"), q, yaw, Vector3.one)); Add("rv_track_end", q, Quaternion.Euler(0, yaw, 0), Vector3.one); }
+
+        // ---------- bridges ----------
+
+        /// Half of the hole in a torn bridge. Whoever stands at its edge still reaches the rope in the middle.
+        public const float Hole = 2.1f;
+        /// Spans of planks between the two edges, on timber legs where rock is near below, with ropes to hold on to
+        void Span(Tunnel t)
+        {
+            Vector3 a = t.p0, b = t.p1; float l = Dist2(a, b); int n = Mathf.Max(2, Mathf.RoundToInt(l / 2)); float cut = t.bar == Bar.Gap ? Hole / l : 0; string[] deck = { "rv_bridge_a", "rv_bridge_b", "rv_bridge_c" }; int first = things.Count;
+            // a torn bridge is built from both edges up to the hole
+            if (cut > 0) { Row(t, 0, .5f - cut, l, deck, true); Row(t, 1, .5f + cut, l, deck, true); } else Row(t, 0, 1, l, deck, false);
+            for (int e = 0; e < 2; e++) { var p = t.Deck(e); var away = Flat(e == 0 ? a - b : b - a); Add("rv_bridge_end", p + away * .02f, Quaternion.Euler(0, Mathf.Atan2(-away.x, -away.z) * Mathf.Rad2Deg, 0), Vector3.one); }
+            for (float x = 3; x < l - 2; x += 5)
+            {
+                float k = x / l; if (cut > 0 && Mathf.Abs(k - .5f) < cut + .6f / l) continue; var p = t.Deck(k) + Vector3.down * .2f; Vector3 g; if (!c.March(p + Vector3.down * .3f, Vector3.down, 16, out g)) continue; var d = Flat(b - a);
+                Add("rv_bridge_leg", p, Quaternion.Euler(0, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, 0), new Vector3(1, p.y - g.y + .35f, 1));
+            }
+            for (int i = first; i < things.Count; i++) things[i].span = t;
+        }
+        void Row(Tunnel t, float from, float to, float l, string[] deck, bool torn)
+        {
+            int n = Mathf.Max(1, Mathf.RoundToInt(Mathf.Abs(to - from) * l / 2)); for (int i = 0; i < n; i++)
+            {
+                Vector3 p = t.Deck(Mathf.Lerp(from, to, i / (float)n)), q = t.Deck(Mathf.Lerp(from, to, (i + 1f) / n)), v = q - p; float yaw = Mathf.Atan2(v.x, v.z) * Mathf.Rad2Deg, tilt = -Mathf.Atan2(v.y, Mathf.Sqrt(v.x * v.x + v.z * v.z)) * Mathf.Rad2Deg; var turn = Quaternion.Euler(tilt, yaw, 0); var s = new Vector3(1, 1, v.magnitude / 2);
+                bool last = torn && i == n - 1; Add(last ? "rv_bridge_torn" : deck[Ri(0, 3)], (p + q) * .5f, turn, s); if (!last) Add("rv_bridge_rope", (p + q) * .5f, turn, s).solid = false;
+            }
+        }
 
         // ---------- timber ----------
 
@@ -100,9 +131,12 @@ namespace CaveTest
         /// The pocket at the bottom: nobody has been here for years, crystal all over
         void Pocket(Shaft s)
         {
-            var r = s.room; Keep("landing", s.floor, 1.6f, -.5f, 3); int n = Ri(4, 7); for (int i = 0, left = n; i < n * 6 && left > 0; i++) { Vector3 p; if (Spot(r, .55f, .95f, out p) && Rock("cv_crystal_" + Any("a", "a", "b", "b", "c"), p, Rf(0, 360), Rf(.8f, 1.1f), -99)) { left--; if (left % 2 == 0) Light(p + Vector3.up * 1.2f, "crysa", 1.1f); } }
+            var r = s.room; int n = Ri(4, 7); for (int i = 0, left = n; i < n * 6 && left > 0; i++) { Vector3 p; if (Spot(r, .55f, .95f, out p) && Rock("cv_crystal_" + Any("a", "a", "b", "b", "c"), p, Rf(0, 360), Rf(.8f, 1.1f), -99)) { left--; if (left % 2 == 0) Light(p + Vector3.up * 1.2f, "crysa", 1.1f); } }
             for (int i = 0; i < 8; i++) { Vector3 p; if (Spot(r, .6f, .98f, out p)) Rock("cv_boulder_" + Any("a", "b", "c"), p, Rf(0, 360), Rf(.7f, 1), -99); }
         }
+
+        /// Up the ladder: a cavity full of crystal that the miners never told anybody about
+        void Grotto(Room r) { Crystals(r, Ri(6, 9), 1.1f); Boulders(r, Ri(2, 4), .5f, .9f); }
 
         // ---------- the rooms ----------
 
@@ -146,7 +180,7 @@ namespace CaveTest
         /// Cribs piled up to the roof
         bool Crib(Vector3 p, float yaw)
         {
-            Vector3 g, r; if (!c.Ground(p + Vector3.up * 1.5f, out g) || !c.Ceiling(g + Vector3.up, out r)) return false; float h = r.y - g.y; if (h < 2.5f || h > 9) return false; if (!Stand("rv_crib", p, yaw, 1, .4f)) return false; var foot = things[things.Count - 1]; float tall = size("rv_crib").max.y - .03f; int n = Mathf.CeilToInt((h + .1f) / tall); var l = lots[lots.Count - 1]; l.y1 = r.y; lots[lots.Count - 1] = l;
+            Vector3 g, r; if (!c.Ground(p + Vector3.up * 1.5f, out g) || !c.Ceiling(g + Vector3.up, out r)) return false; float h = r.y - g.y; if (h < 2.5f || h > 9) return false; if (!Stand("rv_crib", p, yaw, 1, .4f)) return false; var foot = things[things.Count - 1]; float tall = size("rv_crib").max.y - .03f; int n = Mathf.CeilToInt((h + .1f) / tall); var l = lots[lots.Count - 1]; l.y1 = r.y; lots.RemoveAt(lots.Count - 1); bool free = Clear(l); lots.Add(l); if (!free) { lots.RemoveAt(lots.Count - 1); things.RemoveAt(things.Count - 1); return false; }
             for (int i = 1; i < n; i++) Add("rv_crib", foot.p + Vector3.up * (tall * i), Quaternion.Euler(0, yaw + i % 2 * 90 + Rf(-2, 2), 0), Vector3.one); return true;
         }
         /// A dead end: somebody dug here last. Tools at the wall opposite the way in, a lamp, broken rock
@@ -158,7 +192,7 @@ namespace CaveTest
         /// The Heart: the headframe stands in the biggest hall of the mine, and the walls glow with crystal
         void Heart(Room r)
         {
-            for (int i = 0; i < 40; i++) { var p = r.At(Rf(0, 6.283f), Rf(.15f, .5f)); if (Stand("rv_headframe", p, r.yaw * -Mathf.Rad2Deg + 90 * Ri(0, 4), Mathf.Min(1, r.h * .8f / 12.3f), .6f, 1.1f)) { var t = things[things.Count - 1]; Light(t.p + Vector3.up * 7, "lamp", 1.8f); Light(t.p + Vector3.up * 3, "warm", 1.4f); break; } }
+            for (int i = 0; i < 160; i++) { var p = r.At(Rf(0, 6.283f), Rf(.05f, .62f)); if (Stand("rv_headframe", p, r.yaw * -Mathf.Rad2Deg + 15 * Ri(0, 24), Mathf.Min(1, r.h * .85f / 12.3f) * (1 - .1f * (i / 40)), .5f, 1.3f)) { var t = things[things.Count - 1]; Light(t.p + Vector3.up * 7, "lamp", 1.8f); Light(t.p + Vector3.up * 3, "warm", 1.4f); break; } }
             WallLamps(r, 4, .4f); Crystals(r, Ri(6, 10), 1.5f); for (int i = 0, n = Ri(2, 4); i < 25 && n > 0; i++) { Vector3 p; if (Spot(r, .35f, .7f, out p) && Rock("cv_slab_" + Any("a", "b", "c"), p, Rf(0, 360), 1, .5f)) n--; } Boulders(r, Ri(8, 13), .8f, 1.5f); foreach (var d in Quiet(r)) if (Against("rv_cart_wreck", r.pos + Vector3.up * 1.3f, d, r.R * 1.6f, .3f, .4f, .5f)) break;
         }
         /// An island in the chasm: bare, one lamp shows that there is something to stand on
