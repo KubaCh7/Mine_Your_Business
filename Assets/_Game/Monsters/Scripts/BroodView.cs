@@ -90,8 +90,15 @@ namespace MineYourBusiness.Monsters
                 if (rustle) sound.PlayOneShot(rustle,.6f);
             }
             float collapse = Smooth(0,.52f,elapsed);
-            rim.localScale = Vector3.one * (1-collapse);
-            rim.localPosition = Vector3.up * (.025f - .205f * collapse);
+            // The colony hides below a small fissure until a miner disturbs it.
+            float open = pit.Alert > 0 ? Smooth(0,settings.emergeSeconds,pursuit) : 0;
+            if (pit.Returning)
+                open *= 1-Smooth(.56f,1,(float)(now-pit.Retreat)/pit.ReturnTime(settings));
+            open *= 1-recovery;
+            float width = Mathf.Lerp(.49f,1,open);
+            float lift = Mathf.Lerp(.19f,1,open);
+            rim.localScale = new Vector3(width,lift,width)*(1-collapse);
+            rim.localPosition = Vector3.up * (Mathf.Lerp(.003f,.025f,open) - .205f * collapse);
             float t = Time.time;
             var motion = new PitMotion(pit.From,pit.Point,age,settings.pullSeconds,settings.darknessSeconds,settings.ejectSeconds);
             if (!slammed && motion.Fall >= 1)
@@ -113,8 +120,11 @@ namespace MineYourBusiness.Monsters
                 var dir = Radial(angle);
                 float radius = r + .042f*Mathf.Sin(phase+t*8);
                 var pos = dir*radius + Vector3.up*(.09f+.198f*Smooth(.335f,.593f,radius));
+                pos = Vector3.Scale(pos,new Vector3(width,lift,width));
                 var facing = Quaternion.LookRotation(Radial(angle + (i%2 == 0 ? 1.57f : -1.57f)));
-                float size = .44f + .33f*Hash(i);
+                float size = (.44f + .33f*Hash(i)) * Mathf.Lerp(i%16 == 0 ? .56f : 0,1,open);
+                if (swarm[i].gameObject.activeSelf != (size > .001f)) swarm[i].gameObject.SetActive(size > .001f);
+                if (size <= .001f) continue;
                 if (pit.Alert > 0 && i < 76)
                 {
                     float cling = pit.Active ? Smooth(.21f,.31f,motion.Beat) : 0;
