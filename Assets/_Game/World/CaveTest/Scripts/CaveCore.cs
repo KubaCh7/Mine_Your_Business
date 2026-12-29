@@ -29,7 +29,7 @@ namespace CaveTest
         // wyglad losowany osobno dla kazdego miejsca. step = wysokosc uskoku na srodku, neck = wciecie pod spodem, flare = szeroka podstawa
         public RockCut cut; public Color tint = Color.white; public float wet, moss, turn, step, neck, flare;
         /// Ksztalt zamknietej komory: kopula, kanciaste wyrobisko (yaw = obrot) albo kilka zlepionych kopul (dx, dz, promien, wysokosc)
-        public Use use; public float depth; public Shape shape; public float yaw; public bool pocket; public readonly List<Vector4> lobes = new List<Vector4>(); public readonly List<Bump> bumps = new List<Bump>();
+        public RoomUse use; public float depth; public Shape shape; public float yaw; public bool pocket; public readonly List<Vector4> lobes = new List<Vector4>(); public readonly List<Bump> bumps = new List<Bump>();
         /// 0 = srodek, 1 = sciana
         public float Q(float x, float z)
         {

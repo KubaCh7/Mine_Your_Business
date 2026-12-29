@@ -13,7 +13,7 @@ using UnityEngine;
 namespace CaveTest
 {
     /// What the miners used a place for. The furnishing follows from it, nothing is put anywhere by chance.
-    public enum Use { None, Junction, Drift, Stope, Face, Shaft, Hall }
+    public enum RoomUse { None, Junction, Drift, Stope, Face, Shaft, Hall }
 
     /// A shaft with a rope in the floor of a room, and the pocket of rich ore at its bottom. The rope is the only way in and out.
     public class Shaft
@@ -112,19 +112,19 @@ namespace CaveTest
             if (!Chasm(P(gx + (cw - 1) * .5f, gz + (cd - 1) * .5f), a, b, lie, Ri(4, 7), Chance(.6f) ? Bottom.Abyss : Bottom.Basin)) return false;
 
             landmark = Hall(RoomKind.Landmark, P(hall.x + .5f, hall.z + .5f), sx * .5f + Rf(2, 5), sz * .5f + Rf(0, 3), Rf(17, 21), Shape.Box, turn);
-            landmark.use = Use.Hall;
+            landmark.use = RoomUse.Hall;
             for (int i = Ri(4, 8); i > 0; i--) { int x = Ri(0, GridX), z = Ri(0, GridZ); if (use[x, z] == 0) use[x, z] = 3; }
 
             var cell = new Room[GridX, GridZ];
             foreach (var c in path)
             {
                 float r = Rf(7.6f, 8.6f); var room = cell[c.x, c.z] = Hall(RoomKind.Medium, P(c.x, c.z), r, r * Rf(.9f, 1), Rf(5.6f, 7), Shape.Box, turn);
-                room.use = Use.Junction; haul.Add(room);
+                room.use = RoomUse.Junction; haul.Add(room);
             }
             for (int x = 0; x < GridX; x++) for (int z = 0; z < GridZ; z++) if (use[x, z] == 0)
                     {
                         float r = Rf(5.6f, 8.6f); var room = cell[x, z] = Hall(RoomKind.Medium, P(x + Rf(-.09f, .09f), z + Rf(-.09f, .09f)), r, r * Rf(.6f, .9f), Rf(4.6f, 6.4f), Shape.Box, turn + (Chance(.5f) ? 1.5708f : 0));
-                        room.use = Use.Drift;
+                        room.use = RoomUse.Drift;
                     }
 
             // the train stop in front of the first junction, in one line with the drift
@@ -165,11 +165,11 @@ namespace CaveTest
 
             foreach (var r in rooms)
             {
-                if (r.open || r.use != Use.Drift) continue;
+                if (r.open || r.use != RoomUse.Drift) continue;
                 int n = Deg(r);
                 if (n >= 3 && Chance(.4f)) { r.kind = RoomKind.Small; r.rx = Rf(4.4f, 5.2f); r.rz = r.rx * Rf(.9f, 1); r.h = Rf(4.2f, 5); }
-                else if (n == 1) { r.use = Use.Face; }
-                else if (Chance(.4f)) { r.use = Use.Stope; r.rx = Rf(9, 10.5f); r.rz = Rf(6, 8); r.h = Rf(7, 10); }
+                else if (n == 1) { r.use = RoomUse.Face; }
+                else if (Chance(.4f)) { r.use = RoomUse.Stope; r.rx = Rf(9, 10.5f); r.rz = Rf(6, 8); r.h = Rf(7, 10); }
             }
             ShaftRooms(Ri(1, 3));
             if (!Ends(() => DriftWidth, DriftHeight, new[] { Bar.Ram, Bar.Climb, Bar.Steam })) return false;
@@ -181,14 +181,14 @@ namespace CaveTest
         /// Rooms with a shaft in the floor: quiet ones, not on the haulage drift and away from the train
         void ShaftRooms(int want)
         {
-            var l = rooms.FindAll(r => !r.open && (r.use == Use.Drift || r.use == Use.Face || r.use == Use.Stope) && Deg(r) <= 2 && D2(r.pos, station.pos) > 60); Mix(l);
+            var l = rooms.FindAll(r => !r.open && (r.use == RoomUse.Drift || r.use == RoomUse.Face || r.use == RoomUse.Stope) && Deg(r) <= 2 && D2(r.pos, station.pos) > 60); Mix(l);
             foreach (var r in l)
             {
                 if (shafts.Count >= want) break;
                 float x = r.rx, z = r.rz, h = r.h; r.rx = r.rz = 9.8f; r.h = Rf(8, 10); bool fits = true;
                 foreach (var o in rooms) if (o != r && !o.open && D2(o.pos, r.pos) < o.R + r.R + 6) fits = false; foreach (var o in zones) if (D2(o.pos, r.pos) < o.Ext(To(o.pos, r.pos)) * 1.12f + r.R + 5) fits = false; foreach (var s in shafts) if (D2(s.host.pos, r.pos) < 60) fits = false;
                 if (!fits) { r.rx = x; r.rz = z; r.h = h; continue; }
-                r.use = Use.Shaft; r.kind = RoomKind.Medium; shafts.Add(new Shaft { host = r, radius = Rf(2.3f, 2.7f) });
+                r.use = RoomUse.Shaft; r.kind = RoomKind.Medium; shafts.Add(new Shaft { host = r, radius = Rf(2.3f, 2.7f) });
             }
         }
 
