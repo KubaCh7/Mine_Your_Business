@@ -177,7 +177,7 @@ namespace MineYourBusiness.Core.EditorTools
             shelfSpots[12] = Child(root.transform, "Spot", new Vector3(.33f, 1f, 1.49f));
             shelfSpots[12].localRotation = Quaternion.Euler(0, 90, 0) * Quaternion.Euler(180, 0, 0);
             Cube(root.transform, "Hook", new Vector3(.33f, 1.55f, 1.53f), new Vector3(.3f, .03f, .1f), metal, false);
-            tags[12] = Plate(root.transform, "Price", new Vector3(.33f, .86f, 1.56f), .416f, 80, 31);
+            tags[12] = Plate(root.transform, "Price", new Vector3(.33f, .7f, 1.56f), .416f, 80, 31);
 
             // One interactive group: counter, register and cashier.
             var checkout = Child(root.transform, "Checkout", new Vector3(1.9f, 0, .2f));
