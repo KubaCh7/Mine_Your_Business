@@ -33,6 +33,10 @@ namespace CaveTest
             var sum = Vector3.zero; foreach (var d in all) { float w = Weight(d, p); if (w > 0) sum -= d.n * (d.deep * w); }
             deep = sum.magnitude; if (deep < .002f) { deep = 0; return p; } float hard = Cave.Deepest * (.84f + .16f * Rough(p, 1)); if (deep > hard) { sum *= hard / deep; deep = hard; } return p + sum;
         }
+        /// A dent changes nothing farther away from its middle than this
+        public static float Reach(Dent d) { return d.r + .62f; }
+        /// Those of all dents that can touch a point within r of c, in the same order, so Push gives exactly the same with fewer
+        public static void Around(List<Dent> all, Vector3 c, float r, List<Dent> to) { to.Clear(); foreach (var d in all) { float far = r + Reach(d); if ((d.at - c).sqrMagnitude < far * far) to.Add(d); } }
         /// Along the wall it fades out, across it nearly nothing changes, so layers that lie on each other move together
         static float Weight(Dent d, Vector3 p)
         {
@@ -47,8 +51,8 @@ namespace CaveTest
     public class Scar
     {
         const float Step = .19f, Far = 1.3f;
-        class Knot { public Vector3 at; public float h; public Vector4 uv; public Color32 look; public Vector3 now; public float deep; }
-        public readonly Vector3 c, n; readonly Vector3 a, b; readonly Dictionary<int, Knot> knots = new Dictionary<int, Knot>(); Knot middle; static readonly List<int> close = new List<int>();
+        class Knot { public Vector3 at; public float h; public Vector4 uv; public Color32 look; public Vector3 now; public float deep; public bool fresh; }
+        public readonly Vector3 c, n; readonly Vector3 a, b; readonly Dictionary<int, Knot> knots = new Dictionary<int, Knot>(); Knot middle; static readonly List<int> close = new List<int>(); static readonly List<Dent> some = new List<Dent>();
         public readonly List<Vector3> v = new List<Vector3>(), no = new List<Vector3>(); public readonly List<Vector4> uv = new List<Vector4>(); public readonly List<Color32> look = new List<Color32>(); public readonly List<int> t = new List<int>();
 
         public Scar(Dent d) { c = d.at; n = d.n; a = Vector3.Cross(Vector3.up, n); a = a.magnitude < .1f ? Vector3.right : a.normalized; b = Vector3.Cross(n, a); }
@@ -63,11 +67,13 @@ namespace CaveTest
             var q = d.at - c; float x0 = Vector3.Dot(q, a), y0 = Vector3.Dot(q, b), r = d.r + Step; List<KeyValuePair<DentMesh, int>> parts = null;
             for (int i = Mathf.FloorToInt((x0 - r) / Step); i <= Mathf.CeilToInt((x0 + r) / Step); i++) for (int j = Mathf.FloorToInt((y0 - r) / Step); j <= Mathf.CeilToInt((y0 + r) / Step); j++)
                 {
-                    Knot k; if (knots.TryGetValue(Key(i, j), out k)) continue; k = new Knot { h = float.NaN }; knots[Key(i, j)] = k; k.at = c + a * ((i + Loose(i, j, 1) * .42f) * Step) + b * ((j + Loose(i, j, 2) * .42f) * Step);
+                    Knot k; if (knots.TryGetValue(Key(i, j), out k)) continue; k = new Knot { h = float.NaN, fresh = true }; knots[Key(i, j)] = k; k.at = c + a * ((i + Loose(i, j, 1) * .42f) * Step) + b * ((j + Loose(i, j, 2) * .42f) * Step);
                     if (parts == null) { parts = new List<KeyValuePair<DentMesh, int>>(); foreach (var m in rock) { close.Clear(); m.Close(d.at, r * 1.5f + .4f, close); foreach (int e in close) parts.Add(new KeyValuePair<DentMesh, int>(m, e)); } }
                     float best = 1.6f; foreach (var e in parts) { float h = e.Key.Hit(e.Value, k.at + n * .8f, -n, best); if (h < best) { best = h; e.Key.Was(e.Value, out k.uv, out k.look); } } if (best < 1.6f) k.h = .8f - best;
                 }
-            foreach (var k in knots.Values) if (!float.IsNaN(k.h)) { k.now = Dents.Push(all, k.at + n * k.h, out k.deep); k.now -= n * (.03f * (1 - Mathf.Clamp01(k.deep / .05f))); }
+            // only what this blow reaches has moved, the rest of a big hollow stays as it is
+            float near = Dents.Reach(d); Dents.Around(all, d.at, 2.5f, some);
+            foreach (var k in knots.Values) if (!float.IsNaN(k.h) && (k.fresh || (k.at + n * k.h - d.at).sqrMagnitude < near * near)) { k.fresh = false; k.now = Dents.Push(some, k.at + n * k.h, out k.deep); k.now -= n * (.03f * (1 - Mathf.Clamp01(k.deep / .05f))); }
             // one colour for the whole hollow, that of the rock where it began, so its facets never look like a patchwork
             if (middle == null) { float best = 1e9f; foreach (int key in Sorted()) { var k = knots[key]; float away = (k.at - c).sqrMagnitude; if (!float.IsNaN(k.h) && away < best) { best = away; middle = k; } } }
             Face();
@@ -107,7 +113,7 @@ namespace CaveTest
         const float Fine = .27f; const int Passes = 6;
         public readonly List<Vector3> v = new List<Vector3>(), n = new List<Vector3>(); public readonly List<Vector4> uv = new List<Vector4>(); public readonly List<Color32> look = new List<Color32>(); public readonly List<int> t = new List<int>();
         readonly List<Vector3> from = new List<Vector3>(), n0 = new List<Vector3>(); readonly List<Vector4> uv0 = new List<Vector4>(); readonly List<Color32> look0 = new List<Color32>(); readonly List<bool> own = new List<bool>(); // as it was before any dent
-        readonly List<Dent> dents = new List<Dent>();
+        readonly List<Dent> dents = new List<Dent>(); static readonly List<Dent> some = new List<Dent>(); static readonly List<Scar> by = new List<Scar>(); static readonly List<int> used = new List<int>();
 
         public void Start() { from.AddRange(v); n0.AddRange(n); uv0.AddRange(uv); look0.AddRange(look); for (int i = t.Count / 3; i > 0; i--) own.Add(false); }
 
@@ -120,8 +126,19 @@ namespace CaveTest
             {
                 var next = new List<int>(); bool cut = false; foreach (int k in open) cut |= Split(k, d.at, r, next); open = next; if (!cut) break;
             }
-            foreach (int k in open) Shape(k, scars); return true;
+            // the corners can lie farther out than the dent: only what reaches the farthest of them counts
+            float wide = 0; foreach (int k in open) for (int i = 0; i < 3; i++) wide = Mathf.Max(wide, (from[t[k * 3 + i]] - d.at).sqrMagnitude); wide = Mathf.Sqrt(wide);
+            Dents.Around(dents, d.at, wide, some); by.Clear(); foreach (var s in scars) if ((s.c - d.at).sqrMagnitude < (wide + 4) * (wide + 4)) by.Add(s);
+            foreach (int k in open) Shape(k, some, by); if (v.Count > t.Count * 3 / 2 + 3000) Tidy(); return true;
         }
+        /// Every cut leaves corners behind that no triangle uses any more
+        void Tidy()
+        {
+            used.Clear(); for (int i = 0; i < v.Count; i++) used.Add(-1); foreach (int i in t) used[i] = 0; int to = 0;
+            for (int i = 0; i < used.Count; i++) { if (used[i] < 0) continue; used[i] = to; v[to] = v[i]; n[to] = n[i]; uv[to] = uv[i]; look[to] = look[i]; from[to] = from[i]; n0[to] = n0[i]; uv0[to] = uv0[i]; look0[to] = look0[i]; to++; }
+            for (int i = 0; i < t.Count; i++) t[i] = used[t[i]]; Cut(v, to); Cut(n, to); Cut(uv, to); Cut(look, to); Cut(from, to); Cut(n0, to); Cut(uv0, to); Cut(look0, to);
+        }
+        static void Cut<T>(List<T> l, int to) { l.RemoveRange(to, l.Count - to); }
         bool Near(int k, Vector3 c, float r)
         {
             Vector3 a = from[t[k * 3]], b = from[t[k * 3 + 1]], e = from[t[k * 3 + 2]]; if (Mathf.Min(a.x, Mathf.Min(b.x, e.x)) > c.x + r || Mathf.Max(a.x, Mathf.Max(b.x, e.x)) < c.x - r || Mathf.Min(a.y, Mathf.Min(b.y, e.y)) > c.y + r || Mathf.Max(a.y, Mathf.Max(b.y, e.y)) < c.y - r || Mathf.Min(a.z, Mathf.Min(b.z, e.z)) > c.z + r || Mathf.Max(a.z, Mathf.Max(b.z, e.z)) < c.z - r) return false;
@@ -154,7 +171,7 @@ namespace CaveTest
         // corners are never shared, so every facet keeps a normal of its own
         void Put(int k, int a, int b, int c, List<int> to) { t[k * 3] = a; t[k * 3 + 1] = b; t[k * 3 + 2] = c; Own(k); to.Add(k); }
         void New(int a, int b, int c, List<int> to) { int k = t.Count / 3; t.Add(a); t.Add(b); t.Add(c); own.Add(true); Own(k); to.Add(k); }
-        void Shape(int k, List<Scar> scars)
+        void Shape(int k, List<Dent> dents, List<Scar> scars)
         {
             float most = 0; for (int i = 0; i < 3; i++) { int x = t[k * 3 + i]; float deep; v[x] = Dents.Push(dents, from[x], out deep); if (deep > 0) foreach (var s in scars) v[x] = s.Behind(v[x], deep); most = Mathf.Max(most, deep); uv[x] = new Vector4(deep, 0, 0, 0); }
             int a = t[k * 3], b = t[k * 3 + 1], c = t[k * 3 + 2]; var flat = Vector3.Cross(v[b] - v[a], v[c] - v[a]); float l = flat.magnitude; bool moved = most > 0 && l > 1e-7f;

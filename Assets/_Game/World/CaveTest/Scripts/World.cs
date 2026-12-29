@@ -31,7 +31,7 @@ namespace CaveTest
         {
             GameObject g; pieces.TryGetValue(i, out g); var c = cave.chunks[i]; if (c == null || c.t.Count == 0) { if (g) g.SetActive(false); return; }
             if (!g) { g = new GameObject("Kawalek " + i); g.transform.SetParent(shell, false); g.AddComponent<MeshFilter>(); g.AddComponent<MeshRenderer>().sharedMaterial = skin; g.AddComponent<MeshCollider>(); pieces[i] = g; }
-            g.SetActive(true); var old = g.GetComponent<MeshFilter>().sharedMesh; var m = Props.Build("skala", c.v, c.n, null, c.t.ToArray()); m.SetUVs(0, c.uv); m.SetColors(c.look); g.GetComponent<MeshFilter>().sharedMesh = m; g.GetComponent<MeshCollider>().sharedMesh = m; if (old) Destroy(old);
+            g.SetActive(true); var old = g.GetComponent<MeshFilter>().sharedMesh; var m = Props.Build("skala", c.v, c.n, null, c.t.ToArray()); m.SetUVs(0, c.uv); m.SetColors(c.look); g.GetComponent<MeshFilter>().sharedMesh = m; g.GetComponent<MeshCollider>().sharedMesh = m; Mend(g.GetComponent<MeshFilter>()); if (old) Destroy(old);
         }
         /// The broken surface of the walls: only for the eye, without collisions (see CaveCrust). It throws no shadow, the rock behind it does
         void Crust()
