@@ -538,7 +538,7 @@ namespace MineYourBusiness.Core
             lift.Send(LiftBottom);
             yield return Until(() => world.LiftLevel < -.5f, 3f, "lift: the host's request started the ride down");
             Check(Platforms.Riding == Platforms.Lift, "lift: the world counts the host as riding the platform");
-            Check(Keeper && Keeper.Stowed == 1, "lift: the keeper holds the piece of ore on the moving platform (" + (Keeper ? Keeper.Stowed : -1) + ")");
+            Check(Keeper && Keeper.Stowed == 1 + Tools(), "lift: the keeper holds the piece of ore and the pickaxes on the moving platform (" + (Keeper ? Keeper.Stowed : -1) + ", pickaxes " + Tools() + ")");
             yield return Until(() => Mathf.Abs(world.LiftLevel - LiftBottom) < .01f, 25f, "lift: the platform reached the bottom");
             if (failed) yield break;
             Write("LIFTDONE down1 " + Line.Now.ToString("0.000", Plain));
@@ -715,14 +715,18 @@ namespace MineYourBusiness.Core
             return prefab;
         }
 
-        // How many network objects stand in the lobby by themselves: the shop, the rack and the goods.
+        // How many network objects stand in the lobby by themselves: the shop, the rack, the goods and the pickaxes on the lift.
         private static int Furniture()
         {
             int count = 0;
             foreach (var thing in NetworkManager.Singleton.SpawnManager.SpawnedObjectsList)
                 if (thing.GetComponent<IGoods>() != null || thing.GetComponentInChildren<IGoodsReceiver>(true) != null) count++;
-            return count;
+            return count + Tools();
         }
+
+        // The pickaxes and other loose things of the lobby that nobody holds.
+        private static int Tools() =>
+            NetworkManager.Singleton.SpawnManager.SpawnedObjectsList.Count(t => t.TryGetComponent<ILoose>(out var loose) && !loose.IsCarried);
 
         // Host, in the lobby: the rack that LobbyFixtures stood there when the game started.
         private void FindFixture()
