@@ -78,9 +78,11 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             string first = RockSum();
             Roll();
-            yield return Until(() => Marked("client", "digdone"), 150f, "day 1: the client has dug its ores out");
+            yield return Until(() => Marked("client", "digdone"), 190f, "day 1: the client has dug its ores out");
             Cut();
             if (failed) yield break;
+            string theirDents = Read("client", "DENTS");
+            Check(theirDents == null || theirDents == GameServices.World.WallDents.ToString(), "both machines have the same dents in the walls (" + GameServices.World.WallDents + " and " + theirDents + ")");
             var one = Thing(Read("client", "DUG 0"));
             var two = Thing(Read("client", "DUG 1"));
             Check(one && two, "day 1: the host knows the ores the client dug out");
@@ -180,6 +182,7 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             caption = "Digging the ores out";
             for (int i = 0; i < Digs; i++) yield return Dig(i);
+            yield return DigWall();
             caption = "Ores in other rooms";
             if (film != null || shots != null) for (int i = 0; i < Looks; i++) yield return Look(i);
             caption = "";
@@ -259,6 +262,42 @@ namespace MineYourBusiness.Core
             }
             Step("measure ore " + number + ": type " + ore.OreTypeId + ", " + ore.WeightKg.ToString("0.0", Plain) + " kg, $" + ore.Value + " (in the rock $" + deposit.Value + ")");
             Write("DUG " + number + " " + ((NetworkBehaviour)ore).NetworkObjectId);
+        }
+
+        // A bare wall gives way too, but only a little, and the ore's stone was part of the same wall.
+        private IEnumerator DigWall()
+        {
+            var world = GameServices.World;
+            int before = world.WallDents;
+            Check(before > 0, "the wall round the dug out ores is dented on the client (" + before + " dents)");
+            var spot = world.WallSpots.FirstOrDefault(w => w.Normal.y < .3f && Spawned<IOreDeposit>().All(d => Vector3.Distance(((Component)d).transform.position, w.Position) > 2f) &&
+                                                           world.CanDent(w.Position, w.Normal));
+            if (spot.Normal == Vector3.zero)
+            {
+                Step("measure wall: no bare wall is free for the test");
+                yield break;
+            }
+            var way = Vector3.ProjectOnPlane(spot.Normal, Vector3.up).normalized;
+            GameServices.LocalBody.Teleport(spot.Position + way * 1.25f + Vector3.down * .9f, 0f);
+            yield return Wait(.6f);
+            yield return Grab();
+            var face = world.WallFace(spot.Position, spot.Normal);
+            LookAt(spot.Position);
+            yield return Wait(.3f);
+            yield return Picture("wall_before");
+            for (int i = 0; i < 9; i++)
+            {
+                if (Cursor.lockState != CursorLockMode.Locked) yield return Grab();
+                LookAt(spot.Position);
+                yield return Click();
+                yield return Wait(.8f);
+            }
+            float deep = Vector3.Dot(face - world.WallFace(spot.Position, spot.Normal), spot.Normal);
+            int now = world.WallDents;
+            Check(now > before, "a bare wall gives way (" + (now - before) + " dents)");
+            Check(deep > .05f && deep < .5f && !world.CanDent(spot.Position, spot.Normal), "nine blows went " + deep.ToString("0.00", Plain) + " m deep and no further");
+            yield return Picture("wall_after");
+            Write("DENTS " + now);
         }
 
         // The ore is a part of the rock with its own collider, called "Ore core".
