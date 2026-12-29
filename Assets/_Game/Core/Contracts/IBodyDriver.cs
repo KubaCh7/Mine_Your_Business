@@ -15,6 +15,17 @@ namespace MineYourBusiness.Core
         public Hold(HoldKind kind, int id, int push = 0, bool fast = false, bool far = false) =>
             Bits = (ushort)((int)kind | (id & 255) << 3 | (push + 1 & 3) << 11 | (fast ? 1 << 13 : 0) | (far ? 1 << 14 : 0));
 
+        // In the air after a rope or a springy cap. lean: which way the head tips, in radians along x and z of the world.
+        // soft: whatever threw the player up also makes the landing harmless.
+        public static Hold Flying(Vector2 lean, bool soft) =>
+            new((ushort)((int)HoldKind.Fly | Six(lean.x) << 3 | Six(lean.y) << 9 | (soft ? 1 << 15 : 0)));
+
+        private const float LeanStep = .05f;
+        private static int Six(float angle) => Mathf.Clamp(Mathf.RoundToInt(angle / LeanStep) + 32, 0, 63);
+        public Vector2 Lean => Kind != HoldKind.Fly ? Vector2.zero :
+            new Vector2((Bits >> 3 & 63) - 32, (Bits >> 9 & 63) - 32) * LeanStep;
+        public bool Soft => Kind == HoldKind.Fly && (Bits & 1 << 15) != 0;
+
         public HoldKind Kind => (HoldKind)(Bits & 7);
         public int Id => Bits >> 3 & 255;
         public int Push => (Bits >> 11 & 3) - 1;

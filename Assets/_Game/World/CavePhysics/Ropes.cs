@@ -113,8 +113,7 @@ namespace CaveTest
                 air += s; var want = p.Move(hands, rope.Top, wish, s); var was = body.Root.position; cc.Move(want); float blow = p.Stopped(want, body.Root.position - was, s);
                 if (blow > Crash) { rig.Trip(body, p.Speed * .5f - want.normalized * blow * .35f + Vector3.up); return false; }
             }
-            if (input.JumpNow && held > .15f) { leave = p.Speed * 1.05f + Vector3.up * (air > 0 ? 3.8f : 6); return false; }
-            if (drop) { leave = p.Speed; return false; } return true;
+            if (input.JumpNow && held > .15f || drop) { leave = drop ? p.Speed : p.Speed * 1.05f + Vector3.up * (air > 0 ? 3.8f : 6); var d = (rope.Top - body.Root.position - Vector3.up * HangRope.Hands).normalized; FlightDriver.After(body, ref leave, new Vector2(d.x, d.z) * .7f); return false; } return true;
         }
     }
 
@@ -180,8 +179,7 @@ namespace CaveTest
             if (ground) { if (d.Speed > Descent.Hurts) { body.Hurt(Mathf.RoundToInt((d.Speed - Descent.Hurts) * 6), false); rig.Trip(body, ahead * 2.5f + Vector3.down * 2); } return false; }
             // something stands in the way below: the body does not slip through it on the rope
             float lag = body.Root.position.y - want.y; if (into >= 1 && lag > .6f) { d.At = Mathf.Max(0, rope.Rim.y - body.Root.position.y); d.Speed = 0; }
-            if (input.JumpNow && into >= 1) { leave = ahead * 3.2f + Vector3.up * 3.5f; return false; }
-            if (drop) { leave = Vector3.down * Mathf.Max(0, d.Speed); return false; } return true;
+            if (input.JumpNow && into >= 1 || drop) { leave = drop ? Vector3.down * Mathf.Max(0, d.Speed) : ahead * 3.2f + Vector3.up * 3.5f; FlightDriver.After(body, ref leave, Vector2.zero); return false; } return true;
         }
     }
 

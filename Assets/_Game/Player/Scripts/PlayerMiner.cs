@@ -251,7 +251,7 @@ namespace MineYourBusiness.Player
             float dt = Mathf.Min(Time.deltaTime, .06f);
             if (!IsSpawned || !miner || dt <= 0f) return;
             if (IsOwner) lids.Tick(dt);
-            if (Fall(dt)) return;
+            if (Fall(dt) || Limp(dt)) return;
             if (after >= 0f) Settle(dt);
             if (!(IsOwner ? rig && rig.gameObject.activeInHierarchy : model.gameObject.activeInHierarchy)) return;
             foreach (var arm in miner.pose.ua) arm.localScale = Vector3.one;
@@ -271,6 +271,15 @@ namespace MineYourBusiness.Player
                 ShowHead(!IsOwner || dark);
                 return;
             }
+            if (limp != null)
+            {
+                Show(true);
+                ShowHead(!IsOwner);
+                limp.Fists();
+                GripMiss = limp.Miss;
+                if (IsOwner) arms?.Follow();
+                return;
+            }
             bool on = IsOwner ? rig && rig.gameObject.activeInHierarchy : model.gameObject.activeInHierarchy;
             Show(on);
             if (!on) { Still(); return; }
@@ -288,7 +297,7 @@ namespace MineYourBusiness.Player
         internal void Reflect(Action draw)
         {
             if (!IsSpawned || !IsOwner || !miner || !health.IsAlive) return;
-            if (tumble != null)
+            if (tumble != null || limp != null)
             {
                 // Physics has the whole body, arms and all.
                 ShowHead(true);
@@ -367,11 +376,12 @@ namespace MineYourBusiness.Player
                 if (!on || thrown.Start == seen) return false;
                 seen = thrown.Start;
                 // Somebody joined later: what is over is over.
-                if (health.ThrownAge > 3f) return false;
+                if (health.ThrownAge > 3f && thrown.Kind != PlayerHealth.ThrowKind.Death) return false;
                 dark = false;
                 after = -1f;
                 Show(true);
-                tumble = new MinerTumble(miner, transform, health, IsOwner, IsOwner ? view.Eyes.transform : null, lids);
+                tumble = new MinerTumble(miner, transform, health, IsOwner, IsOwner ? view.Eyes.transform : null, lids, limp?.Rag);
+                limp = null;
                 if (IsOwner)
                 {
                     movement.Controller.enabled = false;
@@ -415,16 +425,13 @@ namespace MineYourBusiness.Player
         // The fall is over on this machine: the player stands again, was put somewhere else, or came back to life.
         internal void Drop()
         {
+            EndLimp();
             if (tumble == null) return;
             bool alive = health.IsAlive;
             tumble.End();
             tumble = null;
             dark = false;
-            miner.transform.SetParent(transform, false);
-            miner.transform.localPosition = new Vector3(0f, sole, IsOwner ? BehindEyes : 0f);
-            miner.transform.localRotation = Quaternion.identity;
-            miner.transform.localScale = Vector3.one;
-            Still();
+            Back();
             if (!IsOwner) return;
             view.Eyes.nearClipPlane = near;
             view.SetTumbling(false);
@@ -433,9 +440,21 @@ namespace MineYourBusiness.Player
             if (alive) health.StandUpRpc();
         }
 
+        // The body is its player's again.
+        private void Back()
+        {
+            backAt = Time.frameCount;
+            miner.transform.SetParent(transform, false);
+            miner.transform.localPosition = new Vector3(0f, sole, IsOwner ? BehindEyes : 0f);
+            miner.transform.localRotation = Quaternion.identity;
+            miner.transform.localScale = Vector3.one;
+            Still();
+        }
+
         private void FixedUpdate()
         {
             if (tumble != null && !tumble.Gone) tumble.Step();
+            else limp?.Step();
         }
 
         // The camera glides from the head of the lying body to the eyes of the standing player.

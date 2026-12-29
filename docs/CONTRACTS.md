@@ -548,9 +548,12 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 
 ## Upadki i ragdoll w sieci
 
-- Upadek liczy host (`Player/Scripts/PlayerFall.cs`). Liczby są w `PlayerSettings`: od ilu metrów jest ragdoll (`ragdollFall`), od ilu obrażenia (`harmlessFall`, `fallDamagePerMetre`) i jak długo leży ciało (`corpseSeconds`).
+- Upadek liczy host (`Player/Scripts/PlayerFall.cs`). Liczby są w `PlayerSettings`: po ilu metrach w powietrzu ciało wiotczeje (`limpFall`), od ilu metrów przewraca lądowanie (`ragdollFall`), od ilu obrażenia (`harmlessFall`, `fallDamagePerMetre`).
 - Host ogłasza rzut wszystkim. Każdy komputer sam liczy, jak leci ciało (`MinerTumble.cs`), więc ręce i nogi mogą się trochę różnić. Miejsce wstania jest jedno i to samo u wszystkich.
-- Śmierć od potwora ma dalej swoje zakończenie z `MonsterAI`. Ragdoll jest po upadku i po innych śmierciach.
+- **Każde zagrożenie** woła `Game.Hit(prędkość, obrażenia, czyMożeZabić, tekst)` na komputerze gracza, którego trafiło (na hoście `PlayerHealth.ServerHit`). Host odejmuje zdrowie i rzuca ciałem, także gdy to śmierć. Kto już leży, tego trafia tylko coś śmiertelnego. `Game.Struck` zostaje dla pociągów w lobby.
+- **Ciało po śmierci** zostaje do ożywienia gracza albo zmiany jaskini. Miejsce podaje host (`Remains`), więc u wszystkich leży tam samo. Dotyczy to też śmierci od potwora.
+- **Bezwładne ciało, które ma swoje miejsce** (`MinerLimp.cs`): zwisa za dłonie na linie i przy zjeździe, płynie w silnym prądzie, leży pod potworem.
+- **Po puszczeniu liny** gracz łapie równowagę klawiszami ruchu (`FlightDriver`, liczby w `BalanceSim.cs`). Przechył poniżej 40° to lądowanie na nogach, większy to ragdoll. Grzyb-sprężyna tylko kołysze.
 
 ## Menu główne i intro w scenie Main
 

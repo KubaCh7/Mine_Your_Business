@@ -38,6 +38,127 @@ namespace MineYourBusiness.Core
             yield return Tap(Key.E);
         }
 
+        private static PlayerMiner MinerFigure(bool other) =>
+            other ? (Other() != null ? Other().Body.GetComponent<PlayerMiner>() : null) : Self.GetComponent<PlayerMiner>();
+
+        // The movement keys that lean the body back over its feet, as a player who watches the horizon would press them.
+        private IEnumerator Balancing()
+        {
+            var last = Vector2.zero;
+            for (float end = Time.time + 4f; Time.time < end && Mine.Holding.Kind == HoldKind.Fly;)
+            {
+                var lean = Mine.Holding.Lean;
+                var turn = Self.rotation;
+                var way = -(lean + (lean - last) / .1f * .3f);
+                last = lean;
+                var local = Quaternion.Inverse(turn) * new Vector3(way.x, 0f, way.y);
+                var down = new System.Collections.Generic.List<Key>();
+                if (Mathf.Abs(local.z) > .08f) down.Add(local.z > 0f ? Key.W : Key.S);
+                if (Mathf.Abs(local.x) > .08f) down.Add(local.x > 0f ? Key.D : Key.A);
+                Keep(down.ToArray());
+                yield return Wait(.1f);
+            }
+            Keep();
+        }
+
+        // From the edge of the gap onto the rope and off again over the far side.
+        private IEnumerator SwingAcross()
+        {
+            yield return To(Spot(-2.75f, 0f, 0f), 90f);
+            yield return TapE();
+            Keep(Key.W);
+            for (float end = Time.time + 9f; Time.time < end && GameServices.LocalBody.Driver != null &&
+                !(Self.position.x > RigArena.O.x + 2.7f && GameServices.LocalBody.Velocity.x > .5f);) yield return null;
+        }
+
+        // How far the other one's dead body is from where the host says it lies.
+        private static float BodyOff(PlayerMiner miner) => miner && miner.Tumble != null
+            ? (miner.Tumble.Hips - miner.GetComponent<PlayerHealth>().Remains).magnitude : 99f;
+
+        // ---------- every danger ends in the ragdoll ----------
+        private IEnumerator RigDangers()
+        {
+            var body = GameServices.LocalBody;
+            // over the far side without touching a key: the body tips over
+            yield return SwingAcross();
+            Keep(Key.Space);
+            yield return Wait(.12f);
+            Keep();
+            Check(Mine.Holding.Kind == HoldKind.Fly, "balance: off the rope it flies");
+            float lean = 0f;
+            for (float end = Time.time + 3f; Time.time < end && Mine.Holding.Kind == HoldKind.Fly;)
+            {
+                lean = Mathf.Max(lean, Mine.Holding.Lean.magnitude);
+                yield return null;
+            }
+            yield return Wait(.4f);
+            Step("balance: hands off the keys it leaned " + lean.ToString("0.00", Plain) + " and " + (MyHealth.Tumbling ? "fell over" : "stood"));
+            yield return Fresh("balance");
+
+            // a long fall: limp in the air, hurt on the ground
+            int before = MyHealth.Health;
+            yield return To(Spot(-6f, 14f, 78f), 90f);
+            yield return Until(() => MyHealth.Tumbling, 3f, "fall: the body goes limp");
+            float high = Self.position.y - RigArena.O.y;
+            Check(high > 2.5f, "fall: limp " + high.ToString("0.0", Plain) + " m above the ground, not on it");
+            yield return RigSnap("rig_10_fall");
+            yield return Until(() => MyHealth.Health < before, 4f, "fall: the ground costs health");
+            Check(MyHealth.IsAlive && before - MyHealth.Health is > 15 and < 60, "fall: " + (before - MyHealth.Health) + " health for 14 m");
+            yield return Fresh("fall");
+
+            // a plain jump and a small drop stay what they were
+            yield return To(Spot(-6f, 3f, 78f), 90f);
+            yield return Wait(1.2f);
+            Check(Upright, "fall: three metres do not knock anybody over");
+
+            // hit by something of the cave
+            before = MyHealth.Health;
+            Check(body.Hit(new Vector3(5f, 4f, 0f), 6, false), "hit: it takes the player");
+            yield return Until(() => MyHealth.Tumbling, 2f, "hit: the body flies");
+            Check(before - MyHealth.Health == 6, "hit: it costs " + (before - MyHealth.Health));
+            Check(!body.Hit(new Vector3(5f, 4f, 0f), 6, true), "hit: nobody is hit again while lying there");
+            yield return Fresh("hit");
+
+            // deadly: the body flies, and it stays
+            yield return To(Spot(-6f, 0f, 78f), 90f);
+            Mark("dying");
+            yield return Wait(.5f);
+            body.Hit(new Vector3(6f, 5f, 0f), 999, true);
+            yield return Until(() => !MyHealth.IsAlive, 2f, "death: the hit is deadly");
+            yield return Wait(8f);
+            Check(BodyOff(MinerFigure(false)) < .5f, "death: the own copy lies where the host says, off by " + BodyOff(MinerFigure(false)).ToString("0.00", Plain));
+            Check(Flat(MinerFigure(false).Tumble.Hips, Spot(-6f, 0f, 78f)) > 1f, "death: it was thrown, " + Place3(MinerFigure(false).Tumble.Hips));
+            Write("BODY " + Text3(MinerFigure(false).Tumble.Hips));
+            Mark("dead");
+            yield return Until(() => MyHealth.IsAlive, 70f, "death: the host brings the client back");
+            yield return Wait(1f);
+            Check(MinerFigure(false).Tumble == null && Upright, "death: it walks again and has its body back");
+        }
+
+        private static string Text3(Vector3 p) => p.x.ToString("0.00", Plain) + " " + p.y.ToString("0.00", Plain) + " " + p.z.ToString("0.00", Plain);
+
+        private IEnumerator RigWatchDeath()
+        {
+            yield return Until(() => Marked("client", "dying"), 180f, "death: the client is ready");
+            if (failed) yield break;
+            yield return To(Spot(-7f, 0f, 75.5f), 45f);
+            yield return Until(() => Marked("client", "dead"), 30f, "death: the client lies dead");
+            if (failed) yield break;
+            var miner = MinerFigure(true);
+            Check(miner && miner.Tumble != null && !miner.Tumble.Gone, "death: the host sees the body");
+            var parts = Read("client", "BODY").Trim().Split(' ');
+            var theirs = new Vector3(float.Parse(parts[0], Plain), float.Parse(parts[1], Plain), float.Parse(parts[2], Plain));
+            float apart = (miner.Tumble.Hips - theirs).magnitude;
+            Check(apart < .5f, "death: both see the body in one place, " + apart.ToString("0.00", Plain) + " m apart");
+            var was = miner.Tumble.Hips;
+            yield return Wait(36f);
+            Check(miner.Tumble != null && !miner.Tumble.Gone && (miner.Tumble.Hips - was).magnitude < .4f, "death: 44 s later the body still lies there");
+            Draw("rig_host_6_body", miner.Tumble.Hips + new Vector3(-1.6f, 1.5f, -1.6f), Quaternion.LookRotation(new Vector3(1.6f, -1.4f, 1.6f)));
+            miner.GetComponent<PlayerHealth>().ServerRevive(Spot(-6f, .1f, 78f));
+            yield return Wait(1f);
+            Check(miner.Tumble == null, "death: whoever comes back takes the body along");
+        }
+
         private bool Upright => !MyHealth.Tumbling && MyHealth.IsAlive;
 
         private IEnumerator Fresh(string what)
@@ -118,9 +239,11 @@ namespace MineYourBusiness.Core
             yield return Until(() => OtherHolds.Kind == HoldKind.Rope || Marked("client", "swung"), 30f, "swing: the client had its turn");
             Check(OtherHolds.Kind == HoldKind.Rope, "swing: the host sees who holds the rope");
             float widest = 0f, off = 0f, lowest = 0f;
+            bool limpSeen = false;
             FrameWatch.Now(() =>
             {
                 if (OtherHolds.Kind != HoldKind.Rope) return;
+                limpSeen |= MinerFigure(true).IsLimp;
                 var at = Other().Body.position;
                 widest = Mathf.Max(widest, at.x - RigArena.O.x);
                 lowest = Mathf.Min(lowest, at.y - RigArena.O.y);
@@ -132,6 +255,7 @@ namespace MineYourBusiness.Core
             FrameWatch.Now(null);
             Step("swing: seen as far as x " + widest.ToString("0.0", Plain) + ", hands off the rope by " + off.ToString("0.00", Plain));
             Check(off < .12f, "swing: the hands are on the rope as the host sees it");
+            Check(limpSeen, "swing: the body hangs limp on the host's screen");
             Check(widest > 1.5f, "swing: the host sees the swing over the gap");
 
             // ---------- the shaft ----------
@@ -205,6 +329,8 @@ namespace MineYourBusiness.Core
             Mark("rode");
             yield return Until(() => Other() != null && Other().Body.GetComponent<PlayerHealth>().Tumbling, 3f, "ride: the client is thrown out");
 
+            yield return RigWatchDeath();
+            if (failed) yield break;
             yield return Until(() => Marked("client", "wet"), 90f, "water: the client swims");
             Check(OtherHolds.Kind == HoldKind.Swim, "water: the host sees it swim");
             yield return ViewOther("rig_host_5_swim", new Vector3(2.4f, 1.4f, -2.6f));
@@ -246,10 +372,11 @@ namespace MineYourBusiness.Core
                 low = Mathf.Min(low, Self.position.y - RigArena.O.y);
             }
             Step("swing: at " + Place3(Self.position) + ", fastest " + speed.ToString("0.0", Plain) + ", lowest " + low.ToString("0.0", Plain));
-            Keep(Key.W, Key.Space);
-            yield return Wait(.2f);
-            Keep();
-            yield return Wait(1.6f);
+            Keep(Key.Space);
+            yield return Wait(.12f);
+            yield return Balancing();
+            yield return Wait(1f);
+            Check(Upright, "swing: balanced, it lands on its feet");
             Check(body.Driver == null && Self.position.x > RigArena.O.x + 2.3f && Mathf.Abs(Self.position.y - RigArena.O.y) < .3f, "swing: it stands on the other side, " + Place3(Self.position));
             Check(MyHealth.Health == health, "swing: no harm done, health " + MyHealth.Health);
 
@@ -380,6 +507,9 @@ namespace MineYourBusiness.Core
             yield return Wait(.8f);
             Check(Mathf.Abs(peak - 5.84f) < .35f, "spring: it goes up " + peak.ToString("0.0", Plain) + " m");
             Check(Upright && MyHealth.Health == whole && body.Driver == null, "spring: a soft landing, health " + MyHealth.Health);
+
+            yield return RigDangers();
+            if (failed) yield break;
 
             // ---------- water ----------
             yield return To(Spot(-2f, 0f, 92f), 90f);
