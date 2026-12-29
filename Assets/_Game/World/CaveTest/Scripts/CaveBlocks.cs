@@ -132,10 +132,10 @@ namespace CaveTest
             {
                 var a = outline[i]; var b = outline[(i + 1) % outline.Count]; rim.Add(a); var e = b - a; float l = e.sqrMagnitude; var on = new List<float>(); foreach (var part in parts) foreach (var x in part.Key) { float t = Vector2.Dot(x - a, e) / l; if (t > .01f && t < .99f && (a + e * t - x).sqrMagnitude < 1e-6f && !on.Exists(y => Mathf.Abs(y - t) < .004f)) on.Add(t); } on.Sort(); foreach (float t in on) rim.Add(a + e * t);
             }
-            var dark = (Color)col * .86f; dark.a = wet; int k = rim.Count; var top = new Vector3[k]; var low = new Vector3[k]; for (int i = 0; i < k; i++) { var x = Vector2.Lerp(rim[i], mid, bevel); top[i] = c + u * x.x + v * x.y + n * high(x); var y = rim[i] + (rim[i] - mid).normalized * .14f; float h; if (!High(rock, some, c + u * y.x + v * y.y, n, out h)) h = high(x) - .3f; low[i] = c + u * y.x + v * y.y + n * (Mathf.Min(h, high(x)) - .16f); }
+            var dark = (Color)col * .92f; dark.a = wet; int k = rim.Count; var top = new Vector3[k]; var low = new Vector3[k]; for (int i = 0; i < k; i++) { var x = Vector2.Lerp(rim[i], mid, bevel); top[i] = c + u * x.x + v * x.y + n * high(x); var y = rim[i] + (rim[i] - mid).normalized * .14f; float h; if (!High(rock, some, c + u * y.x + v * y.y, n, out h)) h = high(x) - .3f; low[i] = c + u * y.x + v * y.y + n * (Mathf.Min(h, high(x)) - .16f); }
             for (int i = 0; i < k; i++)
             {
-                int j = (i + 1) % k; if ((rim[i] - rim[j]).sqrMagnitude < 1e-4f) continue; var side = u * (rim[i].x + rim[j].x - mid.x * 2) + v * (rim[i].y + rim[j].y - mid.y * 2) + n * .2f; One(o, side, top[i], low[i], low[j], dark, open, 0, .3f, .3f, 0, .85f, .32f, .32f); One(o, side, top[i], low[j], top[j], dark, open, 0, .3f, 0, 0, .85f, .32f, .85f);
+                int j = (i + 1) % k; if ((rim[i] - rim[j]).sqrMagnitude < 1e-4f) continue; var side = u * (rim[i].x + rim[j].x - mid.x * 2) + v * (rim[i].y + rim[j].y - mid.y * 2) + n * .2f; One(o, side, top[i], low[i], low[j], dark, open, 0, .3f, .3f, 0, .92f, .52f, .52f); One(o, side, top[i], low[j], top[j], dark, open, 0, .3f, 0, 0, .92f, .52f, .92f);
             }
         }
 
