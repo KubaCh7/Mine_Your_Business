@@ -590,3 +590,15 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **Koniec gry.** Zamówienie pociągu bez spłaty wywołuje `RunFailed`. Nowa gra usuwa z lobby rudy i gotówkę.
 - Miejsce ekranu: `LobbyPlaces.QuotaBoard` w `Lobby.cs`. Ekran wisi nad balkonem baru, a punkt to środek jego dolnej krawędzi, nie podłoga.
 - Test na dwa okna: `-netsmoke host|client -quota`. W innych testach spłata jest wyłączona (`QuotaManager.Off`, argument `-noquota`).
+
+## Liny, wózek i woda w jaskini
+
+Kod: `Assets/_Game/World/CavePhysics`. Generator woła `CaveRig` podczas budowania, na każdym komputerze w tej samej kolejności, bo kolejność daje numer rzeczy w sieci.
+
+- **Wywołania:** `Open(root, seed)` jako pierwsze, potem `Track`, `Cart`, `Descent`, `HangingRope`, `Railing`, `Water`. Nic nie trzeba dodawać do prefabów.
+- **Kto decyduje:** host liczy wózek i to, co w nim leży. Własnym ciałem na linie, w wodzie i przy wózku steruje jego właściciel. Potknięcie zgłasza właściciel (`ILocalBody.Tumble`), a przewrócenie rozsyła host.
+- **`IBodyDriver`** (`ILocalBody.Driver`): rzecz świata, która rusza lokalnym graczem zamiast nóg. **`IHolder.Holding`**: co gracz trzyma, widoczne na wszystkich komputerach.
+- **`IWorldService.WaterAt(point)`**: wysokość wody w danym miejscu, z falą. `WaterLevel` to dalej jedno wspólne lustro.
+- **Wózek:** jadący trzyma ładunek na sztywno, stojący oddaje go fizyce i wtedy można podnosić. Puszczony na postoju stoi na hamulcu, puszczony w biegu toczy się dalej.
+- **Woda:** pływa się od 1,2 m głębokości. Powietrza starcza na 24 s, potem host odejmuje zdrowie.
+- **Test:** `-netsmoke host|client -rig`, działa też z `-batchmode -nographics`. Arena jest w `RigArena.cs`.
