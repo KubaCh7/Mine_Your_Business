@@ -16,7 +16,10 @@ namespace CaveTest
         /// An order this old is not played any more, only what it leaves behind is put in place
         const float Stale = 20;
 
-        void Play(HazardOrder o) { StartCoroutine(Run(o)); }
+        /// The last event of this cave and what is changed for good so far, for tests: must read the same on every machine
+        public HazardOrder last;
+        public string Left { get { int shut = 0, down = 0; foreach (var t in w.cave.tunnels) if (t.blocked) shut++; foreach (var s in w.spans) if (s.down) down++; return "passages shut " + shut + ", bridges down " + down + ", dark " + (gone && w.dark); } }
+        void Play(HazardOrder o) { last = o; StartCoroutine(Run(o)); }
         IEnumerator Run(HazardOrder o)
         {
             int key = System.Array.IndexOf(keys, o.kind); if (key >= 0) busy[key] = true; done++; while (Age(o) < 0) yield return null; IEnumerator e = null;
@@ -34,6 +37,7 @@ namespace CaveTest
                 case HazardKind.Surge: e = Surge(o); break;
             }
             if (e != null) yield return StartCoroutine(e); if (key >= 0) busy[key] = o.kind == HazardKind.Blackout && w.dark || o.kind == HazardKind.SuperBounce;
+            Debug.Log("Cave events: " + o.id + " " + o.kind + " at place " + o.site + " way " + o.way + " seed " + o.seed + " is over: " + Left);
         }
         HazardSite Place(HazardOrder o) { return o.site >= 0 && o.site < w.cave.hazards.Count ? w.cave.hazards[o.site] : null; }
         static float R(System.Random r, float a, float b) { return a + (float)r.NextDouble() * (b - a); }
