@@ -133,7 +133,14 @@ namespace MineYourBusiness.Player
                 !Mathf.Approximately(direction.sqrMagnitude, 1f) ||
                 Vector3.Dot(transform.forward, direction) < 0f) return;
             // Remote eyes are inactive. Derive the ray origin from the server's copy of the player.
-            if (!Trace(eyes.position, direction, out var hit)) return;
+            bool solid = Trace(eyes.position, direction, out var hit);
+            var ring = FindAnyObjectByType<Monsters.BriarRing>();
+            if (ring && ring.Strike(OwnerClientId,eyes.position,direction,solid ? hit.distance : settings.reach,out var point))
+            {
+                ImpactRpc(point,-direction,ContactKind.Blocked);
+                return;
+            }
+            if (!solid) return;
             var deposit = hit.collider.GetComponentInParent<OreDeposit>();
             var kind = ContactKind.Blocked;
             if (deposit)

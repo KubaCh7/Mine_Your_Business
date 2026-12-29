@@ -58,6 +58,11 @@ namespace MineYourBusiness.Player.Fakes
             Debug.Log($"BROOD start host={host}");
             yield return null;
             var fake = GetComponent<FakeNetworkManager>();
+            if (System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-briarCoop"))
+            {
+                yield return CheckBriars(fake);
+                yield break;
+            }
             if (host) fake.BeginSpiders();
             else fake.Begin(false);
             while (PlayerRegistry.All.Count < 2) yield return null;
@@ -299,6 +304,46 @@ namespace MineYourBusiness.Player.Fakes
                 return true;
             }
             return false;
+        }
+
+        private IEnumerator CheckBriars(FakeNetworkManager fake)
+        {
+            GetComponent<Unity.Netcode.Transports.UTP.UnityTransport>().SetConnectionData("127.0.0.1",17839,"127.0.0.1");
+            if (host) fake.BeginBriars();
+            else fake.Begin(false);
+            while (PlayerRegistry.All.Count<2) yield return null;
+            var ring = FindAnyObjectByType<BriarRing>();
+            while (!ring || ring.Count<4) { yield return null; ring=FindAnyObjectByType<BriarRing>(); }
+            PlayerHealth victim=null, witness=null;
+            foreach (var p in PlayerRegistry.All)
+                if (p.ClientId==0) witness=(PlayerHealth)p;
+                else victim=(PlayerHealth)p;
+            int hp=victim.Health, safe=witness.Health;
+            if (host)
+            {
+                victim.ServerTeleport(new Vector3(-6,.04f,-7),Quaternion.identity);
+                yield return new WaitForSeconds(.7f);
+                GameEvents.RaiseNoiseMade(new NoiseInfo { Kind=NoiseKind.ItemDrop,
+                    SourceClientId=victim.ClientId, Position=ring.At(0).feet });
+            }
+            bool rise=false, slash=false;
+            var phase=BriarRing.Phase.Tease;
+            while (victim.Health==hp)
+            {
+                var g=ring.At(0);
+                if (phase!=g.phase)
+                {
+                    phase=g.phase;
+                    Debug.Log($"BRIAR phase={phase} current={g.feet} target={victim.Body.position}");
+                }
+                if (g.phase==BriarRing.Phase.Rise && g.target==victim.ClientId) rise=true;
+                if (g.phase==BriarRing.Phase.Slash) slash=true;
+                yield return null;
+            }
+            bool ok=rise && slash && victim.Health==hp-ring.rules.damage && witness.Health==safe;
+            Debug.Log($"BRIAR COOP host={host} seed={ring.At(0).seed} hp={victim.Health} witness={witness.Health} pass={ok}");
+            yield return new WaitForSeconds(host?1:.2f);
+            Application.Quit(ok?0:1);
         }
 
         internal void Inspect()

@@ -21,6 +21,8 @@ namespace MineYourBusiness.Player.Fakes
         private NetworkManager manager;
         private GameObject colonyPrefab;
         private bool spiders;
+        private GameObject briarPrefab;
+        private bool briars;
         private readonly FakeMiningTimer miningTimer = new();
 
         // Test_Antek only. The shared game's audio system listens to the same event.
@@ -88,6 +90,11 @@ namespace MineYourBusiness.Player.Fakes
             BuildAidCase();
             BuildJumpPlatforms();
             var pools = Resources.Load<CaveEncounterSettings>("CaveEncounterSettings");
+            if (pools)
+                foreach (var prefab in pools.MonstersFor(CaveTest.CaveType.FungalHollow))
+                    if (prefab.GetComponent<Monsters.BriarRing>()) briarPrefab = prefab;
+            if (briarPrefab && !manager.NetworkConfig.Prefabs.Contains(briarPrefab))
+                manager.AddNetworkPrefab(briarPrefab);
             if (pools)
                 foreach (var prefab in pools.MonstersFor(CaveTest.CaveType.RustyVein))
                     if (prefab.GetComponent<Monsters.SpiderColony>()) colonyPrefab = prefab;
@@ -260,7 +267,8 @@ namespace MineYourBusiness.Player.Fakes
             crystal.transform.position += Vector3.up * (.003f - bottom);
             Physics.SyncTransforms();
             crystal.GetComponent<NetworkObject>().Spawn(true);
-            var monster = spiders && colonyPrefab ? Instantiate(colonyPrefab) :
+            var monster = briars && briarPrefab ? Instantiate(briarPrefab) :
+                spiders && colonyPrefab ? Instantiate(colonyPrefab) :
                 Instantiate(monsterPrefab, new Vector3(.65f, 4.74f, -1.45f),
                     Quaternion.LookRotation(Vector3.back, Vector3.down));
             monster.GetComponent<NetworkObject>().Spawn(true);
@@ -344,8 +352,16 @@ namespace MineYourBusiness.Player.Fakes
             var keyboard = Keyboard.current;
             if (keyboard == null) return;
             if (keyboard.hKey.wasPressedThisFrame) Begin(true);
+            else if (keyboard.gKey.wasPressedThisFrame && briarPrefab) BeginBriars();
             else if (keyboard.pKey.wasPressedThisFrame && colonyPrefab) BeginSpiders();
             else if (keyboard.cKey.wasPressedThisFrame) Begin(false);
+        }
+
+        public void BeginBriars()
+        {
+            briars = true;
+            Begin(true);
+            briars = false;
         }
 
         public void BeginSpiders()
@@ -372,7 +388,7 @@ namespace MineYourBusiness.Player.Fakes
                 return;
             }
             float w = Mathf.Min(460, Screen.width - 20);
-            GUILayout.BeginArea(new Rect((Screen.width-w)/2, Screen.height*.5f-162, w, 330), GUI.skin.window);
+            GUILayout.BeginArea(new Rect((Screen.width-w)/2, Screen.height*.5f-182, w, 370), GUI.skin.window);
             GUILayout.Label("POLIGON  /  AKUSTYKA", new GUIStyle(GUI.skin.label)
                 { fontSize = 17, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter });
             if (waiting || manager.IsListening)
@@ -385,6 +401,7 @@ namespace MineYourBusiness.Player.Fakes
                 GUILayout.Space(6);
                 if (GUILayout.Button("Host   [H]     •     Graj sam lub załóż sesję", GUILayout.Height(34))) Begin(true);
                 if (colonyPrefab && GUILayout.Button("Host   [P]     •     Pajęcze nory", GUILayout.Height(34))) BeginSpiders();
+                if (briarPrefab && GUILayout.Button("Host   [G]     •     Grzybowe skrzaty", GUILayout.Height(34))) BeginBriars();
                 if (GUILayout.Button("Klient   [C]     •     Dołącz w drugim oknie", GUILayout.Height(32))) Begin(false);
                 GUILayout.Label(error ?? "WASD   •   Shift  bieg   •   Ctrl  kucanie   •   Spacja  skok");
                 GUILayout.Label("LPM  •  kop lub przytrzymaj     E  •  podnieś / upuść rudę");
