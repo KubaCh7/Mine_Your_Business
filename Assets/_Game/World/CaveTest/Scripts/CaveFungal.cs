@@ -302,6 +302,8 @@ namespace CaveTest
 
         bool SoundHollow()
         {
+            // a bowl that other rock has filled up again stays dry
+            for (int i = pools.Count - 1; i >= 0; i--) { Vector3 g; var q = pools[i]; if (Ground(new Vector3(q.x, q.y + 2, q.z), out g) && g.y < q.y - .6f) continue; pools.RemoveAt(i); foreach (var r in rooms) if (r.use == RoomUse.Pool && r.Q(q.x, q.z) < 1) r.use = RoomUse.Garden; }
             foreach (var q in pools) { bool leaks; Basin(q, out leaks); if (leaks) { fault = "a pool shows in another place"; return false; } }
             if (!RigShafts() || !PassagesFit() || Merged()) return false;
             foreach (var h in hazards) { Vector3 g; if (!Ground(h.pos + Vector3.up * 1.6f, out g) || Mathf.Abs(g.y - h.pos.y) > 2) { fault = "vent in the air"; return false; } h.pos = g; }
