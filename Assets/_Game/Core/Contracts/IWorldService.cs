@@ -41,6 +41,9 @@ namespace MineYourBusiness.Core
         // Height of the water in the cave, far below everything when there is none. It breaks a fall.
         float WaterLevel { get; }
 
+        // Height of the water above or below that point, waves included. A cave can hold several waters of its own.
+        float WaterAt(Vector3 point);
+
         // Is that point on this machine's lift platform (where a rider or a thing travels along).
         bool OnLift(Vector3 position);
 
@@ -67,6 +70,10 @@ namespace MineYourBusiness.Core
         // Every free floor spot of the cave on this machine, nearest to the train stop first. The same cave type and
         // seed give the same list. Empty while CaveReady is false.
         IReadOnlyList<CaveSpot> CaveSpots { get; }
+
+        // Free floor spots at the bottom of rope shafts. For ore only: a player climbs down and back up, a monster that
+        // starts there never gets out. Same rules as CaveSpots.
+        IReadOnlyList<CaveSpot> RopeSpots { get; }
 
         // Metres of solid rock on the straight line between two points of the cave on this machine: from the first
         // solid thing seen from one end to the first seen from the other (or to the other end, when that one stands

@@ -99,7 +99,7 @@ namespace MineYourBusiness.Player
             var speed = rag.Hips.linearVelocity.magnitude;
             var world = GameServices.World;
             // Water carries the body at once. Whoever falls out of the world starts again where the fall began.
-            if (world != null && hips.y + .3f < world.WaterLevel || hips.y < began.y - 90f) return State.Standing;
+            if (world != null && hips.y + .3f < world.WaterAt(hips) || hips.y < began.y - 90f) return State.Standing;
             if (free < 0f)
             {
                 if (age > Limp && near && (speed < 2.5f || age > 2.6f) || age > 7f) free = 0f;
