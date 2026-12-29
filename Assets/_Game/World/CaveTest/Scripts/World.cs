@@ -31,7 +31,13 @@ namespace CaveTest
         {
             GameObject g; pieces.TryGetValue(i, out g); var c = cave.chunks[i]; if (c == null || c.t.Count == 0) { if (g) g.SetActive(false); return; }
             if (!g) { g = new GameObject("Kawalek " + i); g.transform.SetParent(shell, false); g.AddComponent<MeshFilter>(); g.AddComponent<MeshRenderer>().sharedMaterial = skin; g.AddComponent<MeshCollider>(); pieces[i] = g; }
-            g.SetActive(true); var old = g.GetComponent<MeshFilter>().sharedMesh; var m = Props.Build("skala", c.v, c.n, null, c.t.ToArray()); m.SetUVs(0, c.uv); m.SetColors(c.look); g.GetComponent<MeshFilter>().sharedMesh = m; g.GetComponent<MeshCollider>().sharedMesh = m; Mend(g.GetComponent<MeshFilter>()); if (old) Destroy(old);
+            g.SetActive(true); var old = g.GetComponent<MeshFilter>().sharedMesh; var m = Props.Build("skala", c.v, c.n, null, c.t.ToArray()); m.SetUVs(0, c.uv); m.SetColors(c.look); g.GetComponent<MeshFilter>().sharedMesh = m; g.GetComponent<MeshCollider>().sharedMesh = Firm(c) ? m : null; Mend(g.GetComponent<MeshFilter>()); if (old) Destroy(old);
+        }
+        /// Physics refuses a mesh whose triangles are all crumbs and reports an error. A piece of rock that small (3 mm across) needs no collision
+        static bool Firm(ChunkMesh c)
+        {
+            float most = 0; for (int i = 0; i + 2 < c.t.Count; i += 3) { var a = c.v[c.t[i]]; most = Mathf.Max(most, Vector3.Cross(c.v[c.t[i + 1]] - a, c.v[c.t[i + 2]] - a).sqrMagnitude); if (most > 4e-10f) return true; }
+            Debug.Log("CaveTest: rock piece " + c.id + " is a crumb, " + c.t.Count / 3 + " triangles, no collision"); return false;
         }
         /// The broken surface of the walls: only for the eye, without collisions (see CaveCrust). It throws no shadow, the rock behind it does
         void Crust()
