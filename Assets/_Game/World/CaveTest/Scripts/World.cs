@@ -38,7 +38,7 @@ namespace CaveTest
         {
             var all = cave.Crust(plan.Bare); for (int i = 0; i < all.Length; i++)
             {
-                var c = all[i]; GameObject on; if (c == null || !pieces.TryGetValue(i, out on)) continue; var g = new GameObject("Crust"); g.transform.SetParent(on.transform, false); var m = Props.Build("crust", c.v, c.n, null, c.t.ToArray()); m.SetUVs(0, c.uv); m.SetColors(c.look);
+                var c = all[i]; GameObject on; if (c == null || c.t.Count == 0 || !pieces.TryGetValue(i, out on)) continue; var g = new GameObject("Crust"); g.transform.SetParent(on.transform, false); var m = Props.Build("crust", c.v, c.n, null, c.t.ToArray()); m.SetUVs(0, c.uv); m.SetColors(c.look);
                 g.AddComponent<MeshFilter>().sharedMesh = m; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = skin; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; merged.Add(m);
             }
         }

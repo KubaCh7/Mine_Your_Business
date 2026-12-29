@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using Unity.Netcode;
 using UnityEngine;
 
 namespace MineYourBusiness.Core
@@ -10,6 +12,15 @@ namespace MineYourBusiness.Core
         public Vector3 Normal;        // of the floor there
         public int Room;              // number of the cave room it lies in
         public float Distance;        // metres of walking from the train stop
+    }
+
+    // One blow of a pickaxe that pressed a cave wall in. Point lies on the wall, Normal looks out of it.
+    public struct WallDent : INetworkSerializeByMemcpy, IEquatable<WallDent>
+    {
+        public Vector3 Point, Normal;
+        public float Radius, Depth;
+
+        public bool Equals(WallDent other) => Point == other.Point && Normal == other.Normal && Radius == other.Radius && Depth == other.Depth;
     }
 
     // Names of the places in the lobby kept free for things from other systems.
@@ -80,9 +91,20 @@ namespace MineYourBusiness.Core
         // level floor in front. Never on moss or grass. Same rules as CaveSpots.
         IReadOnlyList<CaveSpot> WallSpots { get; }
 
-        // The material of the cave's rock and the vertex colour it has at that point, so a stone that is set into the
-        // wall looks like the wall. The mesh needs that colour, and (light 0-1, 0, .3, 0) as uv. False outside a cave.
+        // The material of the cave's rock and the vertex colour it has at that point, for splinters that fly out of the
+        // wall. False outside a cave.
         bool WallLook(Vector3 point, out Material material, out Color32 look);
+
+        // Dents pickaxes made in the walls of this machine's cave. Every wall gives way a little (about 40 cm), the way
+        // stays closed: nothing changes for collisions. The host asks CanDent and spreads the dents (CaveOres), every
+        // machine shows them with DentWall, always in the same order. WallDents counts those shown in this cave.
+        int WallDents { get; }
+        bool CanDent(Vector3 point, Vector3 normal);
+        void DentWall(WallDent dent);
+
+        // The rock a player sees at a point of a wall, dents included. It stands out of the wall that stops a player by
+        // up to 30 cm. Returns the point when there is no rock.
+        Vector3 WallFace(Vector3 point, Vector3 normal);
 
         // Metres of solid rock on the straight line between two points of the cave on this machine: from the first
         // solid thing seen from one end to the first seen from the other (or to the other end, when that one stands

@@ -15,7 +15,7 @@ namespace MineYourBusiness.Core
     // DayManager prefab, wired by Mine Your Business > Build Main scene.
     // Sits on the DayManager prefab. "-noores" on the host's command line leaves the caves without ore, for tests.
     [RequireComponent(typeof(DayManager), typeof(CargoKeeper))]
-    public sealed class CaveOres : NetworkBehaviour
+    public sealed partial class CaveOres : NetworkBehaviour
     {
         private const string OffArgument = "-noores";
         private const int Layers = Physics.DefaultRaycastLayers;
@@ -69,23 +69,28 @@ namespace MineYourBusiness.Core
         {
             day = GetComponent<DayManager>();
             keeper = GetComponent<CargoKeeper>();
+            dents = new NetworkList<WallDent>();
         }
 
         public override void OnNetworkSpawn()
         {
             if (IsServer) GameEvents.DayStarted += OnDayStarted;
+            GameServices.Digger = this;
         }
 
         public override void OnNetworkDespawn()
         {
             GameEvents.DayStarted -= OnDayStarted;
+            if (ReferenceEquals(GameServices.Digger, this)) GameServices.Digger = null;
             Remove();
             sweep = false;
         }
 
         private void Update()
         {
-            if (!IsSpawned || !IsServer || !sweep) return;
+            if (!IsSpawned) return;
+            ShowDents();
+            if (!IsServer || !sweep) return;
             // Everything stays while the shift runs and until the train is in the tunnel: the crew looks out of it.
             if (day.ToCave || day.Stage == TrainStage.Closing || day.Stage == TrainStage.Leaving) return;
             sweep = false;
@@ -137,6 +142,7 @@ namespace MineYourBusiness.Core
 
         private void Remove()
         {
+            ForgetDents();
             if (placing != null) StopCoroutine(placing);
             placing = null;
             var manager = NetworkManager;
