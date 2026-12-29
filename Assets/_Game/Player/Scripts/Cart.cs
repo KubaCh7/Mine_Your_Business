@@ -390,7 +390,7 @@ namespace MineYourBusiness.Player
                 {
                     mesh = CashStack.Build(load.Dollars);
                     paint = CashStack.Materials(template);
-                    size = .1f;
+                    size = .19f;
                 }
                 else
                 {
@@ -402,10 +402,12 @@ namespace MineYourBusiness.Player
                 meshes.Add(mesh);
                 var thing = new GameObject("Load");
                 thing.transform.SetParent(basin, false);
-                // Two rows of three. A big piece is drawn a little smaller, so its neighbours still show.
-                float fit = Mathf.Min(1f, .25f / size);
+                // Two rows of three. A big piece is drawn smaller and nearer to the middle, so nothing pokes through the slanted walls.
+                float fit = Mathf.Min(1f, (cash ? .15f : .2f) / size);
                 thing.transform.localScale = Vector3.one * fit;
-                thing.transform.localPosition = new Vector3(i % 2 == 0 ? -.15f : .15f, size * fit, (i / 2 - 1) * .33f);
+                float drawnSize = size * fit;
+                float across = cash ? .13f : Mathf.Min(.13f, .25f - .78f * drawnSize), along = cash ? .27f : Mathf.Min(.27f, .4f - .7f * drawnSize);
+                thing.transform.localPosition = new Vector3(i % 2 == 0 ? -across : across, cash ? .08f : drawnSize, (i / 2 - 1) * along);
                 thing.transform.localRotation = Quaternion.Euler(0f, cash ? 90f : load.Seed % 360, 0f);
                 thing.AddComponent<MeshFilter>().sharedMesh = mesh;
                 thing.AddComponent<MeshRenderer>().sharedMaterials = paint;

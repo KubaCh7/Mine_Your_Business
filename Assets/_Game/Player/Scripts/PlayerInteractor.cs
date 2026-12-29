@@ -212,13 +212,8 @@ namespace MineYourBusiness.Player
             }
         }
 
-        private NetworkObject Target(Vector3 direction, out IInteractable spot)
+        private RaycastHit Nearest(int count)
         {
-            spot = null;
-            var origin = eyes.position;
-            int count = Physics.SphereCastNonAlloc(origin, .095f, direction, hits, settings.reach,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
-            if (count == hits.Length) return null;
             RaycastHit hit = default;
             for (int i = 0; i < count; i++)
             {
@@ -227,6 +222,23 @@ namespace MineYourBusiness.Player
                     !hits[i].collider.GetComponent<NoiseLure>()) continue;
                 if (!hit.collider || hits[i].distance < hit.distance) hit = hits[i];
             }
+            return hit;
+        }
+
+        private NetworkObject Target(Vector3 direction, out IInteractable spot)
+        {
+            spot = null;
+            var origin = eyes.position;
+            int count = Physics.SphereCastNonAlloc(origin, .095f, direction, hits, settings.reach,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+            if (count == hits.Length) return null;
+            var hit = Nearest(count);
+            // The wide aim touches a counter before the thin stack of cash on it, and a shelf before the thing below.
+            // Whatever lies exactly under the crosshair wins then.
+            var exact = Nearest(Physics.RaycastNonAlloc(origin, direction, hits, settings.reach,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide));
+            if (exact.collider && exact.collider.GetComponentInParent<IInteractable>() is { } aimed &&
+                (aimed is OreItem or NoiseLure || !hit.collider || hit.collider.GetComponentInParent<IInteractable>() == null)) hit = exact;
             if (!hit.collider) return null;
             var target = hit.collider.GetComponentInParent<NetworkObject>();
             // One network object can have several spots, e.g. a shop with a counter and shelves.

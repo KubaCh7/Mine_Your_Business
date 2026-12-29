@@ -183,7 +183,8 @@ namespace MineYourBusiness.Economy
         private OreItem startStack;
         private readonly List<OreItem> stacks = new();
         // Stacks the cashier put on the counter. They stay there until somebody has picked them up.
-        private readonly HashSet<ulong> given = new();
+        // The stacks themselves and not their ids: the network gives the id of a stack that is gone to a new thing.
+        private readonly HashSet<OreItem> given = new();
 
         private void NewRun()
         {
@@ -205,7 +206,7 @@ namespace MineYourBusiness.Economy
             var stack = Instantiate(settings.cashPrefab, changeSpot.position + changeSpot.up * (.12f + .22f * place), changeSpot.rotation);
             stack.ServerSetupCash(dollars);
             stack.NetworkObject.Spawn(true);
-            given.Add(stack.NetworkObjectId);
+            given.Add(stack);
             return stack;
         }
 
@@ -219,11 +220,12 @@ namespace MineYourBusiness.Economy
         private void TakeCash()
         {
             stacks.Clear();
+            given.RemoveWhere(s => !s || !s.IsSpawned);
             foreach (var thing in NetworkManager.SpawnManager.SpawnedObjectsList)
             {
                 if (!thing.TryGetComponent<OreItem>(out var stack) || stack.Amount <= 0) continue;
-                if (stack.IsCarried) given.Remove(thing.NetworkObjectId);
-                else if (!given.Contains(thing.NetworkObjectId) && OnCounter(thing.transform.position)) stacks.Add(stack);
+                if (stack.IsCarried) given.Remove(stack);
+                else if (!given.Contains(stack) && OnCounter(thing.transform.position)) stacks.Add(stack);
             }
             foreach (var stack in stacks) ServerTakeCash(stack);
         }
