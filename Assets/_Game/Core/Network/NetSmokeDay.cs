@@ -993,6 +993,8 @@ namespace MineYourBusiness.Core
             while (Line != null && Line.Stage == stage)
             {
                 yield return end;
+                // The doors can open during this frame, and the other player may leave the train at once: no longer the ride.
+                if (Line == null || Line.Stage != stage) break;
                 if (!other.Body || !train) break;
                 if (!known)
                 {
