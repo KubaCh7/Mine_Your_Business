@@ -10,7 +10,7 @@ Tu jest wszystko, co zrobiliśmy do tej pory, w jednej grze. Ten branch jest do 
 - Nowe lobby Gabulozy: pociąg z nowymi wagonami, pociąg towarowy, bilard, pianino, garderoba, lustra, pył.
 - Postać z garderoby. Kto nic nie wybrał, jest Januszem. Inni widzą Twoje ubranie, a Ty swoje rękawy i dłonie. W lustrze widać całą postać z kilofem.
 - Ragdoll po dużym upadku i po śmierci. Widzą go wszyscy.
-- Jedno spotkanie na wyprawę, losowane: Vesper albo pająki. Vesper słyszy kroki i kopanie, poluje i skacze.
+- Jedno spotkanie na wyprawę, losowane: Vesper albo pająki, w Fungal Hollow też skrzaty. Vesper słyszy kroki i kopanie, poluje i skacze.
 - Pająki siedzą w norach, najczęściej przy rudach. Nora wciąga gracza, wypluwa go i zostawia kły z jadem.
 - Sklep z kasjerem i regał na rzeczy ekipy w lobby.
 - Rudy w jaskini. Siedzą w ścianach, razem za najwyżej $2000 na każdej mapie, droższe raczej głębiej. Kilka uderzeń i ruda wypada, a nad nią widać nazwę, wagę i cenę. Póki siedzi w skale, widać tylko nazwę i rzadkość.

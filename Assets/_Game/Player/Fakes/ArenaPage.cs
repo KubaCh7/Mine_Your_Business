@@ -8,31 +8,28 @@ namespace MineYourBusiness.Player.Fakes
     // computer, and the keys of the arena. FakeNetworkManager owns it.
     internal sealed class ArenaPage : TermPage
     {
-        internal const int HostRow = 0, SpiderRow = 1, HuntRow = 2, JoinRow = 3;
+        internal const int HostRow = 0, SpiderRow = 1, GnomeRow = 2, HuntRow = 3, JoinRow = 4;
 
         // Set by the owner before every paint.
         internal bool Waiting;
         internal string Error;
-        internal Action Host, Spiders, Hunt, Join, Cancel;
+        internal Action Host, Spiders, Gnomes, Hunt, Join, Cancel;
 
         private static readonly string[] KeyList =
         {
-            "WASD ........ WALK",
-            "SHIFT ....... RUN",
-            "CTRL ........ CROUCH",
-            "SPACE ....... JUMP",
+            "WASD ........ WALK, SHIFT TO RUN",
+            "SPACE ....... JUMP, CTRL TO CROUCH",
             "LMB ......... MINE OR HOLD",
             "E ........... PICK UP / DROP ORE",
-            "T ........... HOLD TO PULL OUT A FANG",
-            "M ........... MONSTER MICROPHONE",
-            "N ........... SWITCH MICROPHONE",
+            "X ........... HOLD TO PULL OUT A FANG",
+            "M ........... MONSTER MICROPHONE, N TO SWITCH",
             "J ........... NOISE ON THE PLATFORMS (HOST)",
             "K ........... A VOICE AT THE PLAYER (HOST)"
         };
 
         internal ArenaPage() : base("Test arena", TermTheme.Ice)
         {
-            Rows = 4;
+            Rows = 5;
             Exit = () =>
             {
                 if (Waiting) Cancel?.Invoke();
@@ -50,6 +47,7 @@ namespace MineYourBusiness.Player.Fakes
             Header("TEST ARENA", Waiting ? "CONNECTING" : "OFFLINE", "ACOUSTICS", Waiting ? TermTone.Warn : TermTone.Normal);
             ListRow(HostRow, "HOST", "ALONE OR WITH FRIENDS", "H");
             ListRow(SpiderRow, "SPIDER PITS", "PITS IN PLACE OF THE MONSTER", "P");
+            ListRow(GnomeRow, "MUSHROOM GNOMES", "DO NOT STEP ON THEM", "G");
             ListRow(HuntRow, "SKINWALKER", "TRIAL OF A PROTOTYPE", "F6");
             ListRow(JoinRow, "JOIN", "FROM A SECOND WINDOW", "C");
 
@@ -63,17 +61,18 @@ namespace MineYourBusiness.Player.Fakes
                 C.Text(ListX, keys + 16 + i * 11, KeyList[i].Substring(0, cut), T.Ink);
             }
 
-            bool host = Row != JoinRow, pits = Row == SpiderRow, hunt = Row == HuntRow;
-            Title(pits ? "SPIDERS" : hunt ? "SKINWALKER" : host ? "HOST" : "JOIN", host ? "PLAY ALONE OR START A SESSION" : "JOIN FROM A SECOND WINDOW");
+            bool host = Row != JoinRow, pits = Row == SpiderRow, gnomes = Row == GnomeRow, hunt = Row == HuntRow;
+            Title(pits ? "SPIDERS" : gnomes ? "GNOMES" : hunt ? "SKINWALKER" : host ? "HOST" : "JOIN", host ? "PLAY ALONE OR START A SESSION" : "JOIN FROM A SECOND WINDOW");
             Art(Picture(Waiting ? TermTone.Warn : TermTone.Normal), host ? 1 : 2);
             if (pits) Lines("THREE OR FOUR PITS. LOOK DOWN.", "", "PORT ........ 7777", "REACH ....... THIS COMPUTER ONLY");
+            else if (gnomes) Lines("HARM ONE AND THE WHOLE RING HUNTS YOU.", "", "PORT ........ 7777", "REACH ....... THIS COMPUTER ONLY");
             else if (hunt) Lines("IT HIDES, WATCHES AND CALLS.", "", "PORT ........ 7777", "REACH ....... THIS COMPUTER ONLY");
             else if (host) Lines("YOU, A MONSTER AND A LOT OF NOISE.", "", "PORT ........ 7777", "REACH ....... THIS COMPUTER ONLY");
             else Lines("THE HOST MUST BE RUNNING FIRST.", "", "ADDRESS ..... 127.0.0.1", "PORT ........ 7777");
             Message(string.IsNullOrEmpty(Error) || Waiting ? null : "! " + Error.ToUpperInvariant());
             if (Waiting) Button("CONNECTING", Cancel, TermButton.Busy, Mathf.Repeat(Now * .5f, 1f), "ESC OR CLICK TO CANCEL");
-            else Button(host ? "START THE ARENA" : "JOIN THE ARENA", pits ? Spiders : hunt ? Hunt : host ? Host : Join);
-            Footer("W/S ROW    E GO    H HOST    P PITS    F6 HUNT    C JOIN", Waiting ? "ESC CANCEL" : null);
+            else Button(host ? "START THE ARENA" : "JOIN THE ARENA", pits ? Spiders : gnomes ? Gnomes : hunt ? Hunt : host ? Host : Join);
+            Footer("W/S ROW    E GO    H HOST    P PITS    G GNOMES    F6 HUNT    C JOIN", Waiting ? "ESC CANCEL" : null);
         }
 
         // The arena in one picture: miners make noise, something in the dark listens.

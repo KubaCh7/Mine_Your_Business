@@ -152,6 +152,7 @@ namespace MineYourBusiness.Player
             public Vector3 From, Mouth;
             public float Reach, Lift, Apex;
             public Finish Kind;
+            public Monsters.PitTiming Pit;
         }
 
         private readonly NetworkVariable<Grip> grip = new();
@@ -168,6 +169,14 @@ namespace MineYourBusiness.Player
         internal static float Ease(float a, float b, float t) => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(a, b, t));
         internal float DragPull => Ease(.46f, .71f, GripAge) * .32f - Ease(.71f, .94f, GripAge) * .06f +
             Ease(.97f, 1.44f, GripAge) * .29f + Ease(1.66f, DragBite, GripAge) * .45f;
+        internal Monsters.PitMotion SwarmMotion
+        {
+            get
+            {
+                var g = grip.Value;
+                return new Monsters.PitMotion(g.From,g.Mouth,GripAge,g.Reach,g.Lift,g.Apex,g.Pit);
+            }
+        }
         internal Vector3 GripPosition
         {
             get
@@ -175,7 +184,7 @@ namespace MineYourBusiness.Player
                 var g = grip.Value;
                 float age = GripAge;
                 if (g.Kind == Finish.Pit)
-                    return Monsters.SpiderColony.CapturePosition(g.From, g.Mouth, age, g.Reach, g.Lift, g.Apex);
+                    return SwarmMotion.Feet;
                 if (g.Kind == Finish.Ceiling)
                     return Vector3.Lerp(g.From, g.Mouth - Vector3.up * 2.21f, Ease(g.Reach, BiteAt, age));
                 // Ground grips use the head as the contact point, 38 cm above the player root.
@@ -204,15 +213,24 @@ namespace MineYourBusiness.Player
             }
         }
 
-        internal void ServerGrab(ulong monster, Vector3 mouth, float reach, float lift, Finish kind = Finish.Ceiling, float apex = 0)
+        internal void ServerGrab(ulong monster, Vector3 mouth, float reach, float lift, Finish kind = Finish.Ceiling, float apex = 0,
+            Monsters.PitTiming pit = default)
         {
             if (!IsServer || !IsAlive || Grabbed) return;
             wrapping.Value = -1;
             thrown.Value = default;
-            grip.Value = new Grip { Kind = kind, Apex = apex, Monster = monster, Began = NetworkManager.ServerTime.Time,
+            grip.Value = new Grip { Kind = kind, Pit = pit, Apex = apex, Monster = monster, Began = NetworkManager.ServerTime.Time,
                 From = transform.position, Mouth = mouth, Reach = reach, Lift = lift };
             GetComponent<PlayerCarry>().ServerReleaseCargo();
             GetComponent<Pickaxe>().Stow();
+        }
+
+        internal void RescueFromPit(ulong monster, Monsters.PitTiming timing)
+        {
+            if (!IsServer || !HeldBy(monster) || Ending != Finish.Pit) return;
+            var state = grip.Value;
+            state.Pit = timing;
+            grip.Value = state;
         }
 
         internal void ReleaseGrip(ulong monster)
@@ -243,7 +261,7 @@ namespace MineYourBusiness.Player
             transform.position = GripPosition;
             if (Ending == Finish.Pit)
             {
-                look.LookIntoPit(grip.Value.From, grip.Value.Mouth, GripAge / grip.Value.Reach);
+                look.LookIntoPit(SwarmMotion);
                 return;
             }
             if (Ending != Finish.Ceiling)
@@ -257,9 +275,11 @@ namespace MineYourBusiness.Player
         private void GripChanged(Grip oldGrip, Grip newGrip)
         {
             if (!IsOwner) return;
+            // A rescue updates the current grip without starting a second camera capture.
+            if (oldGrip.Reach > 0 && newGrip.Reach > 0 && oldGrip.Began == newGrip.Began) return;
             bool held = newGrip.Reach > 0;
             GetComponent<CharacterController>().enabled = !held && IsAlive;
-            GetComponent<PlayerLook>().SetHeld(held, IsAlive, newGrip.Kind == Finish.Drag || newGrip.Kind == Finish.Toss);
+            GetComponent<PlayerLook>().SetHeld(held, IsAlive, newGrip.Kind != Finish.Ceiling);
             GetComponent<PlayerInteractor>().TickOwner(false, default);
             GetComponent<Pickaxe>().Stow();
         }

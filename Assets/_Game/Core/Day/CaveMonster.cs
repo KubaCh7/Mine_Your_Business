@@ -16,7 +16,7 @@ namespace MineYourBusiness.Core
     // Core knows the monster only as a network prefab; what it does is its own business (Monsters). The prefabs and
     // the numbers come from the DayManager prefab, wired by Mine Your Business > Build Main scene.
     // Sits on the DayManager prefab. On the host's command line, for tests: "-nomonster" leaves the caves empty,
-    // "-encounter vesper|spiders|random" says what waits in them. The runs of NetSmoke get the monster unless they
+    // "-encounter vesper|spiders|briars|random" says what waits in them. The runs of NetSmoke get the monster unless they
     // ask for something else.
     [RequireComponent(typeof(DayManager))]
     public sealed class CaveMonster : NetworkBehaviour
@@ -28,7 +28,7 @@ namespace MineYourBusiness.Core
         private const float Patience = 20f;          // seconds it waits for a place out of sight
         private const int Ways = 8;                  // directions tried for the way it faces
 
-        public enum Encounter { Random, Vesper, Spiders }
+        public enum Encounter { Random, Vesper, Spiders, Briars }
 
         // What waits in the caves. Read when a shift starts, host only. Tests may set it.
         public static Encounter Wanted { get; set; }
@@ -85,7 +85,7 @@ namespace MineYourBusiness.Core
             Wanted = Array.IndexOf(args, "-netsmoke") >= 0 && Array.IndexOf(args, "manual") < 0 ? Encounter.Vesper : Encounter.Random;
             if (at < 0) return;
             if (at + 1 < args.Length && Enum.TryParse(args[at + 1], true, out Encounter wanted) && Enum.IsDefined(typeof(Encounter), wanted)) Wanted = wanted;
-            else Debug.LogWarning("CaveMonster: " + EncounterArgument + " takes vesper, spiders or random");
+            else Debug.LogWarning("CaveMonster: " + EncounterArgument + " takes vesper, spiders, briars or random");
         }
 
         private void Awake() => day = GetComponent<DayManager>();
@@ -189,8 +189,8 @@ namespace MineYourBusiness.Core
                 return rolled ? rolled.GetComponent<NetworkObject>() : prefab;
             }
             foreach (var entry in pool.PrefabsFor(day.CaveType))
-                if (entry.TryGetComponent<ICaveColony>(out _)) return entry.GetComponent<NetworkObject>();
-            Debug.LogWarning("CaveMonster: the pool of cave type " + day.CaveType + " holds no colony");
+                if (entry.TryGetComponent<ICaveColony>(out var colony) && colony.Encounter == Wanted.ToString()) return entry.GetComponent<NetworkObject>();
+            Debug.LogWarning("CaveMonster: the pool of cave type " + day.CaveType + " holds no " + Wanted);
             return prefab;
         }
 
@@ -213,7 +213,7 @@ namespace MineYourBusiness.Core
             monster.Spawn();
             if (TryGetComponent<CargoKeeper>(out var keeper)) keeper.Ignore(monster);
             string line = "CaveMonster: day " + day.DayNumber + ", a colony with " + monster.GetComponent<ICaveColony>().Count + " places so far, " + day.SecondsLeft.ToString("0") + " s before the train leaves";
-            if (monster.GetComponent<ICaveColony>().Count > 0) Debug.Log(line);
+            if (monster.GetComponent<ICaveColony>().Count > 0 || monster.GetComponent<ICaveColony>().Encounter != nameof(Encounter.Spiders)) Debug.Log(line);
             else Debug.LogWarning(line);
         }
 

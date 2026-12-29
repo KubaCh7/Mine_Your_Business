@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2b2cf0b559c76a44b05cfd5d2c32002, type: 3}
+  m_Name: BriarSettings
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Monsters.BriarSettings
+  minCount: 4
+  maxCount: 7
+  stationRadius: 14
+  minWait: 3
+  maxWait: 9
+  unseenSeconds: 0.45
+  riseSeconds: 2.25
+  huntSeconds: 16
+  shrinkSeconds: 1.65
+  swingSeconds: 1.35
+  contact: 0.58
+  damage: 38
+  reach: 2.35
+  speed: 5.2
+  minWhim: 0.75
+  maxWhim: 2.6
+  stepRate: 20
+  sounds: {fileID: 11400000, guid: 25a73d06f702dc440ad7504237e8f41a, type: 2}
+  helperChance: 0.2
+  rescueRange: 3.4
+  lureSeconds: 3.6
+  feastSeconds: 1.8

@@ -19,6 +19,7 @@ MonoBehaviour:
   fungalHollowMonsters:
   - {fileID: 8491521710151902108, guid: b1b776756dde9504dba533c29b9f4cd4, type: 3}
   - {fileID: 4859443680091443088, guid: a9c1ed0bae17ead4b8bd36ea7392740e, type: 3}
+  - {fileID: 490650559230135361, guid: ede2c33156144e445a3605539ec0964d, type: 3}
   floodedShaftMonsters:
   - {fileID: 8491521710151902108, guid: b1b776756dde9504dba533c29b9f4cd4, type: 3}
   - {fileID: 4859443680091443088, guid: a9c1ed0bae17ead4b8bd36ea7392740e, type: 3}
@@ -29,8 +30,18 @@ MonoBehaviour:
   runRadius: 12
   minPits: 3
   maxPits: 4
-  grabRadius: 1.65
-  pullSeconds: 2.4
+  grabRadius: 2.85
+  chaseSpeed: 5.3
+  emergeSeconds: 0.28
+  chaseRadius: 6.5
+  chaseSeconds: 2.4
+  contactRadius: 0.36
+  pullSeconds: 2.55
+  extraDragSeconds: 1.65
+  rescueSeconds: 0.55
+  rescueRadius: 2.3
+  riseSeconds: 0.65
+  rescueGraceSeconds: 3
   darknessSeconds: 1.65
   ejectSeconds: 0.8
   scatterSeconds: 2.4

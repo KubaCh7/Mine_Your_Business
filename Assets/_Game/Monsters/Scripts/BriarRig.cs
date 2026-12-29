@@ -1,0 +1,262 @@
+using System.Collections.Generic;
+using UnityEngine;
+using static UnityEngine.Mathf;
+using static MineYourBusiness.Monsters.BriarCarver;
+
+namespace MineYourBusiness.Monsters
+{
+    internal sealed partial class BriarRig
+    {
+        private static readonly int[] hats = { 0xc13e26,0xcd7827,0x467c79,0x9c294b,0x746299,0x77873e,0xaa4b2d };
+        private static readonly int[] manes = { 0xa99982,0x59372a,0xc17b37,0x817772,0xd4c4a4 };
+        private readonly Color ink = Dye(0x171218), gum = Dye(0x8e303a), bone = Dye(0xeee0bc);
+        private readonly Color hide = Dye(0x493537), fur = Dye(0x30262b), skin = Dye(0xe49d73);
+        private readonly Color glow = Dye(0xff9a35,1), spots = Dye(0xffdf9a,.12f);
+        private readonly Color hat, beard;
+        private readonly Transform root, hips, ribs, skull, jaw, cap, mask, muzzle, coat, mantle, whiskers, spores;
+        private readonly Transform[] arms = new Transform[2], wrists = new Transform[2],
+            thighs = new Transform[2], shins = new Transform[2], toes = new Transform[2], claws = new Transform[2],
+            braids = new Transform[2];
+        private readonly List<Mesh> meshes = new();
+        private readonly System.Random random;
+        private readonly BriarSettings rules;
+        private readonly MonsterFoley sound;
+        private readonly float size, bias;
+        private float Rand(float min,float max) => Lerp(min,max,(float)random.NextDouble());
+
+        internal BriarRig(Transform parent,Material paint,BriarSettings settings,BriarRing.Gnome g)
+        {
+            rules = settings;
+            sound = new MonsterFoley(settings.sounds);
+            random = new System.Random(g.seed);
+            size = Rand(.91f,1.08f);
+            bias = Rand(-1,1);
+            hat = Dye(hats[g.seed%hats.Length]);
+            beard = Dye(manes[random.Next(manes.Length)]);
+            var cloth = Color.Lerp(Dye(0x315557),hat,.24f);
+            var brass = Dye(0xdaa540);
+            var m = new BriarCarver();
+            Transform Joint(string name,Transform owner,Vector3 position=default)
+            {
+                var joint = new GameObject(name).transform;
+                joint.SetParent(owner,false);
+                joint.localPosition = position;
+                return joint;
+            }
+            void Bake(Transform t) => meshes.Add(m.Finish(t,paint));
+            void Cap(Vector3 at,float r,float lean)
+            {
+                var q = Quaternion.Euler(0,0,lean);
+                m.Profile(at,q,bone,1,8,new(0,-r,.23f*r),new(0,r*.5f,.14f*r),new(0,r*.7f,.42f*r));
+                var p = at+q*Vector3.up*r*.65f;
+                m.Profile(p,q,hat,1,12,new(0,-.23f*r,.03f),new(0,-.1f*r,r),
+                    new(0,.17f*r,.93f*r),new(0,.56f*r,.64f*r),new(0,.72f*r,.002f));
+                for (int j=0;j<5;j++)
+                {
+                    float a = j*2*PI/5;
+                    m.Oval(p+q*new Vector3(Cos(a)*.76f,.38f,Sin(a)*.76f)*r,Vector3.one*r*.14f,spots,0,6);
+                }
+            }
+
+            root = Joint("Briar "+g.seed,parent);
+            root.SetPositionAndRotation(g.feet,Quaternion.Euler(0,g.yaw,0));
+            hips = Joint("Pelvis",root);
+            m.Oval(Vector3.zero,new(.37f,.32f,.31f),fur);
+            Bake(hips);
+            ribs = Joint("Spine",hips);
+            m.Profile(Vector3.zero,Quaternion.identity,hide,.73f,18,new(0,-.12f,.18f),new(0,.2f,.32f),
+                new(0,.48f,.42f),new(0,.81f,.63f),new(0,1.02f,.52f),new(0,1.22f,.19f));
+            m.Oval(new(0,1,-.12f),new(.49f,.41f,.42f),fur);
+            Bake(ribs);
+            coat = Joint("Coat",ribs);
+            m.Profile(Vector3.zero,Quaternion.identity,cloth,.88f,16,new(0,-.17f,.12f),
+                new(0,-.15f,.64f),new(0,.33f,.57f),new(0,.61f,.65f),new(0,1,.62f),new(0,1.18f,.12f));
+            m.Oval(new(0,.23f,0),new(.64f,.12f,.54f),ink);
+            m.Oval(new(0,.23f,.54f),new(.105f,.084f,.032f),brass);
+            Bake(coat);
+            mantle = Joint("Hackles",ribs);
+            // The same tunic splits at the seams. The belt stays cinched around the waist.
+            m.Profile(Vector3.zero,Quaternion.identity,cloth,.91f,20,new(0,-.115f,.42f),
+                new(0,.14f,.38f),new(0,.255f,.368f));
+            m.Profile(Vector3.zero,Quaternion.identity,ink,.94f,20,new(0,.065f,.39f),
+                new(0,.122f,.405f),new(0,.195f,.39f));
+            m.Oval(new(0,.13f,.375f),new(.106f,.081f,.045f),brass);
+            m.Oval(new(0,.13f,.412f),new(.059f,.042f,.017f),ink);
+            for (int j=0;j<20;j++)
+            {
+                float a=j*PI*.1f;
+                var p=new Vector3(Cos(a),0,Sin(a));
+                m.Spike(.366f*p,.49f*p-Vector3.up*(.24f+.16f*Sin(j*7.7f)),.096f,cloth);
+            }
+            for (int i=0;i<36;i++)
+            {
+                float a = i*2.4f, y = Rand(.68f,1.23f);
+                var p = new Vector3(Cos(a)*.47f,y,Sin(a)*.32f-.12f);
+                m.Spike(p,p+new Vector3(Cos(a)*.32f,Rand(.1f,.53f),-.38f),.14f,i%3==0?hide:fur,.04f);
+            }
+            for (int s=-1;s<=1;s+=2)
+            {
+                m.Oval(new(.26f*s,.82f,.29f),new(.36f,.25f,.19f),hide,12*s);
+                // Matted guard hairs follow the clavicle down towards the sternum.
+                for (int j=0;j<68;j++)
+                {
+                    float x=Rand(.02f,.63f);
+                    var p=new Vector3(x*s,.925f+x*.14f+Rand(-.09f,.09f),.396f-x*x*.31f);
+                    m.Spike(p,p+new Vector3(s*(x-.35f)*.4f,Rand(-.32f,-.12f),Rand(.015f,.13f)),
+                        Rand(.037f,.086f),j%4==0?hide:fur,.032f*s);
+                }
+                for (int j=0;j<5;j++)
+                    m.Oval(new(.23f*s,.33f+j*.07f,.26f),new(.235f,.065f,.07f),j%2==0?hide:fur,26*s);
+                for (int i=0;i<7;i++)
+                    Cap(new(s*Rand(.36f,.65f),Rand(.93f,1.24f),Rand(-.36f,.16f)),Rand(.065f,.16f),-s*Rand(8,68));
+            }
+            Bake(mantle);
+            skull = Joint("Neck",ribs);
+            mask = Joint("Garden face",skull);
+            m.Oval(Vector3.zero,new(.465f,.46f,.43f),skin,0,20);
+            for (int s=-1;s<=1;s+=2)
+            {
+                m.Oval(new(s*.17f,.05f,.394f),new(.052f,.078f,.044f),ink);
+                m.Oval(new(s*.16f,.08f,.434f),Vector3.one*.013f,bone,0,6);
+                m.Oval(new(s*.19f,.15f,.39f),new(.15f,.046f,.06f),beard,s*16);
+                m.Oval(new(s*.42f,-.03f,0),new(.11f,.17f,.106f),skin,-25*s);
+            }
+            m.Oval(new(0,-.035f,.46f),new(Rand(.125f,.19f),.14f,.155f),Dye(0xcf674d));
+            Bake(mask);
+            whiskers = Joint("Beard",skull);
+            float length = Rand(.42f,.74f);
+            for (int i=0;i<30;i++)
+            {
+                float x=Rand(-.37f,.37f), z=.405f-x*x;
+                var p = new Vector3(x,-.2f+Abs(x)*.25f,z);
+                m.Spike(p,new(x*.72f+Rand(-.076f,.076f),-length+Abs(x)*.55f+Rand(-.11f,.05f),z+.06f),
+                    Rand(.055f,.104f),beard,Rand(-.06f,.06f));
+            }
+            for (int s=-1;s<=1;s+=2) m.Oval(new(.145f*s,-.165f,.451f),new(.2f,.088f,.1f),beard,-15*s);
+            Bake(whiskers);
+            cap = Joint("Bent cap",skull);
+            m.Profile(Vector3.zero,Quaternion.identity,hat,1,20,new(0,.15f,.02f),new(0,.145f,.5f),
+                new(0,.24f,.52f),new(0,.33f,.44f),new(bias*.11f,.65f,.29f),
+                new(bias*.33f,.85f,.165f),new(.5f*bias,.99f,.006f));
+            for (int j=0;j<19;j++)
+            {
+                float a=j*2.4f,h=Rand(.28f,.65f),r=.6f-.49f*h;
+                m.Oval(new(Cos(a)*r+bias*(h-.29f)*.3f,h,Sin(a)*r),Vector3.one*Rand(.021f,.06f),spots,0,8);
+            }
+            for (int j=0;j<4;j++) Cap(new(-.39f,.35f,Rand(-.18f,.18f)),Rand(.06f,.135f),Rand(18,65));
+            Bake(cap);
+
+            muzzle = Joint("Split skull",skull);
+            m.Oval(new(0,.015f,0),new(.4f,.42f,.44f),fur,0,18);
+            m.Oval(new(0,-.044f,.37f),new(.228f,.19f,.367f),hide,0,16);
+            m.Oval(new(0,-.018f,.67f),new(.154f,.103f,.113f),ink);
+            m.Oval(new(0,-.17f,.426f),new(.224f,.069f,.29f),gum);
+            m.Oval(new(0,-.232f,.276f),new(.204f,.214f,.119f),Dye(0x390e19));
+            for (int s=-1;s<=1;s+=2)
+            {
+                m.Oval(new(.074f*s,-.023f,.765f),new(.038f,.024f,.018f),Dye(0x070507),18*s);
+                m.Oval(new(.135f*s,-.099f,.526f),new(.116f,.102f,.16f),fur,-15*s);
+                m.Spike(new(.189f*s,-.126f,.369f),new(.144f*s,-.436f,.24f),.048f,gum);
+            }
+            for (int s=-1;s<=1;s+=2)
+            {
+                m.Spike(new(.29f*s,.17f,-.07f),new(.55f*s,.68f,-.24f),.158f,fur);
+                m.Spike(new(.32f*s,.24f,.025f),new(.51f*s,.59f,-.14f),.09f,gum);
+                m.Oval(new(.19f*s,.076f,.36f),new(.145f,.115f,.069f),ink,22*s);
+                m.Oval(new(.198f*s,.066f,.416f),new(.077f,.036f,.032f),glow,22*s);
+                m.Oval(new(.19f*s,.069f,.445f),new(.009f,.034f,.009f),ink);
+                m.Oval(new(.206f*s,.154f,.39f),new(.198f,.075f,.088f),hide,24*s);
+                for (int i=0;i<13;i++)
+                {
+                    var p = new Vector3(.3f*s,Rand(-.19f,.22f),Rand(.01f,.26f));
+                    m.Spike(p,p+new Vector3(Rand(.105f,.31f)*s,Rand(-.32f,.03f),-.15f),.082f,i%3==0?beard:fur);
+                }
+                for (int j=0;j<8;j++)
+                {
+                    var p = new Vector3(s*(.19f-j*j*.00345f),-.185f,.29f+.054f*j);
+                    m.Spike(p,p+new Vector3(-s*.018f,j==5?-.235f:Rand(-.135f,-.08f),-.028f),j==5?.051f:.03f,bone,.014f);
+                }
+            }
+            Bake(muzzle);
+            jaw = Joint("Mandible",skull,new(0,-.144f,.137f));
+            m.Oval(new(0,-.125f,.23f),new(.199f,.087f,.32f),fur);
+            m.Oval(new(0,-.07f,.26f),new(.18f,.049f,.27f),gum);
+            m.Oval(new(0,-.036f,.268f),new(.1f,.038f,.21f),Dye(0xbc5250));
+            for (int s=-1;s<=1;s+=2)
+                for (int j=0;j<7;j++)
+                {
+                    var p = new Vector3(s*(.164f-j*j*.0036f),-.064f,.17f+.055f*j);
+                    m.Spike(p,p+new Vector3(.01f*s,j==4?.145f:.071f,.015f),.029f,bone);
+                }
+            Bake(jaw);
+
+            for (int i=0;i<2;i++)
+            {
+                int s=i*2-1;
+                braids[i] = Joint("Plait",skull,new(.292f*s,-.14f,.326f));
+                for (int k=0;k<8;k++)
+                {
+                    float w=.094f-.004f*k;
+                    for (int side=-1;side<=1;side+=2)
+                        m.Oval(new(side*w*.39f,-k*.078f,.033f*(k%2)),new(w*.73f,.115f,w),
+                            beard,side*36,10);
+                }
+                m.Oval(new(0,-.62f,.01f),new(.097f,.069f,.096f),brass);
+                for (int j=-2;j<=2;j++)
+                    m.Spike(new(j*.016f,-.65f,.015f),new(j*.046f,-.864f+.042f*Abs(j),.075f),.043f,beard);
+                Bake(braids[i]);
+                thighs[i] = Joint("Haunch",hips,new(s*.235f,0,0));
+                m.Oval(new(0,-.23f,0),new(.214f,.39f,.239f),fur);
+                Bake(thighs[i]);
+                shins[i] = Joint("Hock",thighs[i],new(0,-.54f,0));
+                m.Oval(new(0,-.22f,-.035f),new(.148f,.34f,.16f),hide);
+                Bake(shins[i]);
+                toes[i] = Joint("Paw",shins[i],new(0,-.51f,0));
+                m.Oval(new(0,0,.088f),new(.17f,.137f,.266f),ink);
+                for (int j=-1;j<2;j++) m.Spike(new(.079f*j,0,.235f),new(.09f*j,-.08f,.427f),.05f,bone);
+                Bake(toes[i]);
+                arms[i] = Joint("Shoulder",ribs,new(.598f*s,.91f,0));
+                m.Oval(new(0,-.21f,0),new(.235f,.444f,.249f),fur);
+                m.Oval(new(0,-.3f,.095f),new(.19f,.286f,.181f),hide);
+                Bake(arms[i]);
+                wrists[i] = Joint("Elbow",arms[i],new(0,-.56f,0));
+                m.Oval(new(0,-.23f,0),new(.177f,.375f,.184f),hide);
+                for (int k=0;k<22;k++)
+                {
+                    float a=k*2.4f;
+                    var p=new Vector3(.149f*Cos(a),Rand(-.31f,-.08f),.146f*Sin(a));
+                    m.Spike(p,p+new Vector3(.095f*Cos(a),Rand(-.32f,-.12f),.085f*Sin(a)),.067f,fur);
+                }
+                for (int k=0;k<3;k++) Cap(new(.15f*s,-.11f*k,.055f),Rand(.038f,.093f),-s*63);
+                m.Oval(new(0,-.56f,.038f),new(.165f,.192f,.11f),fur);
+                Bake(wrists[i]);
+                claws[i] = Joint("Fingers",wrists[i],new(0,-.625f,0));
+                for (int j=0;j<5;j++)
+                {
+                    float x=(j-2)*.069f,y=-.29f+Abs(j-2)*.048f;
+                    var tip = new Vector3(x*1.35f,y,.13f);
+                    m.Spike(new(x,0,.03f),tip,.065f,hide,.019f);
+                    m.Spike(tip+Vector3.up*.052f,tip+new Vector3(-s*.03f,-.18f,.141f),.046f,bone,-.04f);
+                }
+                Bake(claws[i]);
+            }
+            // Two widening spirals shed from the cap as the spine unfolds.
+            spores = Joint("Spore cloud",root);
+            for (int j=0;j<90;j++)
+            {
+                float h = Rand(-.76f,.86f), a = h*4+j*PI+Rand(-.68f,.68f);
+                float r = Rand(.41f,1.3f);
+                m.Oval(new(r*Cos(a),h,r*Sin(a)),Vector3.one*Rand(.003f,.019f),j%3==0?glow:spots,0,6);
+            }
+            Bake(spores);
+            spores.gameObject.SetActive(false);
+        }
+
+        internal void Dispose()
+        {
+            sound.Clear();
+            foreach (var mesh in meshes) Object.Destroy(mesh);
+            Object.Destroy(root.gameObject);
+        }
+    }
+}

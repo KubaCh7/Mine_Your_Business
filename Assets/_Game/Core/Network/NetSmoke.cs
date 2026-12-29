@@ -64,6 +64,8 @@ namespace MineYourBusiness.Core
     //         The host quits while both stand in the cave: see NetSmokeLeave.cs.
     //     -netsmoke host|client -day -spiders [-shift <seconds>]
     //         Two working days in a cave with a spider colony: see NetSmokeSpiders.cs. The runs above meet the monster.
+    //     -netsmoke host|client -day -gnomes -cave 1 [-shift <seconds>]
+    //         A trip to Fungal Hollow with the ring of mushroom gnomes: see NetSmokeGnomes.cs.
     //     -netsmoke frames -seed <n> [-cave <0 to 2>] [-encounter vesper|spiders] [-nomonster]
     //         One window rides alone into the cave of that seed and measures its frames: see NetSmokeFrames.cs.
     //         With -film <folder> the looks around are recorded instead, so the numbers mean nothing.
@@ -171,6 +173,8 @@ namespace MineYourBusiness.Core
                 Player.PlayerLook.Unattended = Application.isBatchMode;
             }
             if (!smoke.oreRun && !smoke.wallsRun && !smoke.spiderRun && role != "frames" && role != "manual") CaveOres.Off = true;
+            smoke.gnomeRun = Array.IndexOf(args, "-gnomes") >= 0;
+            if (smoke.gnomeRun) CaveMonster.Wanted = CaveMonster.Encounter.Briars;
             smoke.billRun = Array.IndexOf(args, "-bill") >= 0;
             smoke.cartRun = Array.IndexOf(args, "-cart") >= 0;
             smoke.leaveRun = Array.IndexOf(args, "-leave") >= 0;
@@ -283,6 +287,13 @@ namespace MineYourBusiness.Core
                     Devices();
                     if (film != null) StartFilm();
                     yield return Host ? SpiderHost() : SpiderClient();
+                    recording = false;
+                }
+                else if (gnomeRun)
+                {
+                    Devices();
+                    if (film != null) StartFilm();
+                    yield return Host ? GnomeHost() : GnomeClient();
                     recording = false;
                 }
                 else if (dayRun && oreRun) yield return Host ? OreHost() : OreClient();
