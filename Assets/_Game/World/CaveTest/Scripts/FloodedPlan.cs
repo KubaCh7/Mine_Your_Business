@@ -91,7 +91,7 @@ namespace CaveTest
             }
             if (things.Count == had) return;
             var v = things[had]; var gate = new FloodGate { t = t, valve = had, hand = v.p + v.q * Vector3.back * 1.15f }; Keep("valve of the gate", gate.hand, .6f, -.5f, 2.2f); Light(v.p + v.q * size("fs_valve").lamp + Vector3.up * .3f, "lantern", 1, had);
-            float yaw = Facing(t.b.kind == RoomKind.Vault ? -d : d); var turn = Quaternion.Euler(0, yaw, 0); var full = new Vector3(wide, top, 1); var lot = Around("fs_gate", size("fs_gate"), at, yaw, full); lots.RemoveAll(o => o.what == "obstacle" && Dist2(new Vector3(o.x, 0, o.z), at) < 5 && Meet(o, lot)); lots.Add(lot); gate.frame = things.Count; Add("fs_gate", at, turn, full); gates.Add(gate);
+            float yaw = Facing(t.b.kind == RoomKind.Vault ? -d : d); var turn = Quaternion.Euler(0, yaw, 0); var full = new Vector3(wide, top, 1); var lot = Around("fs_gate", size("fs_gate"), at, yaw, full); lots.RemoveAll(o => (o.what == "obstacle" || o.what == "slope") && Dist2(new Vector3(o.x, 0, o.z), at) < 5 && Meet(o, lot)); lots.Add(lot); gate.frame = things.Count; Add("fs_gate", at, turn, full); gates.Add(gate);
         }
         /// Water that breaks out of the wall of a hall: top edge, the way it looks, the surface below it, width in w
         public class Cascade { public Vector3 top, look, hit; public float width; }
