@@ -24,8 +24,9 @@ namespace MineYourBusiness.Core
     // into its own result file. Lines that start with "measure" carry numbers for the report.
     public sealed partial class NetSmoke
     {
-        // Places inside the train, in the train's own space: in the aisle by a door of the first and of the second car.
-        private static readonly Vector3 HostSeat = new Vector3(-2.24f, 1.13f, 0f), ClientSeat = new Vector3(-7.07f, 1.13f, 0f);
+        // Places inside the train, in the train's own space: in the aisle, level with the two doors of the
+        // first car, so that a player can walk straight out.
+        private static readonly Vector3 HostSeat = new Vector3(-2.24f, 1.13f, 0f), ClientSeat = new Vector3(-6f, 1.13f, 0f);
         // The level of the world's management floor, where the lift goes down to. Only this test needs the number.
         private const float LiftBottom = -52f;
         // Where the two pieces of ore of the test start: on the square, and in the aisle of the first car.
