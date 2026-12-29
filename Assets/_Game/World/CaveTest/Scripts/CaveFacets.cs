@@ -15,8 +15,6 @@ namespace CaveTest
         /// Do ktorych scianek nalezy wierzcholek siatki; b = odleglosc od krawedzi w metrach, e = jak ostra krawedz (plus wypukla, minus wklesla)
         struct Corner { public Face f0, f1, f2; public bool on0, on1, on2; public float b, e; }
         /// A triangle of the wall between two facets, for CaveCrust
-        struct Fold { public Vector3 a, b, d, n; public int q; public Color32 look; }
-        readonly List<Fold> folds = new List<Fold>();
         readonly Dictionary<long, Face> faces = new Dictionary<long, Face>(); Cut[] cuts; readonly List<Corner> VC = new List<Corner>(); readonly List<Vector3> V0 = new List<Vector3>(), N0 = new List<Vector3>(); int wayA, wayB;
 
         void Cuts()
@@ -140,7 +138,7 @@ namespace CaveTest
         void Tri(ChunkMesh c, Dictionary<long, int> map, int a, int b, int d)
         {
             if (InMouth((V[a] + V[b] + V[d]) / 3)) return;
-            var f = Common(a, b, d); Vector3 A = V[a], B = V[b], D = V[d], n = Vector3.Cross(B - A, D - A); float l = n.magnitude; n = l < 1e-6f ? Vector3.up : n / l; if (f != null && Vector3.Dot(n, f.n) < .985f) f = null; if (f != null && f.n.y < .6f) { if (f.pts == null) f.pts = new List<Vector3>(); f.pts.Add(A); f.pts.Add(B); f.pts.Add(D); } else if (f == null && n.y < .55f) folds.Add(new Fold { a = A, b = B, d = D, n = n, q = c.id, look = VL[a] });
+            var f = Common(a, b, d); Vector3 A = V[a], B = V[b], D = V[d], n = Vector3.Cross(B - A, D - A); float l = n.magnitude; n = l < 1e-6f ? Vector3.up : n / l; if (f != null && Vector3.Dot(n, f.n) < .985f) f = null; if (f != null && f.n.y < .6f) { if (f.pts == null) f.pts = new List<Vector3>(); f.pts.Add(A); f.pts.Add(B); f.pts.Add(D); }
             c.t.Add(Put(c, map, a, f, n)); c.t.Add(Put(c, map, b, f, n)); c.t.Add(Put(c, map, d, f, n));
         }
         Color[] dye; public static Color Hx(string h) { return new Color(System.Convert.ToInt32(h.Substring(0, 2), 16) / 255f, System.Convert.ToInt32(h.Substring(2, 2), 16) / 255f, System.Convert.ToInt32(h.Substring(4, 2), 16) / 255f); }
@@ -149,13 +147,14 @@ namespace CaveTest
         {
             if (dye == null) { dye = new Color[5]; for (int i = 0; i < 5; i++) dye[i] = Hx(spec.rock[i]); }
             float mo; Look(c, out mo); float big = Noise(c.x * .045f, c.y * .06f + 20, c.z * .045f), vein = Noise(c.x * .07f + 50, c.y * .17f, c.z * .07f); var k = Flooded && n.y < .7f ? Color.Lerp(dye[1], dye[0], .5f + .5f * Hash(Mathf.FloorToInt(Strata(c)), 71, seed % 89)) : Color.Lerp(dye[1], dye[0], Smooth(-.6f, .6f, big * 1.15f + shade * .32f));
-            if (n.y < .7f && vein + shade * .09f > .30f) k = Color.Lerp(k, dye[2], .8f); if (n.y > .70f) k = Color.Lerp(k, dye[3], .75f); if (Mossy(mo, n, shade, big)) k = Color.Lerp(k, dye[4], .85f); return k;
+            if (n.y < .7f && vein + shade * .09f > .30f) k = Color.Lerp(k, dye[2], .8f); if (n.y > .70f) k = Color.Lerp(k, dye[3], .75f); return k; // moss is painted by the shader, see MossAt
         }
+        float MossAt(Vector3 p, Vector3 n) { float mo; Look(p, out mo); return 2 + mo * 1.3f + n.y * .24f + .3f * Noise(p.x * .045f, p.y * .06f + 20, p.z * .045f); }
         int Put(ChunkMesh c, Dictionary<long, int> map, int g, Face f, Vector3 n)
         {
             var k = VC[g]; int slot = f == null ? 3 : f == k.f0 ? 0 : f == k.f1 ? 1 : 2, l; long key = ((long)g << 2) | (uint)slot; if (f != null && map.TryGetValue(key, out l)) return l; l = c.v.Count; if (f != null) map[key] = l;
             var w = V[g]; var q = VL[g]; float s = 1; if (f != null) { var up = Vector3.up - f.n * f.n.y; float ul = up.magnitude; s = 1 + .13f * f.shade + (ul > .2f ? .18f * Mathf.Clamp(Vector3.Dot(w - f.c, up) / (ul * 1.7f), -1, 1) : 0); }
-            if (f != null && !f.dyed) { f.dyed = true; f.col = Base(f.c, f.n, f.shade); } var b = f != null ? f.col : Base(w, n, 0); s *= 510; float hue = f == null ? 0 : f.warm * .06f; c.v.Add(w); c.n.Add(f != null ? f.n : n); int on = (k.on0 ? 1 : 0) + (k.on1 ? 1 : 0) + (k.on2 ? 1 : 0); c.uv.Add(new Vector4(VA[g].x, VA[g].y, f == null ? .22f : on > 1 ? 0 : k.b, f == null ? 0 : k.e)); c.look.Add(new Color32(By(b.r * (q.r / 255f) * s * (1 + hue)), By(b.g * (q.g / 255f) * s), By(b.b * (q.b / 255f) * s * (1 - hue)), q.a)); return l;
+            if (f != null && !f.dyed) { f.dyed = true; f.col = Base(f.c, f.n, f.shade); } var b = f != null ? f.col : Base(w, n, 0); s *= 510; float hue = f == null ? 0 : f.warm * .06f; c.v.Add(w); c.n.Add(f != null ? f.n : n); int on = (k.on0 ? 1 : 0) + (k.on1 ? 1 : 0) + (k.on2 ? 1 : 0); c.uv.Add(new Vector4(VA[g].x, MossAt(w, N0[g].normalized), f == null ? .22f : on > 1 ? 0 : k.b, f == null ? 0 : k.e)); c.look.Add(new Color32(By(b.r * (q.r / 255f) * s * (1 + hue)), By(b.g * (q.g / 255f) * s), By(b.b * (q.b / 255f) * s * (1 - hue)), q.a)); return l;
         }
         static byte By(float v) { return (byte)Mathf.Clamp(v, 0, 255); }
     }

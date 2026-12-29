@@ -13,6 +13,8 @@ namespace MineYourBusiness.Core
         // The train timetable and the lift, kept by the host (DayManager). Null until that object has spawned.
         public static ITrain Train { get; set; }
         public static ILift Lift { get; set; }
+        // Breaks stone off the cave walls. Null while no DayManager has spawned.
+        public static IWallDigger Digger { get; set; }
 
         // The local player's body. Player sets it when the owner spawns and clears it when the owner despawns.
         public static ILocalBody LocalBody
@@ -40,6 +42,7 @@ namespace MineYourBusiness.Core
             World = null;
             Train = null;
             Lift = null;
+            Digger = null;
             localBody = null;
             LocalBodyChanged = null;
         }

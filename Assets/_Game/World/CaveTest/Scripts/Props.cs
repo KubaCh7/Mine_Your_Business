@@ -37,7 +37,7 @@ namespace CaveTest
 
         public static void Load()
         {
-            if (mesh != null && mat) return;
+            Grain.Load(); if (mesh != null && mat) return;
             water = Image("water", true, true); icons = Image("icons", false, false); cookie = Image("cookie", false, false);
             mesh = new Dictionary<string, Mesh>(); index = new Dictionary<string, int>(); rocky.Clear(); var data = Bytes("props"); if (data == null) return;
             var r = new BinaryReader(new MemoryStream(data)); r.ReadBytes(4); int m = r.ReadUInt16();

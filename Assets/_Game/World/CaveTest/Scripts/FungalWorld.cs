@@ -30,7 +30,7 @@ namespace CaveTest
             {
                 if (t.bar == Bar.Caps) SinkWay(t); else if (t.bar == Bar.Puff) foreach (var i in new[] { t.from, t.to }) Add(t.pts[Mathf.Clamp(i, 0, t.pts.Count - 1)], "hazard", null, () => "Shh. They are asleep. Walk, do not run", () => { }, 3).hidden = true;
             }
-            foreach (var q in cave.pools) CaveRig.Water(new Bounds(new Vector3(q.x, q.y - 1, q.z), new Vector3(q.w * 2.3f, 3, q.w * 2.3f)), q.y);
+            foreach (var q in cave.pools) { bool leaks; CaveRig.Water(cave.Basin(q, out leaks), q.y); }
             foreach (var r in cave.rooms) if (r.name == null && r != cave.station && !r.open) r.name = r.use == RoomUse.Grove ? Pick("Big cap grove|Umbrella hall|The tall ones|Spotted forest|Under the hats") : r.use == RoomUse.Garden ? Pick("Moss garden|Soft floor|Green room|Toadstool patch|Salad bar") : r.use == RoomUse.Pool ? Pick("Glow pond|Wet socks|Soup bowl|The puddle") : r.use == RoomUse.Nest ? Pick("Puffball nest|Do not run|The nursery|Quiet please") : r.use == RoomUse.Roots ? Pick("Root knot|Hairy ceiling|Tangled corner|Old roots") : r.use == RoomUse.Shaft ? Pick("The sinkhole|Down the drain|Mind the hole") : Pick("Burrow end|Worm room|Snug corner|Damp den");
         }
 

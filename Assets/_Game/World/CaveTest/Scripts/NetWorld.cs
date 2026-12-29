@@ -96,6 +96,14 @@ namespace CaveTest
             game.world.Stone(point, out material, out look); return true;
         }
 
+        public int WallDents { get { return CaveReady ? game.world.Dented : 0; } }
+
+        public bool CanDent(Vector3 point, Vector3 normal) { return CaveReady && game.world.CanDent(point, normal); }
+
+        public void DentWall(WallDent dent) { if (CaveReady) game.world.Dent(dent); }
+
+        public Vector3 WallFace(Vector3 point, Vector3 normal) { return CaveReady ? game.world.Front(point, normal) : point; }
+
         public int PickCaveSpots(float nearest, float farthest, int count, float spacing, List<CaveSpot> into)
         {
             return CaveReady ? game.world.Pick(nearest, farthest, count, spacing, into) : 0;

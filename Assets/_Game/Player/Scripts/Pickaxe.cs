@@ -16,7 +16,7 @@ namespace MineYourBusiness.Player
         private float jolt, ringAge = 1f, ringForce;
         private bool solid;
         private int lastPose = -10;
-        public enum ContactKind : byte { Miss, Blocked, Ore, Break }
+        public enum ContactKind : byte { Miss, Blocked, Ore, Break, Stone }   // Stone = a piece of bare cave wall
         public static event System.Action<ContactKind, Vector3> SurfaceHit;
         private ContactKind contact;
         private bool held, repeating;
@@ -79,7 +79,7 @@ namespace MineYourBusiness.Player
                 return;
             }
             aiming = active && Trace(eyes.position, eyes.forward, out var aim)
-                     && aim.collider.GetComponentInParent<OreDeposit>();
+                     && DepositAt(aim);
             if (!active) struck = true;
             // Require a fresh press after focus or cursor capture, even if LMB is still down.
             held = active && down && (held || pressed);
@@ -155,19 +155,32 @@ namespace MineYourBusiness.Player
                 Vector3.Dot(transform.forward, direction) < 0f) return;
             // Remote eyes are inactive. Derive the ray origin from the server's copy of the player.
             if (!Trace(eyes.position, direction, out var hit)) return;
-            var deposit = hit.collider.GetComponentInParent<OreDeposit>();
+            var deposit = DepositAt(hit);
             var kind = ContactKind.Blocked;
             if (deposit)
             {
                 if (deposit.Depleted) return;
                 kind = deposit.ServerHit(hit.point, direction, deposit.IsCore(hit.collider)) ? ContactKind.Break : ContactKind.Ore;
             }
+            else if (GameServices.Digger != null && GameServices.Digger.ServerDig(hit.point, hit.normal, settings.dentRadius, settings.dentDepth))
+                kind = ContactKind.Stone;
             GameEvents.RaiseNoiseMade(new NoiseInfo
             {
                 Kind = NoiseKind.Mining, Position = hit.point, Radius = settings.noiseRadius * health.NoiseMultiplier,
                 SourceClientId = OwnerClientId
             });
-            ImpactRpc(hit.point, hit.normal, kind);
+            // Rock that stands out of the wall or a dent in it: the splinters fly from what the players see.
+            var place = hit.point;
+            if (kind != ContactKind.Blocked && hit.normal.y < .75f && !hit.rigidbody && GameServices.World != null)
+                place = GameServices.World.WallFace(place, hit.normal);
+            ImpactRpc(place, hit.normal, kind);
+        }
+
+        // An ore in a cave wall has no stone of its own: a blow at the wall right beside it counts for it.
+        private static OreDeposit DepositAt(RaycastHit hit)
+        {
+            var deposit = hit.collider.GetComponentInParent<OreDeposit>();
+            return deposit || hit.rigidbody ? deposit : OreDeposit.Near(hit.point);
         }
 
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
@@ -177,9 +190,10 @@ namespace MineYourBusiness.Player
             if (IsOwner) jolt = kind == ContactKind.Break ? 1.5f : 1f;
             SurfaceHit?.Invoke(kind, point);
             if (kind == ContactKind.Blocked) return;
+            if (kind == ContactKind.Stone) OreRubble.Wall(point, normal);
             if (IsOwner) GetComponent<PlayerLook>().OnPickaxeImpact();
             chips.transform.SetPositionAndRotation(point + normal * .025f, Quaternion.LookRotation(normal));
-            // Small sparks of steel on stone. The stone itself flies out of OreDeposit.
+            // Small sparks of steel on stone. The stone itself flies out of OreDeposit and OreRubble.
             for (int i = kind == ContactKind.Break ? 26 : 16; i > 0; i--)
                 chips.Emit(new ParticleSystem.EmitParams { startSize = Random.Range(.010f, .022f) }, 1);
             LocalSounds.Play(SoundId.PickaxeHit, point);
