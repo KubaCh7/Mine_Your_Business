@@ -114,6 +114,7 @@ MonoBehaviour:
     middle: {x: 0, y: 0, z: 0.01}
   spawnedLater:
   - {fileID: 3952946827822786710, guid: a2e89d90b04b92a4cb05bf7f7396ec7f, type: 3}
+  - {fileID: 1540250795164944835, guid: 4e868bd174533f24eb16b17abf675f23, type: 3}
 --- !u!114 &7511028463974860594
 MonoBehaviour:
   m_ObjectHideFlags: 0

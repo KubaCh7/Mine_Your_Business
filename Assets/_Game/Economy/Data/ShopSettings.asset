@@ -13,25 +13,30 @@ MonoBehaviour:
   m_Name: ShopSettings
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Economy.ShopSettings
   goodsPrefab: {fileID: 8184959391204925806, guid: a2e89d90b04b92a4cb05bf7f7396ec7f, type: 3}
-  startingCash: 60
+  cashPrefab: {fileID: 2924115086921586688, guid: 551f393b537681d43a0abb9482743b92, type: 3}
+  cartPrefab: {fileID: 9137090958487714960, guid: 4e868bd174533f24eb16b17abf675f23, type: 3}
+  startingCash: 200
+  stack: 500
+  pickaxePrice: 150
+  cartPrice: 1370
   restockSeconds: 4
   leaveDistance: 7
   offers:
   - name: Beer
     itemId: 2
-    price: 8
+    price: 40
   - name: Vodka
     itemId: 3
-    price: 12
+    price: 60
   - name: Whisky
     itemId: 5
-    price: 18
+    price: 90
   - name: ???
     itemId: 4
-    price: 10
+    price: 50
   - name: Rattle
     itemId: 1
-    price: 15
+    price: 75
   - name: Bandage
     itemId: 6
-    price: 20
+    price: 100
