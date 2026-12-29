@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 566c0e51b6a34c642a84e996874dbc04, type: 3}
   m_Name: QuotaSettings
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Economy.QuotaSettings
-  targets: e8030000b80b00007017000010270000
-  growth: 1.5
+  targets: e8030000d0070000b80b0000a00f000094110000
+  growth: 1
   stack: 500
   secondsPerStack: 0.6
   reach: 6

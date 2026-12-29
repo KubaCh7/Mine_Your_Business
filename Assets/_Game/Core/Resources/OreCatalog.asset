@@ -14,7 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Core.OreCatalog
   worstMultiplier: 1.5
   bestMultiplier: 2.2
-  worstPool: 10000
+  worstPool: 2000
+  bestPool: 2000
   worstChances:
   - 50
   - 28
@@ -34,7 +35,7 @@ MonoBehaviour:
     rarity: 0
     minKg: 3
     maxKg: 20
-    pricePerKg: 5
+    pricePerKg: 1
     fragility: 0.5
     shape: 0
     main: {r: 0.14901961, g: 0.15294118, b: 0.16862746, a: 1}
@@ -45,7 +46,7 @@ MonoBehaviour:
     rarity: 0
     minKg: 4
     maxKg: 25
-    pricePerKg: 6
+    pricePerKg: 1.2
     fragility: 0.1
     shape: 0
     main: {r: 0.47843137, g: 0.41568628, b: 0.38431373, a: 1}
@@ -56,7 +57,7 @@ MonoBehaviour:
     rarity: 0
     minKg: 3
     maxKg: 20
-    pricePerKg: 8
+    pricePerKg: 1.6
     fragility: 0.1
     shape: 1
     main: {r: 0.72156864, g: 0.38431373, b: 0.22745098, a: 1}
@@ -67,7 +68,7 @@ MonoBehaviour:
     rarity: 0
     minKg: 2
     maxKg: 15
-    pricePerKg: 10
+    pricePerKg: 2
     fragility: 0.15
     shape: 2
     main: {r: 0.4862745, g: 0.5254902, b: 0.5568628, a: 1}
@@ -78,7 +79,7 @@ MonoBehaviour:
     rarity: 0
     minKg: 2
     maxKg: 14
-    pricePerKg: 12
+    pricePerKg: 2.4
     fragility: 0.8
     shape: 3
     main: {r: 0.9254902, g: 0.9098039, b: 0.8862745, a: 1}
@@ -89,7 +90,7 @@ MonoBehaviour:
     rarity: 1
     minKg: 3
     maxKg: 20
-    pricePerKg: 16
+    pricePerKg: 3.2
     fragility: 0.1
     shape: 1
     main: {r: 0.7607843, g: 0.7490196, b: 0.65882355, a: 1}
@@ -100,7 +101,7 @@ MonoBehaviour:
     rarity: 1
     minKg: 2
     maxKg: 14
-    pricePerKg: 24
+    pricePerKg: 4.8
     fragility: 0.6
     shape: 0
     main: {r: 0.12156863, g: 0.5411765, b: 0.35686275, a: 1}
@@ -111,7 +112,7 @@ MonoBehaviour:
     rarity: 1
     minKg: 1
     maxKg: 8
-    pricePerKg: 42
+    pricePerKg: 8.4
     fragility: 0.8
     shape: 1
     main: {r: 0.7607843, g: 0.3764706, b: 0.047058824, a: 1}
@@ -122,7 +123,7 @@ MonoBehaviour:
     rarity: 1
     minKg: 1
     maxKg: 10
-    pricePerKg: 38
+    pricePerKg: 7.6
     fragility: 0.9
     shape: 3
     main: {r: 0.5411765, g: 0.30980393, b: 0.8156863, a: 1}
@@ -133,7 +134,7 @@ MonoBehaviour:
     rarity: 1
     minKg: 2
     maxKg: 12
-    pricePerKg: 30
+    pricePerKg: 6
     fragility: 0.1
     shape: 1
     main: {r: 0.8666667, g: 0.8901961, b: 0.9098039, a: 1}
@@ -144,7 +145,7 @@ MonoBehaviour:
     rarity: 2
     minKg: 1
     maxKg: 10
-    pricePerKg: 75
+    pricePerKg: 15
     fragility: 0.7
     shape: 1
     main: {r: 0.18431373, g: 0.76862746, b: 0.74509805, a: 1}
@@ -155,7 +156,7 @@ MonoBehaviour:
     rarity: 2
     minKg: 1
     maxKg: 9
-    pricePerKg: 85
+    pricePerKg: 17
     fragility: 0.8
     shape: 4
     main: {r: 0.36862746, g: 0.05882353, b: 0.11764706, a: 1}
@@ -166,7 +167,7 @@ MonoBehaviour:
     rarity: 2
     minKg: 1
     maxKg: 8
-    pricePerKg: 100
+    pricePerKg: 20
     fragility: 0.9
     shape: 5
     main: {r: 0.9607843, g: 0.72156864, b: 0.23529412, a: 1}
@@ -177,7 +178,7 @@ MonoBehaviour:
     rarity: 2
     minKg: 1
     maxKg: 8
-    pricePerKg: 105
+    pricePerKg: 21
     fragility: 0.9
     shape: 5
     main: {r: 0.4, g: 0.8156863, b: 0.9098039, a: 1}
@@ -188,7 +189,7 @@ MonoBehaviour:
     rarity: 2
     minKg: 2
     maxKg: 14
-    pricePerKg: 60
+    pricePerKg: 12
     fragility: 0.05
     shape: 1
     main: {r: 1, g: 0.77254903, b: 0.18039216, a: 1}
@@ -199,7 +200,7 @@ MonoBehaviour:
     rarity: 3
     minKg: 1
     maxKg: 8
-    pricePerKg: 190
+    pricePerKg: 38
     fragility: 1
     shape: 1
     main: {r: 0.9490196, g: 0.9254902, b: 0.95686275, a: 1}
@@ -210,7 +211,7 @@ MonoBehaviour:
     rarity: 3
     minKg: 1
     maxKg: 7
-    pricePerKg: 230
+    pricePerKg: 46
     fragility: 0.85
     shape: 4
     main: {r: 0.11372549, g: 0.30980393, b: 0.84705883, a: 1}
@@ -221,7 +222,7 @@ MonoBehaviour:
     rarity: 3
     minKg: 1
     maxKg: 7
-    pricePerKg: 240
+    pricePerKg: 48
     fragility: 0.85
     shape: 4
     main: {r: 0.84705883, g: 0.078431375, b: 0.23529412, a: 1}
@@ -232,7 +233,7 @@ MonoBehaviour:
     rarity: 3
     minKg: 1
     maxKg: 8
-    pricePerKg: 215
+    pricePerKg: 43
     fragility: 1
     shape: 5
     main: {r: 0.07058824, g: 0.65882355, b: 0.3529412, a: 1}
@@ -243,7 +244,7 @@ MonoBehaviour:
     rarity: 3
     minKg: 2
     maxKg: 12
-    pricePerKg: 130
+    pricePerKg: 26
     fragility: 0.05
     shape: 0
     main: {r: 0.7372549, g: 0.8, b: 0.89411765, a: 1}
@@ -254,7 +255,7 @@ MonoBehaviour:
     rarity: 4
     minKg: 3
     maxKg: 16
-    pricePerKg: 210
+    pricePerKg: 42
     fragility: 0.3
     shape: 3
     main: {r: 0.35686275, g: 0.8784314, b: 0.22745098, a: 1}
@@ -265,7 +266,7 @@ MonoBehaviour:
     rarity: 4
     minKg: 5
     maxKg: 30
-    pricePerKg: 130
+    pricePerKg: 26
     fragility: 0.1
     shape: 0
     main: {r: 0.22745098, g: 0.20392157, b: 0.21176471, a: 1}
@@ -276,7 +277,7 @@ MonoBehaviour:
     rarity: 4
     minKg: 1
     maxKg: 6
-    pricePerKg: 620
+    pricePerKg: 124
     fragility: 0.75
     shape: 4
     main: {r: 0.9098039, g: 0.98039216, b: 1, a: 1}
@@ -287,7 +288,7 @@ MonoBehaviour:
     rarity: 4
     minKg: 1
     maxKg: 6
-    pricePerKg: 700
+    pricePerKg: 140
     fragility: 0.75
     shape: 4
     main: {r: 0.08235294, g: 0.08235294, b: 0.10980392, a: 1}
@@ -298,7 +299,7 @@ MonoBehaviour:
     rarity: 4
     minKg: 8
     maxKg: 35
-    pricePerKg: 120
+    pricePerKg: 24
     fragility: 0.6
     shape: 3
     main: {r: 1, g: 0.22745098, b: 0.3529412, a: 1}
