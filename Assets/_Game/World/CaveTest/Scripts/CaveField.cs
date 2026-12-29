@@ -37,12 +37,12 @@ namespace CaveTest
         void Fill()
         {
             Vector3 mn = Vector3.one * 1e9f, mx = -mn; foreach (var z in zones) { float m = z.a * 1.36f; mn = Vector3.Min(mn, new Vector3(z.pos.x - m, z.floor - 3, z.pos.z - m)); mx = Vector3.Max(mx, new Vector3(z.pos.x + m, z.top + 11, z.pos.z + m)); }
-            foreach (var r in rooms) if (!r.open) { float m = r.R * 1.4f + 1, dn = 3; foreach (var o in r.bumps) if (o.kind == BumpKind.Lake) dn = Mathf.Max(dn, o.h + 2); mn = Vector3.Min(mn, new Vector3(r.pos.x - m, r.pos.y - dn, r.pos.z - m)); mx = Vector3.Max(mx, new Vector3(r.pos.x + m, r.pos.y + r.h * 1.3f + (r == landmark ? 9 : 0), r.pos.z + m)); } foreach (var t in tunnels) foreach (var p in t.pts) { mn = Vector3.Min(mn, p - new Vector3(6, Pit(t.bar) && t.way == Way.Gorge ? Trench + 2 : 3, 6)); mx = Vector3.Max(mx, p + new Vector3(6, t.height + 3, 6)); }
+            foreach (var r in rooms) if (!r.open) { float m = r.R * 1.4f + 1, dn = 3; foreach (var o in r.bumps) if (o.kind == BumpKind.Lake) dn = Mathf.Max(dn, o.h + 2); mn = Vector3.Min(mn, new Vector3(r.pos.x - m, r.pos.y - dn, r.pos.z - m)); mx = Vector3.Max(mx, new Vector3(r.pos.x + m, r.pos.y + r.h * 1.3f + (r == landmark ? 9 : 0), r.pos.z + m)); } foreach (var s in shafts) mn = Vector3.Min(mn, s.room.pos - new Vector3(s.room.R + 4, 3, s.room.R + 4)); foreach (var t in tunnels) foreach (var p in t.pts) { mn = Vector3.Min(mn, p - new Vector3(6, Pit(t.bar) && t.way == Way.Gorge ? Trench + 2 : 3, 6)); mx = Vector3.Max(mx, p + new Vector3(6, t.height + 3, 6)); }
             org = mn - new Vector3(9, 4, 9); var sz = mx - org + new Vector3(9, 4, 9); nx = Mathf.CeilToInt(sz.x / S) + 1; ny = Mathf.CeilToInt(sz.y / S) + 1; nz = Mathf.CeilToInt(sz.z / S) + 1; f = new float[nx * ny * nz]; for (int i = 0; i < f.Length; i++) f[i] = -2;
             foreach (var z in zones) Hollow(z); foreach (var k in skies) Shaft(k); foreach (var r in rooms) if (r.open) Island(r); else Dome(r); foreach (var r in rooms) foreach (var b in r.bumps) Solid(r, b); foreach (var t in tunnels) if (t.way == Way.Gorge) Clear(t, t.width * .5f, t.height); foreach (var h in hides) Clear(new List<Vector3> { h[0], h[1] }, 1.35f, 2.9f, .02f); Crags();
             // sciezki na koncu, zeby bryly na scianach ich nie zwezily
             foreach (var t in tunnels) if (t.way != Way.Bridge) Ridge(t.pts, t.width * .5f + .5f, t.way == Way.Arch ? t : null); foreach (var d in descents) Ridge(d, 1.9f, null); foreach (var q in stones) Stone(q); foreach (var t in tunnels) Clear(t, t.way == Way.Bridge ? 1.7f : t.width * .5f + .2f, 3.2f); foreach (var d in descents) Clear(d, 1.6f, 3.2f, .3f);
-            foreach (var h in hides) Clear(new List<Vector3> { h[0], h[1] }, 1.15f, 2.6f, .02f); foreach (var t in tunnels) if (t.way == Way.Gorge && t.bar != Bar.None) Notch(t); foreach (var t in tunnels) if (t.way == Way.Bridge) Span(t); rail = Rail();
+            foreach (var h in hides) Clear(new List<Vector3> { h[0], h[1] }, 1.15f, 2.6f, .02f); CarveShafts(); foreach (var t in tunnels) if (t.way == Way.Gorge && t.bar != Bar.None) Notch(t); foreach (var t in tunnels) if (t.way == Way.Bridge) Span(t); rail = Rail();
         }
         /// Tor pociagu na stacji: railP = punkt na torze naprzeciw srodka groty, railF = kierunek jazdy, railD = w strone peronu.
         /// railA = ile metrow za railP jest wlot tunelu, railB = ile przed nim konczy sie tor.
@@ -300,7 +300,7 @@ namespace CaveTest
         Color32 Look(Vector3 p, out float moss)
         {
             float best = 0; Room b = null; foreach (var r in rooms) { if (p.y > r.pos.y + (r.open ? 6 : r.h + 3) || p.y < r.pos.y - (r.open ? 20 : 11)) continue; float q = r.Q(p.x, p.z); q *= q; if (q > 2.9f) continue; float k = (1 - Smooth(1.05f, 2.8f, q)) * (r.open ? 1 - Smooth(9, 20, r.pos.y - p.y) : 1); if (k > best) { best = k; b = r; } }
-            foreach (var s in secrets) { float d = D2(p, s.room.pos) / s.room.R; if (d < 1.35f && Mathf.Abs(p.y - s.room.pos.y) < 7) { best = 1; b = s.room; } }
+            foreach (var s in secrets) { float d = D2(p, s.room.pos) / s.room.R; if (d < 1.35f && Mathf.Abs(p.y - s.room.pos.y) < 7) { best = 1; b = s.room; } } foreach (var s in shafts) if (D2(p, s.room.pos) < s.room.R * 1.35f && p.y < s.host.pos.y - 3.5f) { best = 1; b = s.room; }
             float n = Noise(p.x * .05f + 9, p.y * .07f, p.z * .05f + 4), wet = Mathf.Clamp01(.25f + n * .5f) * (spec.type == CaveType.FloodedShaft ? 1 : .5f); moss = Mathf.Clamp01(.2f - n * .7f) * (spec.type == CaveType.FungalHollow ? 1 : .4f); var c = new Color(.95f, .95f, .96f);
             if (b != null) { c = Color.Lerp(c, b.tint, best); wet = Mathf.Lerp(wet, b.wet, best); moss = Mathf.Lerp(moss, b.moss, best); }
             // sadza dookola wybuchu

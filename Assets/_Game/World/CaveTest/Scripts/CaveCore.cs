@@ -29,7 +29,7 @@ namespace CaveTest
         // wyglad losowany osobno dla kazdego miejsca. step = wysokosc uskoku na srodku, neck = wciecie pod spodem, flare = szeroka podstawa
         public RockCut cut; public Color tint = Color.white; public float wet, moss, turn, step, neck, flare;
         /// Ksztalt zamknietej komory: kopula, kanciaste wyrobisko (yaw = obrot) albo kilka zlepionych kopul (dx, dz, promien, wysokosc)
-        public Shape shape; public float yaw; public bool pocket; public readonly List<Vector4> lobes = new List<Vector4>(); public readonly List<Bump> bumps = new List<Bump>();
+        public Use use; public float depth; public Shape shape; public float yaw; public bool pocket; public readonly List<Vector4> lobes = new List<Vector4>(); public readonly List<Bump> bumps = new List<Bump>();
         /// 0 = srodek, 1 = sciana
         public float Q(float x, float z)
         {
@@ -45,7 +45,8 @@ namespace CaveTest
     /// Przejscie miedzy dwoma miejscami. pts = srodek sciezki razem z wysokoscia.
     public class Tunnel
     {
-        public Room a, b; public Way way; public float width, height; public bool loop, blocked; public int from, to; public List<Vector3> pts = new List<Vector3>();
+        public Room a, b; public Way way; public float width, height; public bool loop, blocked; /// Haulage drift with the track
+        public bool haul; public int from, to; public List<Vector3> pts = new List<Vector3>();
         /// Ciasne przejscie: w srodku zweza sie do ok. 2,3 m szerokosci i 2,6 m wysokosci. Sq = jak bardzo jest scisniete w danym punkcie (0-1)
         public bool tight;
         public float Sq(float i) { if (!tight || to <= from) return 0; float k = Mathf.Clamp01((i - from) / (to - from)), s = Mathf.Clamp01(Mathf.Min(k, 1 - k) * 4); return s * s * (3 - 2 * s); }
@@ -128,7 +129,12 @@ namespace CaveTest
 
         /// Tworzy jaskinie i sprawdza, czy da sie dojsc do kazdego miejsca i wrocic. Jak nie, losuje jeszcze raz.
         /// Ten sam typ i seed daja u kazdego gracza dokladnie ta sama jaskinie.
-        public static Cave Make(CaveType t, int seed) { Cave c = null; for (int i = 0; i < 14; i++) { c = new Cave(t, seed, i); c.tries = i + 1; if (c.whole && c.rail && c.Walkable()) break; } c.Mesh(); return c; }
+        public static Cave Make(CaveType t, int seed)
+        {
+            Cave c = null; for (int i = 0; i < 24 && (c == null || !c.Good); i++) { c = new Cave(t, seed, i); c.tries = i + 1; c.Good = c.whole && c.rail && c.Walkable() && c.Sound(); Faults?.Invoke(c); } c.Mesh(); return c;
+        }
+        /// Passed every check. Faults: tests hear about every drawn cave, the rejected ones too
+        public bool Good { get; private set; } public static Action<Cave> Faults;
         public Cave(CaveType t, int seed, int attempt = 0)
         {
             spec = CaveSpec.Get(t); this.seed = seed; rnd = new System.Random(seed * 7919 + (int)t * 101 + 17 + attempt * 1000003);
