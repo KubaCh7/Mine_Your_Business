@@ -335,7 +335,7 @@ namespace CaveTest
         /// Slopes into the water, stepping stones and holes in the roof. Runs before the rock is made
         void FloodExtras()
         {
-            foreach (var r in rooms) if (r.open) { r.neck = Rf(0, .1f); r.flare = Rf(.25f, .7f); r.step = r.use == RoomUse.Isle && Chance(.6f) ? Rf(.5f, 1.3f) : r == landmark ? Rf(.6f, 1.1f) : 0; }
+            foreach (var r in rooms) if (r.open) { r.neck = Rf(0, .1f); r.flare = Rf(.25f, .7f); r.step = r.use == RoomUse.Isle && Chance(.6f) ? Rf(.5f, 1.3f) : 0; }
             foreach (var p in pools)
             {
                 var l = new List<Room>(p.z.rooms); Mix(l); foreach (var r in l) { Beach(p, r); if (r == landmark || r.R > 7) Beach(p, r); }
