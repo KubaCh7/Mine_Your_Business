@@ -1,0 +1,287 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+
+namespace MineYourBusiness.Core
+{
+    // -online: two windows play through the internet, although they stand on one desk.
+    //   The host opens a line and writes the code down, the client first tries a code that does not exist and then the
+    //   real one. Then voice: the client's microphone is a sound file, and the host measures how loud it arrives while
+    //   the client seems to walk away, whether the monster would hear it, and that the dead are not heard.
+    // The real microphones are never opened (VoiceChat.ForceSilence) and nothing comes out of the loudspeakers.
+    public sealed partial class NetSmoke
+    {
+        private static readonly float[] Distances = { 1f, 8f, 20f, 60f };
+        private bool onlineRun;
+
+        // Measures what a Vivox audio tap delivers, and passes on silence.
+        private sealed class VoiceMeter : MonoBehaviour
+        {
+            private readonly object gate = new();
+            private double power;
+            private long samples;
+
+            private void OnAudioFilterRead(float[] data, int channels)
+            {
+                double sum = 0;
+                for (int i = 0; i < data.Length; i++)
+                {
+                    sum += data[i] * data[i];
+                    data[i] = 0f;
+                }
+                lock (gate)
+                {
+                    power += sum;
+                    samples += data.Length;
+                }
+            }
+
+            // Root mean square since the last call.
+            public float Take()
+            {
+                lock (gate)
+                {
+                    float level = samples == 0 ? 0f : Mathf.Sqrt((float)(power / samples));
+                    power = 0;
+                    samples = 0;
+                    return level;
+                }
+            }
+        }
+
+        private static string At(float distance) => "at" + distance.ToString("0", Plain);
+
+        private IEnumerator VoiceOn()
+        {
+            var voice = VoiceChat.Instance;
+            yield return Until(() => voice.State is VoiceChat.Status.On or VoiceChat.Status.Failed, 90f, "voice: Vivox answered");
+            Check(voice.State == VoiceChat.Status.On, "voice: in the channel, state " + voice.State);
+            if (voice.State != VoiceChat.Status.On) failed = true;
+        }
+
+        private IEnumerator OnlineHost()
+        {
+            VoiceChat.ForceSilence = true;
+            float start = Time.realtimeSinceStartup;
+            var opening = connection.OpenLineAsync();
+            Check(connection.Opening, "online: the line is being opened");
+            yield return new WaitUntil(() => opening.IsCompleted);
+            Step("online: answer after " + (Time.realtimeSinceStartup - start).ToString("0.0", Plain) + " s, message \"" + connection.Message + "\"");
+            Check(opening.Result, "online: Relay gave the host a line");
+            var hosting = connection.HostAsync();
+            yield return new WaitUntil(() => hosting.IsCompleted);
+            Check(hosting.Result, "online: the host started");
+            if (!hosting.Result) yield break;
+            // Without a line the rest still runs over the local address, so one broken service does not hide the other.
+            if (opening.Result)
+            {
+                Check(connection.Online && ConnectionManager.LooksLikeCode(connection.JoinCode), "online: the host has a code");
+                Write("CODE " + connection.JoinCode);
+            }
+            else Write("CODE " + Address);
+            var voice = VoiceChat.Instance;
+            yield return Until(InLobby, 60f, "online: the host stands in the lobby");
+            if (failed) yield break;
+            yield return Wait(1f);
+            Check(voice.State == VoiceChat.Status.Idle, "voice: alone the microphone stays closed, state " + voice.State);
+            yield return Until(() => Players == 2, 120f, "online: the client is in the lobby");
+            if (failed) yield break;
+
+            // ---------- voice ----------
+            voice.TestOffset = Vector3.zero;
+            int heard = 0;
+            float widest = 0f;
+            Action<NoiseInfo> ear = noise =>
+            {
+                if (noise.Kind != NoiseKind.Voice) return;
+                heard++;
+                widest = Mathf.Max(widest, noise.Radius);
+            };
+            GameEvents.NoiseMade += ear;
+            yield return VoiceOn();
+            if (failed) yield break;
+            yield return Until(() => voice.Voices.Any(), 30f, "voice: the client is in the same channel");
+            if (failed) yield break;
+            var client = voice.Voices.First();
+            Check(client.DisplayName == Other().ClientId.ToString(), "voice: it knows whose voice it is, number " + client.DisplayName);
+            var tap = client.CreateVivoxParticipantTap("Voice test");
+            Check(tap, "voice: the test can listen");
+            if (!tap) yield break;
+            var meter = tap.AddComponent<VoiceMeter>();
+            var levels = new float[Distances.Length];
+            Mark("listening");
+            for (int i = 0; i < Distances.Length; i++)
+            {
+                string at = At(Distances[i]);
+                yield return Until(() => Marked("client", at), 60f, "voice: the client talks " + at);
+                if (failed) yield break;
+                yield return Wait(1.5f);
+                meter.Take();
+                double energy = 0;
+                for (float end = Time.realtimeSinceStartup + 3f; Time.realtimeSinceStartup < end;)
+                {
+                    energy = Math.Max(energy, client.AudioEnergy);
+                    yield return null;
+                }
+                levels[i] = meter.Take();
+                Step("voice: " + at + " m loudness " + levels[i].ToString("0.0000", Plain) + ", energy " + energy.ToString("0.00", Plain));
+                Mark("heard_" + at);
+            }
+            Check(levels[0] > .003f, "voice: close by the client is heard");
+            Check(levels[1] < levels[0] * .7f && levels[2] < levels[1], "voice: it gets quieter with the distance");
+            Check(levels[3] < levels[0] * .05f, "voice: far away there is silence");
+            Check(heard > 3 && widest > 1f, "voice: the monster hears it, " + heard + " noises, up to " + widest.ToString("0.0", Plain) + " m");
+
+            // ---------- the dead ----------
+            var spot = Other().Body.position;
+            Other().ServerKill(DeathCause.Other);
+            yield return Until(() => Marked("client", "ghost"), 40f, "voice: the dead client talks to the dead");
+            if (failed) yield break;
+            yield return Wait(1.5f);
+            meter.Take();
+            heard = 0;
+            yield return Wait(3f);
+            float dead = meter.Take();
+            Check(dead < levels[0] * .05f, "voice: the living do not hear the dead, loudness " + dead.ToString("0.0000", Plain));
+            Check(heard == 0, "voice: neither does the monster, " + heard + " noises");
+            Other().ServerRevive(spot);
+            yield return Until(() => Marked("client", "back"), 40f, "voice: the client is alive and talks to the living again");
+            yield return Wait(1.5f);
+            meter.Take();
+            yield return Wait(3f);
+            float again = meter.Take();
+            Check(again > .003f, "voice: the client is heard again, loudness " + again.ToString("0.0000", Plain));
+            GameEvents.NoiseMade -= ear;
+            Mark("voice_done");
+
+            // ---------- away and back with the same code ----------
+            yield return Until(() => Players == 1, 60f, "online: the client left");
+            yield return Until(() => Players == 2, 90f, "online: the client came back with the same code");
+            yield return Until(() => Marked("client", "voice_again"), 90f, "voice: the client has its voice back");
+            yield return Until(() => voice.Voices.Any(), 30f, "voice: the host has the client in the channel again");
+            yield return Wait(1f);
+            connection.Leave();
+            yield return Until(() => voice.State == VoiceChat.Status.Idle, 30f, "voice: off after the game");
+            yield return Wait(3f);
+        }
+
+        private IEnumerator OnlineClient()
+        {
+            VoiceChat.ForceSilence = true;
+            float wait = Time.realtimeSinceStartup + 90f;
+            while (Read("client", "x") != null && Read("host", "CODE") == null && Time.realtimeSinceStartup < wait) yield return Wait(.5f);
+            string code = Read("host", "CODE")?.Trim();
+            Check(!string.IsNullOrEmpty(code), "online: the host wrote down its code");
+            if (string.IsNullOrEmpty(code)) yield break;
+            if (code != Address)
+            {
+                var wrong = connection.JoinAsync("BBBBBB");
+                Check(connection.State == ConnectionManager.Phase.Connecting, "online: calling a wrong code");
+                yield return new WaitUntil(() => wrong.IsCompleted);
+                Check(!wrong.Result && connection.Message == OnlineServices.NoGame, "online: a wrong code says so, message \"" + connection.Message + "\"");
+            }
+            yield return OnlineJoin(code.ToLowerInvariant());
+            if (failed) yield break;
+
+            // ---------- voice ----------
+            var voice = VoiceChat.Instance;
+            string sound = Path.Combine(folder, "talk.wav");
+            WriteTalk(sound, 120);
+            yield return VoiceOn();
+            if (failed) yield break;
+            yield return Until(() => Marked("host", "listening"), 60f, "voice: the host listens");
+            if (failed) yield break;
+            var vivox = Unity.Services.Vivox.VivoxService.Instance;
+            Check(voice.Talking, "voice: the microphone is open");
+            vivox.StartAudioInjection(sound);
+            foreach (float distance in Distances)
+            {
+                var ear = Other().Body.position + Vector3.right * distance;
+                voice.TestOffset = ear - Self.position;
+                yield return Wait(.5f);
+                string at = At(distance);
+                Mark(at);
+                yield return Until(() => Marked("host", "heard_" + at), 60f, "voice: the host has measured " + at);
+                Step("voice: own level " + voice.Level.ToString("0.00", Plain));
+                if (failed) yield break;
+            }
+            voice.TestOffset = Other().Body.position + Vector3.right - Self.position;
+
+            yield return Until(() => !MyHealth.IsAlive, 60f, "voice: the client is dead");
+            yield return Until(() => voice.Talking, 30f, "voice: the dead can talk");
+            Mark("ghost");
+            yield return Until(() => MyHealth.IsAlive, 60f, "voice: the client lives again");
+            yield return Wait(.2f);
+            yield return Until(() => voice.Talking, 30f, "voice: back among the living");
+            voice.TestOffset = Other().Body.position + Vector3.right - Self.position;
+            Mark("back");
+            yield return Until(() => Marked("host", "voice_done"), 60f, "voice: the host is done");
+            vivox.StopAudioInjection();
+            voice.TestOffset = Vector3.zero;
+
+            // ---------- away and back ----------
+            connection.Leave();
+            yield return Until(() => InMenu() && !connection.Busy, 20f, "online: the client is in the menu");
+            yield return Wait(4f);
+            yield return OnlineJoin(code);
+            if (failed) yield break;
+            yield return VoiceOn();
+            if (failed) yield break;
+            Mark("voice_again");
+            yield return Until(InMenu, 60f, "online: the host left, back to the menu");
+            Check(connection.Message == ConnectionManager.Lost, "online: the menu says why, message \"" + connection.Message + "\"");
+            yield return Wait(2f);
+        }
+
+        private IEnumerator OnlineJoin(string code)
+        {
+            float start = Time.realtimeSinceStartup;
+            var joining = connection.JoinAsync(code);
+            yield return new WaitUntil(() => joining.IsCompleted);
+            Check(joining.Result, "online: joined after " + (Time.realtimeSinceStartup - start).ToString("0.0", Plain) + " s, message \"" + connection.Message + "\"");
+            if (!joining.Result)
+            {
+                failed = true;
+                yield break;
+            }
+            Check(connection.Online == (code != Address), "online: the call went through the relay");
+            yield return Until(() => InLobby() && Players == 2, 60f, "online: the client stands in the lobby and sees 2 players");
+        }
+
+        // Something like speech: a humming voice cut into syllables. 48 kHz, one channel, 16 bits, as Vivox wants it.
+        private static void WriteTalk(string file, int seconds)
+        {
+            const int rate = 48000;
+            int count = rate * seconds;
+            using var writer = new BinaryWriter(File.Create(file));
+            writer.Write(new[] { 'R', 'I', 'F', 'F' });
+            writer.Write(36 + count * 2);
+            writer.Write(new[] { 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ' });
+            writer.Write(16);
+            writer.Write((short)1);
+            writer.Write((short)1);
+            writer.Write(rate);
+            writer.Write(rate * 2);
+            writer.Write((short)2);
+            writer.Write((short)16);
+            writer.Write(new[] { 'd', 'a', 't', 'a' });
+            writer.Write(count * 2);
+            double phase = 0;
+            for (int i = 0; i < count; i++)
+            {
+                double t = i / (double)rate, beat = Math.Max(0, Math.Sin(t * 2 * Math.PI * 3.3));
+                phase += 2 * Math.PI * (135 + 25 * Math.Sin(t * 2.1)) / rate;
+                // Two resonances that wander, as the mouth opens and closes.
+                double low = 550 + 200 * Math.Sin(t * 5.3), high = 1500 + 500 * Math.Sin(t * 3.7), sum = 0;
+                for (int n = 1; n <= 24; n++)
+                {
+                    double f = 135 * n;
+                    sum += Math.Sin(phase * n) * (Math.Exp(-Math.Pow((f - low) / 180, 2)) + .5 * Math.Exp(-Math.Pow((f - high) / 260, 2)) + .04);
+                }
+                writer.Write((short)(Math.Max(-1, Math.Min(1, sum * beat * .35)) * 30000));
+            }
+        }
+    }
+}
