@@ -29,6 +29,8 @@ namespace MineYourBusiness.Core
         public const string Shop = "Shop";                  // 6.3 x 1.9 m, 2.9 m high, free floor in front of its local -Z side
         public const string StorageRack = "StorageRack";    // 3.46 x 0.45 m, 2.29 m high
         public const string QuotaBoard = "QuotaBoard";      // the world's own screen, no floor place: the middle of its lower edge, 13.8 m wide, 5.8 m high
+        public const string Bar = "Bar";                    // 4.4 x 2.9 m, 2.9 m high, in the empty hall between the shop side and the casino
+        public const string Casino = "Casino";              // 2.9 x 2.6 m, 2.4 m high, in the empty hall on the far side of the square
     }
 
     // The world as Core sees it. Implemented by World, present in scene Main from scene start.
