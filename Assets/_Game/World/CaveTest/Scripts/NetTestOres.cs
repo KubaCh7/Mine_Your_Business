@@ -70,7 +70,7 @@ namespace CaveTest
         static bool Struck(Vector3 eye, CaveOres.Place p, out RaycastHit hit)
         {
             int mask = ~((1 << Loose.Man) | (1 << Loose.Small) | (1 << 2)); var way = p.Spot.Position - p.Spot.Normal * .1f - eye; if (!Physics.Raycast(eye, way, out hit, Arm, mask, QueryTriggerInteraction.Ignore)) return way.magnitude < Arm;
-            return Vector3.Distance(hit.point, p.Spot.Position) < Beside + OreCatalog.RadiusOf(p.Ore.Kg) * .7f;
+            return Vector3.Distance(hit.point, p.Spot.Position) < Beside + OreCatalog.RadiusOf(p.Ore.Kg);
         }
         void Hit(World w, CaveOres.Place p, ref float far, ref int hidden, ref int wet)
         {
