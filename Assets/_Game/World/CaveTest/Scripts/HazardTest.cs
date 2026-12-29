@@ -114,7 +114,7 @@ namespace CaveTest
         IEnumerator Death(int seed)
         {
             yield return Cave_(CaveType.RustyVein, seed); var c = g.world.cave; var p = g.player; var h = c.hazards.Find(x => x.kind == SiteKind.Ceiling); Eye(h.pos + Vector3.up * 1.65f, h.pos + h.dir * 5 + Vector3.up * 1.5f); p.health = 100; g.world.events.Order(HazardKind.CeilingFall, c.hazards.IndexOf(h), 5);
-            bool flew = false; float far = 0; var at = h.pos; for (float e = Time.time + 25; Time.time < e && g.world;) { if (p.Fallen) { flew = true; far = Mathf.Max(far, (p.transform.position - at).magnitude); } yield return null; } Ok(flew, "the falling roof threw the body as a ragdoll, " + far.ToString("0.0", CultureInfo.InvariantCulture) + " m"); Ok(!g.world, "who stood right under it did not get up in the cave");
+            bool flew = false; float far = 0; var at = h.pos + Vector3.up; for (float e = Time.time + 25; Time.time < e && g.world;) { if (p.Fallen) { flew = true; far = Mathf.Max(far, (p.body.rag.Hips.position - at).magnitude); } yield return null; } Ok(flew, "the falling roof threw the body as a ragdoll, " + far.ToString("0.0", CultureInfo.InvariantCulture) + " m"); Ok(!g.world, "who stood right under it did not get up in the cave");
         }
         /// On the bridge when it goes: a tumbling body, then out of the chasm again
         IEnumerator Drop(int seed)
