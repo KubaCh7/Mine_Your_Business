@@ -47,7 +47,7 @@ namespace CaveTest
         internal Vector3 StandAt(bool far, float side, float y) { var p = transform.TransformPoint(new Vector3(side, 0, far ? Stand : -Stand)); p.y = Mathf.Lerp(p.y - RigLook.RailTop, y, Mathf.Abs(p.y - y) < .7f ? 1 : 0); return p; }
         internal void Bar(bool far, Transform body, float e, out Vector3 palm, out Vector3 axis)
         {
-            float z = far ? 1 : -1; palm = transform.TransformPoint(new Vector3(SideOf(body.position) * .4f - z * e * .21f, far ? Rim + .03f : 1.2f, far ? Long * .5f : -.98f)); axis = transform.right;
+            float z = far ? 1 : -1; palm = transform.TransformPoint(new Vector3(SideOf(body.position) * .4f - z * e * .21f, far ? Rim + .03f : 1.2f, far ? Long * .5f : -.98f)); axis = transform.right * -z;
         }
         internal bool Inside(Vector3 p) { var q = transform.InverseTransformPoint(p); return Mathf.Abs(q.x) < Wide * .5f && Mathf.Abs(q.z) < Long * .5f && q.y > Deck - .15f && q.y < Rim + .5f; }
 

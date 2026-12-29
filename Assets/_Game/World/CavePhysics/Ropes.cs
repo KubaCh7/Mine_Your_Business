@@ -89,9 +89,9 @@ namespace CaveTest
     sealed class SwingDriver : RigDriver
     {
         readonly HangRope rope; readonly CaveRig rig; readonly ILocalBody body; Pendulum p; float air, held, pull; const float Walk = 4.6f, Crash = 6.4f;
-        public SwingDriver(HangRope r, CaveRig g, ILocalBody b) { rope = r; rig = g; body = b; p.Speed = b.Velocity; p.Length = Mathf.Clamp(((b.Root.position + Vector3.up * HangRope.Hands) - r.Top).magnitude, 1.5f, Longest); }
+        public SwingDriver(HangRope r, CaveRig g, ILocalBody b) { rope = r; rig = g; body = b; p.Speed = b.Velocity; p.Length = Mathf.Clamp(((b.Root.position + Vector3.up * HangRope.Hands) - r.Top).magnitude, 1.5f, r.Length + .5f); }
         // the hands stay this far above the end of the rope
-        float Longest { get { return rope.Length - .45f; } }
+        float Longest { get { return rope.Length - 1; } }
         public override Hold Hold { get { return new Hold(HoldKind.Rope, rope.Id); } }
         public override string Text { get { return "[E] Let go   [W] [S] Swing   [SPACE] Jump off"; } }
 
@@ -105,11 +105,11 @@ namespace CaveTest
                 {
                     // on its feet with the rope in hand: a run-up, or the end of a swing
                     if (air > .4f) { leave = new Vector3(p.Speed.x, 0, p.Speed.z); return false; }
-                    air = pull = 0; p.Length = Mathf.Clamp((hands - rope.Top).magnitude, 1.5f, Longest); var flat = Vector3.MoveTowards(new Vector3(p.Speed.x, 0, p.Speed.z), wish * Walk, 26 * s); p.Speed = flat; var to = hands + flat * s; var d = to - rope.Top;
+                    air = pull = 0; p.Length = Mathf.Clamp((hands - rope.Top).magnitude, 1.5f, rope.Length + .5f); var flat = Vector3.MoveTowards(new Vector3(p.Speed.x, 0, p.Speed.z), wish * Walk, 26 * s); p.Speed = flat; var to = hands + flat * s; var d = to - rope.Top;
                     if (d.magnitude > rope.Length + .3f && d.magnitude > (hands - rope.Top).magnitude) { p.Speed = Vector3.zero; flat = Vector3.zero; } cc.Move(flat * s + Vector3.down * Mathf.Max(.02f, flat.magnitude * s)); continue;
                 }
                 // the arms pull the body up a little, so the feet clear the far edge
-                if (pull < .55f) { float x = .5f * s; pull += x; p.Length = Mathf.Max(1.5f, p.Length - x); }
+                if (pull < .55f || p.Length > Longest) { float x = .5f * s; pull += x; p.Length = Mathf.Max(1.5f, p.Length - x); }
                 air += s; var want = p.Move(hands, rope.Top, wish, s); var was = body.Root.position; cc.Move(want); float blow = p.Stopped(want, body.Root.position - was, s);
                 if (blow > Crash) { rig.Trip(body, p.Speed * .5f - want.normalized * blow * .35f + Vector3.up); return false; }
             }

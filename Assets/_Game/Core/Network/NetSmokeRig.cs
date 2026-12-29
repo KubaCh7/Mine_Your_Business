@@ -325,6 +325,8 @@ namespace MineYourBusiness.Core
             });
             yield return Wait(4f);
             FrameWatch.Now(null);
+            GameServices.LocalBody.LookAt(90f, 38f);
+            yield return Wait(.15f);
             yield return RigSnap("rig_5_push");
             Keep();
             Step("cart: pushed " + (cart.Sim.S - from).ToString("0.0", Plain) + " m, ore moved in it by " + drift.ToString("0.00", Plain) + ", player off the handle by " + away.ToString("0.00", Plain));
@@ -362,7 +364,7 @@ namespace MineYourBusiness.Core
             }
             Check(MyHealth.Tumbling, "ride: thrown out at the end of the rails, fastest " + top.ToString("0.0", Plain));
             yield return Fresh("ride");
-            Step("ride: landed at " + Place3(Self.position) + ", health " + MyHealth.Health);
+            Check(Self.position.y > RigArena.Rail(RigArena.TrackLength + 22f).y - .5f && Self.position.y < RigArena.O.y, "ride: landed at " + Place3(Self.position) + ", health " + MyHealth.Health);
             yield return Until(() => Marked("host", "rode"), 10f, "ride: the host saw it too");
 
             // ---------- a springy cap ----------
@@ -395,6 +397,10 @@ namespace MineYourBusiness.Core
             Keep(Key.LeftCtrl);
             yield return Wait(1.5f);
             Check(RigArena.Pool.Level - Self.position.y > 2.5f && body.Air < .98f, "water: it dives, feet " + (RigArena.Pool.Level - Self.position.y).ToString("0.0", Plain) + " m deep, air " + body.Air.ToString("0.00", Plain));
+            // The lobby has no air of its own for this, so the test sets the one a cave has under water.
+            CaveTest.Look.Air(Game.Murk, new Color(.10f, .12f, .13f), new Color(.05f, .06f, .07f), .085f, Color.gray);
+            GameServices.LocalBody.LookAt(90f, -35f);
+            yield return Wait(.2f);
             yield return RigSnap("rig_8_under");
             GameServices.LocalBody.LookAt(-90f, 0f);
             Keep(Key.Space, Key.W);

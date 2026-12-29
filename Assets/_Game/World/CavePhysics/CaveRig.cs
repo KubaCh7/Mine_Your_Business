@@ -191,15 +191,15 @@ namespace CaveTest
         // ---------- hands, for the third person body ----------
 
         // Where a hand belongs that holds a thing of this cave. side 0 = right. axis: along the bar or rope in the fist.
-        public static bool Grip(Transform body, Hold h, int side, out Vector3 palm, out Vector3 axis)
+        public static bool Grip(Transform body, Hold h, int side, float raise, out Vector3 palm, out Vector3 axis)
         {
             palm = axis = Vector3.up; if (!on || !body) return false; float e = side == 0 ? 1 : -1;
             switch (h.Kind)
             {
-                case HoldKind.Rope: if (h.Id >= on.ropes.Count) return false; return on.ropes[h.Id].Line.Fist(body.position.y + (side == 0 ? RigDriver.Fists : RigDriver.Fists - .2f), out palm, out axis);
-                case HoldKind.Descent: { if (h.Id >= on.downs.Count) return false; float move = body.position.y * 1.35f + (side == 0 ? 0 : .5f); return on.downs[h.Id].Line.Fist(body.position.y + 1.32f + .3f * (1 - Mathf.Repeat(move, 1)), out palm, out axis); }
+                case HoldKind.Rope: if (h.Id >= on.ropes.Count) return false; if (!on.ropes[h.Id].Line.Fist(body.position.y + raise + (side == 0 ? RigDriver.Fists : RigDriver.Fists - .2f), out palm, out axis)) return false; axis *= -e; return true;
+                case HoldKind.Descent: { if (h.Id >= on.downs.Count) return false; float move = body.position.y * 1.35f + (side == 0 ? 0 : .5f); if (!on.downs[h.Id].Line.Fist(body.position.y + raise + RigDriver.Fists - .25f + .3f * (1 - Mathf.Repeat(move, 1)), out palm, out axis)) return false; axis *= -e; return true; }
                 case HoldKind.CartPush: if (h.Id >= on.carts.Count) return false; on.carts[h.Id].Bar(h.Far, body, e, out palm, out axis); return true;
-                case HoldKind.CartRide: { if (h.Id >= on.carts.Count) return false; var c = on.carts[h.Id].transform; palm = c.TransformPoint(new Vector3(e * OreCart.Wide * .5f, OreCart.Rim, .28f)); axis = c.forward; return true; }
+                case HoldKind.CartRide: { if (h.Id >= on.carts.Count) return false; var c = on.carts[h.Id].transform; palm = c.TransformPoint(new Vector3(e * OreCart.Wide * .5f, OreCart.Rim, .1f)); axis = c.forward * -e; return true; }
             }
             return false;
         }
@@ -238,8 +238,8 @@ namespace CaveTest
         public abstract Hold Hold { get; }
         public virtual bool Crouched { get { return false; } }
         public virtual bool HandsBusy { get { return true; } }
-        // Where a body holds a rope: a little in front of the chest, at the height of the face
-        internal const float Ahead = .3f, Fists = 1.6f;
+        // Where a body holds a rope: an arm in front of the chest. The arms of the miner are short and its head is wide.
+        internal const float Ahead = .42f, Fists = 1.25f;
         internal static Vector3 Front(Transform b) { return b.position + b.forward * Ahead + Vector3.up * Fists; }
         protected bool drop;
         public abstract string Text { get; }

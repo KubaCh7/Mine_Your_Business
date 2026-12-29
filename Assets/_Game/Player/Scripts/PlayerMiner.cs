@@ -535,7 +535,7 @@ namespace MineYourBusiness.Player
 
             bool moving = new Vector2(velocity.x, velocity.z).sqrMagnitude > .2f;
             low = Mathf.MoveTowards(low, movement.Crouching && !kicking ? .95f : 0f, dt * 5f);
-            pose.sink = Mathf.Lerp(.24f, DeepCrouch, low);
+            pose.sink = Mathf.Lerp(.24f, Holds == HoldKind.CartRide ? .5f : DeepCrouch, low);
             float since = Time.time - landedAt;
             float squash = air || kicking ? 0f : since < .07f ? landing * since / .07f :
                 landing * Mathf.Pow(Mathf.Clamp01(1f - (since - .07f) / Mathf.Lerp(.28f, .6f, landing)), 2f);

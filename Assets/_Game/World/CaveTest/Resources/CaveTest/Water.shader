@@ -5,8 +5,8 @@ Shader "CaveTest/Water"
     Properties
     {
         _Tex ("Waves", 2D) = "gray" {}
-        _Deep ("Deep", Color) = (.012,.030,.034,1)
-        _Shallow ("Shallow", Color) = (.05,.12,.12,1)
+        _Deep ("Deep", Color) = (.004,.050,.062,1)
+        _Shallow ("Shallow", Color) = (.02,.21,.22,1)
         _Murk ("Murk", Float) = .55
     }
     SubShader
@@ -68,7 +68,11 @@ Shader "CaveTest/Water"
                 // piana: waski pas przy brzegu z postrzepiona krawedzia, smugi w szybkim nurcie i grzbiety kregow
                 float rough = SAMPLE_TEXTURE2D(_Tex, sampler_Tex, u * .35 - i.flow * t * .12).b, edge = smoothstep(.20, .04, thick + rough * .10) * .16, streak = saturate(fast - .6) * smoothstep(.62, .8, rough) * .12, foam = edge + streak + saturate(ring.z) * .22;
                 half3 c = lerp(_Shallow.rgb, _Deep.rgb, saturate(k * 1.2)) + foam; half4 o = CaveShade(i.ws, i.cs, n, c, 0, .93 - saturate(foam * 3) * .5, 1, 0);
-                o.rgb += CaveGlow(i.ws, reflect(-v, n), 26) * (.25 + fr) * .9; o.a = saturate(.35 + k * .62 + fr * .4 + foam); return o;
+                o.rgb += CaveGlow(i.ws, reflect(-v, n), 26) * (.25 + fr) * .9; 
+                // od spodu: jasna, falujaca tafla, ktora przy ukosnym patrzeniu odbija juz tylko glebie
+                if (up < 0) { float open = smoothstep(.35, .8, saturate(dot(n, v))); o.rgb = lerp(_Deep.rgb * 1.6, _Shallow.rgb * 1.5 + o.rgb * .35, open); o.a = lerp(.96, .55, open); return o; }
+                // wlasny kolor wody, zeby w slabym swietle nie byla szara jak skala
+                o.rgb += lerp(_Shallow.rgb, _Deep.rgb, k) * .16; o.a = saturate(.42 + k * .55 + fr * .4 + foam); return o;
             }
             ENDHLSL
         }

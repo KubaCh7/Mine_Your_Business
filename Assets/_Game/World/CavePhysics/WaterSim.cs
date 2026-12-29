@@ -25,8 +25,8 @@ namespace CaveTest
             var ahead = look; if (top && look.y > -.45f) { ahead.y = 0; ahead = ahead.sqrMagnitude > 1e-5f ? ahead.normalized : Vector3.forward; }
             var want = Vector3.ClampMagnitude(ahead * keys.y + right * keys.x, 1) * pace;
             if (up) want.y = Mathf.Max(want.y, 2.2f); if (down) want.y = -2.2f;
-            // the water carries: near the surface like a cork, deeper only slowly
-            if (!down && want.y > -.4f) { float lift = (depth - Float) * (top ? 4.5f : .8f); want.y += Mathf.Clamp(lift, -2, top ? 1.8f : .45f * load); }
+            // the water carries: near the surface like a cork, deeper more slowly
+            if (!down && want.y > -.4f) { float lift = (depth - Float) * (top ? 4.5f : 1.6f); want.y += Mathf.Clamp(lift, -2, top ? 1.8f : 1.3f * load); }
             // nobody flies out of the water by swimming up
             if (depth < Float - .05f && want.y > 0) want.y = Mathf.Min(want.y, 0);
             var rel = Speed - current; float drag = Speed.y < -4 ? 3.2f : 4.2f; rel = Vector3.Lerp(rel, want, 1 - Mathf.Exp(-drag * dt)); Speed = rel + current; return Speed * dt;
