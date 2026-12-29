@@ -19,7 +19,7 @@ namespace MineYourBusiness.Core.Fakes
         private static readonly Vector3 Lobby = new(0, .05f, -2.5f), Mine = new(0, .05f, -40f);
 
         [SerializeField] private Camera previewCamera;
-        [SerializeField] private GameObject shopPrefab, rackPrefab, goodsPrefab;
+        [SerializeField] private GameObject shopPrefab, rackPrefab, goodsPrefab, cashPrefab, cartPrefab;
         [SerializeField] private Transform shopPoint, rackPoint;
         private NetworkManager manager;
         private Shop shop;
@@ -33,7 +33,7 @@ namespace MineYourBusiness.Core.Fakes
         private void Start()
         {
             manager = GetComponent<NetworkManager>();
-            foreach (var prefab in new[] { shopPrefab, rackPrefab, goodsPrefab })
+            foreach (var prefab in new[] { shopPrefab, rackPrefab, goodsPrefab, cashPrefab, cartPrefab })
                 if (!manager.NetworkConfig.Prefabs.Contains(prefab)) manager.AddNetworkPrefab(prefab);
             GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", 7777, "127.0.0.1");
             manager.ConnectionApprovalCallback = (request, response) =>
@@ -84,12 +84,23 @@ namespace MineYourBusiness.Core.Fakes
             if (keys.digit7Key.wasPressedThisFrame) StartRaid();
             if (keys.digit8Key.wasPressedThisFrame) EndRaid();
             if (keys.digit9Key.wasPressedThisFrame) Local.ServerKill(DeathCause.Other);
-            if (keys.digit0Key.wasPressedThisFrame) Deliver(20);
+            if (keys.digit0Key.wasPressedThisFrame) Fund(500);
         }
 
         private IPlayer Local => manager.LocalClient.PlayerObject.GetComponent<IPlayer>();
         private DayInfo Info => new() { DayNumber = day, DayInQuota = DayInQuota, IsQuotaDay = DayInQuota == 3 };
-        private void Deliver(int value) => shop.ServerEarn(value);
+
+        // A stack of cash dropped over the counter.
+        private void Fund(int dollars)
+        {
+            var at = shop.GetComponentInChildren<CheckoutSpot>().transform.position + new Vector3(-.14f, 1.4f, -.12f);
+            var stack = Instantiate(cashPrefab, at, Quaternion.identity).GetComponent<OreItem>();
+            stack.ServerSetupCash(dollars);
+            stack.NetworkObject.Spawn(true);
+        }
+
+        private static string CashText => string.Join(" ", FindObjectsByType<OreItem>(FindObjectsSortMode.None)
+            .Where(o => o.IsSpawned && o.Amount > 0).OrderByDescending(o => o.Amount).Select(o => o.Amount));
 
         private void StartRaid()
         {
@@ -125,7 +136,7 @@ namespace MineYourBusiness.Core.Fakes
             string text = !manager || !manager.IsListening
                 ? "SHOP AND STORAGE   (test)\n[H] Host      [C] Client, second window"
                 : "Phase: " + (Phase == DayPhase.Expedition ? "raid" : "lobby") + (manager.IsServer
-                    ? "\n[7] Start raid   [8] Return from raid\n[9] Die (press 8 or 7 to come back)   [0] +$20" : "");
+                    ? "\n[7] Start raid   [8] Return from raid\n[9] Die (press 8 or 7 to come back)   [0] +$500" : "");
             GUI.Box(new Rect(Screen.width - 352, 14, 338, 66), text);
         }
 
@@ -142,7 +153,7 @@ namespace MineYourBusiness.Core.Fakes
             var health = player.GetComponent<PlayerHealth>();
             var rack = FindFirstObjectByType<StorageRack>();
             var checkout = shop.GetComponentInChildren<CheckoutSpot>();
-            int cash = shop.Cash;
+            Check(CashText == "200", "the crew starts with one stack of $200: " + CashText);
             player.GetComponent<PlayerInteractor>().GripLocked = true;   // no mouse button is held in this test
 
             // Unpaid goods cannot be used and return to the shelf when their thief walks away.
@@ -162,22 +173,50 @@ namespace MineYourBusiness.Core.Fakes
             yield return Aim(player, checkout.transform.position + Vector3.up * .8f, "HandoverRpc", beer);
             yield return wait;
             Check(beer.IsStored && !beer.IsPaid && shop.Total > 0, "beer lies unpaid on the counter, total " + shop.Total);
-            int price = shop.Total;
             yield return Aim(player, checkout.transform.position + Vector3.up * .8f, "InteractRpc", shop);
             yield return wait;
-            Check(beer.IsPaid && shop.Cash == cash - price && shop.Total == 0, "beer paid, cash " + shop.Cash);
+            Check(!beer.IsPaid && shop.Total == 40, "without cash the beer is not paid");
+            Fund(500);
+            yield return wait;
+            Check(beer.IsPaid && shop.Total == 0 && CashText == "460 200", "beer paid with $500, change on the counter: " + CashText);
 
-            // Two whiskies and a bandage cost more than the crew has left. After a delivery they do not.
+            // Too little money waits at the cashier and comes back on demand.
             var bandage = Unpaid(6);
-            foreach (var goods in new[] { Unpaid(5), bandage }) shop.ServerHandover(goods);
+            shop.ServerHandover(bandage);
             shop.ServerHandover(Unpaid(5));
-            int bill = shop.Total, left = shop.Cash;
-            Check(bill > left, "the bill is too high: " + bill + " of " + left);
+            Fund(100);
+            yield return wait;
+            Check(shop.PaidIn == 100 && shop.Total == 190 && !bandage.IsPaid, "too little: paid in " + shop.PaidIn + " of " + shop.Total);
             checkout.ServerInteract(manager.LocalClientId);
-            Check(shop.Total == bill && shop.Cash == left, "no money, no goods");
-            Deliver(bill - left);
-            checkout.ServerInteract(manager.LocalClientId);
-            Check(shop.Total == 0 && shop.Cash == 0, "bought after a delivery");
+            yield return wait;
+            Check(shop.PaidIn == 0 && CashText == "460 200 100", "the money came back: " + CashText);
+            Fund(190);
+            yield return wait;
+            Check(bandage.IsPaid && shop.Total == 0 && CashText == "460 200 100", "paid to the dollar, no change: " + CashText);
+
+            // The plan's rule: a cart for three stacks of $500, $130 change.
+            shop.GetComponentInChildren<CartOffer>().ServerInteract(manager.LocalClientId);
+            for (int i = 0; i < 3; i++)
+            {
+                Fund(500);
+                yield return wait;
+            }
+            Check(CashText == "460 200 130 100" && FindObjectsByType<Cart>(FindObjectsSortMode.None).Length == 1, "cart for $1500, change $130: " + CashText);
+
+            // Without a pickaxe and without money the boss pays for one.
+            Check(carry.PickaxeOut, "the player has a pickaxe");
+            carry.ServerThrow(player.transform, player.transform.forward, .5f);
+            yield return wait;
+            Check(!carry.HasPickaxe, "thrown away, the slot is empty");
+            foreach (var thing in FindObjectsByType<NoiseLure>(FindObjectsSortMode.None))
+                if (thing.ItemId == Goods.Pickaxe && thing.IsPaid) thing.ServerRemove();
+            foreach (var stack in FindObjectsByType<OreItem>(FindObjectsSortMode.None)) stack.ServerConsume();
+            yield return new WaitForSeconds(4f);
+            var free = FindObjectsByType<NoiseLure>(FindObjectsSortMode.None).FirstOrDefault(item => item.ItemId == Goods.Pickaxe && item.IsPaid);
+            Check(free, "the boss put a free pickaxe on the counter");
+            if (free) yield return Use(player, free.transform.position);
+            yield return wait;
+            Check(carry.HasPickaxe, "the player has a pickaxe again");
 
             // Full hands cannot reach the pocket, so the bandage goes first.
             yield return Use(player, bandage.transform.position);

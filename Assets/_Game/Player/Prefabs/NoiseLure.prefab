@@ -5133,14 +5133,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.NetworkObject
-  GlobalObjectIdHash: 1326235646
+  GlobalObjectIdHash: 4215419234
   InScenePlacedSourceGlobalObjectIdHash: 0
   m_InScenePlacedDisabledByDefault: 0
   DeferredDespawnTick: 0
   Ownership: 1
   AlwaysReplicateAsRoot: 0
   SynchronizeTransform: 1
-  m_InScenePlaced: 1
+  m_InScenePlaced: 0
   ActiveSceneSynchronization: 0
   SceneMigrationSynchronization: 0
   SpawnWithObservers: 1
@@ -5231,3 +5231,4 @@ MonoBehaviour:
   settings: {fileID: 11400000, guid: 26301795edfa3a6409c54d1df79bb34f, type: 2}
   model: {fileID: 4142650195934791774}
   shards: {fileID: 4263674697253709658}
+  pickaxeModel: {fileID: 5144599075381035830, guid: b1cb9acc337f96249b7132ade0fe94e5, type: 3}

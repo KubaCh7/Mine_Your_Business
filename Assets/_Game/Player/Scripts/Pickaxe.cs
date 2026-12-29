@@ -256,6 +256,14 @@ namespace MineYourBusiness.Player
                 carry.Lure.Visual.SetPositionAndRotation(shoulder.parent.TransformPoint(.25f, 1.12f, .56f), transform.rotation);
                 return;
             }
+            if (carry.Cart)
+            {
+                var bar = shoulder.parent.InverseTransformPoint(carry.Cart.Grip(1f));
+                shoulder.localRotation = Quaternion.FromToRotation(Vector3.down, bar - new Vector3(.335f, 1.31f, 0));
+                var root = new Vector3(-.335f, 1.31f, 0);
+                SetLeftArm(root + Vector3.ClampMagnitude(shoulder.parent.InverseTransformPoint(carry.Cart.Grip(-1f)) - root, .74f));
+                return;
+            }
             if (carry.Holding)
             {
                 if (carry.Heavy)

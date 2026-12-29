@@ -31,7 +31,7 @@ namespace CaveTest
             g.lobby.gameObject.SetActive(false); g.train.gameObject.SetActive(false);
             for (int type = 0; type < 3; type++)
             {
-                int total = 0, fewest = 999, most = 0, unreached = 0, blocked = 0, off = 0, spotsLow = 9999, tries = 0, hops = 0; float worst = 0, slowest = 0; var kinds = new HashSet<int>(); var next = Job(type, first);
+                int total = 0, fewest = 999, most = 0, unreached = 0, blocked = 0, off = 0, spotsLow = 9999, tries = 0, hops = 0, richest = 0, over = 0; float worst = 0, slowest = 0; var kinds = new HashSet<int>(); var next = Job(type, first);
                 for (int k = 0; k < caves; k++)
                 {
                     int seed = first + k; var job = next; next = k + 1 < caves ? Job(type, seed + 1) : null; while (!job.IsCompleted) yield return null;
@@ -40,7 +40,7 @@ namespace CaveTest
                     var places = new List<CaveOres.Place>(); float pay = w.cave.spec.pay, pool = catalog.PoolFor(pay), t = Time.realtimeSinceStartup;
                     CaveOres.Plan(catalog, settings, w.Spots, pay, new System.Random(seed), null, places); slowest = Mathf.Max(slowest, Time.realtimeSinceStartup - t);
                     int sum = places.Sum(p => p.Ore.Value); float error = Mathf.Abs(sum - pool) / pool; worst = Mathf.Max(worst, error); spotsLow = Mathf.Min(spotsLow, w.Spots.Count);
-                    if (error > settings.tolerance) { off++; W("off " + (CaveType)type + " " + seed + ": $" + sum + " in " + places.Count + " ores, " + w.Spots.Count + " spots"); }
+                    richest = Mathf.Max(richest, sum); if (sum > pool) over++; if (error > settings.tolerance || sum > pool) { off++; W("off " + (CaveType)type + " " + seed + ": $" + sum + " in " + places.Count + " ores, " + w.Spots.Count + " spots"); }
                     total += places.Count; fewest = Mathf.Min(fewest, places.Count); most = Mathf.Max(most, places.Count); foreach (var p in places) kinds.Add(p.Ore.TypeId);
                     var rocks = new GameObject("Rocks"); foreach (var p in places) { var s = new GameObject("Rock").AddComponent<SphereCollider>(); s.transform.SetParent(rocks.transform, false); s.transform.position = p.Spot.Position + Vector3.up * .4f; s.radius = Rock; }
                     Physics.SyncTransforms(); tried = passed = 0; var lost = Walk(w.spawn, places); hops += passed; tries += tried;
@@ -53,6 +53,7 @@ namespace CaveTest
                 }
                 string n = (CaveType)type + ", " + caves + " caves: ";
                 Ok(off == 0, n + "the sum is within " + (settings.tolerance * 100).ToString("0.#") + " % of $" + catalog.PoolFor(CaveSpec.Get((CaveType)type).pay).ToString("0") + ", worst " + (worst * 100).ToString("0.00") + " %, off in " + off);
+                Ok(over == 0, n + "no cave holds more than its pool, the richest $" + richest + ", above in " + over);
                 Ok(blocked == 0, n + "no rock stands in the way to another ore, blocked " + blocked);
                 Ok(unreached == 0, n + "a player can walk to every ore, not reached " + unreached + " of " + total);
                 W("OK   " + n + fewest + " to " + most + " ores, " + (total / (float)caves).ToString("0.0") + " on average, " + kinds.Count + " kinds, at least " + spotsLow + " spots, planning took " + (slowest * 1000).ToString("0") + " ms at most, the body tried " + tries + " hard steps and made " + hops);

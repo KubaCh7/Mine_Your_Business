@@ -140,7 +140,7 @@ namespace MineYourBusiness.Core
             yield return new WaitUntil(() => hosting.IsCompleted);
             Check(hosting.Result, "the host started on port " + port);
             if (!hosting.Result) yield break;
-            yield return Until(() => InLobby() && Players == 2 && Day != null && TheShop && AllGoods.Count == 12, 90f, "the host sees 2 players and the shop");
+            yield return Until(() => InLobby() && Players == 2 && Day != null && TheShop && AllGoods.Count == ShelfGoods, 90f, "the host sees 2 players and the shop");
             if (failed) yield break;
             FindRange();
             var side = Vector3.Cross(Vector3.up, throwWay);

@@ -125,15 +125,16 @@ namespace MineYourBusiness.Core
             Check(Hands(Other().Body).Holding, "film: the client still holds the cash on the square");
 
             // ---------- the shop ----------
-            int purse = TheShop.Cash;
+            int stacks = Cash.Count;
+            TheShop.ServerHandover(OnShelf(Whisky));
             Stand(AtShop(2.8f, -2.6f), AtShop(0f, 0f));
             Mark("film_shop");
             yield return Until(() => Marked("client", "film_atshop"), 15f, "film: the client is at the shop with the cash");
-            yield return Say("Put it on the counter: the crew can spend it");
+            yield return Say("The cashier takes the stack and gives change");
             Mark("film_spend");
             Roll();
-            yield return Gaze(() => (Mate(Cashier) + Cashier) * .5f, () => TheShop.Cash == purse + 500, 10f);
-            Check(TheShop.Cash == purse + 500, "film: the crew has $500 more, $" + TheShop.Cash);
+            yield return Gaze(() => (Mate(Cashier) + Cashier) * .5f, () => Cash.Any(c => c.Amount == 410), 10f);
+            Check(Cash.Any(c => c.Amount == 410) && Cash.Count == stacks, "film: $500 for a whisky, $410 change");
             yield return Gaze(() => Cashier, () => false, 2f);
             yield return Snap("film_06_shop");
             Cut();

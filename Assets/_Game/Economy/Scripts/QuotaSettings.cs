@@ -6,8 +6,9 @@ namespace MineYourBusiness.Economy
     public sealed class QuotaSettings : ScriptableObject
     {
         // Dollars asked for by the first quotas. After the last one each quota is growth times the one before.
-        public int[] targets = { 1000, 3000, 6000, 10000 };
-        [Min(1f)] public float growth = 1.5f;
+        // Three trips bring in at most three times OreCatalog.PoolFor, so no quota may ask for more than that.
+        public int[] targets = { 1000, 2000, 3000, 4000, 4500 };
+        [Min(1f)] public float growth = 1f;
         [Min(1)] public int stack = 500;               // dollars in one full stack that falls out of the pipe
         [Min(.1f)] public float secondsPerStack = .6f;
         [Min(1f)] public float reach = 6f;             // metres from the intake a player who pays may stand

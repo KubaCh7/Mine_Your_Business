@@ -28,7 +28,8 @@ namespace MineYourBusiness.Core
     //         too, with a drawn pointer and the pressed keys, because a film shows neither by itself.
     //     -netsmoke photo -shots <folder> [-places <file>]
     //         One instance hosts alone and saves screenshots: the menu, then each place listed in the file
-    //         (one per line: name|x|y|z|yaw|pitch).
+    //         (one per line: name|x|y|z|yaw|pitch). With -shop also the shop, its goods and the four
+    //         clerks, with -cart the cart, empty and loaded.
     //     -netsmoke manual [-port <n>] [-out <folder>]
     //         Nothing is driven. The instance only takes the test port and listens on this computer alone, so no
     //         firewall question appears, and writes its state once a second (connection, players, the row and the
@@ -56,6 +57,11 @@ namespace MineYourBusiness.Core
     //     -netsmoke host|client -quota [-shift <seconds>]
     //         Two quotas with three trips each: see NetSmokeQuota.cs. In all other runs nobody asks for a payment.
     //         With -film <folder> one quota is paid for the camera: see NetSmokeQuotaFilm.cs.
+    //     -netsmoke host|client -cart [-shift <seconds>]
+    //         A cart is pushed, loaded, taken to the cave and left there: see NetSmokeCart.cs. With -ores -film <folder>
+    //         a day with the cart is played for the camera: see NetSmokeCartFilm.cs.
+    //     -netsmoke host|client -leave
+    //         The host quits while both stand in the cave: see NetSmokeLeave.cs.
     //     -netsmoke host|client -day -spiders [-shift <seconds>]
     //         Two working days in a cave with a spider colony: see NetSmokeSpiders.cs. The runs above meet the monster.
     //     -netsmoke frames -seed <n> [-cave <0 to 2>] [-encounter vesper|spiders] [-nomonster]
@@ -140,7 +146,12 @@ namespace MineYourBusiness.Core
             if (smoke.spiderRun) CaveMonster.Wanted = CaveMonster.Encounter.Spiders;
             if (!smoke.oreRun && !smoke.spiderRun && role != "frames" && role != "manual") CaveOres.Off = true;
             smoke.billRun = Array.IndexOf(args, "-bill") >= 0;
-            if (!smoke.quotaRun && !smoke.billRun && role != "manual") QuotaManager.Off = true;
+            smoke.cartRun = Array.IndexOf(args, "-cart") >= 0;
+            smoke.leaveRun = Array.IndexOf(args, "-leave") >= 0;
+            if (!smoke.quotaRun && !smoke.billRun && !smoke.cartRun && role != "manual") QuotaManager.Off = true;
+            // The sums in these runs were made for ore at five times the price: a few pieces pay a whole quota.
+            if (smoke.quotaRun || smoke.billRun)
+                for (int i = 0; i < OreCatalog.Main.types.Length; i++) OreCatalog.Main.types[i].pricePerKg *= 5f;
             if (int.TryParse(Arg(args, "-days"), out int days)) smoke.days = days;
             smoke.shots = Arg(args, "-shots");
             if (int.TryParse(Arg(args, "-fps"), out int fps) && fps > 0)
@@ -203,6 +214,15 @@ namespace MineYourBusiness.Core
                     }
                     if (film != null) yield return Host ? QuotaFilmHost() : QuotaFilmClient();
                     else yield return Host ? QuotaHost() : QuotaClient();
+                    recording = false;
+                }
+                else if (leaveRun) yield return Host ? LeaveHost() : LeaveClient();
+                else if (cartRun && film == null) yield return Host ? CartHost() : CartClient();
+                else if (cartRun)
+                {
+                    Devices();
+                    StartFilm();
+                    yield return Host ? CartFilmHost() : CartFilmClient();
                     recording = false;
                 }
                 else if (handsRun)
@@ -1112,6 +1132,8 @@ namespace MineYourBusiness.Core
             if (!hosting.Result) yield break;
             yield return Until(InLobby, 30f, "the host stands in the lobby");
             yield return Wait(2f);
+            if (shopRun) yield return ShopPhotos();
+            if (cartRun) yield return CartPhotos();
             if (places == null || !File.Exists(places)) yield break;
             foreach (string row in File.ReadAllLines(places))
             {

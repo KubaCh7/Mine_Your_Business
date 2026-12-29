@@ -95,6 +95,12 @@ namespace MineYourBusiness.Player
                 text.text = "$" + cash + "\n<size=70%>CASH</size>";
                 return;
             }
+            if (target is Cart cart)
+            {
+                text.text = "CART " + cart.Count + "/" + Cart.Room + "\n" + shownKg.ToString("0.0", CultureInfo.InvariantCulture) + " KG  $" + value +
+                    (cart.Dollars > 0 ? "\n<size=70%>CASH $" + cart.Dollars + "</size>" : "");
+                return;
+            }
             var type = OreCatalog.Main.Get(shownType);
             // The weight would give the value away, so a buried ore hides both.
             text.text = buried ? TitleOf(type) : TitleOf(type) + "\n" + shownKg.ToString("0.0", CultureInfo.InvariantCulture) + " KG  $" + value +

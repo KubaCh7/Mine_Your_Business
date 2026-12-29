@@ -568,7 +568,8 @@ namespace MineYourBusiness.Player
             if (sip > 0f && !health.OnBack) model.localPosition += new Vector3(0f, -.24f, -.13f) * sip;
 
             var across = body.rotation;
-            var swing = Quaternion.Euler(5f * struck - 4f * raised, 6f * raised - 6f * struck, 0f);
+            // Whoever pushes a cart leans into it. The arms would be too short otherwise.
+            var swing = Quaternion.Euler(5f * struck - 4f * raised + (carry.Cart ? 12f * leftHold : 0f), 6f * raised - 6f * struck, 0f);
             swing = across * swing * Quaternion.Inverse(across);
             pose.spine.rotation = swing * pose.spine.rotation;
             pose.chest.rotation = swing * pose.chest.rotation;
@@ -593,7 +594,8 @@ namespace MineYourBusiness.Player
             {
                 var palm = rightGlove.position;
                 // The block arm points at the middle of a dragged crystal. The hand goes to its right side.
-                if (carry.Heavy) MinerReach.Reach(pose, 0, palm + right * .2f, right, false, pole, rightHold);
+                if (carry.Cart) MinerReach.Reach(pose, 0, carry.Cart.Grip(1f), right, true, pole, rightHold);
+                else if (carry.Heavy) MinerReach.Reach(pose, 0, palm + right * .2f, right, false, pole, rightHold);
                 else if (carry.Holding) Cradle(pose, 0, palm, pole, rightHold);
                 else
                 {
@@ -605,13 +607,14 @@ namespace MineYourBusiness.Player
 
             // ---------- left hand ----------
             // It is needed for ore and for the gestures with a jar. Otherwise it swings with the walk.
-            float wanted = carry.Holding ? 1f : thing ? Mathf.InverseLerp(.82f, 1.05f, leftGlove.localPosition.y) : 0f;
+            float wanted = carry.Holding || carry.Cart ? 1f : thing ? Mathf.InverseLerp(.82f, 1.05f, leftGlove.localPosition.y) : 0f;
             leftHold = Mathf.MoveTowards(leftHold, wanted, dt * 7f);
             if (leftHold > 0f)
             {
                 var palm = leftGlove.position;
                 pole = -right * .6f - up * .8f - ahead * .5f;
-                if (carry.Holding && !carry.Heavy) Cradle(pose, 1, palm, pole, leftHold);
+                if (carry.Cart) MinerReach.Reach(pose, 1, carry.Cart.Grip(-1f), right, true, pole, leftHold);
+                else if (carry.Holding && !carry.Heavy) Cradle(pose, 1, palm, pole, leftHold);
                 else MinerReach.Reach(pose, 1, palm, -right, false, pole, leftHold);
             }
         }

@@ -104,6 +104,15 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             Check(Purse && Purse.CashPrefab, "quota: the day manager carries the prefab of the cash");
             GameServices.World.GetLobbyPlace(LobbyPlaces.QuotaBoard, out var board, out _);
+            yield return Until(() => Cash.Count == 1 && Cash[0].Amount == 200, 5f, "cash: the crew starts with one stack of $200");
+            yield return Wait(1f);
+            Check(Cash.Count == 1, "cash: and it is only one (" + Cash.Count + ")");
+            // Out of the way of the counting below.
+            foreach (var stack in Cash)
+            {
+                Write("CASH start " + stack.NetworkObjectId);
+                stack.ServerConsume();
+            }
 
             // ---------- quota 1 ----------
             caption = "The quota board";
@@ -160,7 +169,7 @@ namespace MineYourBusiness.Core
             Mark("pay");
             yield return Until(() => Bill.Paid, 20f, "quota: the client paid with E");
             if (failed) yield break;
-            Check(met == 1 && Bill.Target == 3000 && Bill.Earned == 0 && Bill.DaysLeft == 3 && Bill.Change == 1730, "quota: paid once, the next one asks for $3000, change $1730 (" + BillText + ")");
+            Check(met == 1 && Bill.Target == 2000 && Bill.Earned == 0 && Bill.DaysLeft == 3 && Bill.Change == 1730, "quota: paid once, the next one asks for $2000, change $1730 (" + BillText + ")");
             yield return Until(() => Cash.Count == 1, 5f, "pipe: the first stack is out");
             yield return Wait(.45f);
             yield return Snap("pipe");
@@ -182,10 +191,16 @@ namespace MineYourBusiness.Core
             Write("CASH take " + free.NetworkObjectId);
             Mark("take");
             yield return Until(() => Marked("client", "took"), 30f, "cash: the client carried a stack");
-            int purse = TheShop.Cash;
             var spot = Part<Transform[]>(TheShop, "counterSpots")[1];
-            Cash[1].ServerTeleport(spot.position + Vector3.up * .35f);
-            yield return Until(() => TheShop.Cash == purse + 500 && Cash.Count == 3, 5f, "cash: a stack on the counter adds $500 to the purse of the crew, $" + purse + " before");
+            // The shop once took this for its own first stack, because the network had given it the same id.
+            var spent = Cash[1];
+            Write("CASH spent " + spent.NetworkObjectId);
+            spent.ServerTeleport(spot.position + Vector3.up * .35f);
+            yield return Wait(1.5f);
+            Check(spent && spent.IsSpawned && Cash.Count == 4, "cash: with nothing to pay a stack just lies on the counter (" + Cash.Count + ")");
+            var beer = OnShelf(Beer);
+            TheShop.ServerHandover(beer);
+            yield return Until(() => beer.IsPaid && string.Join(" ", Cash.Select(c => c.Amount)) == "500 500 460 230", 5f, "cash: the cashier takes $500 for a beer and gives $460 back");
             GameServices.LocalBody.Teleport(Room + new Vector3(2.2f, .1f, 2.2f), 0f);
             yield return Wait(.6f);
             var riding = Cash.Where(c => GameServices.World.OnLift(c.transform.position)).ToList();
@@ -207,11 +222,11 @@ namespace MineYourBusiness.Core
                 {
                     Check(Day.DayInQuota == 1 && missed == 0, "quota 2: a paid quota lets the train go:" + DayText);
                     Check(Cash.Count == stacksLeft, "cash: it stayed in the lobby during the trip (" + Cash.Count + ")");
-                    yield return SameBill("after trip 1 of the second quota", "target 3000 earned 0 stash 0 days 2 open False paid False change 0");
+                    yield return SameBill("after trip 1 of the second quota", "target 2000 earned 0 stash 0 days 2 open False paid False change 0");
                 }
             }
             PutOre(GoldType, 10f, OreOnSquare);
-            yield return SameBill("the second quota is due", "target 3000 earned 0 stash 600 days 0 open True paid False change 0");
+            yield return SameBill("the second quota is due", "target 2000 earned 0 stash 600 days 0 open True paid False change 0");
             Line.Order(0);
             yield return Wait(1f);
             Check(missed == 1 && Day.Phase == DayPhase.GameOver && Stage(TrainStage.Waiting, false), "game over: the order without paying ended the game:" + DayText);
@@ -219,7 +234,7 @@ namespace MineYourBusiness.Core
             int before = runsNow;
             Line.Order(0);
             yield return Wait(1f);
-            Check(runsNow == before + 1 && Day.Phase == DayPhase.Lobby && Day.DayNumber == 1 && Spawned<ICargo>().Count == 0, "new game: day 1, no ore and no cash is left (" + Spawned<ICargo>().Count + ")");
+            Check(runsNow == before + 1 && Day.Phase == DayPhase.Lobby && Day.DayNumber == 1 && Spawned<ICargo>().Count == 1 && Cash.Count == 1 && Cash[0].Amount == 200, "new game: day 1, only the first $200 are there (" + Spawned<ICargo>().Count + " things)");
             yield return SameBill("in the new game", "target 1000 earned 0 stash 0 days 3 open False paid False change 0");
             Step("the host quits now");
         }

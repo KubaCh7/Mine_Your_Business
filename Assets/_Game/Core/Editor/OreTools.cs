@@ -1,4 +1,5 @@
 using System.IO;
+using MineYourBusiness.Economy;
 using UnityEditor;
 using UnityEngine;
 
@@ -9,6 +10,7 @@ namespace MineYourBusiness.Core.EditorTools
     public static class OreTools
     {
         private const string CatalogPath = "Assets/_Game/Core/Resources/OreCatalog.asset";
+        private const string QuotaPath = "Assets/_Game/Economy/Data/QuotaSettings.asset";
 
         [MenuItem("Mine Your Business/Ores/Create ore catalog")]
         public static void BuildCatalog()
@@ -41,6 +43,35 @@ namespace MineYourBusiness.Core.EditorTools
             EditorUtility.SetDirty(catalog);
             AssetDatabase.SaveAssetIfDirty(catalog);
             Debug.Log("OreTools: names updated");
+        }
+
+        // Writes the prices, the pools of the caves and the quotas of the code into the two assets. They belong together:
+        // three caves have to be worth more than a quota.
+        [MenuItem("Mine Your Business/Ores/Reset prices and quotas")]
+        public static void ResetPrices()
+        {
+            var catalog = AssetDatabase.LoadAssetAtPath<OreCatalog>(CatalogPath);
+            var quota = AssetDatabase.LoadAssetAtPath<QuotaSettings>(QuotaPath);
+            var ores = ScriptableObject.CreateInstance<OreCatalog>();
+            var sums = ScriptableObject.CreateInstance<QuotaSettings>();
+            if (!catalog || !quota || catalog.types.Length != ores.types.Length)
+            {
+                Debug.LogError("OreTools: no catalog or quota settings, or the catalog has other ores than the code");
+                return;
+            }
+            catalog.worstPool = ores.worstPool;
+            catalog.bestPool = ores.bestPool;
+            for (int i = 0; i < ores.types.Length; i++) catalog.types[i].pricePerKg = ores.types[i].pricePerKg;
+            quota.targets = sums.targets;
+            quota.growth = sums.growth;
+            foreach (var asset in new Object[] { catalog, quota })
+            {
+                EditorUtility.SetDirty(asset);
+                AssetDatabase.SaveAssetIfDirty(asset);
+            }
+            Object.DestroyImmediate(ores);
+            Object.DestroyImmediate(sums);
+            Debug.Log("OreTools: prices, pools and quotas are those of the code");
         }
 
         // Starts Test_Antek as a host. Player/Fakes/OreTest sees the flag file, runs its checks and

@@ -134,7 +134,8 @@ namespace MineYourBusiness.Economy
             foreach (var thing in NetworkManager.SpawnManager.SpawnedObjectsList)
             {
                 if (!thing.TryGetComponent<ICargo>(out var ore) || ore.Value <= 0) continue;
-                if (open && !ore.IsCarried && world.InIntake(thing.transform.position)) ores.Add(ore);
+                // The intake takes ore, not the cart it lies in.
+                if (open && !ore.IsCarried && ore is OreItem && world.InIntake(thing.transform.position)) ores.Add(ore);
                 else b.Stash += ore.Value;
             }
             foreach (var ore in ores)

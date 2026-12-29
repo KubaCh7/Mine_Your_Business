@@ -71,11 +71,24 @@ namespace MineYourBusiness.Player
                 }
                 return;
             }
+            if (carry.Cart)
+            {
+                windStart = -1f;
+                key = "RMB";
+                prompt = "Hold to push  " + carry.Cart.Load;
+                return;
+            }
             TickThrow(input.Wind, input.WindTaken);
             if (carry.Lure && carry.Lure.Recalling) return;
 
             var target = Target(eyes.forward, out var spot);
-            if (CarriesCash && spot is ICashReceiver till)
+            if (carry.Holding && !carry.Heavy && target && target.TryGetComponent<Cart>(out var cart))
+            {
+                key = "RMB";
+                prompt = cart.Count < Cart.Room ? "Let go to load  " + cart.Load : "Cart is full";
+                return;
+            }
+            if (CarriesCash && spot is ICashReceiver { CashPrompt: not null } till)
             {
                 prompt = till.CashPrompt;
                 if (input.Use) CashRpc(carry.Held.NetworkObjectId, eyes.forward);
@@ -129,6 +142,14 @@ namespace MineYourBusiness.Player
                 if (input.Use && prompt != null) InteractRpc(target.NetworkObjectId, eyes.forward);
                 return prompt != null;
             }
+            if (target.TryGetComponent<Cart>(out var cart))
+            {
+                if (cart.IsCarried) return false;
+                key = "RMB";
+                prompt = (cart.TakesOut(spot) ? "Take out  " : "Push cart  ") + cart.Load;
+                if (input.Grab) InteractRpc(target.NetworkObjectId, eyes.forward);
+                return true;
+            }
             bool isOre = target.TryGetComponent<OreItem>(out var ore);
             bool join = isOre && ore.Heavy && ore.IsCarried && !ore.Heavy.Paired;
             if (isOre && !ore.CanPickUp && !join) return false;
@@ -143,7 +164,13 @@ namespace MineYourBusiness.Player
                 if (input.Grab && count < 3) InteractRpc(target.NetworkObjectId, eyes.forward);
                 return true;
             }
-            prompt = item && item.IsBandage ? "Take bandage" :
+            if (item && item.IsPickaxe && item.IsPaid && (carry.HasPickaxe || !carry.HasFreeSlot))
+            {
+                prompt = carry.HasPickaxe ? "You already have a pickaxe" : "No free slot";
+                return true;
+            }
+            prompt = item && item.IsPickaxe ? "Take pickaxe" :
+                item && item.IsBandage ? "Take bandage" :
                 item && item.Empty ? "Pick up glass" :
                 item && item.Spilled ? "Pick up and snap" :
                 item && item.ItemKind == NoiseLure.Kind.Whisky ? "Pick up whisky" :
@@ -155,8 +182,11 @@ namespace MineYourBusiness.Player
             return true;
         }
 
-        private ulong CarriedId => carry.Holding ? carry.Held.NetworkObjectId : carry.Lure ? carry.Lure.NetworkObjectId : 0;
-        private bool CanThrow => carry.Holding ? !carry.Heavy : carry.Lure && carry.Lure.IsPaid && !carry.Lure.Recalling;
+        private ulong CarriedId => carry.Holding ? carry.Held.NetworkObjectId : carry.Lure ? carry.Lure.NetworkObjectId :
+            carry.Cart ? carry.Cart.NetworkObjectId : 0;
+        private bool CanThrow => carry.Holding ? !carry.Heavy : carry.Lure ? carry.Lure.IsPaid && !carry.Lure.Recalling : carry.PickaxeOut;
+        // A short press of Q must not cost anybody the pickaxe.
+        private const float PickaxeWind = .4f;
 
         private void TickThrow(bool down, bool taken)
         {
@@ -173,10 +203,26 @@ namespace MineYourBusiness.Player
             else if (start) windStart = Time.time;
             else if (!down && windStart >= 0f)
             {
-                ThrowRpc(CarriedId, eyes.forward, Wind);
-                carry.ThrowTime = Time.time;
+                if (carry.Occupied || Wind >= PickaxeWind)
+                {
+                    ThrowRpc(CarriedId, eyes.forward, Wind);
+                    carry.ThrowTime = Time.time;
+                }
                 windStart = -1f;
             }
+        }
+
+        private RaycastHit Nearest(int count)
+        {
+            RaycastHit hit = default;
+            for (int i = 0; i < count; i++)
+            {
+                if (hits[i].collider is CharacterController || hits[i].collider.transform.IsChildOf(transform)) continue;
+                if (hits[i].collider.isTrigger && !hits[i].collider.GetComponent<HeavyCrystal>() &&
+                    !hits[i].collider.GetComponent<NoiseLure>()) continue;
+                if (!hit.collider || hits[i].distance < hit.distance) hit = hits[i];
+            }
+            return hit;
         }
 
         private NetworkObject Target(Vector3 direction, out IInteractable spot)
@@ -186,14 +232,13 @@ namespace MineYourBusiness.Player
             int count = Physics.SphereCastNonAlloc(origin, .095f, direction, hits, settings.reach,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
             if (count == hits.Length) return null;
-            RaycastHit hit = default;
-            for (int i = 0; i < count; i++)
-            {
-                if (hits[i].collider is CharacterController || hits[i].collider.transform.IsChildOf(transform)) continue;
-                if (hits[i].collider.isTrigger && !hits[i].collider.GetComponent<HeavyCrystal>() &&
-                    !hits[i].collider.GetComponent<NoiseLure>()) continue;
-                if (!hit.collider || hits[i].distance < hit.distance) hit = hits[i];
-            }
+            var hit = Nearest(count);
+            // The wide aim touches a counter before the thin stack of cash on it, and a shelf before the thing below.
+            // Whatever lies exactly under the crosshair wins then.
+            var exact = Nearest(Physics.RaycastNonAlloc(origin, direction, hits, settings.reach,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide));
+            if (exact.collider && exact.collider.GetComponentInParent<IInteractable>() is { } aimed &&
+                (aimed is OreItem or NoiseLure || !hit.collider || hit.collider.GetComponentInParent<IInteractable>() == null)) hit = exact;
             if (!hit.collider) return null;
             var target = hit.collider.GetComponentInParent<NetworkObject>();
             // One network object can have several spots, e.g. a shop with a counter and shelves.
@@ -249,9 +294,17 @@ namespace MineYourBusiness.Player
         {
             if (!Mathf.Approximately(direction.sqrMagnitude, 1f) || Vector3.Dot(direction, transform.forward) < 0f) return false;
             Target(direction, out var spot);
-            if (spot is not ICashReceiver till) return false;
+            if (spot is not ICashReceiver { CashPrompt: not null } till) return false;
             till.ServerTakeCash(carry.Held);
             return true;
+        }
+
+        // Puts the carried ore or cash into the cart the player looks at.
+        private bool ServerFill(Vector3 direction)
+        {
+            if (carry.Heavy || !Mathf.Approximately(direction.sqrMagnitude, 1f) || Vector3.Dot(direction, transform.forward) < 0f) return false;
+            var target = Target(direction, out _);
+            return target && target.TryGetComponent<Cart>(out var cart) && cart.ServerLoad(carry.Held);
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
@@ -278,7 +331,7 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void ThrowRpc(ulong expectedId, Vector3 direction, float power)
         {
-            if (!carry.Occupied || CarriedId != expectedId || !CanThrow || !HandsFree || float.IsNaN(power) ||
+            if (CarriedId != expectedId || !CanThrow || !carry.Occupied && !(power >= PickaxeWind) || !HandsFree || float.IsNaN(power) ||
                 !Mathf.Approximately(direction.sqrMagnitude, 1) || Vector3.Dot(transform.forward, direction) < -.05f) return;
             carry.ServerThrow(eyes, direction, power);
         }
@@ -288,9 +341,14 @@ namespace MineYourBusiness.Player
         private void ReleaseRpc(ulong expectedId, Quaternion view, Vector3 grip, Vector3 direction)
         {
             if (!carry.Loose || CarriedId != expectedId) return;
+            if (carry.Cart)
+            {
+                carry.Cart.ServerLetGo();
+                return;
+            }
             if (carry.Holding)
             {
-                if (CarriesCash && ServerPayIn(direction)) return;
+                if (CarriesCash && ServerPayIn(direction) || ServerFill(direction)) return;
                 carry.ServerDrop(eyes, view, grip);
                 return;
             }

@@ -2,9 +2,11 @@ using System.IO;
 using System.Linq;
 using MineYourBusiness.Core.Fakes;
 using MineYourBusiness.Economy;
+using MineYourBusiness.Player;
 using MineYourBusiness.World;
 using TMPro;
 using Unity.Netcode;
+using Unity.Netcode.Components;
 using Unity.Netcode.Transports.UTP;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -13,13 +15,15 @@ using UnityEngine;
 
 namespace MineYourBusiness.Core.EditorTools
 {
-    // Builds Shop.prefab, StorageRack.prefab, their materials and settings, and the scene Test_Kuba.
+    // Builds Shop.prefab, StorageRack.prefab, Cart.prefab, Clerk.prefab, their materials and settings, and the scene Test_Kuba.
     // Run it again after changing the layout below. Prices live in ShopSettings.asset and are kept.
     // Menu: Mine Your Business > Build shop. Front of both prefabs is local -Z, pivot on the floor.
     public static class ShopBuilder
     {
         private const string Root = "Assets/_Game/Economy/", Models = "Assets/_Game/World/Models/";
         private const string GoodsPath = "Assets/_Game/Player/Prefabs/NoiseLure.prefab";
+        private const string OrePath = "Assets/_Game/Player/Prefabs/OreItem.prefab";
+        private const string PickaxePath = "Assets/_Game/Player/Prefabs/Pickaxe.prefab";
         private const string ScenePath = "Assets/_Game/Scenes/Test_Kuba.unity";
         // Signs, prices, the speech bubble and the register are PixelPlates and take their colours from TermTheme.
         private static readonly Color IceFrame = TermTheme.Ice.Mid, AmberDim = TermTheme.Amber.Mid,
@@ -44,35 +48,90 @@ namespace MineYourBusiness.Core.EditorTools
             floor = Paint("ShopTestFloor", new Color(.33f, .31f, .29f));
 
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            var settings = Settings();
-            var shop = BuildShop(settings);
+            var cart = BuildCart();
+            var clerk = BuildClerk();
+            var settings = Settings(cart);
+            // The goods show a pickaxe with the model the players hold.
+            Set(settings.goodsPrefab.GetComponent<NoiseLure>(), "pickaxeModel", Load<GameObject>(PickaxePath));
+            EditorUtility.SetDirty(settings.goodsPrefab);
+            var shop = BuildShop(settings, clerk);
             var rack = BuildRack(settings.goodsPrefab);
-            BuildScene(shop, rack, settings.goodsPrefab);
+            BuildScene(shop, rack, settings);
             AssetDatabase.SaveAssets();
             Debug.Log("ShopBuilder: done");
         }
 
-        private static ShopSettings Settings()
+        private static ShopSettings Settings(Cart cart)
         {
             const string path = Root + "Data/ShopSettings.asset";
             var settings = AssetDatabase.LoadAssetAtPath<ShopSettings>(path);
-            if (settings) return settings;
-            settings = ScriptableObject.CreateInstance<ShopSettings>();
-            settings.goodsPrefab = Load<GameObject>(GoodsPath);
-            settings.offers = new[]
+            bool fresh = !settings;
+            if (fresh) settings = ScriptableObject.CreateInstance<ShopSettings>();
+            // Without a cart it is new, or from the time of the shared purse, when everything cost a fraction.
+            if (!settings.cartPrefab)
             {
-                new ShopSettings.Offer { name = "Beer", itemId = 2, price = 8 },
-                new ShopSettings.Offer { name = "Vodka", itemId = 3, price = 12 },
-                new ShopSettings.Offer { name = "Whisky", itemId = 5, price = 18 },
-                new ShopSettings.Offer { name = "???", itemId = 4, price = 10 },
-                new ShopSettings.Offer { name = "Rattle", itemId = 1, price = 15 },
-                new ShopSettings.Offer { name = "Bandage", itemId = 6, price = 20 }
-            };
-            AssetDatabase.CreateAsset(settings, path);
+                settings.startingCash = 200;
+                settings.offers = new[]
+                {
+                    new ShopSettings.Offer { name = "Beer", itemId = 2, price = 40 },
+                    new ShopSettings.Offer { name = "Vodka", itemId = 3, price = 60 },
+                    new ShopSettings.Offer { name = "Whisky", itemId = 5, price = 90 },
+                    new ShopSettings.Offer { name = "???", itemId = 4, price = 50 },
+                    new ShopSettings.Offer { name = "Rattle", itemId = 1, price = 75 },
+                    new ShopSettings.Offer { name = "Bandage", itemId = 6, price = 100 }
+                };
+            }
+            settings.goodsPrefab = Load<GameObject>(GoodsPath);
+            settings.cashPrefab = Load<OreItem>(OrePath);
+            settings.cartPrefab = cart;
+            if (fresh) AssetDatabase.CreateAsset(settings, path);
+            EditorUtility.SetDirty(settings);
             return settings;
         }
 
-        private static GameObject BuildShop(ShopSettings settings)
+        // The pivot is on the floor, the handle at local -Z.
+        private static Cart BuildCart()
+        {
+            var root = new GameObject("Cart");
+            root.AddComponent<NetworkObject>();
+            var body = root.AddComponent<Rigidbody>();
+            body.mass = 80;
+            body.useGravity = false;
+            root.AddComponent<NetworkTransform>();
+            var cart = root.AddComponent<Cart>();
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(Load<GameObject>(Models + "Mining/MineCart.fbx"));
+            model.transform.SetParent(Child(root.transform, "Model", new Vector3(0, .025f, 0)), false);
+            var tub = root.AddComponent<BoxCollider>();
+            tub.center = new Vector3(0, .37f, 0);
+            tub.size = new Vector3(.78f, .64f, 1.18f);
+            var mouth = root.AddComponent<BoxCollider>();
+            mouth.isTrigger = true;
+            mouth.center = new Vector3(0, .86f, 0);
+            mouth.size = new Vector3(.62f, .34f, 1f);
+            // So high that the bar and the hands on it are in the picture of whoever pushes and looks straight ahead.
+            var handle = Child(root.transform, "Handle", new Vector3(0, 1.24f, -.78f));
+            Set(handle.gameObject.AddComponent<CartHandle>(), "cart", cart);
+            var reach = handle.gameObject.AddComponent<BoxCollider>();
+            reach.center = new Vector3(0, -.08f, .08f);
+            reach.size = new Vector3(.76f, .3f, .3f);
+            Cube(handle, "Bar", Vector3.zero, new Vector3(.72f, .04f, .04f), metal, false);
+            foreach (float side in new[] { -.31f, .31f })
+            {
+                // From the bar down to the rim of the basin.
+                var strut = Cube(handle, "Strut", new Vector3(side, -.185f, .08f), new Vector3(.035f, .035f, .44f), steel, false);
+                strut.localRotation = Quaternion.Euler(67, 0, 0);
+            }
+            Set(cart, "itemPrefab", Load<OreItem>(OrePath));
+            // A floor half way up, so the load is seen over the rim. Its edges end inside the slanted walls.
+            var basin = Child(root.transform, "Basin", new Vector3(0, .56f, 0));
+            Cube(basin, "Floor", new Vector3(0, -.015f, 0), new Vector3(.6f, .03f, .93f), dark, false);
+            Set(cart, "basin", basin);
+            Set(cart, "leftGrip", Child(handle, "Left grip", new Vector3(-.24f, 0, 0)));
+            Set(cart, "rightGrip", Child(handle, "Right grip", new Vector3(.24f, 0, 0)));
+            return Save(root, "Cart").GetComponent<Cart>();
+        }
+
+        private static GameObject BuildShop(ShopSettings settings, GameObject clerkPrefab)
         {
             var root = new GameObject("Shop");
             root.AddComponent<NetworkObject>();
@@ -83,8 +142,9 @@ namespace MineYourBusiness.Core.EditorTools
             const float edge = -.2f, step = .47f;
             var shelf = Child(root.transform, "Shelf", new Vector3(-1.5f, 0, 1.2f));
             Frame(shelf, 3f, 1.95f);
-            var shelfSpots = new Transform[12];
-            var tags = new PixelPlate[12];
+            // Twelve on the shelves, the pickaxe on the wall. The last tag belongs to the cart.
+            var shelfSpots = new Transform[13];
+            var tags = new PixelPlate[14];
             for (int row = 0; row < 2; row++)
             {
                 float top = row == 0 ? 1.45f : .95f;
@@ -105,9 +165,22 @@ namespace MineYourBusiness.Core.EditorTools
                 }
             }
             Cube(shelf, "Board", new Vector3(0, .425f, 0), new Vector3(2.9f, .05f, .4f), wood);
-            Prop(shelf, "Mining/Crate", new Vector3(-.8f, .45f, 0), 180, .45f);
+            // A toy cart stands for the real one, which would not fit.
+            var offer = Child(shelf, "Cart offer", new Vector3(-.8f, .45f, 0));
+            Prop(offer, "Mining/MineCart", Vector3.zero, 90, .52f);
+            var touch = offer.gameObject.AddComponent<BoxCollider>();
+            touch.center = new Vector3(0, .18f, 0);
+            touch.size = new Vector3(.54f, .36f, .36f);
+            Set(offer.gameObject.AddComponent<CartOffer>(), "shop", shop);
+            Cube(shelf, "Tag rail", new Vector3(-.8f, .365f, -.205f), new Vector3(.5f, .17f, .012f), dark, false);
+            tags[13] = Plate(shelf, "Price", new Vector3(-.8f, .365f, -.214f), .416f, 80, 31);
             Prop(shelf, "Bar/BeerCrate", new Vector3(.8f, .45f, 0), 180, .45f);
             Lamp(shelf, new Vector3(.3f, 1.3f, -1f));
+            // The pickaxe hangs with its head up in the gap between the shelves and the counter.
+            shelfSpots[12] = Child(root.transform, "Spot", new Vector3(.33f, 1f, 1.49f));
+            shelfSpots[12].localRotation = Quaternion.Euler(0, 90, 0) * Quaternion.Euler(180, 0, 0);
+            Cube(root.transform, "Hook", new Vector3(.33f, 1.55f, 1.53f), new Vector3(.3f, .03f, .1f), metal, false);
+            tags[12] = Plate(root.transform, "Price", new Vector3(.33f, .86f, 1.56f), .416f, 80, 31);
 
             // One interactive group: counter, register and cashier.
             var checkout = Child(root.transform, "Checkout", new Vector3(1.9f, 0, .2f));
@@ -119,16 +192,13 @@ namespace MineYourBusiness.Core.EditorTools
             var counterSpots = new Transform[4];
             for (int i = 0; i < 4; i++) counterSpots[i] = Child(checkout, "Counter spot", new Vector3(-.5f + .36f * i, 1f, -.12f));
             var register = Register(Child(checkout, "Register", new Vector3(-.9f, 1f, .1f)));
-            Prop(checkout, "Items/MoneyStack", new Vector3(.95f, 1f, .1f), 160, .16f);
+            var changeSpot = Child(checkout, "Change", new Vector3(.98f, 1f, .06f));
 
             // He stands on a step, so the prompt in the middle of the screen stays below his face.
             Cube(checkout, "Step", new Vector3(0, .07f, .85f), new Vector3(1f, .14f, .7f), dark);
-            var cashier = Child(checkout, "Cashier", new Vector3(0, .14f, .85f));
-            var capsule = cashier.gameObject.AddComponent<CapsuleCollider>();
-            capsule.center = new Vector3(0, .9f, 0);
-            capsule.height = 1.8f;
-            capsule.radius = .3f;
-            Cashier(cashier);
+            var clerk = (GameObject)PrefabUtility.InstantiatePrefab(clerkPrefab);
+            clerk.transform.SetParent(checkout, false);
+            clerk.transform.localPosition = new Vector3(0, .14f, .85f);
             // The bubble shows only while he talks. Shop fits the panel to the line.
             var bubble = Child(checkout, "Speech bubble", new Vector3(0, 1.99f, .7f));
             Cube(bubble, "Tail", new Vector3(0, 0, .006f), new Vector3(.1f, .1f, .018f), iceFrame, false)
@@ -143,6 +213,12 @@ namespace MineYourBusiness.Core.EditorTools
             Set(shop, "settings", settings);
             Set(shop, "shelfSpots", shelfSpots);
             Set(shop, "counterSpots", counterSpots);
+            Set(shop, "clerk", clerk.GetComponent<Clerk>());
+            Set(shop, "changeSpot", changeSpot);
+            // Along the front of the shop, out of the way of whoever stands at the counter.
+            var cartSpot = Child(root.transform, "Cart spot", new Vector3(-1.4f, 0, -1.7f));
+            cartSpot.localRotation = Quaternion.Euler(0, 90, 0);
+            Set(shop, "cartSpot", cartSpot);
             Set(shop, "priceTags", tags);
             Set(shop, "register", register);
             Set(shop, "speech", speech);
@@ -174,7 +250,7 @@ namespace MineYourBusiness.Core.EditorTools
             return Save(root, "StorageRack");
         }
 
-        private static void BuildScene(GameObject shop, GameObject rack, GameObject goods)
+        private static void BuildScene(GameObject shop, GameObject rack, ShopSettings settings)
         {
             var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             // Keep the camera, the light and the volume. Everything else in this scene comes from here.
@@ -207,7 +283,9 @@ namespace MineYourBusiness.Core.EditorTools
             Set(test, "previewCamera", camera);
             Set(test, "shopPrefab", shop);
             Set(test, "rackPrefab", rack);
-            Set(test, "goodsPrefab", goods);
+            Set(test, "goodsPrefab", settings.goodsPrefab);
+            Set(test, "cashPrefab", settings.cashPrefab.gameObject);
+            Set(test, "cartPrefab", settings.cartPrefab.gameObject);
             Set(test, "shopPoint", shopPoint);
             Set(test, "rackPoint", rackPoint);
             EditorUtility.SetDirty(manager);
@@ -253,17 +331,26 @@ namespace MineYourBusiness.Core.EditorTools
             light.shadows = LightShadows.None;
         }
 
-        private static void Cashier(Transform parent)
+        // Whoever stands behind a counter. Goes into any shop as it is; Clerk says how it looks. He faces local -Z.
+        private static GameObject BuildClerk()
         {
             string path = Models + "Characters/MinerCharacter.fbx";
+            var root = new GameObject("Clerk");
+            var capsule = root.AddComponent<CapsuleCollider>();
+            capsule.center = new Vector3(0, .9f, 0);
+            capsule.height = 1.8f;
+            capsule.radius = .3f;
             var body = (GameObject)PrefabUtility.InstantiatePrefab(Load<GameObject>(path));
             body.name = "Body";
-            body.transform.SetParent(parent, false);
+            body.transform.SetParent(root.transform, false);
             body.transform.localRotation = Quaternion.Euler(0, 180, 0);
-            var look = new SerializedObject(body.AddComponent<CharacterCustomizer>());
-            look.FindProperty("startPreset").intValue = 0;   // tank top, gold chain, moustache
-            look.ApplyModifiedPropertiesWithoutUndo();
+            root.AddComponent<Clerk>();   // brings its CharacterCustomizer
+            Breathe(body, path);
+            return Save(root, "Clerk");
+        }
 
+        private static void Breathe(GameObject body, string path)
+        {
             var idle = AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>()
                 .FirstOrDefault(clip => !clip.name.StartsWith("__preview") && clip.name.EndsWith("Idle"));
             if (!idle)

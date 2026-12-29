@@ -9,10 +9,10 @@ using UnityEngine;
 
 namespace MineYourBusiness.Core
 {
-    // The shop test of NetSmoke: two instances shop together, travel and come back.
+    // The shop test of NetSmoke: two instances shop together with stacks of cash, travel and come back.
     //     -netsmoke host|client -shop -shift 40 [-port <n>] [-out <folder>]
-    // Both reach for the same bottle, the client buys a beer and a bandage, the host is short of cash, somebody walks
-    // off without paying. Then both ride out with their goods: the client puts its beer down in the moving train and
+    // Both reach for the same bottle, the client pays for a beer and a bandage with the first stack, the host pays too
+    // little, takes the money back, buys a cart with three stacks and a new pickaxe, somebody walks off without paying. Then both ride out with their goods: the client puts its beer down in the moving train and
     // takes it again, the shop and the rack are gone from the cave, the client dies there. At home everything stands
     // again and the goods of both lie on the rack once.
     // At every stop the client compares what it sees with what the host wrote down: price tags, the till, the
@@ -21,8 +21,9 @@ namespace MineYourBusiness.Core
     public sealed partial class NetSmoke
     {
         private const BindingFlags Inside = BindingFlags.Instance | BindingFlags.NonPublic;
-        private const int Beer = 2, Vodka = 3, Unknown = 4, Whisky = 5, Rattle = 1, Bandage = 6;
-        private const string ThiefLine = "Hey! Pay first!", NextLine = "Anything else?", ThanksLine = "Thanks. No refunds.", PoorLine = "Not enough cash.";
+        private const int Beer = 2, Vodka = 3, Unknown = 4, Whisky = 5, Rattle = 1, Bandage = 6, NewPickaxe = 7, ShelfGoods = 13;
+        private const string ThiefLine = "Hey! Pay first!", NextLine = "Anything else?", ThanksLine = "Thanks. No refunds.", PoorLine = "That's $90.",
+            MoreLine = "$40 more.", BackLine = "Here is your money.", CartLine = "Your cart is outside.";
 
         private bool shopRun;
 
@@ -39,7 +40,7 @@ namespace MineYourBusiness.Core
             get
             {
                 var plate = Part<PixelPlate>(TheShop, "register");
-                return "Total " + Amount(plate, 3, 2) + " / Crew cash " + Amount(plate, 1);
+                return "Total " + Amount(plate, TheShop.Total, 3, 2) + " / Paid in " + Amount(plate, TheShop.PaidIn, 1);
             }
         }
         private static string Bubble
@@ -48,7 +49,7 @@ namespace MineYourBusiness.Core
             {
                 if (!Part<GameObject>(TheShop, "speechBubble").activeInHierarchy) return "-";
                 var plate = Part<PixelPlate>(TheShop, "speech");
-                return new[] { ThiefLine, NextLine, ThanksLine, PoorLine, "Grab something off the shelf" }.FirstOrDefault(line => Shows(plate, line, 1)) ?? "(unreadable)";
+                return new[] { ThiefLine, NextLine, ThanksLine, PoorLine, MoreLine, BackLine, CartLine, "Grab something off the shelf" }.FirstOrDefault(line => Shows(plate, line, 1)) ?? "(unreadable)";
             }
         }
 
@@ -105,14 +106,9 @@ namespace MineYourBusiness.Core
             return false;
         }
 
-        private static string Amount(PixelPlate plate, params int[] sizes)
-        {
-            foreach (int size in sizes)
-                // The longest first: the letters of $2 also stand in $28.
-                for (int n = 129; n >= 0; n--)
-                    if (Shows(plate, "$" + n, size)) return "$" + n;
-            return "(unreadable)";
-        }
+        // The amount this machine knows, if that is what the sign shows.
+        private static string Amount(PixelPlate plate, int dollars, params int[] sizes) =>
+            sizes.Any(size => Shows(plate, "$" + dollars, size)) ? "$" + dollars : "(unreadable)";
 
         // A number that differs as soon as one pixel of the picture differs.
         private static string Print(PixelPlate plate)
@@ -126,9 +122,9 @@ namespace MineYourBusiness.Core
 
         // An unpaid item of that kind on its shelf, the same one on both machines. The counter is on the right.
         private static NoiseLure OnShelf(int kind) => AllGoods.FirstOrDefault(g => g.ItemId == kind && !g.IsPaid && !g.IsCarried &&
-            TheShop.transform.InverseTransformPoint(g.transform.position).x < .3f);
+            TheShop.transform.InverseTransformPoint(g.transform.position).x < .6f);
         private static NoiseLure OnCounter(int kind, bool paid) => AllGoods.FirstOrDefault(g => g.ItemId == kind && g.IsPaid == paid && !g.IsCarried &&
-            TheShop.transform.InverseTransformPoint(g.transform.position).x >= .3f && Vector3.Distance(g.transform.position, TheShop.transform.position) < 4f);
+            TheShop.transform.InverseTransformPoint(g.transform.position).x >= .6f && Vector3.Distance(g.transform.position, TheShop.transform.position) < 4f);
         private static bool AtRack(NoiseLure goods)
         {
             var at = TheRack.transform.InverseTransformPoint(goods.transform.position);
@@ -275,6 +271,32 @@ namespace MineYourBusiness.Core
             yield return Until(() => !InHand && goods && !goods.IsCarried && Till.StartsWith("Total " + bill + " "), 3f, "shop: it lies on the counter, the till says " + bill);
         }
 
+        // Host: a stack out of nowhere, dropped over the counter.
+        private void Fund(int dollars)
+        {
+            var spot = Part<Transform[]>(TheShop, "counterSpots")[1];
+            var stack = Instantiate(OrePrefab(), spot.position + Vector3.up * .4f, spot.rotation).GetComponent<OreItem>();
+            stack.ServerSetupCash(dollars);
+            stack.NetworkObject.Spawn(true);
+        }
+
+        private static string CashText => string.Join(" ", Cash.Select(c => c.Amount));
+
+        // Takes the smallest stack of cash in the shop into the hand and gives it to the cashier.
+        private IEnumerator PayWithStack(string offer)
+        {
+            var stack = Cash.Last();
+            int dollars = stack.Amount;
+            yield return AimAt(stack.transform.position, TheShop.transform);
+            string says = Press(true);
+            Check(says == "Pick up cash", "shop: at the stack the hint says \"" + says + "\"");
+            yield return Until(() => Hands(Self).Held == stack, 3f, "shop: this player holds $" + dollars);
+            yield return AimAt(Cashier, TheShop.transform);
+            says = Press(true);
+            Check(says == offer, "shop: with the cash in hand the hint says \"" + says + "\"");
+            yield return Until(() => !Hands(Self).Holding, 3f, "shop: the cashier took it");
+        }
+
         private IEnumerator Pay(string offer)
         {
             yield return AimAt(Cashier, TheShop.transform);
@@ -405,7 +427,7 @@ namespace MineYourBusiness.Core
                 Check(says.StartsWith("Put back"), "same bottle: away from the counter the hint says \"" + says + "\"");
             }
             yield return Until(() => !beer.IsCarried && Vector3.Distance(beer.transform.position, home) < .05f, 3f, "same bottle: it stands on its shelf again");
-            yield return View("put back", "Total $0 / Crew cash $60");
+            yield return View("put back", "Total $0 / Paid in $0");
         }
 
         // ---------- the host ----------
@@ -429,9 +451,9 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
 
             // The client shops. The host only looks.
-            yield return View("beer on the counter", "Total $8 / Crew cash $60", NextLine);
-            yield return View("bandage too", "Total $28 / Crew cash $60", NextLine);
-            yield return View("client paid", "Total $0 / Crew cash $32", ThanksLine);
+            yield return View("beer on the counter", "Total $40 / Paid in $0", NextLine);
+            yield return View("bandage too", "Total $140 / Paid in $0", NextLine);
+            yield return View("client paid", "Total $0 / Paid in $0", ThanksLine);
             yield return Meet("client took its goods");
             if (failed) yield break;
             Check(Hands(Other().Body).Lure && Hands(Other().Body).Lure.IsPaid && Other().Body.GetComponent<PlayerHealth>().Bandages == 1,
@@ -446,17 +468,26 @@ namespace MineYourBusiness.Core
             Check(InHand == strange, "thief: six metres from the counter the host still holds it");
             GameServices.LocalBody.Teleport(TheShop.transform.TransformPoint(new Vector3(0f, .05f, -7.6f)), 0f);
             yield return Until(() => !InHand && Vector3.Distance(strange.transform.position, home) < .05f, 2f, "thief: past seven metres it is back on its shelf");
-            yield return View("thief", "Total $0 / Crew cash $32", ThiefLine);
+            yield return View("thief", "Total $0 / Paid in $0", ThiefLine);
             yield return Take(OnShelf(Vodka), TheShop.transform, "Pick up vodka");
-            yield return Hand("$12");
+            yield return Hand("$60");
             yield return Take(OnShelf(Beer), TheShop.transform, "Pick up beer");
-            yield return Hand("$20");
-            yield return Pay("Buy for $20");
-            yield return View("host paid", "Total $0 / Crew cash $12", ThanksLine);
+            yield return Hand("$100");
+            // The client's change is not enough. The money comes back, then a bigger stack pays for everything.
+            yield return PayWithStack("Pay  ($100)");
+            yield return View("too little", "Total $100 / Paid in $60", MoreLine);
+            yield return Pay("Take $60 back");
+            yield return Until(() => CashText == "60", 3f, "shop: the $60 are back");
+            Fund(500);
+            yield return Until(() => CashText == "400 60", 3f, "shop: $500 for $100, the change is $400");
+            yield return View("host paid", "Total $0 / Paid in $0", ThanksLine);
+            yield return BuyCart();
+            yield return BuyPickaxe();
+            if (failed) yield break;
             yield return Take(OnShelf(Whisky), TheShop.transform, "Pick up whisky");
-            yield return Hand("$18");
-            yield return Pay("$6 short");
-            yield return View("short of cash", "Total $18 / Crew cash $12", PoorLine);
+            yield return Hand("$90");
+            yield return Pay("Bring $90 in cash");
+            yield return View("short of cash", "Total $90 / Paid in $0", PoorLine);
             // The vodka comes along. The paid beer is forgotten on the counter, the whisky stays there unpaid.
             yield return Take(OnCounter(Vodka, true), TheShop.transform, "Pick up vodka");
             if (failed) yield break;
@@ -465,7 +496,7 @@ namespace MineYourBusiness.Core
             Line.Order(0);
             yield return Until(() => Stage(TrainStage.Coming, true), 3f, "trip: the train is ordered");
             yield return Wait(.5f);
-            Check(runs == 1 && InHand && InHand.ItemId == Vodka && Till == "Total $18 / Crew cash $12", "trip: the first order takes nothing away: the vodka, the cash, the counter");
+            Check(runs == 1 && InHand && InHand.ItemId == Vodka && Till == "Total $90 / Paid in $0", "trip: the first order takes nothing away: the vodka, the cash, the counter");
             yield return Until(() => Stage(TrainStage.Boarding, true), Line.WaitSeconds + 8f, "trip: the train stands at the platform");
             if (failed) yield break;
             yield return Wait(1f);
@@ -502,11 +533,56 @@ namespace MineYourBusiness.Core
             // ---------- the next day ----------
             Line.Order(0);
             yield return Until(() => Other() != null && Other().IsAlive, 4f, "next day: the client lives again");
-            Check(runs == 1 && RackGoods.Count == 4 && Till == "Total $18 / Crew cash $12", "next day: the rack and the cash are untouched");
+            Check(runs == 1 && RackGoods.Count == 4 && Till == "Total $90 / Paid in $0", "next day: the rack and the cash are untouched");
             yield return Meet("rack used");
             yield return Wait(.5f);
-            Check(RackGoods.Count == 3 && AllGoods.Count == 15, "next day: the bandage went into the pocket, the beer was put back by hand (" + RackGoods.Count + " on the rack)");
+            Check(RackGoods.Count == 3 && AllGoods.Count == ShelfGoods + 3, "next day: the bandage went into the pocket, the beer was put back by hand (" + RackGoods.Count + " on the rack)");
             Step("the host quits now");
+        }
+
+        // Three stacks of $500 for the cart. The crew's rule of the plan: $130 come back.
+        private IEnumerator BuyCart()
+        {
+            var offer = TheShop.GetComponentInChildren<CartOffer>();
+            yield return AimAt(offer.transform.position + Vector3.up * .18f, TheShop.transform);
+            string says = Press(true);
+            Check(says == "Order a cart  $1370", "cart: at the small cart the hint says \"" + says + "\"");
+            yield return Until(() => Till == "Total $1370 / Paid in $0", 3f, "cart: it is on the bill, the till says " + Till);
+            yield return Wait(.3f);
+            Check(Press(false) == "Take the cart off the bill", "cart: it can be taken off again");
+            Fund(500);
+            yield return Until(() => TheShop.PaidIn == 500, 3f, "cart: $500 are paid in");
+            Fund(500);
+            yield return Until(() => TheShop.PaidIn == 1000, 3f, "cart: $1000 are paid in");
+            Fund(500);
+            yield return Until(() => CashText == "400 130 60", 3f, "cart: three stacks pay for it and $130 come back (" + CashText + ")");
+            var carts = Spawned<Cart>();
+            Check(carts.Count == 1 && TheShop.transform.InverseTransformPoint(carts[0].transform.position).z < -1f, "cart: it stands in front of the shop");
+            yield return View("cart paid", "Total $0 / Paid in $0", CartLine);
+        }
+
+        // The host loses its pickaxe and buys a new one, which hangs on the wall.
+        private IEnumerator BuyPickaxe()
+        {
+            var carry = Hands(Self);
+            Check(carry.PickaxeOut, "pickaxe: the host starts with one in the hand");
+            carry.ServerThrow(GameServices.LocalBody.Eyes.transform, Self.forward, .5f);
+            yield return Wait(.3f);
+            var lost = AllGoods.FirstOrDefault(g => g.ItemId == NewPickaxe && g.IsPaid);
+            Check(lost && !carry.HasPickaxe && !carry.PickaxeOut, "pickaxe: thrown away it is a thing and the slot is empty");
+            yield return Until(() => lost && lost.Available, 6f, "pickaxe: it lies on the floor");
+            if (lost) lost.ServerRemove();
+            var hung = OnShelf(NewPickaxe);
+            yield return Take(hung, TheShop.transform, "Take pickaxe");
+            yield return Hand("$150");
+            Fund(150);
+            yield return Until(() => hung.IsPaid, 3f, "pickaxe: paid with $150");
+            yield return View("pickaxe paid", "Total $0 / Paid in $0", ThanksLine);
+            yield return AimAt(hung.transform.position, TheShop.transform);
+            string says = Press(true);
+            Check(says == "Take pickaxe", "pickaxe: on the counter the hint says \"" + says + "\"");
+            yield return Until(() => carry.HasPickaxe && !hung, 3f, "pickaxe: it is in the slot again");
+            yield return Until(() => AllGoods.Count(g => !g.IsPaid) == ShelfGoods, 8f, "pickaxe: the next one hangs on the wall");
         }
 
         // ---------- the client ----------
@@ -526,14 +602,16 @@ namespace MineYourBusiness.Core
 
             var beer = OnShelf(Beer);
             yield return Take(beer, TheShop.transform, "Pick up beer");
-            yield return Hand("$8");
-            yield return View("beer on the counter", "Total $8 / Crew cash $60", NextLine);
+            yield return Hand("$40");
+            yield return View("beer on the counter", "Total $40 / Paid in $0", NextLine);
             yield return Snap("shop_client_counter");
             yield return Take(OnShelf(Bandage), TheShop.transform, "Take bandage");
-            yield return Hand("$28");
-            yield return View("bandage too", "Total $28 / Crew cash $60", NextLine);
-            yield return Pay("Buy for $28");
-            yield return View("client paid", "Total $0 / Crew cash $32", ThanksLine);
+            yield return Hand("$140");
+            yield return View("bandage too", "Total $140 / Paid in $0", NextLine);
+            yield return Pay("Bring $140 in cash");
+            yield return PayWithStack("Pay  ($140)");
+            yield return Until(() => CashText == "60", 3f, "shop: $60 change lie on the counter");
+            yield return View("client paid", "Total $0 / Paid in $0", ThanksLine);
             yield return Snap("shop_client_paid");
             if (failed) yield break;
             var roll = OnCounter(Bandage, true);
@@ -545,9 +623,18 @@ namespace MineYourBusiness.Core
             yield return Take(OnCounter(Beer, true), TheShop.transform, "Pick up beer");
             yield return Meet("client took its goods");
             GameServices.LocalBody.Teleport(Place(1), -90f);
-            yield return View("thief", "Total $0 / Crew cash $32", ThiefLine);
-            yield return View("host paid", "Total $0 / Crew cash $12", ThanksLine);
-            yield return View("short of cash", "Total $18 / Crew cash $12", PoorLine);
+            yield return View("thief", "Total $0 / Paid in $0", ThiefLine);
+            yield return View("too little", "Total $100 / Paid in $60", MoreLine);
+            yield return View("host paid", "Total $0 / Paid in $0", ThanksLine);
+            yield return View("cart paid", "Total $0 / Paid in $0", CartLine);
+            Check(Spawned<Cart>().Count == 1, "cart: the client sees it in front of the shop");
+            GameServices.LocalBody.Teleport(TheShop.transform.TransformPoint(new Vector3(-3.6f, .05f, -4.4f)), 0f);
+            yield return Wait(.3f);
+            LookTo(Spawned<Cart>()[0].transform.position + Vector3.up * .8f);
+            yield return Wait(.5f);
+            yield return Snap("shop_client_cart");
+            yield return View("pickaxe paid", "Total $0 / Paid in $0", ThanksLine);
+            yield return View("short of cash", "Total $90 / Paid in $0", PoorLine);
             if (failed) yield break;
 
             // ---------- the trip ----------
@@ -601,11 +688,57 @@ namespace MineYourBusiness.Core
             yield return Meet("rack used");
         }
 
+        // ---------- pictures, one instance alone ----------
+
+        private IEnumerator ShopPhotos()
+        {
+            yield return Until(() => TheShop && AllGoods.Count == ShelfGoods && CashText == "200", 10f, "photo: the shop is open");
+            if (failed) yield break;
+            IEnumerator Look(string name, Vector3 from, Vector3 at)
+            {
+                Stand(TheShop.transform.TransformPoint(from), TheShop.transform.TransformPoint(at));
+                yield return Wait(.3f);
+                LookTo(TheShop.transform.TransformPoint(at));
+                yield return Wait(.5f);
+                yield return Snap(name);
+            }
+            Hands(Self).ServerSlot(1);   // the pickaxe would cover half of the pictures
+            yield return Look("shop_front", new Vector3(0f, 0f, -4.2f), new Vector3(0f, 1.3f, 1f));
+            yield return Look("shop_small_cart", new Vector3(-2.3f, 0f, -.4f), new Vector3(-2.3f, .6f, 1.2f));
+            yield return Look("shop_pickaxe_wall", new Vector3(.33f, 0f, -.4f), new Vector3(.33f, 1.1f, 1.5f));
+            TheShop.ServerHandover(OnShelf(NewPickaxe));
+            Fund(500);
+            yield return Until(() => CashText == "350 200", 3f, "photo: the pickaxe is paid, the change is $350");
+            TheShop.GetComponentInChildren<CartOffer>().ServerInteract(0);
+            for (int paid = 500; paid <= 1500; paid += 500)
+            {
+                Fund(500);
+                yield return Until(() => paid > 1370 ? CashText == "350 200 130" : TheShop.PaidIn == paid, 3f, "photo: $" + paid + " for the cart");
+            }
+            yield return Look("shop_counter", new Vector3(1.9f, 0f, -1f), new Vector3(2f, 1.15f, .1f));
+            var pickaxe = OnCounter(NewPickaxe, true);
+            Check(pickaxe, "photo: the paid pickaxe lies on the counter");
+            if (pickaxe)
+            {
+                TheRack.ServerHandover(0, pickaxe);
+                yield return Wait(.3f);
+                yield return AimAt(pickaxe.transform.position, TheRack.transform);
+                yield return Snap("rack_pickaxe");
+            }
+            yield return Look("shop_cash", new Vector3(2.7f, 0f, -.9f), new Vector3(2.85f, 1.05f, .2f));
+            yield return Look("shop_cart_delivered", new Vector3(1.2f, 0f, -4.2f), new Vector3(-1.2f, .5f, -1.7f));
+            for (int i = 0; i < Clerk.Looks; i++)
+            {
+                Part<NetworkVariable<byte>>(TheShop, "look").Value = (byte)i;
+                yield return Look("shop_clerk_" + (i + 1), new Vector3(1.9f, 0f, -.9f), new Vector3(1.9f, 1.45f, 1.05f));
+            }
+        }
+
         // ---------- the same stops on both sides ----------
 
         private IEnumerator ShopOpens()
         {
-            yield return Until(() => TheShop && TheRack && AllGoods.Count == 12, 10f, "shop: the shop, the rack and 12 goods have arrived");
+            yield return Until(() => TheShop && TheRack && AllGoods.Count == ShelfGoods && CashText == "200", 10f, "shop: the shop, the rack, 13 goods and the first $200 have arrived");
             if (failed) yield break;
             var world = GameServices.World;
             world.GetLobbyPlace(LobbyPlaces.Shop, out var shopAt, out float yaw);
@@ -626,12 +759,14 @@ namespace MineYourBusiness.Core
             }
             Check(blocked == 0, "shop: customers have free floor in front of the whole shop (" + blocked + " of 9 places blocked)");
             Check(!RackGoods.Any(), "shop: the rack is empty");
-            CheckBack("open", 12);
-            var offers = new (string name, int price)[] { ("Beer", 8), ("Vodka", 12), ("Whisky", 18), ("???", 10), ("Rattle", 15), ("Bandage", 20) };
+            CheckBack("open", ShelfGoods);
+            var offers = new (string name, int price)[] { ("Beer", 40), ("Vodka", 60), ("Whisky", 90), ("???", 50), ("Rattle", 75), ("Bandage", 100) };
+            // Twelve on the shelves, then the pickaxe and the cart.
+            offers = offers.Concat(offers).Append(("Pickaxe", 150)).Append(("Cart", 1370)).ToArray();
             var tags = Part<PixelPlate[]>(TheShop, "priceTags");
-            var wrong = Enumerable.Range(0, tags.Length).Where(i => !Shows(tags[i], offers[i % offers.Length].name, 1) || !Shows(tags[i], "$" + offers[i % offers.Length].price, 2)).ToList();
-            Check(tags.Length == 12 && wrong.Count == 0, "shop: this machine shows twelve price tags with the right names and prices (wrong: " + string.Join(" ", wrong) + ")");
-            yield return View("open", "Total $0 / Crew cash $60", "-");
+            var wrong = Enumerable.Range(0, tags.Length).Where(i => !Shows(tags[i], offers[i].name, 1) || !Shows(tags[i], "$" + offers[i].price, 2)).ToList();
+            Check(tags.Length == 14 && wrong.Count == 0, "shop: this machine shows fourteen price tags with the right names and prices (wrong: " + string.Join(" ", wrong) + ")");
+            yield return View("open", "Total $0 / Paid in $0", "-");
         }
 
         private IEnumerator ShopInCave()
@@ -649,16 +784,16 @@ namespace MineYourBusiness.Core
             yield return Until(() => Stage(TrainStage.Waiting, false) && Day.Phase == DayPhase.Settlement && InLobby() && !GameServices.World.CaveReady, 90f, "home: settlement in the lobby");
             if (failed) yield break;
             yield return Wait(2f);
-            CheckBack("home", 16);
+            CheckBack("home", ShelfGoods + 4);
             var kinds = RackGoods.Select(g => g.ItemId).OrderBy(k => k).ToList();
             Check(kinds.SequenceEqual(new[] { Beer, Beer, Vodka, Bandage }), "home: the rack holds two beers, a vodka and a bandage, each once (" + string.Join(" ", kinds) + ")");
-            Check(AllGoods.Count(g => !g.IsPaid) == 12 && OnCounter(Whisky, false) && !InHand, "home: twelve unpaid goods, one of them the whisky on the counter");
+            Check(AllGoods.Count(g => !g.IsPaid) == ShelfGoods && OnCounter(Whisky, false) && !InHand, "home: thirteen unpaid goods, one of them the whisky on the counter");
             float closest = float.MaxValue;
             var spots = RackGoods.Select(g => g.transform.position).ToList();
             for (int i = 0; i < spots.Count; i++)
                 for (int k = 0; k < i; k++) closest = Mathf.Min(closest, Vector3.Distance(spots[i], spots[k]));
             Check(closest > .15f, "home: every one has its own place on the rack");
-            yield return View("home", "Total $18 / Crew cash $12");
+            yield return View("home", "Total $90 / Paid in $0");
         }
     }
 }

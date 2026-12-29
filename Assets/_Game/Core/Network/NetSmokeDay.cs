@@ -24,8 +24,9 @@ namespace MineYourBusiness.Core
     // into its own result file. Lines that start with "measure" carry numbers for the report.
     public sealed partial class NetSmoke
     {
-        // Places inside the train, in the train's own space: in the aisle by a door of the first and of the second car.
-        private static readonly Vector3 HostSeat = new Vector3(-2.24f, 1.13f, 0f), ClientSeat = new Vector3(-7.07f, 1.13f, 0f);
+        // Places inside the train, in the train's own space: in the aisle, level with the two doors of the
+        // first car, so that a player can walk straight out.
+        private static readonly Vector3 HostSeat = new Vector3(-2.24f, 1.13f, 0f), ClientSeat = new Vector3(-6f, 1.13f, 0f);
         // The level of the world's management floor, where the lift goes down to. Only this test needs the number.
         private const float LiftBottom = -52f;
         // Where the two pieces of ore of the test start: on the square, and in the aisle of the first car.
@@ -279,7 +280,7 @@ namespace MineYourBusiness.Core
             Below(new Vector3(-1f, 0f, 26.6f), new Vector3(0f, .8f, 28.5f));
             yield return Wait(.6f);
             GameServices.Quota.Settle();
-            yield return Until(() => Bill.Paid && Bill.Target == 3000, 5f, "bill: paid, the next one is up");
+            yield return Until(() => Bill.Paid && Bill.Target == 2000, 5f, "bill: paid, the next one is up");
             Step("bill after paying: " + BillText);
             GameServices.LocalBody.Teleport(Place(0), 0f);
             yield return Wait(1f);
@@ -715,12 +716,13 @@ namespace MineYourBusiness.Core
             return prefab;
         }
 
-        // How many network objects stand in the lobby by themselves: the shop, the rack and the goods.
+        // How many network objects stand in the lobby by themselves: the shop, the rack, the goods and the crew's first cash.
         private static int Furniture()
         {
             int count = 0;
             foreach (var thing in NetworkManager.Singleton.SpawnManager.SpawnedObjectsList)
-                if (thing.GetComponent<IGoods>() != null || thing.GetComponentInChildren<IGoodsReceiver>(true) != null) count++;
+                if (thing.GetComponent<IGoods>() != null || thing.GetComponentInChildren<IGoodsReceiver>(true) != null ||
+                    thing.GetComponent<ICash>() is { Amount: > 0 }) count++;
             return count;
         }
 
@@ -984,13 +986,15 @@ namespace MineYourBusiness.Core
             Vector3 truth = default;
             bool known = false;
             float worst = 0f, raw = 0f, fastest = 0f;
-            int frames = 0;
+            int frames = 0, wrong = 0;
             var before = train.position;
             var rider = other.Body.GetComponent<PlatformRider>();
             var end = new WaitForEndOfFrame();
             while (Line != null && Line.Stage == stage)
             {
                 yield return end;
+                // The doors can open during this frame, and the other player may leave the train at once: no longer the ride.
+                if (Line == null || Line.Stage != stage) break;
                 if (!other.Body || !train) break;
                 if (!known)
                 {
@@ -1002,8 +1006,15 @@ namespace MineYourBusiness.Core
                 }
                 float speed = (train.position - before).magnitude / Mathf.Max(Time.deltaTime, .0001f);
                 before = train.position;
-                worst = Mathf.Max(worst, (train.InverseTransformPoint(other.Body.position) - truth).magnitude);
+                float off = (train.InverseTransformPoint(other.Body.position) - truth).magnitude;
+                worst = Mathf.Max(worst, off);
                 frames++;
+                // The first frames that are wrong say what the network knew and how long the frame took.
+                if (off > .15f && wrong++ < 12)
+                    Step("  " + label + ": frame " + frames + ", " + (Line.Now - Line.StageStart).ToString("0.000", Plain) + " s into the stage, " +
+                         (Time.unscaledDeltaTime * 1000f).ToString("0", Plain) + " ms: " + off.ToString("0.00", Plain) + " m off, floor " +
+                         (rider ? rider.Platform + " place " + Text(rider.Place) + " drift " + rider.Drift.ToString("0.00", Plain) : "?") +
+                         ", drawn at " + Text(train.InverseTransformPoint(other.Body.position)) + ", should be " + Text(truth) + ", train at " + Text(train.position));
                 // A frame in which this machine swapped its world moves the train to another rail: not a ride.
                 if (speed > 30f) continue;
                 fastest = Mathf.Max(fastest, speed);
