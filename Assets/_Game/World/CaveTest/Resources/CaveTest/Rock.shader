@@ -61,7 +61,9 @@ Shader "CaveTest/Rock"
                 float3 gp = P, gn = sn; if (_Loose > .5) { gp = TransformWorldToObject(P) * CaveSize(); gn = TransformWorldToObjectDir(sn); }
                 float4 g = CaveGrainAt(gp, gn, .42), b = CaveGrainAt(gp, gn, .105);
                 // mech albo nalot: uv.y = 2 + ile go chce to miejsce (mniej niz 1.5 = siatka go nie podaje). Plamy przechodza przez krawedzie scianek
-                if (_Loose < .5 && i.uv.y > 1.5) c = lerp(c, _C4.rgb * (.55 + 5 * dot(c, half3(.30, .59, .11))), CaveMoss(i.uv.y - 2, g, b) * .8);
+                // Blisko lampy mech jest ciemniejszy i nierowny, a gorna granica zostawia laty golego kamienia: inaczej sciana zlewa sie w jedna jasna plame
+                if (_Loose < .5 && i.uv.y > 1.5) { half ml = dot(c, half3(.30, .59, .11));
+                    c = lerp(c, _C4.rgb * lerp((.18 + 1.2 * min(ml, .12)) * (.86 + .28 * g.r), .55 + 5 * ml, smoothstep(3, 11, distance(P, _WorldSpaceCameraPos))), CaveMoss(min(i.uv.y - 2, .73), g, b) * .8); }
                 c *= CaveStone(g, b, 1); float chipped = CaveChip(g, b);
                 // krawedzie: jasne i starte na zewnatrz (nierowno, ziarno je wyszczerbia), ciemne w szczelinach
                 float w = max(.034, px * 1.3), rim = (1 - smoothstep(w * .3, w, edge)) * saturate(.05 / px), soft = 1 - smoothstep(0, .9, edge); c *= 1 + hi * (rim * 1.15 * chipped + soft * (.10 + .30 * chipped)); c *= 1 - lo * (rim * .45 + soft * .50);
