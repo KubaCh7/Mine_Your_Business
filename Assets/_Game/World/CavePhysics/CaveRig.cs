@@ -191,8 +191,8 @@ namespace CaveTest
             palm = axis = Vector3.up; if (!on || !body) return false; float e = side == 0 ? 1 : -1;
             switch (h.Kind)
             {
-                case HoldKind.Rope: if (h.Id >= on.ropes.Count) return false; return on.ropes[h.Id].Line.Fist(body.position.y + (side == 0 ? 1.95f : 1.72f), out palm, out axis);
-                case HoldKind.Descent: { if (h.Id >= on.downs.Count) return false; float move = body.position.y * 1.35f + (side == 0 ? 0 : .5f); return on.downs[h.Id].Line.Fist(body.position.y + 1.6f + .32f * (1 - Mathf.Repeat(move, 1)), out palm, out axis); }
+                case HoldKind.Rope: if (h.Id >= on.ropes.Count) return false; return on.ropes[h.Id].Line.Fist(body.position.y + (side == 0 ? RigDriver.Fists : RigDriver.Fists - .2f), out palm, out axis);
+                case HoldKind.Descent: { if (h.Id >= on.downs.Count) return false; float move = body.position.y * 1.35f + (side == 0 ? 0 : .5f); return on.downs[h.Id].Line.Fist(body.position.y + 1.32f + .3f * (1 - Mathf.Repeat(move, 1)), out palm, out axis); }
                 case HoldKind.CartPush: if (h.Id >= on.carts.Count) return false; on.carts[h.Id].Bar(h.Far, body, e, out palm, out axis); return true;
                 case HoldKind.CartRide: { if (h.Id >= on.carts.Count) return false; var c = on.carts[h.Id].transform; palm = c.TransformPoint(new Vector3(e * OreCart.Wide * .5f, OreCart.Rim, .28f)); axis = c.forward; return true; }
             }
@@ -211,6 +211,9 @@ namespace CaveTest
         public abstract Hold Hold { get; }
         public virtual bool Crouched { get { return false; } }
         public virtual bool HandsBusy { get { return true; } }
+        // Where a body holds a rope: a little in front of the chest, at the height of the face
+        internal const float Ahead = .3f, Fists = 1.6f;
+        internal static Vector3 Front(Transform b) { return b.position + b.forward * Ahead + Vector3.up * Fists; }
         protected bool drop;
         public abstract string Text { get; }
         public string Hint(out Action act) { act = () => drop = true; return Text; }

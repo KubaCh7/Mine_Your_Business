@@ -31,7 +31,7 @@ namespace CaveTest
         static void Basin(float z, float deep) { Slab(-8, 0, z - 5, z + 5, 0); Slab(0, 16, z - 5, z + 5, deep); Slab(16, 17, z - 5, z + 5, .5f); Slab(0, 16, z - 6, z - 5, .5f); Slab(0, 16, z + 5, z + 6, .5f); }
         // Solid ground with its top at y
         static void Slab(float x0, float x1, float z0, float z1, float y) { float h = y < -1 ? 1 : 9; if (y == 0 && z0 >= 26 && z1 <= 34) h = 10.5f; Box(O + new Vector3((x0 + x1) * .5f, y - h * .5f, (z0 + z1) * .5f), new Vector3(x1 - x0, h, z1 - z0), Quaternion.identity); }
-        static void Box(Vector3 c, Vector3 s, Quaternion q) { var g = GameObject.CreatePrimitive(PrimitiveType.Cube); g.transform.SetParent(root, false); g.transform.SetPositionAndRotation(c, q); g.transform.localScale = s; g.GetComponent<MeshRenderer>().sharedMaterial = Props.mat; }
+        static void Box(Vector3 c, Vector3 s, Quaternion q) { var g = GameObject.CreatePrimitive(PrimitiveType.Cube); g.transform.SetParent(root, false); g.transform.SetPositionAndRotation(c, q); g.transform.localScale = s; g.GetComponent<MeshRenderer>().sharedMaterial = CaveModels.mat; var m = g.GetComponent<MeshFilter>().mesh; var u = new Vector2[m.vertexCount]; for (int i = 0; i < u.Length; i++) u[i] = CaveModels.Uv("ro2", .6f); m.uv = u; }
         public static void Clear() { if (root) Object.Destroy(root.gameObject); }
     }
 }

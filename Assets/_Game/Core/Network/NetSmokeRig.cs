@@ -20,6 +20,8 @@ namespace MineYourBusiness.Core
         private static PlayerMovement Mine => Self.GetComponent<PlayerMovement>();
         private static PlayerHealth MyHealth => Self.GetComponent<PlayerHealth>();
         private static Hold OtherHolds => Other() != null ? Other().Body.GetComponent<IHolder>().Holding : default;
+        private static float OtherMiss => Other() != null ? Other().Body.GetComponent<PlayerMiner>().GripMiss : 9f;
+        private static float MyMiss => Self.GetComponent<PlayerMiner>().GripMiss;
         private static Vector3 Spot(float x, float y, float z) => RigArena.O + new Vector3(x, y, z);
 
         private void Keep(params Key[] down) => InputSystem.QueueStateEvent(keys, new KeyboardState(down));
@@ -113,7 +115,8 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
 
             // ---------- the rope, as somebody who watches ----------
-            yield return Until(() => OtherHolds.Kind == HoldKind.Rope, 30f, "swing: the host sees who holds the rope");
+            yield return Until(() => OtherHolds.Kind == HoldKind.Rope || Marked("client", "swung"), 30f, "swing: the client had its turn");
+            Check(OtherHolds.Kind == HoldKind.Rope, "swing: the host sees who holds the rope");
             float widest = 0f, off = 0f, lowest = 0f;
             FrameWatch.Now(() =>
             {
@@ -121,18 +124,20 @@ namespace MineYourBusiness.Core
                 var at = Other().Body.position;
                 widest = Mathf.Max(widest, at.x - RigArena.O.x);
                 lowest = Mathf.Min(lowest, at.y - RigArena.O.y);
-                if (RigArena.Swing.Line.Fist(at.y + 1.95f, out var palm, out _))
-                    off = Mathf.Max(off, new Vector2(palm.x - at.x, palm.z - at.z).magnitude);
+                off = Mathf.Max(off, OtherMiss);
             });
             yield return Wait(1f);
             yield return ViewOther("rig_host_1_swing", new Vector3(0f, .6f, -3.6f));
             for (float end = Time.time + 12f; OtherHolds.Kind == HoldKind.Rope && Time.time < end;) yield return null;
             FrameWatch.Now(null);
-            Step("swing: seen as far as x " + widest.ToString("0.0", Plain) + ", rope off the hands by " + off.ToString("0.00", Plain));
+            Step("swing: seen as far as x " + widest.ToString("0.0", Plain) + ", hands off the rope by " + off.ToString("0.00", Plain));
+            Check(off < .12f, "swing: the hands are on the rope as the host sees it");
             Check(widest > 1.5f, "swing: the host sees the swing over the gap");
 
             // ---------- the shaft ----------
-            yield return Until(() => OtherHolds.Kind == HoldKind.Descent && Other().Body.position.y < RigArena.O.y - 2.5f, 60f, "descent: the host sees the client on the rope");
+            yield return Until(() => OtherHolds.Kind == HoldKind.Descent && Other().Body.position.y < RigArena.O.y - 2.5f || Marked("client", "bottom"), 60f, "descent: the client is on its way");
+            Check(OtherHolds.Kind == HoldKind.Descent, "descent: the host sees the client on the rope");
+            Check(OtherMiss < .12f, "descent: its hands are on the rope, off by " + OtherMiss.ToString("0.00", Plain));
             yield return ViewOther("rig_host_2_descent", new Vector3(-.9f, 1.6f, -1.6f));
             yield return Until(() => Marked("client", "bottom"), 60f, "descent: the client is down");
             if (failed) yield break;
@@ -158,7 +163,8 @@ namespace MineYourBusiness.Core
             foreach (var o in ores) Check(cart.Inside(o.transform.position) && o.CanPickUp, "cart: ore lies in the cart and can be picked up, " + cart.transform.InverseTransformPoint(o.transform.position).ToString("0.00"));
             Write("ORES " + string.Join(" ", ores.Select(o => o.NetworkObjectId)));
             Mark("loaded");
-            yield return Until(() => OtherHolds.Kind == HoldKind.CartPush && cart.Sim.V > 1f, 20f, "cart: the host sees it pushed");
+            yield return Until(() => OtherHolds.Kind == HoldKind.CartPush && cart.Sim.V > 1f || Marked("client", "pushed"), 20f, "cart: the client pushes");
+            Check(OtherHolds.Kind == HoldKind.CartPush && OtherMiss < .12f, "cart: the host sees its hands on the handle, off by " + OtherMiss.ToString("0.00", Plain));
             yield return ViewOther("rig_host_3_push", new Vector3(.8f, .9f, -3.4f));
             yield return Until(() => Marked("client", "pushed"), 40f, "cart: the client has pushed");
             yield return Wait(1f);
@@ -183,6 +189,7 @@ namespace MineYourBusiness.Core
             yield return TapE();
             Keep();
             yield return ViewOther("rig_host_4_ride", new Vector3(1.6f, .8f, -2.8f));
+            Check(OtherMiss < .12f, "ride: the hands of the rider are on the rim, off by " + OtherMiss.ToString("0.00", Plain));
             Step("ride: let go at " + cart.Sim.V.ToString("0.0", Plain) + " m/s");
             float fastest = 0f, gap = 0f;
             FrameWatch.Now(() =>
@@ -241,6 +248,8 @@ namespace MineYourBusiness.Core
             Check(body.Driver == null && Self.position.x > RigArena.O.x + 2.3f && Mathf.Abs(Self.position.y - RigArena.O.y) < .3f, "swing: it stands on the other side, " + Place3(Self.position));
             Check(MyHealth.Health == health, "swing: no harm done, health " + MyHealth.Health);
 
+            Mark("swung");
+
             // ---------- down the shaft and up again ----------
             yield return To(Spot(-3.1f, 0f, 30f), 90f);
             hint = CaveRig.Hint(Self.position, out act);
@@ -249,6 +258,7 @@ namespace MineYourBusiness.Core
             Keep(Key.S);
             yield return Wait(2.2f);
             yield return RigSnap("rig_2_descent");
+            Check(MyMiss < .12f, "descent: the own hands are on the rope, off by " + MyMiss.ToString("0.00", Plain));
             Step("descent: under way at " + Place3(Self.position));
             Check(Mine.Holding.Kind == HoldKind.Descent, "descent: the client hangs on the rope");
             yield return Until(() => body.Driver == null, 12f, "descent: it reaches the bottom");
@@ -277,6 +287,8 @@ namespace MineYourBusiness.Core
             Keep(Key.W);
             yield return Wait(1.6f);
             Check(Self.position.x < RigArena.O.x && Self.position.x > RigArena.O.x - 1.2f && Upright, "railing: it holds back a walking player, " + Place3(Self.position));
+            GameServices.LocalBody.LookAt(90f, 48f);
+            yield return Wait(.2f);
             yield return RigSnap("rig_3_railing");
             yield return To(Spot(-7f, 0f, 78f), 90f);
             Keep(Key.W, Key.LeftShift);

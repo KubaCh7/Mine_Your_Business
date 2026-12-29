@@ -10,6 +10,9 @@ namespace MineYourBusiness.Player
     {
         private float grip, afloat;
 
+        // How far the worse of the two hands is from what it holds, in metres. For the automated test.
+        internal float GripMiss { get; private set; }
+
         private HoldKind Holds => movement ? movement.Holding.Kind : HoldKind.None;
         // The feet do not walk now.
         private bool Carried => Holds is HoldKind.Rope or HoldKind.Descent or HoldKind.CartRide or HoldKind.Swim;
@@ -41,7 +44,9 @@ namespace MineYourBusiness.Player
                 var foot = transform.position + Vector3.up * sole;
                 body.SetPositionAndRotation(pivot + lean * (foot - pivot), lean * transform.rotation);
             }
+            GripMiss = 0f;
             if (grip <= 0f) return;
+            if (hold.Kind is HoldKind.Rope or HoldKind.Descent) Closer(target, hold);
             for (int side = 0; side < 2; side++)
             {
                 if (side == 0 && carry.Occupied) continue;   // an ore stays in the right hand
@@ -50,8 +55,30 @@ namespace MineYourBusiness.Player
                 float outward = side == 0 ? 1f : -1f;
                 var pole = transform.right * (.7f * outward) - transform.up * .8f - transform.forward * .2f;
                 bool across = hold.Kind == HoldKind.CartPush;
-                MinerReach.Reach(target.pose, side, palm, across && side == 1 ? -axis : axis, true, pole, grip);
+                var got = MinerReach.Reach(target.pose, side, palm, across && side == 1 ? -axis : axis, true, pole, grip);
+                if (grip >= 1f) GripMiss = Mathf.Max(GripMiss, Vector3.Distance(got, palm));
             }
+        }
+
+        // The arms are short: the body leans in until both hands can get to the rope.
+        private void Closer(Miner target, Hold hold)
+        {
+            float need = 0f;
+            var toward = Vector3.zero;
+            for (int side = 0; side < 2; side++)
+            {
+                if (!CaveRig.Grip(transform, hold, side, out var palm, out _)) continue;
+                var pose = target.pose;
+                float arm = .92f * (Vector3.Distance(pose.ua[side].position, pose.la[side].position) +
+                    Vector3.Distance(pose.la[side].position, pose.ha[side].position));
+                var gap = palm - pose.ua[side].position;
+                float room = Mathf.Sqrt(Mathf.Max(0f, arm * arm - gap.y * gap.y));
+                gap.y = 0f;
+                if (gap.magnitude - room <= need) continue;
+                need = gap.magnitude - room;
+                toward = gap.normalized;
+            }
+            target.transform.position += toward * (Mathf.Min(need, .35f) * grip);
         }
     }
 }
