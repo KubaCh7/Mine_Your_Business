@@ -29,7 +29,10 @@ namespace MineYourBusiness.Player
 
         internal static Material Paint(Material template, Color color, float metallic, float smoothness)
         {
-            var material = new Material(template);
+            // The shader of the caves (Gem.shader): crystals flash, metal is worn, paper is matt. The template is only the way out without it.
+            var gem = Resources.Load<Shader>("CaveTest/Gem");
+            if (gem) CaveTest.Grain.Load();
+            var material = gem ? new Material(gem) { enableInstancing = true } : new Material(template);
             material.SetColor("_BaseColor", color);
             // A mine has no reflections, so a full metal would look almost black instead of its colour.
             material.SetFloat("_Metallic", metallic * .4f);
