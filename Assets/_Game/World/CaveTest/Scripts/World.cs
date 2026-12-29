@@ -19,7 +19,7 @@ namespace CaveTest
         public static World Create(Game g, Cave c)
         {
             Props.Load(); Models(); CavePlan plan = CavePlan.Of(c, SizeOf); Look.Dirt(plan != null ? 0 : 1); Dye(c.spec); CaveModels.Dye(c.spec); var o = new GameObject("Cave " + c.spec.type + " #" + c.seed); var w = o.AddComponent<World>(); w.game = g; w.cave = c; w.plan = plan; w.look.Apply(c.spec); Look.Water(-999); Props.stone = Props.Rock(c.spec, true); w.skin = Props.Rock(c.spec, false);
-            w.shell = new GameObject("Skala").transform; w.shell.SetParent(o.transform, false); w.deco = new GameObject("Dekoracje").transform; w.deco.SetParent(o.transform, false); for (int i = 0; i < c.chunks.Length; i++) w.Piece(i);
+            w.shell = new GameObject("Skala").transform; w.shell.SetParent(o.transform, false); w.deco = new GameObject("Dekoracje").transform; w.deco.SetParent(o.transform, false); for (int i = 0; i < c.chunks.Length; i++) w.Piece(i); if (plan != null) w.Crust();
             CaveRig.Open(o.transform, c.seed);
             if (plan != null) w.Planned(); else { w.WaterLevel(); w.Station(); w.Landmark(); w.Hurdles(); w.Machines(); w.Furnish(); w.Hideouts(); w.Extras(); w.Pebbles(); w.wires.Flush(w.deco); w.Junk(); }
             w.events = o.AddComponent<EventRunner>(); w.events.Init(w); w.look.Tick(w.spawn, true); return w;
@@ -32,6 +32,15 @@ namespace CaveTest
             GameObject g; pieces.TryGetValue(i, out g); var c = cave.chunks[i]; if (c == null || c.t.Count == 0) { if (g) g.SetActive(false); return; }
             if (!g) { g = new GameObject("Kawalek " + i); g.transform.SetParent(shell, false); g.AddComponent<MeshFilter>(); g.AddComponent<MeshRenderer>().sharedMaterial = skin; g.AddComponent<MeshCollider>(); pieces[i] = g; }
             g.SetActive(true); var old = g.GetComponent<MeshFilter>().sharedMesh; var m = Props.Build("skala", c.v, c.n, null, c.t.ToArray()); m.SetUVs(0, c.uv); m.SetColors(c.look); g.GetComponent<MeshFilter>().sharedMesh = m; g.GetComponent<MeshCollider>().sharedMesh = m; if (old) Destroy(old);
+        }
+        /// The broken surface of the walls: only for the eye, without collisions (see CaveCrust). It throws no shadow, the rock behind it does
+        void Crust()
+        {
+            var all = cave.Crust(plan.Bare); for (int i = 0; i < all.Length; i++)
+            {
+                var c = all[i]; GameObject on; if (c == null || !pieces.TryGetValue(i, out on)) continue; var g = new GameObject("Crust"); g.transform.SetParent(on.transform, false); var m = Props.Build("crust", c.v, c.n, null, c.t.ToArray()); m.SetUVs(0, c.uv); m.SetColors(c.look);
+                g.AddComponent<MeshFilter>().sharedMesh = m; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = skin; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; merged.Add(m);
+            }
         }
         void OnDestroy() { foreach (var x in merged) if (x) Destroy(x); Look.Dirt(0); Look.Weak(null, Vector3.zero); foreach (var g in pieces.Values) if (g) { var m = g.GetComponent<MeshFilter>(); if (m && m.sharedMesh) Destroy(m.sharedMesh); } }
 

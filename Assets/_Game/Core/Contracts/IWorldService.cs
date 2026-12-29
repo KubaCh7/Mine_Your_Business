@@ -75,6 +75,15 @@ namespace MineYourBusiness.Core
         // starts there never gets out. Same rules as CaveSpots.
         IReadOnlyList<CaveSpot> RopeSpots { get; }
 
+        // Places for ore in the bare stone walls of the cave, nearest to the train stop first, also at the bottom of rope
+        // shafts. Position lies on the wall at the height of the hands, Normal points out of it, and there is free,
+        // level floor in front. Never on moss or grass. Same rules as CaveSpots.
+        IReadOnlyList<CaveSpot> WallSpots { get; }
+
+        // The material of the cave's rock and the vertex colour it has at that point, so a stone that is set into the
+        // wall looks like the wall. The mesh needs that colour, and (light 0-1, 0, .3, 0) as uv. False outside a cave.
+        bool WallLook(Vector3 point, out Material material, out Color32 look);
+
         // Metres of solid rock on the straight line between two points of the cave on this machine: from the first
         // solid thing seen from one end to the first seen from the other (or to the other end, when that one stands
         // on the rock). 0 when the way is free, and outside a cave. Players, loose things, rocks with ore

@@ -10,10 +10,13 @@ namespace CaveTest
     public partial class Cave
     {
         /// Jedna plaska scianka: punkt na skale, kierunek i losowy odcien
-        class Face { public Vector3 c, n, u; public bool ok, dyed; public float shade, warm; public Color col; }
+        class Face { public Vector3 c, n, u; public bool ok, dyed; public float shade, warm; public Color col; public List<Vector3> pts; /* corners of its triangles, for CaveCrust */ }
         struct Cut { public float size, tilt, step, lump, bulge, loose; public Vector3 scale; public Quaternion q, iq; }
         /// Do ktorych scianek nalezy wierzcholek siatki; b = odleglosc od krawedzi w metrach, e = jak ostra krawedz (plus wypukla, minus wklesla)
         struct Corner { public Face f0, f1, f2; public bool on0, on1, on2; public float b, e; }
+        /// A triangle of the wall between two facets, for CaveCrust
+        struct Fold { public Vector3 a, b, d, n; public int q; public Color32 look; }
+        readonly List<Fold> folds = new List<Fold>();
         readonly Dictionary<long, Face> faces = new Dictionary<long, Face>(); Cut[] cuts; readonly List<Corner> VC = new List<Corner>(); readonly List<Vector3> V0 = new List<Vector3>(), N0 = new List<Vector3>(); int wayA, wayB;
 
         void Cuts()
@@ -22,8 +25,8 @@ namespace CaveTest
             // wielkosc scianki, przechyl, uskok, wielkosc bryly, jak mocno bryly wystaja, proporcje, obrot, nieregularnosc
             if (Rusty)
             {
-                // wykute kilofem: wielkie, plaskie plyty ustawione rowno z chodnikami. 3 i 4 to dzika skala w przepasci
-                var grid = Quaternion.Euler(0, -landmark.yaw * Mathf.Rad2Deg, 0); cuts[0] = Make(4.4f, .035f, .10f, 4, 0, new Vector3(1.1f, .9f, 1.1f), grid, .16f); cuts[1] = Make(3.4f, .05f, .14f, 4, 0, new Vector3(1.5f, .7f, 1.5f), grid, .12f); cuts[2] = Make(3.0f, .07f, .16f, 4, 0, new Vector3(.8f, 1.6f, .8f), grid, .20f);
+                // wykute kilofem: plyty ustawione mniej wiecej rowno z chodnikami, ale kazda troche krzywo. 3 i 4 to dzika skala w przepasci
+                var grid = Quaternion.Euler(0, -landmark.yaw * Mathf.Rad2Deg, 0); cuts[0] = Make(3.0f, .11f, .20f, 4, 0, new Vector3(1.1f, .9f, 1.1f), grid, .34f); cuts[1] = Make(2.6f, .10f, .22f, 4, 0, new Vector3(1.5f, .7f, 1.5f), grid, .30f); cuts[2] = Make(2.4f, .13f, .22f, 4, 0, new Vector3(.8f, 1.6f, .8f), grid, .34f);
                 cuts[3] = Make(3.0f, .20f, .24f, 3.8f, 1.5f, new Vector3(1.1f, 1, 1.1f), flat); cuts[4] = Make(2.4f, .22f, .26f, 2.8f, 1.5f, new Vector3(.85f, 2.2f, .85f), flat);
             }
             else if (Fungal)
@@ -137,7 +140,7 @@ namespace CaveTest
         void Tri(ChunkMesh c, Dictionary<long, int> map, int a, int b, int d)
         {
             if (InMouth((V[a] + V[b] + V[d]) / 3)) return;
-            var f = Common(a, b, d); Vector3 A = V[a], B = V[b], D = V[d], n = Vector3.Cross(B - A, D - A); float l = n.magnitude; n = l < 1e-6f ? Vector3.up : n / l; if (f != null && Vector3.Dot(n, f.n) < .985f) f = null;
+            var f = Common(a, b, d); Vector3 A = V[a], B = V[b], D = V[d], n = Vector3.Cross(B - A, D - A); float l = n.magnitude; n = l < 1e-6f ? Vector3.up : n / l; if (f != null && Vector3.Dot(n, f.n) < .985f) f = null; if (f != null && f.n.y < .6f) { if (f.pts == null) f.pts = new List<Vector3>(); f.pts.Add(A); f.pts.Add(B); f.pts.Add(D); } else if (f == null && n.y < .55f) folds.Add(new Fold { a = A, b = B, d = D, n = n, q = c.id, look = VL[a] });
             c.t.Add(Put(c, map, a, f, n)); c.t.Add(Put(c, map, b, f, n)); c.t.Add(Put(c, map, d, f, n));
         }
         Color[] dye; public static Color Hx(string h) { return new Color(System.Convert.ToInt32(h.Substring(0, 2), 16) / 255f, System.Convert.ToInt32(h.Substring(2, 2), 16) / 255f, System.Convert.ToInt32(h.Substring(4, 2), 16) / 255f); }
@@ -146,7 +149,7 @@ namespace CaveTest
         {
             if (dye == null) { dye = new Color[5]; for (int i = 0; i < 5; i++) dye[i] = Hx(spec.rock[i]); }
             float mo; Look(c, out mo); float big = Noise(c.x * .045f, c.y * .06f + 20, c.z * .045f), vein = Noise(c.x * .07f + 50, c.y * .17f, c.z * .07f); var k = Flooded && n.y < .7f ? Color.Lerp(dye[1], dye[0], .5f + .5f * Hash(Mathf.FloorToInt(Strata(c)), 71, seed % 89)) : Color.Lerp(dye[1], dye[0], Smooth(-.6f, .6f, big * 1.15f + shade * .32f));
-            if (n.y < .7f && vein + shade * .09f > .30f) k = Color.Lerp(k, dye[2], .8f); if (n.y > .70f) k = Color.Lerp(k, dye[3], .75f); if (mo * 1.3f + shade * .30f + n.y * .24f + big * .3f > .62f) k = Color.Lerp(k, dye[4], .85f); return k;
+            if (n.y < .7f && vein + shade * .09f > .30f) k = Color.Lerp(k, dye[2], .8f); if (n.y > .70f) k = Color.Lerp(k, dye[3], .75f); if (Mossy(mo, n, shade, big)) k = Color.Lerp(k, dye[4], .85f); return k;
         }
         int Put(ChunkMesh c, Dictionary<long, int> map, int g, Face f, Vector3 n)
         {

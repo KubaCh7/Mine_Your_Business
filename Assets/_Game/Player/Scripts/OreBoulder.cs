@@ -12,6 +12,8 @@ namespace MineYourBusiness.Player
         private const int Probes = 64;
 
         internal readonly float Radius, GemRadius;
+        // Small pieces of the same ore round the big one, for a deposit in a wall: where they sit and how big they are.
+        internal readonly Vector4[] Crumbs = System.Array.Empty<Vector4>();
         internal readonly Vector3 Center, Gem, GemWay;
         private readonly int size;
         private readonly Vector3 corner;
@@ -20,16 +22,24 @@ namespace MineYourBusiness.Player
         private readonly Vector3[] planes;
         private readonly float[] heights;
         private readonly int seed;
+        private readonly float thick;
         private readonly int firstProbes, firstPoints;
 
-        internal OreBoulder(int seed, float gemRadius)
+        internal OreBoulder(int seed, float gemRadius, bool wall = false)
         {
             this.seed = seed;
             GemRadius = gemRadius;
             var random = new System.Random(seed);
             // Bigger ores sit in bigger rocks.
             Radius = Mathf.Max(.56f, gemRadius * 1.5f + .34f) * OreShapes.Range(random, .95f, 1.12f);
-            Center = Vector3.up * (Radius * .52f);
+            Center = Vector3.up * (Radius * (wall ? .1f : .52f));
+            // In a wall it is a flat swelling of the rock, only as thick as the ore needs, that runs out into the wall all round.
+            thick = wall ? Mathf.Max(.27f, gemRadius * 1.25f + .06f) : 0f;
+            if (wall)
+            {
+                Radius = Mathf.Max(.84f, gemRadius * 1.5f + .6f) * OreShapes.Range(random, .95f, 1.1f);
+                Center = Vector3.zero;
+            }
 
             // Random flat cuts make it look like broken rock, not like a ball.
             planes = new Vector3[11];
@@ -44,6 +54,20 @@ namespace MineYourBusiness.Player
                 heights[i] = Radius * OreShapes.Range(random, .58f, .95f);
             }
 
+            if (wall)
+            {
+                // Broad faces that run up to one crooked ridge, folded the same way as the wall around (CaveCrust).
+                planes = new Vector3[6];
+                heights = new float[planes.Length];
+                for (int i = 0; i < planes.Length; i++)
+                {
+                    float a = turn + (i + OreShapes.Range(random, -.34f, .34f)) * 6.2832f / planes.Length;
+                    float peak = thick + OreShapes.Range(random, -.05f, .05f), foot = Radius * OreShapes.Range(random, .5f, .78f);
+                    planes[i] = new Vector3(Mathf.Cos(a) * peak, foot, Mathf.Sin(a) * peak).normalized;
+                    heights[i] = planes[i].y * peak;
+                }
+            }
+
             size = Mathf.CeilToInt(Radius * 2f / Cell) + 4;
             corner = Center - Vector3.one * ((size - 1) * Cell * .5f);
             stone = new float[size * size * size];
@@ -54,11 +78,25 @@ namespace MineYourBusiness.Player
                         stone[i] = Shape(Point(x, y, z));
 
             // The gem looks to local +Z, up to 40 degrees to a side, so whoever places the rock can turn it to the player.
-            float side = OreShapes.Range(random, -.7f, .7f), lift = OreShapes.Range(random, .35f, .85f);
+            float side = OreShapes.Range(random, -.7f, .7f), lift = wall ? OreShapes.Range(random, 1.1f, 1.45f) : OreShapes.Range(random, .35f, .85f);
             GemWay = new Vector3(Mathf.Sin(side) * Mathf.Cos(lift), Mathf.Sin(lift), Mathf.Cos(side) * Mathf.Cos(lift));
             float depth = 0f;
             while (depth < Radius * 1.2f && Shape(Center + GemWay * depth) > 0f) depth += .01f;
-            Gem = Center + GemWay * (depth - gemRadius * .12f);
+            Gem = Center + GemWay * (depth - gemRadius * (wall ? .25f : .12f));
+            // Half of the ore at most is in the wall behind, or it could not fall out.
+            if (wall) Gem.y = Mathf.Max(Gem.y, gemRadius * .75f);
+            if (wall)
+            {
+                Crumbs = new Vector4[random.Next(4, 8)];
+                float seam = OreShapes.Range(random, 0f, 3.14f);   // they lie along a seam through the ore
+                for (int i = 0; i < Crumbs.Length; i++)
+                {
+                    float along = (i % 2 == 0 ? 1f : -1f) * (gemRadius + .1f + .11f * i * OreShapes.Range(random, .8f, 1.1f)), off = OreShapes.Range(random, -.09f, .09f);
+                    var at = new Vector3(Gem.x + Mathf.Cos(seam) * along - Mathf.Sin(seam) * off, thick + .1f, Gem.z + Mathf.Sin(seam) * along + Mathf.Cos(seam) * off);
+                    while (at.y > -.1f && Shape(at) <= .02f) at.y -= .01f;
+                    Crumbs[i] = new Vector4(at.x, at.y, at.z, at.y < .05f ? 0f : OreShapes.Range(random, .035f, .075f));
+                }
+            }
             firstProbes = Mathf.Max(1, StoneProbes());
             firstPoints = Mathf.Max(1, PointsAbove());
         }
@@ -71,6 +109,12 @@ namespace MineYourBusiness.Player
         private float Shape(Vector3 p)
         {
             p -= Center;
+            if (thick > 0f)
+            {
+                float front = Mathf.Min(p.y + .42f, Radius * 1.05f - p.magnitude);
+                for (int i = 0; i < planes.Length; i++) front = Mathf.Min(front, heights[i] - Vector3.Dot(p, planes[i]));
+                return front;
+            }
             // Below the middle the rock keeps most of its width, so it sits in the floor and never stands on a tip.
             float foot = p.y + Radius * .95f;
             if (p.y < 0f) p.y *= .35f;

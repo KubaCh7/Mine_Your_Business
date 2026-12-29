@@ -150,7 +150,7 @@ namespace MineYourBusiness.Core
             {
                 // From where a player would stand the rock has to be the first thing a pickaxe meets.
                 var from = places[i].Stand + eye;
-                var to = places[i].Spot.Position + Vector3.up * .5f;
+                var to = places[i].Spot.Position + (places[i].Spot.Normal.y < .7f ? places[i].Spot.Normal * .2f : Vector3.up * .5f);
                 if (Physics.Raycast(from, to - from, out var hit, 3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
                     hit.collider.GetComponentInParent<IOreDeposit>() != null && hit.distance < 2.25f) shown++;
                 else Step("  rock " + i + " at " + Text(to) + " is not in reach from " + Text(from));
@@ -266,7 +266,7 @@ namespace MineYourBusiness.Core
         {
             var root = ((Component)deposit).transform;
             var core = root.Find("Ore core");
-            LookAt(core ? core.position : root.position + Vector3.up * .5f);
+            LookAt(core ? core.position : root.position + root.up * .3f);
         }
 
         private static void LookAt(Vector3 point)
@@ -283,7 +283,7 @@ namespace MineYourBusiness.Core
             var at = Parse(line);
             var deposit = Spawned<IOreDeposit>().OrderBy(d => Vector3.Distance(((Component)d).transform.position, at)).First();
             var rock = ((Component)deposit).transform;
-            var front = Vector3.ProjectOnPlane(rock.forward, Vector3.up).normalized;
+            var front = Vector3.ProjectOnPlane(rock.up.y < .7f ? rock.up : rock.forward, Vector3.up).normalized;
             foreach (float away in new[] { 4.5f, 5.5f, 3.8f, 3.2f, 2.6f })
                 foreach (float turn in new[] { 0f, 25f, -25f, 50f, -50f })
                 {
@@ -291,7 +291,7 @@ namespace MineYourBusiness.Core
                     if (!Physics.Raycast(from + Vector3.up * 1.6f, Vector3.down, out var floor, 3.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
                     var eye = floor.point + Vector3.up * 1.65f;
                     if (Physics.CheckCapsule(floor.point + Vector3.up * .62f, floor.point + Vector3.up * 1.5f, .36f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
-                        !Physics.Linecast(eye, rock.position + Vector3.up * .5f, out var hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                        !Physics.Linecast(eye, rock.position + rock.up * .3f, out var hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
                         hit.collider.GetComponentInParent<IOreDeposit>() != deposit) continue;
                     GameServices.LocalBody.Teleport(floor.point + Vector3.up * .08f, 0f);
                     LookAtOre(deposit);

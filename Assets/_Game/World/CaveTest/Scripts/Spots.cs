@@ -10,10 +10,22 @@ namespace CaveTest
     /// seed give the same spots.
     public partial class World
     {
-        List<CaveSpot> spots, roped; float[] reach;
+        List<CaveSpot> spots, roped, walls; float[] reach;
         /// The same kind of places at the bottom of rope shafts. Players get there and back on the rope, a monster does not.
         public List<CaveSpot> RopeSpots { get { if (roped == null) roped = FindRoped(); return roped; } }
         public List<CaveSpot> Spots { get { if (spots == null) spots = FindSpots(); return spots; } }
+        /// Places in the bare stone of the walls, for ore. Also at the bottom of rope shafts and behind sumps and gates
+        public List<CaveSpot> WallSpots
+        {
+            get
+            {
+                if (walls != null) return walls; walls = new List<CaveSpot>(); if (plan == null) return walls; if (reach == null) reach = Reach(); var walk = (float[])reach.Clone();
+                if (Wet) foreach (var t in cave.tunnels) { if (t.bar != Bar.Sump && t.bar != Bar.Gate) continue; bool far = reach[t.a.id] >= 0; int r = (far ? t.b : t.a).id; float d = reach[(far ? t.a : t.b).id]; if (d >= 0 && reach[r] < 0) walk[r] = d + t.Length * (t.bar == Bar.Sump ? 3 : 1.5f); }
+                foreach (var s in cave.Seams(walk, plan.Bare, plan.Vacant)) walls.Add(new CaveSpot { Position = s.at, Normal = s.n, Room = s.room, Distance = s.walk }); return walls;
+            }
+        }
+        /// What the wall looks like at this point, for the stone around an ore. vertex colour of the rock shader
+        public bool Stone(Vector3 p, out Material material, out Color32 look) { material = skin; return cave.Stone(p, out look); }
         /// How many rooms can be walked to from the train stop without ropes, ladders, locked ways or swimming, and how far the farthest one is
         public string Walk { get { if (reach == null) reach = Reach(); int n = 0; float far = 0; foreach (float d in reach) if (d >= 0) { n++; far = Mathf.Max(far, d); } return n + "/" + reach.Length + " komor pieszo, najdalej " + far.ToString("0") + " m"; } }
 
