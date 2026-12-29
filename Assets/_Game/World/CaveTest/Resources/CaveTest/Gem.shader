@@ -7,12 +7,13 @@ Shader "CaveTest/Gem"
         _BaseColor ("Colour", Color) = (1, 1, 1, 1)
         _Metallic ("Metal", Range(0, 1)) = 0
         _Smoothness ("Smooth", Range(0, 1)) = .8
+        _Glow ("Own glow in a dark cave", Range(0, 1)) = 0
     }
     SubShader
     {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
         HLSLINCLUDE
-        #define GEM_DATA CBUFFER_START(UnityPerMaterial) float4 _BaseColor; float _Metallic; float _Smoothness; CBUFFER_END
+        #define GEM_DATA CBUFFER_START(UnityPerMaterial) float4 _BaseColor; float _Metallic; float _Smoothness; float _Glow; CBUFFER_END
         ENDHLSL
         Pass
         {
@@ -46,14 +47,18 @@ Shader "CaveTest/Gem"
                 float gem = smoothstep(.30, .50, _Smoothness) * (1 - smoothstep(.14, .24, _Metallic)), metal = smoothstep(.14, .30, _Metallic), k = i.k;
                 // metal, stone and paper are painted like everything else, a crystal stays clean
                 float4 g = CaveGrainAt(i.os, on, 2.2), b = CaveGrainAt(i.os, on, .6); half3 dull = c * CaveStone(g, b, 1) * (.86 + .28 * k), body = CaveGemBody(c, on, normalize(TransformWorldToObjectDir(v)), k); c = lerp(dull, body, gem);
+                // coal and other black stone: some facets are lighter and all are glossy, otherwise it cannot be told from dark rock
+                float black = smoothstep(.06, .025, dot(_BaseColor.rgb, half3(.30, .59, .11))) * (1 - gem) * smoothstep(.15, .30, _Smoothness); c = lerp(c, half3(.105, .115, .140), black * smoothstep(.45, .75, k) * .8);
                 // facets flash one by one in the light of the helmet lamp
                 float3 l = _CaveHeadP.xyz - i.ws; float d = max(length(l), .2); l /= d; float cone = saturate((dot(-l, _CaveHeadD.xyz) - _CaveHeadD.w) / max(.001, 1 - _CaveHeadD.w)), flash = pow(saturate(dot(n, normalize(l + v))), lerp(60, 140, gem)) * cone / (d * d + 3);
                 half3 e = _CaveHeadC.rgb * lerp(dull, 1, gem) * (flash * (gem * .9 + metal * .5)) + body * (gem * .055);
                 // in the dark a facet of an ore lights up for a moment now and then, so that it is not lost outside the lamp
                 if (_CaveDim > 0) { float t = _Time.y * (.5 + .5 * k) + k * 60 + dot(floor(TransformObjectToWorld(float3(0, 0, 0)) * 2), float3(1.7, 2.9, 4.1)); e += lerp(c, 1, .25) * (max(gem, metal) * _CaveDim * (.03 + .9 * pow(saturate(sin(t)), 40)) * smoothstep(26, 8, d)); }
+                // rare ores glow a little by themselves in their own colour (OreShapes.Materials sets how much)
+                if (_CaveDim > 0) e += _BaseColor.rgb / max(.05, max(_BaseColor.r, max(_BaseColor.g, _BaseColor.b))) * (_Glow * (.55 + .9 * k));
                 // scenes without a cave have no light of the cave: take the light of the scene
                 if (_CaveFog.a <= 0) e += c * SampleSH(n);
-                return CaveShadeOn(i.ws, i.cs, n, c, _Metallic, _Smoothness * lerp(lerp(.5, .8, metal), .95, gem) * lerp(.6 + .8 * b.a, 1, gem), 1, e, lerp(lerp(.3, 1, metal), 1, gem), CaveTooth(g, b) * .8, .3 * (1 - gem), 1 - gem); // a gem keeps its full colour even right under the lamp
+                return CaveShadeOn(i.ws, i.cs, n, c, _Metallic, lerp(_Smoothness * lerp(lerp(.5, .8, metal), .95, gem) * lerp(.6 + .8 * b.a, 1, gem), .72, black), 1, e, lerp(lerp(lerp(.3, 1, metal), 1, gem), 1.6, black), CaveTooth(g, b) * .8, .3 * (1 - gem), 1 - gem); // a gem keeps its full colour even right under the lamp
             }
             ENDHLSL
         }

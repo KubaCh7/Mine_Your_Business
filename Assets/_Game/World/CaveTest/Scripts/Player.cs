@@ -99,9 +99,11 @@ namespace CaveTest
         /// lampa przygasa na bliskich rzeczach, zeby ich nie przepalac
         void Dim(float dt)
         {
-            RaycastHit h; float d = Physics.Raycast(cam.transform.position, cam.transform.forward, out h, 12) ? h.distance : 12; float want = Beam * (game && game.world ? .68f : 1) * Mathf.Clamp(Mathf.Pow(d / 9, 1.5f), .03f, 1); lamp.intensity = Mathf.Lerp(lamp.intensity, want, dt * 7);
+            RaycastHit h; float d = Physics.Raycast(cam.transform.position, cam.transform.forward, out h, 12) ? h.distance : 12; float want = Beam * (game && game.world ? .68f : 1) * Mathf.Clamp(Mathf.Pow(d / 9, 1.5f), .03f, 1);
+            // network mode: the lamp sits up to 80 cm ahead of the eyes (below), so close to a wall it stands much nearer to it than the eyes do. Without this it burned the wall out
+            float ahead = net != null ? Mathf.Clamp(d - .45f, .05f, .8f) : 0, rest = Mathf.Max(.1f, d - ahead) / Mathf.Max(.1f, d); lamp.intensity = Mathf.Lerp(lamp.intensity, want * rest * rest, dt * 7);
             // network mode: the body's own arms and pickaxe hang right under the lamp and would throw their shadows into the beam, so the lamp sits just ahead of them (closer when a wall is near)
-            if (net != null) lamp.transform.localPosition = new Vector3(.12f, .16f, Mathf.Clamp(d - .45f, .05f, .8f));
+            if (net != null) lamp.transform.localPosition = new Vector3(.12f, .16f, ahead);
         }
         /// Ciezsze rzeczy (stolki, beczki, skrzynie) przesuwaja sie, gdy gracz na nie wejdzie
         void OnControllerColliderHit(ControllerColliderHit h)

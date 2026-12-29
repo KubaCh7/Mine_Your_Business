@@ -9,6 +9,7 @@ namespace MineYourBusiness.Player
     internal static class OreShapes
     {
         private static readonly Dictionary<int, Material[]> Cache = new();
+        private static readonly float[] GlowByRarity = { 0f, .07f, .12f, .18f, .26f };
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset() => Cache.Clear();
@@ -23,6 +24,10 @@ namespace MineYourBusiness.Player
                 Paint(template, type.accent, type.metallic, type.smoothness),
                 Paint(template, Color.Lerp(type.main, Color.black, .62f), 0f, .08f)
             };
+            // The rarer, the stronger the ore glows by itself in a dark cave. Metals only shimmer.
+            float glow = GlowByRarity[Mathf.Clamp((int)type.rarity, 0, GlowByRarity.Length - 1)] * Mathf.Lerp(1f, .3f, type.metallic * 2f);
+            ready[0].SetFloat("_Glow", glow);
+            ready[1].SetFloat("_Glow", glow);
             Cache[typeId] = ready;
             return ready;
         }
