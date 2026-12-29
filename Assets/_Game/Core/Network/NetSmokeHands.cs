@@ -95,6 +95,8 @@ namespace MineYourBusiness.Core
             Buttons(true, false, Key.Q);
             yield return Wait(seconds);
             Buttons(true);
+            // A window that loses the focus opens the pause menu, and then the hands do nothing: not a fault of the throw.
+            if (GameServices.LocalBody.InputLocked) Step("throw: the hands are locked, window in front " + Application.isFocused);
             yield return Until(() => !HasInHand(thing), 2f, "throw: it left the hand");
             Buttons(false);
             var ore = thing.GetComponent<OreItem>();

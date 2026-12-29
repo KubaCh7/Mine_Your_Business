@@ -129,7 +129,7 @@ namespace MineYourBusiness.Core
 
         private IEnumerator OreTrip(int day)
         {
-            Line.Order(0);
+            Line.Order(CaveWanted);
             yield return Until(() => Stage(TrainStage.Boarding, true), Line.WaitSeconds + 8f, "day " + day + ": the train stands at the platform");
             if (failed) yield break;
             yield return Wait(1f);

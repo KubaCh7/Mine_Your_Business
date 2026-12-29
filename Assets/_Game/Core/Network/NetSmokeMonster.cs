@@ -193,7 +193,7 @@ namespace MineYourBusiness.Core
         // The host orders the train and sits down in it, both ride to the cave, the shift begins.
         private IEnumerator MonsterTrip(int day)
         {
-            Line.Order(0);
+            Line.Order(CaveWanted);
             yield return Until(() => Stage(TrainStage.Boarding, true), Line.WaitSeconds + 8f, "day " + day + ": the train stands at the platform with open doors");
             if (failed) yield break;
             yield return Wait(1f);
