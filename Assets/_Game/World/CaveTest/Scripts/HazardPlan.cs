@@ -82,7 +82,7 @@ namespace CaveTest
             Add(HazardKind.Tremor, 3, 2, 2); if (!dark) Add(HazardKind.Blackout, 2, 2, 3); Add(HazardKind.Bats, 0, 1, 1);
             if (type == CaveType.RustyVein) { Add(HazardKind.CeilingFall, 3, 4, 4); Add(HazardKind.RunawayCart, 3, 4, 6); Add(HazardKind.GasBlast, 2, 4, 6); Add(HazardKind.BridgeTear, 0, 3, 4); }
             else if (type == CaveType.FungalHollow) { Add(HazardKind.Spores, 4, 6, 9); Add(HazardKind.SuperBounce, 1, 2, 4); }
-            else { Add(HazardKind.Surge, 3, 3, 3); Add(HazardKind.CeilingFall, 2, 3, 3); Add(HazardKind.GasBlast, 0, 2, 3); }
+            else { Add(HazardKind.Surge, 3, 3, 3); Add(HazardKind.CeilingFall, 2, 3, 3); Add(HazardKind.GasBlast, 0, 2, 3); Add(HazardKind.BridgeTear, 0, 3, 3); }
         }
 
         /// The event that announces the monster
