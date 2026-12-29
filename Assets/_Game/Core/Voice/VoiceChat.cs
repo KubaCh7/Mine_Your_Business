@@ -39,6 +39,8 @@ namespace MineYourBusiness.Core
         // Tests only: moves the own voice away without moving the player. ForceSilence keeps the real microphone out.
         public Vector3 TestOffset { get; set; }
         public static bool ForceSilence { get; set; }
+        // Tests only: a loudness to use in place of Vivox's, which stays at 0 while the microphone is kept out.
+        public float? TestEnergy { get; set; }
         public string Channel => joined != null ? channel : null;
 
         private ConnectionManager connection;
@@ -53,7 +55,7 @@ namespace MineYourBusiness.Core
         private bool? micClosed;
         private int hearSet = int.MinValue, speakSet = int.MinValue;
         private string deviceSet = "";
-        private readonly Dictionary<string, int> volumes = new();
+        private readonly Dictionary<VivoxParticipant, int> volumes = new();
         private VoicePanel panel;
 
         private void Awake()
@@ -346,6 +348,8 @@ namespace MineYourBusiness.Core
             nextRock = now + .4f;
             if (!VivoxService.Instance.ActiveChannels.TryGetValue(channel, out var crew)) return;
             var rules = VoiceSettings.Current;
+            // Whoever walked out of earshot and back is a new participant and starts at the normal loudness again.
+            foreach (var gone in volumes.Keys.Where(v => !crew.Contains(v)).ToArray()) volumes.Remove(gone);
             foreach (var voice in crew)
             {
                 if (voice.IsSelf) continue;
@@ -353,8 +357,8 @@ namespace MineYourBusiness.Core
                 bool rock = speaker && GameServices.World != null &&
                     GameServices.World.RockBetween(eye.position, speaker.position + Vector3.up * HeadHeight) >= rules.rockMetres;
                 int volume = rock ? rules.behindRock : 0;
-                if (volumes.TryGetValue(voice.PlayerId, out int was) && was == volume) continue;
-                volumes[voice.PlayerId] = volume;
+                if (volumes.TryGetValue(voice, out int was) && was == volume) continue;
+                volumes[voice] = volume;
                 voice.SetLocalVolume(volume);
             }
         }
@@ -379,8 +383,8 @@ namespace MineYourBusiness.Core
             float level = 0f;
             if (Talking && !ghost && VivoxService.Instance.ActiveChannels.TryGetValue(channel, out var crew))
                 foreach (var voice in crew)
-                    if (voice.IsSelf && voice.SpeechDetected)
-                        level = Mathf.InverseLerp(VoiceSettings.Current.quiet, VoiceSettings.Current.loud, (float)voice.AudioEnergy);
+                    if (voice.IsSelf && (voice.SpeechDetected || TestEnergy.HasValue))
+                        level = Mathf.InverseLerp(VoiceSettings.Current.quiet, VoiceSettings.Current.loud, TestEnergy ?? (float)voice.AudioEnergy);
             Level = Mathf.Max(level, Mathf.MoveTowards(Level, 0f, Time.unscaledDeltaTime * 2.5f));
             peak = Mathf.Max(peak, level);
             if (Time.unscaledTime < nextReport || peak <= 0f) return;
