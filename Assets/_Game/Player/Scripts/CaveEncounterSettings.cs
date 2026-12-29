@@ -1,11 +1,12 @@
 using UnityEngine;
 using CaveTest;
+using MineYourBusiness.Core;
 using Unity.Netcode;
 using System.Collections.Generic;
 
 namespace MineYourBusiness.Player
 {
-    public sealed class CaveEncounterSettings : ScriptableObject
+    public sealed class CaveEncounterSettings : MonsterPool
     {
         public GameObject monsterPrefab;
         [Tooltip("Monster prefabs available in each cave. Empty pools use the legacy prefab.")]
@@ -17,6 +18,16 @@ namespace MineYourBusiness.Player
         [Min(1)] public float stepDistance = 1.65f;
         public float walkRadius = 6;
         public float runRadius = 12;
+
+        [Header("Spider colony")]
+        [Range(3, 4)] public int minPits = 3, maxPits = 4;
+        [Min(.5f)] public float grabRadius = 1.65f;
+        [Min(.5f)] public float pullSeconds = 2.4f;
+        [Min(.2f)] public float darknessSeconds = 1.65f;
+        [Min(.35f)] public float ejectSeconds = .8f;
+        [Min(1)] public float scatterSeconds = 2.4f;
+        [Min(.5f)] public float venomInterval = 4f;
+        [Min(.2f)] public float selfSeconds = 2.25f, helpSeconds = .8f;
 
         public IEnumerable<GameObject> MonstersFor(CaveType type)
         {
@@ -33,6 +44,9 @@ namespace MineYourBusiness.Player
                     if (IsMonsterPrefab(prefab) && seen.Add(prefab)) yield return prefab;
             if (seen.Count == 0 && IsMonsterPrefab(monsterPrefab)) yield return monsterPrefab;
         }
+
+        public override IEnumerable<GameObject> PrefabsFor(int caveType) => MonstersFor((CaveType)caveType);
+        public override GameObject Roll(int caveType) => RollMonster((CaveType)caveType);
 
         private static bool IsMonsterPrefab(GameObject prefab) =>
             prefab && prefab.GetComponent<NetworkObject>();

@@ -22,7 +22,8 @@ namespace MineYourBusiness.Monsters
         [System.Serializable]
         private class Eye
         {
-            public Transform eye, lid;
+            public Transform eye, lid, nerve;
+            [System.NonSerialized] public Vector3 anchor, direction, velocity, pivotVelocity;
         }
 
         [System.Serializable]
@@ -263,33 +264,62 @@ namespace MineYourBusiness.Monsters
             else if (throat && throat.gameObject.activeSelf) SetGullet(0);
             for (int i = 0; i < ears.Length; i++) AnimateEar(ears[i], i == 0 ? -1 : 1, dt, breath);
             AnimateBodyEars(dt, breath);
-            AnimateEyes(cue, age, dt);
+            AnimateEyes(dt);
             for (int i = 0; i < limbs.Length; i++) AnimateLimb(limbs[i], i, dt);
             placed = true;
         }
 
-        private void AnimateEyes(Vector4 cue, float age, float dt)
+        // Project a direction onto the exposed side of the cheek and clear of the muzzle.
+        private Vector3 EyeClearance(Vector3 direction, float side)
         {
-            // Aim only at the last audible bearing. A silent player never attracts the gaze.
-            float attention = Mathf.Abs(cue.w) * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.32f, 1.4f, age)));
-            float clock = (float)brain.NetworkManager.ServerTime.Time;
-            float dart = Mathf.Floor(clock * .81f + .29f * Mathf.Sin(clock * 2.12f));
-            float yaw = Mathf.Lerp(2.2f * Mathf.Sin(dart * 3.84f), 21 * cue.x, attention);
-            float pitch = Mathf.Lerp(-3.1f * upright + 1.2f * Mathf.Sin(dart * 5.37f), -11 * cue.y, attention);
-            float cycle = Mathf.Repeat(clock + 1.67f + .26f * Mathf.Sin(clock * 1.47f), 6.93f);
+            var local = head.InverseTransformDirection(direction);
+            local.x = side * Mathf.Clamp(side * local.x, -.035f, .74f);
+            local.z = Mathf.Max(local.z, .245f);
+            return head.TransformDirection(local.normalized);
+        }
+
+        // A pendulum in a translating frame. The globe feels gravity and the acceleration
+        // of the socket. Constant walking speed exerts no force on it.
+        private void AnimateEyes(float dt)
+        {
+            int steps = Mathf.CeilToInt(dt * 120);
+            float h = dt / steps;
+            float damping = Mathf.Exp(-4.6f * h);
+            float scale = head.lossyScale.y;
             for (int i = 0; i < eyes.Length; i++)
             {
                 var socket = eyes[i];
                 float side = i == 0 ? -1 : 1;
-                socket.eye.localRotation = Quaternion.Slerp(socket.eye.localRotation,
-                    Quaternion.Euler(pitch, yaw - side * (1.7f + attention), 0), 1 - Mathf.Exp(-dt * (32 + 3 * side)));
-                float t = cycle - i * .027f;
-                float blink = Mathf.SmoothStep(0, 1, t / .07f) * (1 - Mathf.SmoothStep(0, 1, (t-.092f) / .16f));
-                float recoil = Mathf.Max(0, 1 - Mathf.Abs(age-.079f-.012f*side) * 11) * attention;
-                float close = Mathf.Max(blink, recoil * .84f);
-                float droop = 20 + 1.2f * side + 1.6f * Mathf.Sin(clock * 1.82f) - 12 * attention;
-                socket.lid.localRotation = Quaternion.AngleAxis(side * 12, Vector3.forward) *
-                    Quaternion.Euler(Mathf.Lerp(droop, 78, close), 0, 0);
+                socket.lid.localRotation = Quaternion.Euler(12, 0, side * 8);
+                var anchor = socket.nerve.position;
+                float length = (.14f + side * .007f) * scale;
+                var restAxis = EyeClearance(Vector3.down, side);
+                var motion = anchor - socket.anchor;
+                if (!placed || motion.sqrMagnitude > .45f)
+                {
+                    socket.direction = restAxis;
+                    socket.velocity = socket.pivotVelocity = motion = Vector3.zero;
+                }
+                var nextSpeed = Vector3.Lerp(socket.pivotVelocity, motion / dt, 1 - Mathf.Exp(-25 * dt));
+                var acceleration = Vector3.ClampMagnitude((nextSpeed - socket.pivotVelocity) / dt, 19);
+                socket.pivotVelocity = nextSpeed;
+                socket.anchor = anchor;
+                for (int step = 0; step < steps; step++)
+                {
+                    var previousAxis = socket.direction;
+                    socket.velocity = socket.velocity * damping + (Physics.gravity - acceleration) * h;
+                    var offset = previousAxis * length + socket.velocity * h;
+                    var target = EyeClearance(offset.normalized, side);
+                    // The tissue at the root limits the arc when the monster snaps upright.
+                    socket.direction = Vector3.RotateTowards(restAxis, target, .81f, 0);
+                    var speed = (socket.direction - previousAxis) * (length / h);
+                    socket.velocity = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(speed, socket.direction), 1.4f);
+                }
+                var drop = head.InverseTransformDirection(socket.direction);
+                socket.nerve.localRotation = Quaternion.FromToRotation(Vector3.down, drop);
+                socket.nerve.localScale = new Vector3(1, length / (.14f * scale), 1);
+                socket.eye.position = anchor + socket.direction * length;
+                socket.eye.localRotation = Quaternion.Euler(16 - 28 * drop.z, side * 12 + 30 * drop.x, 23 * drop.x);
             }
         }
 

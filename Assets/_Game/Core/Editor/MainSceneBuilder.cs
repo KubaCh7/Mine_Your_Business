@@ -45,6 +45,8 @@ namespace MineYourBusiness.Core.EditorTools
         // The monster prefab of Monsters, by the id in its .meta file: the reference holds whatever becomes of the
         // prefab's content or name.
         private const string MonsterGuid = "b1b776756dde9504dba533c29b9f4cd4";
+        // Which monsters and colonies live in which cave.
+        private const string PoolPath = "Assets/_Game/Player/Resources/CaveEncounterSettings.asset";
         // What the host stands in the lobby, and what those things spawn themselves: the goods.
         private static readonly (string path, string place)[] Fixtures =
         {
@@ -127,6 +129,8 @@ namespace MineYourBusiness.Core.EditorTools
             var monsterSettings = BuildMonsterSettings();
             var monster = AssetDatabase.LoadAssetAtPath<NetworkObject>(AssetDatabase.GUIDToAssetPath(MonsterGuid));
             if (!monster) Debug.LogWarning("Build Main scene: no monster prefab with id " + MonsterGuid + ", the caves stay empty.");
+            var pool = AssetDatabase.LoadAssetAtPath<MonsterPool>(PoolPath);
+            if (!pool) Debug.LogWarning("Build Main scene: missing " + PoolPath + ", only one kind of monster lives in the caves.");
             var oreSettings = BuildOreSettings();
             var deposit = AssetDatabase.LoadAssetAtPath<NetworkObject>(DepositPath);
             if (!deposit) Debug.LogWarning("Build Main scene: missing " + DepositPath + ", the caves hold no ore.");
@@ -155,6 +159,7 @@ namespace MineYourBusiness.Core.EditorTools
                 day.ApplyModifiedPropertiesWithoutUndo();
                 var lair = new SerializedObject(cave);
                 lair.FindProperty("prefab").objectReferenceValue = monster;
+                lair.FindProperty("pool").objectReferenceValue = pool;
                 lair.FindProperty("settings").objectReferenceValue = monsterSettings;
                 lair.ApplyModifiedPropertiesWithoutUndo();
                 var veins = new SerializedObject(ores);

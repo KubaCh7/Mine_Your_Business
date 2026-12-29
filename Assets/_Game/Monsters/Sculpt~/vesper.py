@@ -208,31 +208,44 @@ for i in range(1950):
     n = V((p.x,p.y-.102,p.z))
     face.hair(p,n,V((p.x+.12,.27,-.23)),rand(.01,.048),rand(.00062,.00154),shade(hide,1.14))
 
-# Separate cornea and rotating upper lid. The iris bulges out of a dark limbal ring.
+# The globe pivots at its centre, independently of the nerve and the empty orbit.
 eye = Part("Gaze")
-eye.oval((0,0,0),(.056,.044,.049),(.164,.134,.111,.595),34)
+eye.oval((0,0,0),(.041,.041,.041),(.32,.33,.32,.49),34)
 def iris(t,u):
     a = tau*u
-    r = .0215*(t+.001)
+    r = .022*(t+.001)
     x,y = r*cos(a),r*sin(a)
-    z = .049*sqrt(1-(x/.056)**2-(y/.044)**2)+.0007+.0026*(1-t*t)
-    if t<.58: color=(.009,.008,.012,.72)
-    elif t>.87: color=(.069,.05,.043,.7)
+    z = .041*sqrt(1-(x/.041)**2-(y/.041)**2)+.0007
+    if t<.58: color=(.19,.2,.205,.48)
+    elif t>.87: color=(.27,.28,.28,.46)
     else:
         fibre = .75+.13*cos(39*a+6*t)+.18*sin(77*a+2*t)+rand(-.16,.19)
-        color=shade(mix((.85,.51,.227,.68),(.667,.639,.494,.72),(t-.41)*2.8),fibre)
+        color=shade((.36,.37,.35,.48),.78+.22*fibre)
     return (x,y,z),color
 eye.grid(iris,14,100,caps=False)
-for s in sides:
-    for j in range(7):
-        def vein(u):
-            x = s*(.048-.022*u)
-            y = .014*cos(j*2.7)+.002*sin(6*u+j)+.001*sin(20*u+j)
-            return (x,y,.049*sqrt(1-(x/.056)**2-(y/.044)**2)+.0001)
-        eye.cord([vein(i/11) for i in range(12)],[.00035,.00016,.00012],shade(lip,1.3),4)
-eye.oval((-.008,.008,.051),(.0023,.0021,.0011),(.885,.898,.825,.91),10)
-eye.oval((-.013,.004,.049),(.0009,.0008,.001),(.54,.56,.52,.86),8)
 eye.finish()
+
+# The three strands emerge over the lower eyelid. Their free section has a local
+# length of 14 cm and ends inside the globe, so the joint stays hidden as it swings.
+vessel = (.47,.035,.045,.48)
+for s in sides:
+    x,y = s*.115,.068+s*.003
+    face.oval((x,y,.158),(.054,.041,.039),(.015,.009,.012,.22),28)
+    for k in (-1,0,1):
+        p = x+k*.003
+        face.cord([(p,y+.005,.182),(p,y+.008,.203),(p,y+.002,.221),(p,y-.004,.232)],
+                  [.0031,.0024,.0022,.002],shade(vessel,1-.28*abs(k)),7,3)
+nerve = Part("Optic")
+for k in (-1,0,1):
+    def strand(t):
+        bow = sin(pi*t)
+        x = k*(.003+.0017*bow)+.0018*bow*sin(5*t+k)
+        z = k*.0018*bow+.0013*sin(t*9)*bow
+        return (x,-.14*t,z)
+    nerve.cord([strand(i/15) for i in range(16)],
+               [.0027,.002,.0019,.0026,.004] if k==0 else [.0014,.00087,.0012,.001,.0018],
+               lambda t:shade(vessel,(1-.24*abs(k))*(.92+.11*cos(16*t+k))),8)
+nerve.finish()
 
 blink = Part("Blink")
 def hood(t,u):
