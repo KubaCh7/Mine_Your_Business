@@ -13,6 +13,9 @@ namespace MineYourBusiness.Player
         // What one hit does to a bare cave wall: how wide and how deep it presses the stone in. The wall itself says when it is deep enough.
         [Range(.2f, .8f)] public float dentRadius = .42f;
         [Range(.02f, .3f)] public float dentDepth = .13f;
+        // The switch for digging bare cave walls. Only the host's value counts. Ores come out of the walls either way.
+        // "-nodig" on the host's command line does the same for a test.
+        public bool digWalls = true;
         [Min(0f)] public float noiseRadius = 14f;
         // Shared by the editor and the existing Poligon player build.
         [System.NonSerialized] public float glassCrackSpeed = 4.1f;

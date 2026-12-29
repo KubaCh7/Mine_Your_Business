@@ -299,6 +299,12 @@ namespace MineYourBusiness.Core
             }
             float deep = Vector3.Dot(face - world.WallFace(spot.Position, spot.Normal), spot.Normal);
             int now = world.WallDents;
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-nodig") >= 0)
+            {
+                Check(now == before && Mathf.Abs(deep) < .01f, "with digging switched off a bare wall stays as it is (" + (now - before) + " new dents)");
+                Write("DENTS " + now);
+                yield break;
+            }
             Check(now > before, "a bare wall gives way (" + (now - before) + " dents)");
             Check(deep > .05f && deep < .5f && !world.CanDent(spot.Position, spot.Normal), "nine blows went " + deep.ToString("0.00", Plain) + " m deep and no further");
             yield return Picture("wall_after");

@@ -162,7 +162,7 @@ namespace MineYourBusiness.Player
                 if (deposit.Depleted) return;
                 kind = deposit.ServerHit(hit.point, direction, deposit.IsCore(hit.collider)) ? ContactKind.Break : ContactKind.Ore;
             }
-            else if (GameServices.Digger != null && GameServices.Digger.ServerDig(hit.point, hit.normal, settings.dentRadius, settings.dentDepth))
+            else if (settings.digWalls && !DigOff && GameServices.Digger != null && GameServices.Digger.ServerDig(hit.point, hit.normal, settings.dentRadius, settings.dentDepth))
                 kind = ContactKind.Stone;
             GameEvents.RaiseNoiseMade(new NoiseInfo
             {
@@ -175,6 +175,8 @@ namespace MineYourBusiness.Player
                 place = GameServices.World.WallFace(place, hit.normal);
             ImpactRpc(place, hit.normal, kind);
         }
+
+        private static readonly bool DigOff = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nodig") >= 0;
 
         // An ore in a cave wall has no stone of its own: a blow at the wall right beside it counts for it.
         private static OreDeposit DepositAt(RaycastHit hit)
