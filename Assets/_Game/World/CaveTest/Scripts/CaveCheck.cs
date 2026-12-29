@@ -10,6 +10,7 @@ namespace CaveTest
         bool Sound()
         {
             if (Flooded) return FloodSound();
+            if (Fungal) return SoundHollow();
             if (!Rusty) return true;
             return RigShafts() && TrackFits() && PassagesFit() && LeadsDown();
         }

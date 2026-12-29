@@ -32,21 +32,21 @@ namespace CaveTest
         class Pool { public Zone z; public float rank; public Manner manner; public bool last; public readonly List<Vector3> ins = new List<Vector3>(), outs = new List<Vector3>(); public readonly List<Canal> lines = new List<Canal>(); }
         /// The passage between two halls: a dry tunnel from quay to quay and a channel beside it
         class Reach { public Pool a, b; public Room qa, qb; public Vector3 ma, mb, n; public float side; public bool shared; public Tunnel walk; }
-        readonly List<Pool> pools = new List<Pool>(); readonly List<Reach> reaches = new List<Reach>(); Room entry, gallery;
+        readonly List<Pool> basins = new List<Pool>(); readonly List<Reach> reaches = new List<Reach>(); Room entry, gallery;
 
         // ---------- layout ----------
 
         bool Flood()
         {
-            canals.Clear(); beaches.Clear(); columns.Clear(); pools.Clear(); reaches.Clear(); ways = new Bag<Way>(rnd, Way.Ramp, Way.Ramp, Way.Arch); entry = gallery = null;
+            canals.Clear(); beaches.Clear(); columns.Clear(); basins.Clear(); reaches.Clear(); ways = new Bag<Way>(rnd, Way.Ramp, Way.Ramp, Way.Arch); entry = gallery = null;
             if (!Basins()) return false;
             foreach (var r in reaches) if (!Quays(r)) return false;
             if (!Entry()) return false;
-            foreach (var p in pools) { if (!Lines(p)) return false; Isles(p); if (!Causeways(p)) return false; }
+            foreach (var p in basins) { if (!Lines(p)) return false; Isles(p); if (!Causeways(p)) return false; }
             foreach (var r in reaches) PumpRoom(r);
             if (!Nooks() || !Fits()) return false;
-            Shortcuts(Ri(1, 4)); FloodLevel();
-            foreach (var p in pools) if (p.z.floor > waterline - 5) return false;
+            Bypasses(Ri(1, 4)); FloodLevel();
+            foreach (var p in basins) if (p.z.floor > waterline - 5) return false;
             Paths(); Humps(); Channels(); Columns();
             landmark.name = spec.hall; vault.name = spec.vaultName;
             Depths(); Lairs(); return true;
@@ -55,8 +55,8 @@ namespace CaveTest
         Pool Basin(Vector3 p, float a, float ratio, float turn)
         {
             var z = new Zone { id = zones.Count, pos = p, a = a, b = a * ratio, turn = turn, sky = Rf(11, 15) + a * .12f, bottom = Bottom.Basin, exit = true };
-            foreach (var o in pools) if (Spread(o.z, z) < 8) return null;
-            zones.Add(z); var h = new Pool { z = z }; pools.Add(h); return h;
+            foreach (var o in basins) if (Spread(o.z, z) < 8) return null;
+            zones.Add(z); var h = new Pool { z = z }; basins.Add(h); return h;
         }
         /// Metres of rock between two halls
         static float Spread(Zone a, Zone b) { var u = To(a.pos, b.pos); return D2(a.pos, b.pos) - (a.Ext(u) + b.Ext(-u)) * 1.12f; }
@@ -99,8 +99,8 @@ namespace CaveTest
                 var l = Next(great, a, Rf(23, 28), Rf(.65f, .85f), Rf(12, 18)); var r = l == null ? null : Next(great, b, Rf(23, 28), Rf(.65f, .85f), Rf(12, 18)); if (r == null) return false; Join(great, l); Join(great, r); l.last = r.last = true;
                 if (Spread(l.z, r.z) < 26 && Chance(.6f)) { Join(l, r); l.last = false; }
             }
-            greatPool = great; for (int i = 0; i < pools.Count; i++) pools[i].rank = i / (pools.Count - 1f); if (plan == 2) great.rank = .6f;
-            var bag = new Bag<Manner>(rnd, Manner.Causeway, Manner.Shore, Manner.Archipelago, Manner.Bridges); foreach (var p in pools) p.manner = bag.Next(); return true;
+            greatPool = great; for (int i = 0; i < basins.Count; i++) basins[i].rank = i / (basins.Count - 1f); if (plan == 2) great.rank = .6f;
+            var bag = new Bag<Manner>(rnd, Manner.Causeway, Manner.Shore, Manner.Archipelago, Manner.Bridges); foreach (var p in basins) p.manner = bag.Next(); return true;
         }
         Pool greatPool; int planned;
 
@@ -131,7 +131,7 @@ namespace CaveTest
         /// The way in: train stop, gallery, and the first quay high over the water
         bool Entry()
         {
-            var p = pools[0]; var away = Vector3.zero; foreach (var o in pools) if (o != p) away += To(o.z.pos, p.z.pos); float h = Mathf.Atan2(away.z, away.x);
+            var p = basins[0]; var away = Vector3.zero; foreach (var o in basins) if (o != p) away += To(o.z.pos, p.z.pos); float h = Mathf.Atan2(away.z, away.x);
             for (int i = 0; i < 40; i++)
             {
                 var d = Turned(h + Rf(-1.1f, 1.1f)); var at = Rim(p.z, d, Vector3.zero); float r = Rf(6, 7); bool ok = true; foreach (var m in p.ins) if (D2(m, at) < r + 9) ok = false; foreach (var m in p.outs) if (D2(m, at) < r + 9) ok = false; if (!ok) continue;
@@ -263,7 +263,7 @@ namespace CaveTest
             return true;
         }
         /// Tunnels between places that are close, but far to walk
-        void Shortcuts(int want)
+        void Bypasses(int want)
         {
             foreach (var e in Pairs(26)) { if (want <= 0) return; if (e.a == station || e.b == station || e.a.pocket || e.b.pocket || e.a.kind == RoomKind.Vault || e.b.kind == RoomKind.Vault || e.a == landmark || e.b == landmark || Dist(e.a)[e.b.id] < 4 || Narrowly(e.a, e.b) || Tangled(e.a, e.b) || !Dry(e.a.pos, e.b.pos, 2.4f)) continue; bool near = false; foreach (var o in rooms) { float t; if (o != e.a && o != e.b && !o.open && SegD(o.pos, e.a.pos, e.b.pos, out t) < o.R + 4) near = true; } if (near) continue; Bore(e.a, e.b, Rf(4, 4.8f), Rf(3.8f, 4.6f), true); want--; }
         }
@@ -275,20 +275,20 @@ namespace CaveTest
         void FloodLevel()
         {
             float s = Rf(.17f, .21f); station.pos.y = 0; gallery.pos.y = -Gap(station, gallery) * s; entry.pos.y = gallery.pos.y - Gap(gallery, entry) * s; waterline = entry.pos.y - Rf(4, 4.8f);
-            foreach (var p in pools) foreach (var r in p.z.rooms) if (r != entry) r.pos.y = waterline + (r.use == RoomUse.Quay ? Rf(QuayLow, QuayHigh) : r == landmark ? Rf(1.8f, 2.5f) : Mathf.Lerp(2.1f, 1.05f, p.rank) + Rf(-.1f, .6f));
-            var done = new HashSet<Room>(); foreach (var p in pools) foreach (var r in p.z.rooms) done.Add(r); done.Add(station); done.Add(gallery);
+            foreach (var p in basins) foreach (var r in p.z.rooms) if (r != entry) r.pos.y = waterline + (r.use == RoomUse.Quay ? Rf(QuayLow, QuayHigh) : r == landmark ? Rf(1.8f, 2.5f) : Mathf.Lerp(2.1f, 1.05f, p.rank) + Rf(-.1f, .6f));
+            var done = new HashSet<Room>(); foreach (var p in basins) foreach (var r in p.z.rooms) done.Add(r); done.Add(station); done.Add(gallery);
             for (int k = 0; k < 9; k++) foreach (var t in tunnels) { Room a = t.a, b = t.b; if (done.Contains(b)) { var x = a; a = b; b = x; } if (!done.Contains(a) || done.Contains(b)) continue; b.pos.y = b.use == RoomUse.Sump ? waterline + Rf(1.7f, 2.1f) : Mathf.Max(waterline + QuayLow, a.pos.y + Rf(-.6f, 1.4f)); done.Add(b); }
             // where a way is too steep the lower end comes up, never the upper one down
             for (int i = 0; i < 200; i++) foreach (var t in tunnels) { float d = t.b.pos.y - t.a.pos.y, m = t.bar == Bar.Sump ? 9 : Lim(t); if (Mathf.Abs(d) <= m) continue; if (d > 0) t.a.pos.y = t.b.pos.y - m; else t.b.pos.y = t.a.pos.y - m; }
             floorMin = 1e9f; floorMax = -1e9f; foreach (var r in rooms) { floorMin = Mathf.Min(floorMin, r.pos.y); floorMax = Mathf.Max(floorMax, r.pos.y); }
-            foreach (var p in pools) { float hi = -1e9f; foreach (var r in p.z.rooms) if (r != entry) hi = Mathf.Max(hi, r.pos.y); p.z.floor = waterline - Mathf.Lerp(6.4f, 9.4f, p.rank) - Rf(0, 1); p.z.top = hi + p.z.sky; p.z.pos.y = waterline + 1; }
+            foreach (var p in basins) { float hi = -1e9f; foreach (var r in p.z.rooms) if (r != entry) hi = Mathf.Max(hi, r.pos.y); p.z.floor = waterline - Mathf.Lerp(6.4f, 9.4f, p.rank) - Rf(0, 1); p.z.top = hi + p.z.sky; p.z.pos.y = waterline + 1; }
         }
         /// Arches over the current rise in the middle; far in, some causeways dip under the water and have to be waded
         void Humps()
         {
             // a sump sinks gently at both ends, so the last step out of the water is a low one
             foreach (var t in tunnels) if (t.bar == Bar.Sump) for (int i = t.from; i <= t.to; i++) { float k = (i - t.from) / Mathf.Max(1f, t.to - t.from), e = Smooth(0, .42f, Mathf.Min(k, 1 - k)); var p = t.pts[i]; p.y = Mathf.Lerp(k < .5f ? t.a.pos.y : t.b.pos.y, waterline - 3.6f, e); t.pts[i] = p; }
-            foreach (var p in pools) foreach (var t in tunnels)
+            foreach (var p in basins) foreach (var t in tunnels)
                 {
                     if (t.a.zone != p.z || t.b.zone != p.z) continue; float up = 0, mid = (t.a.pos.y + t.b.pos.y) * .5f - waterline;
                     if (t.way == Way.Arch) up = Mathf.Clamp(3.1f - mid, .5f, Gap(t.a, t.b) * .13f); else if (t.way == Way.Ramp && p.rank > .4f && mid < 2 && Gap(t.a, t.b) > 9 && Chance(.35f)) up = -mid - Rf(.25f, .45f); if (up == 0) continue;
@@ -323,7 +323,7 @@ namespace CaveTest
         }
         void Columns()
         {
-            foreach (var p in pools)
+            foreach (var p in basins)
             {
                 int want = Mathf.RoundToInt(p.z.a * p.z.b / 420f * Rf(.6f, 1.5f)); for (int i = 0; i < 120 && want > 0; i++)
                 {
@@ -336,7 +336,7 @@ namespace CaveTest
         void FloodExtras()
         {
             foreach (var r in rooms) if (r.open) { r.neck = Rf(0, .1f); r.flare = Rf(.25f, .7f); r.step = r.use == RoomUse.Isle && Chance(.6f) ? Rf(.5f, 1.3f) : 0; }
-            foreach (var p in pools)
+            foreach (var p in basins)
             {
                 var l = new List<Room>(p.z.rooms); Mix(l); foreach (var r in l) { Beach(p, r); if (r == landmark || r.R > 7) Beach(p, r); }
                 int left = Ri(1, 4); foreach (var a in p.z.rooms) foreach (var b in p.z.rooms)

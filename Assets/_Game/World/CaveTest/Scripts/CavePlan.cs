@@ -66,6 +66,7 @@ namespace CaveTest
             var p = new CavePlan(cave, size);
             if (cave.spec.type == CaveType.RustyVein) { p.Rusty(); return p; }
             if (cave.spec.type == CaveType.FloodedShaft) { p.Flooded(); return p; }
+            if (cave.spec.type == CaveType.FungalHollow) { p.Fungal(); return p; }
             return null;
         }
 
