@@ -684,6 +684,43 @@ namespace MineYourBusiness.Core
             yield return Meet("rack used");
         }
 
+        // ---------- pictures, one instance alone ----------
+
+        private IEnumerator ShopPhotos()
+        {
+            yield return Until(() => TheShop && AllGoods.Count == ShelfGoods && CashText == "200", 10f, "photo: the shop is open");
+            if (failed) yield break;
+            IEnumerator Look(string name, Vector3 from, Vector3 at)
+            {
+                Stand(TheShop.transform.TransformPoint(from), TheShop.transform.TransformPoint(at));
+                yield return Wait(.3f);
+                LookTo(TheShop.transform.TransformPoint(at));
+                yield return Wait(.5f);
+                yield return Snap(name);
+            }
+            Hands(Self).ServerSlot(1);   // the pickaxe would cover half of the pictures
+            yield return Look("shop_front", new Vector3(0f, 0f, -4.2f), new Vector3(0f, 1.3f, 1f));
+            yield return Look("shop_small_cart", new Vector3(-2.3f, 0f, -.4f), new Vector3(-2.3f, .6f, 1.2f));
+            yield return Look("shop_pickaxe_wall", new Vector3(.33f, 0f, -.4f), new Vector3(.33f, 1.1f, 1.5f));
+            TheShop.ServerHandover(OnShelf(NewPickaxe));
+            Fund(500);
+            yield return Until(() => CashText == "350 200", 3f, "photo: the pickaxe is paid, the change is $350");
+            TheShop.GetComponentInChildren<CartOffer>().ServerInteract(0);
+            for (int paid = 500; paid <= 1500; paid += 500)
+            {
+                Fund(500);
+                yield return Until(() => paid > 1370 ? CashText == "350 200 130" : TheShop.PaidIn == paid, 3f, "photo: $" + paid + " for the cart");
+            }
+            yield return Look("shop_counter", new Vector3(1.9f, 0f, -1f), new Vector3(2f, 1.15f, .1f));
+            yield return Look("shop_cash", new Vector3(2.7f, 0f, -.9f), new Vector3(2.85f, 1.05f, .2f));
+            yield return Look("shop_cart_delivered", new Vector3(1.2f, 0f, -4.2f), new Vector3(-1.2f, .5f, -1.7f));
+            for (int i = 0; i < Clerk.Looks; i++)
+            {
+                Part<NetworkVariable<byte>>(TheShop, "look").Value = (byte)i;
+                yield return Look("shop_clerk_" + (i + 1), new Vector3(1.9f, 0f, -.9f), new Vector3(1.9f, 1.45f, 1.05f));
+            }
+        }
+
         // ---------- the same stops on both sides ----------
 
         private IEnumerator ShopOpens()

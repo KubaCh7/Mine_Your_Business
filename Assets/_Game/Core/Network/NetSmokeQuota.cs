@@ -108,7 +108,11 @@ namespace MineYourBusiness.Core
             yield return Wait(1f);
             Check(Cash.Count == 1, "cash: and it is only one (" + Cash.Count + ")");
             // Out of the way of the counting below.
-            foreach (var stack in Cash) stack.ServerConsume();
+            foreach (var stack in Cash)
+            {
+                Write("CASH start " + stack.NetworkObjectId);
+                stack.ServerConsume();
+            }
 
             // ---------- quota 1 ----------
             caption = "The quota board";
@@ -188,7 +192,9 @@ namespace MineYourBusiness.Core
             Mark("take");
             yield return Until(() => Marked("client", "took"), 30f, "cash: the client carried a stack");
             var spot = Part<Transform[]>(TheShop, "counterSpots")[1];
+            // The shop once took this for its own first stack, because the network had given it the same id.
             var spent = Cash[1];
+            Write("CASH spent " + spent.NetworkObjectId);
             spent.ServerTeleport(spot.position + Vector3.up * .35f);
             yield return Wait(1.5f);
             Check(spent && spent.IsSpawned && Cash.Count == 4, "cash: with nothing to pay a stack just lies on the counter (" + Cash.Count + ")");

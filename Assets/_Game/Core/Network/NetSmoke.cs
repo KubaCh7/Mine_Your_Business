@@ -28,7 +28,7 @@ namespace MineYourBusiness.Core
     //         too, with a drawn pointer and the pressed keys, because a film shows neither by itself.
     //     -netsmoke photo -shots <folder> [-places <file>]
     //         One instance hosts alone and saves screenshots: the menu, then each place listed in the file
-    //         (one per line: name|x|y|z|yaw|pitch).
+    //         (one per line: name|x|y|z|yaw|pitch). With -shop also the shop, its goods and the four clerks.
     //     -netsmoke manual [-port <n>] [-out <folder>]
     //         Nothing is driven. The instance only takes the test port and listens on this computer alone, so no
     //         firewall question appears, and writes its state once a second (connection, players, the row and the
@@ -1102,6 +1102,7 @@ namespace MineYourBusiness.Core
             if (!hosting.Result) yield break;
             yield return Until(InLobby, 30f, "the host stands in the lobby");
             yield return Wait(2f);
+            if (shopRun) yield return ShopPhotos();
             if (places == null || !File.Exists(places)) yield break;
             foreach (string row in File.ReadAllLines(places))
             {

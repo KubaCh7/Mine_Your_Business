@@ -110,6 +110,7 @@ namespace MineYourBusiness.Core
             var cart = Instantiate(prefab, throwFrom + throwWay * 1.5f, Quaternion.LookRotation(throwWay));
             cart.NetworkObject.Spawn(true);
             Stand(throwFrom + side * 3.5f + throwWay * 3f, throwFrom + throwWay * 2f);
+            Hands(Self).ServerSlot(1);   // the pickaxe would cover half of the pictures
             yield return Wait(1.5f);
             Check(Mathf.Abs(cart.transform.position.y - Floor(cart.transform.position).y) < .12f, "cart: it stands on the floor at " + Text(cart.transform.position));
             yield return SameCart("new", "0/6");
@@ -119,6 +120,8 @@ namespace MineYourBusiness.Core
             yield return Until(() => Marked("client", "pushing"), 30f, "push: the client has the cart");
             if (failed) yield break;
             yield return WatchCart(Other().Body, () => Marked("client", "pushed"), 8f);
+            LookAt(BasinOf(cart));
+            yield return Wait(.4f);
             yield return Snap("cart_pushed");
             yield return SameCart("pushed", "0/6");
             yield return Until(() => Marked("client", "parked"), 40f, "wall: the client is through");
@@ -139,7 +142,8 @@ namespace MineYourBusiness.Core
             yield return SameCart("three ores", "3/6");
             Check(!third || !third.IsSpawned, "load: the ore itself is gone from the floor");
             yield return Until(() => Bill.Stash == stash + worth, 3f, "load: the board shows the same sum, $" + Bill.Stash);
-            Stand(cart.transform.position + cart.transform.right * 2.2f - cart.transform.forward * .8f, cart.transform.position);
+            // The client stands on the other side.
+            Stand(cart.transform.position - cart.transform.right * 2.2f - cart.transform.forward * .8f, cart.transform.position);
             LookAt(BasinOf(cart));
             yield return Wait(.4f);
             yield return Snap("cart_loaded");
