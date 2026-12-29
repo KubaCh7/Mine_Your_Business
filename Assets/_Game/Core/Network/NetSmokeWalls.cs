@@ -34,7 +34,16 @@ namespace MineYourBusiness.Core
         }
 
         private static List<string> Solids() => FindObjectsByType<MeshCollider>(FindObjectsSortMode.None).Where(c => c.enabled && c.sharedMesh)
-            .Select(c => c.transform.position + " " + c.sharedMesh.GetInstanceID() + " " + c.sharedMesh.vertexCount).OrderBy(s => s, StringComparer.Ordinal).ToList();
+            .Select(c => c.name + " " + c.transform.position + " " + c.sharedMesh.GetInstanceID() + " " + c.sharedMesh.vertexCount).OrderBy(s => s, StringComparer.Ordinal).ToList();
+
+        // The rock has to stay as it was. Crates, springy caps and the like may move while people walk about.
+        private void SameRock(List<string> before, string what)
+        {
+            var moved = Solids().Except(before).ToList();
+            int rock = moved.Count(s => s.StartsWith("Kawalek", StringComparison.Ordinal));
+            if (moved.Count > 0) Step("walls: not as before: " + string.Join("; ", moved.Take(6)));
+            Check(rock == 0 && before.Count(s => s.StartsWith("Kawalek", StringComparison.Ordinal)) > 20, what);
+        }
 
         // Walls a pickaxe can reach, all over the cave, found the way a player would: from where one can stand.
         private static List<RaycastHit> Walls(int most, System.Random random)
@@ -181,7 +190,7 @@ namespace MineYourBusiness.Core
                 if (Self.position.y < start.y - 6f) fallen++;
             }
             Check(walked > 5 && through == 0 && fallen == 0, "walls: walked against " + walked + " walls, through " + through + ", fell " + fallen);
-            Check(Solids().SequenceEqual(solids), "walls: what stops a player is the same as before the first blow");
+            SameRock(solids, "walls: the rock that stops a player is the same as before the first blow");
             Write("DENTS " + Dug().Count + " a");
             Mark("same places");
             if (!alone) yield return Until(() => Marked("client", "caught up"), 120f, "walls: the client has caught up");
@@ -234,7 +243,7 @@ namespace MineYourBusiness.Core
             GameServices.Digger.ServerDig(walls[0].point, walls[0].normal, settings.dentRadius, settings.dentDepth, true);
             yield return Wait(.5f);
             Check(Dug().Count <= 6000, "walls: the list stops at " + Dug().Count + " (" + all + " before one more blow)");
-            Check(Solids().SequenceEqual(solids), "walls: what stops a player is still the same");
+            SameRock(solids, "walls: the rock that stops a player is still the same");
             Write("DENTS " + Dug().Count + " b");
             Mark("everywhere");
             if (!alone) yield return Until(() => Marked("client", "all"), 120f, "walls: the client shows all of them");
