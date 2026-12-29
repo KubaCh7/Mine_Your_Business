@@ -147,7 +147,11 @@ namespace MineYourBusiness.Core
             MineYourBusiness.Player.PlayerCarry.BuiltInPickaxe = !smoke.liftRun && role != "manual";
             smoke.quotaRun = Array.IndexOf(args, "-quota") >= 0;
             smoke.spiderRun = Array.IndexOf(args, "-spiders") >= 0;
-            if (smoke.spiderRun) CaveMonster.Wanted = CaveMonster.Encounter.Spiders;
+            if (smoke.spiderRun)
+            {
+                CaveMonster.Wanted = CaveMonster.Encounter.Spiders;
+                Player.PlayerLook.Unattended = Application.isBatchMode;
+            }
             if (!smoke.oreRun && !smoke.spiderRun && role != "frames" && role != "manual") CaveOres.Off = true;
             smoke.billRun = Array.IndexOf(args, "-bill") >= 0;
             if (!smoke.quotaRun && !smoke.billRun && role != "manual") QuotaManager.Off = true;
