@@ -217,11 +217,17 @@ namespace MineYourBusiness.Monsters
         private void Free(Pit pit, bool bite)
         {
             var player = Find(pit.Victim);
+            // Out of the hole and over the ground, away from it.
+            var toss = Vector3.ProjectOnPlane(pit.From - pit.Point, Vector3.up).normalized * 2.6f + Vector3.up * .8f;
             if (player is PlayerHealth hp && hp.HeldBy(NetworkObjectId))
             {
                 if (NetworkManager.ShutdownInProgress) return;
-                hp.ReleaseGrip(NetworkObjectId);
-                hp.ServerTeleport(pit.From, hp.transform.rotation);
+                if (bite) hp.ServerSpit(NetworkObjectId, toss);
+                else
+                {
+                    hp.ReleaseGrip(NetworkObjectId);
+                    hp.ServerTeleport(pit.From, hp.transform.rotation);
+                }
             }
             else if (player is CaveEncounter cave && cave.InCave)
             {
@@ -231,6 +237,7 @@ namespace MineYourBusiness.Monsters
                 p.Carry(pit.From, 0);
                 p.cam.transform.rotation = startView;
                 p.shake = .65f;
+                if (bite) p.game.Hit(toss, 0, false, null);
             }
             else return;
             if (!bite) return;

@@ -467,9 +467,12 @@ namespace MineYourBusiness.Core
             float took = Time.realtimeSinceStartup - began;
             Check(!Me.Grabbed && Mathf.Abs(took - whole) < .7f, "pit: let go after " + took.ToString("0.0", Plain) + " s (settings " + whole.ToString("0.0", Plain) + ")");
             Check(deepest > 1.5f, "pit: this player was " + deepest.ToString("0.0", Plain) + " m under the floor");
+            yield return Until(() => Me.Tumbling, 1f, "pit: it is thrown out as a ragdoll");
+            yield return Until(() => !Me.Tumbling, 14f, "pit: it gets up again");
+            if (failed) yield break;
             yield return Wait(.6f);
             float off = Vector3.Distance(Self.position, from);
-            Check(off < .25f, "pit: it stands where it was taken from, " + off.ToString("0.00", Plain) + " m off");
+            Check(off < 3.5f && Mathf.Abs(Self.position.y - from.y) < 1.2f, "pit: it stands near the place it was taken from, " + off.ToString("0.00", Plain) + " m off");
             Write("BACK " + mode + " " + Numbers(Self.position) + " " + Fangs(MyId));
             Check(Self.GetComponent<CharacterController>().enabled && !Me.Busy && !GameServices.LocalBody.InputLocked && Self.GetComponentsInChildren<Camera>().Count(c => c.enabled && c == GameServices.LocalBody.Eyes) == 1,
                 "pit: the body, the controls and the eyes work again");
@@ -529,7 +532,7 @@ namespace MineYourBusiness.Core
                 yield return null;
             }
             Check(deepest > 1.5f, "watch: here too the " + role + " went " + deepest.ToString("0.0", Plain) + " m under");
-            yield return Until(() => Read(role, "BACK " + role) != null, 10f, "watch: the " + role + " says where it stands");
+            yield return Until(() => Read(role, "BACK " + role) != null, 20f, "watch: the " + role + " says where it stands");
             if (failed) yield break;
             string[] part = Read(role, "BACK " + role).Split(' ');
             var there = Parse(part[0] + " " + part[1] + " " + part[2]);

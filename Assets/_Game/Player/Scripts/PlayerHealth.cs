@@ -220,6 +220,15 @@ namespace MineYourBusiness.Player
             if (IsServer && HeldBy(monster)) grip.Value = default;
         }
 
+        // It throws the player out alive. The owner's machine has carried the body back over the ground by now, so the
+        // ragdoll goes on from there and nobody is moved.
+        internal void ServerSpit(ulong monster, Vector3 velocity)
+        {
+            if (!IsServer || !HeldBy(monster)) return;
+            grip.Value = default;
+            ServerThrow(Vector3.ClampMagnitude(velocity, HardestThrow), ThrowKind.Fall);
+        }
+
         internal void ServerDevour(ulong monster)
         {
             if (!IsServer || !HeldBy(monster)) return;

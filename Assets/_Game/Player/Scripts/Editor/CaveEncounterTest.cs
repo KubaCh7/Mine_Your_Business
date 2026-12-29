@@ -194,7 +194,10 @@ namespace MineYourBusiness.Player.EditorTools
             Require(p.transform.position.y < site.y-1.6f, "not submerged");
             yield return new WaitForSeconds(pools.darknessSeconds+pools.ejectSeconds);
             int count = colony.Wounds(0).Count;
-            Require(!p.locked && p.cc.enabled && count >= 2 && count <= 5, "ejection or bite count");
+            Require(count >= 2 && count <= 5, "bite count");
+            Require(p.body.Down, "not thrown out as a ragdoll");
+            for (float end = Time.time + 12f; p.body.Down && Time.time < end;) yield return null;
+            Require(!p.locked && p.cc.enabled, "does not stand again");
             yield return new WaitForSeconds(pools.venomInterval);
             Require(Vector3.Distance(site,colony.At(0).Point)>3, "pit did not move");
             Require(p.health <= 100-count+.1f, "venom cancelled by regen");
