@@ -45,29 +45,30 @@ namespace MineYourBusiness.Player
                 body.SetPositionAndRotation(pivot + lean * (foot - pivot), lean * transform.rotation);
             }
             GripMiss = 0f;
+            // The owner looks out over its own hands, so on a rope they come up a little into the picture.
+            float raise = own ? .17f : 0f;
             if (grip <= 0f) return;
-            if (hold.Kind is HoldKind.Rope or HoldKind.Descent) Closer(target, hold);
+            if (hold.Kind is HoldKind.Rope or HoldKind.Descent) Closer(target, hold, raise);
             for (int side = 0; side < 2; side++)
             {
                 if (side == 0 && carry.Occupied) continue;   // an ore stays in the right hand
-                if (!CaveRig.Grip(transform, hold, side, out var palm, out var axis)) continue;
+                if (!CaveRig.Grip(transform, hold, side, raise, out var palm, out var axis)) continue;
                 if (own) target.pose.ua[side].localScale = Vector3.one;
                 float outward = side == 0 ? 1f : -1f;
                 var pole = transform.right * (.7f * outward) - transform.up * .8f - transform.forward * .2f;
-                bool across = hold.Kind == HoldKind.CartPush;
-                var got = MinerReach.Reach(target.pose, side, palm, across && side == 1 ? -axis : axis, true, pole, grip);
+                var got = MinerReach.Reach(target.pose, side, palm, axis, true, pole, grip);
                 if (grip >= 1f) GripMiss = Mathf.Max(GripMiss, Vector3.Distance(got, palm));
             }
         }
 
         // The arms are short: the body leans in until both hands can get to the rope.
-        private void Closer(Miner target, Hold hold)
+        private void Closer(Miner target, Hold hold, float raise)
         {
             float need = 0f;
             var toward = Vector3.zero;
             for (int side = 0; side < 2; side++)
             {
-                if (!CaveRig.Grip(transform, hold, side, out var palm, out _)) continue;
+                if (!CaveRig.Grip(transform, hold, side, raise, out var palm, out _)) continue;
                 var pose = target.pose;
                 float arm = .92f * (Vector3.Distance(pose.ua[side].position, pose.la[side].position) +
                     Vector3.Distance(pose.la[side].position, pose.ha[side].position));

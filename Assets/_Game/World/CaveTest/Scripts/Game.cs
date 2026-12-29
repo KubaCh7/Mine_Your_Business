@@ -154,9 +154,10 @@ namespace CaveTest
         bool over;
         void Missed() { var d = GameServices.Day; bool now = d != null && d.Phase == DayPhase.GameOver; if (now && !over) Note("GAME OVER. The quota was not paid. Order a train to start again.", 8); over = now; }
         /// Zarodniki i woda zmieniaja powietrze
+        public static readonly Color Murk = new Color(.006f, .046f, .054f);
         void Mist()
         {
-            var c = world.cave.spec; bool u = player.underwater; float d = u ? .10f : Mathf.Lerp(c.fogDensity, .11f, haze); var f = u ? new Color(.006f, .030f, .036f) : Color.Lerp(c.fog, new Color(.07f, .11f, .04f), haze);
+            var c = world.cave.spec; bool u = player.underwater; float d = u ? .085f : Mathf.Lerp(c.fogDensity, .11f, haze); var f = u ? Murk : Color.Lerp(c.fog, new Color(.07f, .11f, .04f), haze);
             Look.Air(f, c.ambTop, c.ambLow, d, World.Hex(c.rock[3])); player.cam.backgroundColor = f; tint = u ? new Color(.5f, .85f, 1) : Color.Lerp(c.tint, new Color(.8f, 1, .65f), haze);
         }
 

@@ -112,6 +112,7 @@ namespace CaveTest
         void Linked(float dt)
         {
             net.InputLocked = locked || Inp.shut; if (Inp.Lamp && !locked) lamp.enabled = spill.enabled = !lamp.enabled; var own = net as ILamp; if (own != null && own.LampOn != lamp.enabled) own.LampOn = lamp.enabled; var v = net.Velocity; vel = new Vector3(v.x, 0, v.z); vy = v.y;
+            float w = game.WaterAt(transform.position); underwater = cam.transform.position.y + .04f < w; swimming = net.Driver != null && net.Driver.Hold.Kind == MineYourBusiness.Core.HoldKind.Swim;
             bool g = cc.isGrounded; if (g) { if (!ground) { hit = -vy; hitAt = Time.time; } airT = 0; } else airT += dt; ground = g;
         }
         void Update()

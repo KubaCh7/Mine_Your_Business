@@ -450,10 +450,10 @@ namespace MineYourBusiness.Player
             float dt = Mathf.Min(Time.deltaTime, .1f);
             SetStance(Driver != null ? Driver.Crouched : treating ? low.Value : accept && crouch.IsPressed(), dt);
             if (!accept || carry.Dragging || low.Value) pendingJump = 0;
+            Vector3 start = transform.position;
             bool driven = Drive(input, accept, dt);
             bool running = !driven && accept && sprint.IsPressed() && !low.Value && !exhausted && input.sqrMagnitude > .01f;
             // Bound displacement on slow frames, especially on stairs.
-            Vector3 start = transform.position;
             int steps = Mathf.CeilToInt(dt * 90f);
             for (int i = 0; i < steps && !driven; i++)
                 Simulate(input, running, dt / steps, beer, speedBonus, mystery);
@@ -471,7 +471,7 @@ namespace MineYourBusiness.Player
                 if (Stamina >= .25f) exhausted = false;
             }
             // Controller.velocity describes only the last substep.
-            if (dt > 0f) view.UpdateCamera(settings, moved / dt, body.isGrounded, drop, shot, health.ShotRoll,
+            if (dt > 0f) view.UpdateCamera(settings, OffFeet ? Vector3.zero : moved / dt, body.isGrounded, drop, shot, health.ShotRoll,
                 health.WhiskyActive, pulse, vaultImpact.Pitch);
             if (standBlend > 0)
             {

@@ -20,7 +20,7 @@ namespace CaveTest
             // a shaft ten metres deep
             Slab(-12, -2.5f, 26, 34, 0); Slab(2.5f, 8, 26, 34, 0); Slab(-2.5f, 2.5f, 26, 27.5f, 0); Slab(-2.5f, 2.5f, 32.5f, 34, 0); Slab(-4, 4, 26, 34, -10); Shaft = CaveRig.Descent(O + new Vector3(0, 3.5f, 30), O + new Vector3(-3.1f, 0, 30), O + new Vector3(0, -10, 30));
             // rails downhill
-            var pts = new List<Vector3>(); for (int i = 0; i <= TrackLength; i++) pts.Add(Rail(i)); var mid = (Rail(-4) + Rail(TrackLength + 4)) * .5f; Box(mid - Vector3.up * .5f, new Vector3(TrackLength + 8, 1, 10), Quaternion.Euler(0, 0, -Mathf.Atan(Slope) * Mathf.Rad2Deg)); TheCart = CaveRig.Cart(CaveRig.Track(pts), 8);
+            var pts = new List<Vector3>(); for (int i = 0; i <= TrackLength; i++) pts.Add(Rail(i)); var mid = (Rail(-4) + Rail(TrackLength + 24)) * .5f; Box(mid - Vector3.up * .5f, new Vector3(TrackLength + 28, 1, 10), Quaternion.Euler(0, 0, -Mathf.Atan(Slope) * Mathf.Rad2Deg)); TheCart = CaveRig.Cart(CaveRig.Track(pts), 8);
             // a rope railing across a floor
             Slab(-10, 10, 74, 82, 0); Fence = CaveRig.Railing(new[] { O + new Vector3(0, 0, 75), O + new Vector3(0, 0, 78), O + new Vector3(0, 0, 81) });
             // still water and a stream
