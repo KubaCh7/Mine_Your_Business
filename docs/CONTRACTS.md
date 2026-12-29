@@ -521,9 +521,11 @@ Branch `kuba/one-game`. Opis dla ekipy: `docs/ONE_GAME.md`. Co się zmieniło pr
 
 ## Rudy w jaskini
 
-Host rozstawia rudy na każdą zmianę. Robi to `CaveOres` (Core, komponent na prefabie `DayManager`): po `DayStarted` losuje rudy, aż ich suma dojdzie do puli jaskini (`OreCatalog.PoolFor`, na Rusty Vein 1500 $, na innych 1500 $ razy mnożnik jaskini, nigdy więcej, najwyżej 2% mniej), i stawia je w głazach (`Player/Prefabs/OreDeposit.prefab`) na wolnych punktach z `IWorldService.CaveSpots`. Droższe leżą raczej głębiej. Ta sama jaskinia (typ i seed) daje te same rudy.
+Host rozstawia rudy na każdą zmianę. Robi to `CaveOres` (Core, komponent na prefabie `DayManager`): po `DayStarted` losuje rudy, aż ich suma dojdzie do puli jaskini (`OreCatalog.PoolFor`, na Rusty Vein 1500 $, na innych 1500 $ razy mnożnik jaskini, nigdy więcej, najwyżej 2% mniej), i osadza je w ścianach (`Player/Prefabs/OreDeposit.prefab`) w miejscach z `IWorldService.WallSpots`. Osobnych głazów na podłodze już nie ma. Droższe leżą raczej głębiej. Ta sama jaskinia (typ i seed) daje te same rudy.
 
-- `IOreDeposit` (nowy, implementuje `OreDeposit` z Player): głaz z rudą widziany przez Core. `ServerSetup(typ, kg, seed)` między `Instantiate` a `Spawn`. Lokalna oś +Z to strona, z której wystaje ruda, więc `CaveOres` obraca ją do miejsca, gdzie gracz ma gdzie stanąć.
+- `IOreDeposit` (nowy, implementuje `OreDeposit` z Player): kamień z rudą widziany przez Core. `ServerSetup(typ, kg, seed)` między `Instantiate` a `Spawn`. Lokalna oś +Y patrzy ze ściany (albo z podłogi). Gdy patrzy w bok, `OreDeposit` buduje płaskie wybrzuszenie w kolorze ściany z rudą na środku. Na podłodze buduje głaz jak dawniej, a ruda wystaje wtedy po stronie +Z.
+- `IWorldService.WallSpots`: miejsca na rudę w gołym kamieniu ścian, od najbliższego. `Position` leży na ścianie na wysokości rąk, `Normal` patrzy ze ściany, przed nią jest wolna, równa podłoga. Nigdy na mchu ani trawie. Są tu też ściany na dnie szybów z liną, za syfonami i za bramą. Liczy je `Cave.Seams` (`CaveSeams.cs`).
+- `IWorldService.WallLook(punkt)`: materiał skały i kolor ściany w tym miejscu, żeby kamień wokół rudy wyglądał jak ściana.
 - `IWorldService.CaveMultiplier`: ile płaci ta jaskinia (1 na Rusty Vein, 1,8 na Fungal Hollow, 2,2 na Flooded Shaft), 0 poza jaskinią. Decyduje tylko o puli i rzadkości. Wartości rudy nie mnoży się przez to drugi raz.
 - `IWorldService.RockBetween` pomija głazy z rudą, żeby nie wygłuszały potworowi kroków.
 - Sprzątanie: gdy pociąg jest już w tunelu, host usuwa wszystkie głazy i każdą rudę (`ICargo`), która została w jaskini (`CargoKeeper.LeftInCave`). Ruda w lobby, w wagonie i w rękach zostaje.
