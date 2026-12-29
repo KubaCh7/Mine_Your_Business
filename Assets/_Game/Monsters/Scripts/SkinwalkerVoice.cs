@@ -45,7 +45,7 @@ namespace MineYourBusiness.Monsters
         private int sent, streamed;
         private ulong? listener;
         private float endAt;
-        private float nextPacket;
+        private float nextPacket, nextEcho;
         private void OpenVoice()
         {
             Active = this;
@@ -88,7 +88,7 @@ namespace MineYourBusiness.Monsters
             var id = rpc.Receive.SenderClientId;
             uploads.Remove(id);
             var t = Find(id);
-            if (t != null) t.clip = null;
+            if (t != null) t.calls.Clear();
             if (model != null && model.Id == id) Silence();
         }
 
@@ -105,7 +105,7 @@ namespace MineYourBusiness.Monsters
         }
 
         internal bool CanReadVoice => reader != null && reader.Available;
-        internal bool ReceivedCall { get; private set; }
+        internal int ReceivedCalls { get; private set; }
 
         private void UpdateVoice()
         {
@@ -116,9 +116,11 @@ namespace MineYourBusiness.Monsters
                 else EnableImitation();
             }
             if (reader != null && upload == null) { upload = reader.Poll(); sent = 0; }
-            if (upload != null && Time.unscaledTime >= nextPacket)
+            // Pace by time, with a bounded catch-up budget at low frame rates.
+            float now = Time.unscaledTime;
+            for (int i=0; i<3 && upload != null && now>=nextPacket; i++)
             {
-                nextPacket = Time.unscaledTime + .004f;
+                nextPacket = Mathf.Max(nextPacket,now-.04f)+.02f;
                 UploadRpc(Packet(upload, sent), sent, upload.Length);
                 sent += Chunk;
                 if (sent >= upload.Length) upload = null;
@@ -126,8 +128,9 @@ namespace MineYourBusiness.Monsters
             if (IsServer && listener.HasValue)
             {
                 if (Time.time >= endAt) Silence();
-                else if (playback != null)
+                else for (int i=0; i<3 && playback != null && now>=nextEcho; i++)
                 {
+                    nextEcho = Mathf.Max(nextEcho,now-.04f)+.02f;
                     EchoRpc(Packet(playback, streamed), streamed, playback.Length,
                         RpcTarget.Single(listener.Value, RpcTargetUse.Temp));
                     streamed += Chunk;
@@ -142,7 +145,7 @@ namespace MineYourBusiness.Monsters
         {
             ulong id = rpc.Receive.SenderClientId;
             var t = Find(id);
-            if (t == null || !t.player.IsAlive || Time.time - t.recorded < 5f) return;
+            if (t == null || !t.player.IsAlive || Time.time - t.recorded < rules.sampleGap) return;
             if (index == 0)
             {
                 // Both the voice activity and audibility must have been observed on the host.
@@ -154,11 +157,35 @@ namespace MineYourBusiness.Monsters
             if (complete == null) return;
             var meaning = (SkinwalkerTrust.Meaning)complete[0];
             if (complete[0] > (byte)SkinwalkerTrust.Meaning.Discovery) { uploads.Remove(id); return; }
-            t.meaning = meaning;
-            t.clip = new byte[complete.Length - 1];
-            Array.Copy(complete, 1, t.clip, 0, t.clip.Length);
-            t.recorded = Time.time;
+            var audio = new byte[complete.Length - 1];
+            Array.Copy(complete,1,audio,0,audio.Length);
+            if (t.calls.Count==6) t.calls.RemoveAt(UnityEngine.Random.Range(0,t.calls.Count));
+            t.calls.Add(new Sample {clip=audio,meaning=meaning,at=Time.time});
+            // Compare start times so slower uploads do not extend the sample gap.
+            t.recorded = transfer.start;
             uploads.Remove(id);
+        }
+
+        private struct Sample
+        {
+            public float at;
+            public byte[] clip;
+            public SkinwalkerTrust.Meaning meaning;
+        }
+
+        private int PickCall(Trace source,Trace victim,float now)
+        {
+            int pick=-1, options=0;
+            for (int i=0;i<source.calls.Count;i++)
+            {
+                var call=source.calls[i];
+                if (now-call.at<rules.callAge || !SkinwalkerTrust.Fits(call.meaning,
+                    now-victim.lastVoice<rules.questionWindow,
+                    now-impactAt<rules.impactWindow && D(impactSite,Position)<rules.witnessRange,
+                    now-miningAt<rules.memorySeconds && D(miningSite,Position)<rules.witnessRange)) continue;
+                if (UnityEngine.Random.Range(0,++options)==0) pick=i;
+            }
+            return pick;
         }
 
         private void SendEcho(ulong to, byte[] bytes)
@@ -201,7 +228,7 @@ namespace MineYourBusiness.Monsters
                 float v = (clip[i] - 128) / 127f;
                 decoded[i] = v * Mathf.Abs(v) * Mathf.Min(1, Mathf.Min(i, clip.Length-1-i) / 160f);
             }
-            ReceivedCall = true;
+            ReceivedCalls++;
             speaker.clip = AudioClip.Create("Echo", decoded.Length, 1, 16000, false);
             speaker.clip.SetData(decoded, 0);
             speaker.Play();
@@ -212,7 +239,7 @@ namespace MineYourBusiness.Monsters
             if (!IsSpawned || !IsClient) return;
             string line = reader == null ? "F8 + mikrofon M  •  Zezwól na powtarzanie krótkich zawołań w tej sesji" :
                 reader.Loading ? "Uruchamianie polskiego modelu mowy…" : reader.Available ?
-                "F8  •  Wyłącz powtarzanie głosu i usuń próbkę" : "Brak modelu PL  •  Skinwalker używa gestów";
+                "F8  •  Wyłącz powtarzanie głosu i usuń próbki" : "Brak modelu PL  •  Skinwalker używa gestów";
             GUI.Label(new Rect(18, Screen.height - 132, 570, 25), line);
         }
     }

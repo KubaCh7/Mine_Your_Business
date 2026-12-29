@@ -320,8 +320,34 @@ namespace MineYourBusiness.Player.Fakes
             if (!manager.IsServer) error = "Rozłączono. Uruchom hosta i spróbuj ponownie.";
         }
 
+        // The training miners share one prefab. Give each a visible helmet and chest band
+        // so observers can check whose likeness was stolen, even on the owner's client.
+        private readonly System.Collections.Generic.HashSet<Transform> painted = new();
+        private static readonly Color[] colours = { new(1,.55f,.08f), new(.08f,.63f,.83f),
+            new(.71f,.27f,.36f), new(.26f,.75f,.35f) };
+        private void IdentifyCrew()
+        {
+            if (!Monsters.Skinwalker.Active) return;
+            foreach (var player in PlayerRegistry.All)
+            {
+                if (!player.Body || !painted.Add(player.Body)) continue;
+                var miner=player.Body.Find("Miner");
+                if (!miner) continue;
+                var block=new MaterialPropertyBlock();
+                var tint=colours[(int)(player.ClientId%4)];
+                foreach (var r in miner.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    if (r.name is not ("Helmet" or "Brim" or "Stripe")) continue;
+                    r.GetPropertyBlock(block);
+                    block.SetColor("_BaseColor",tint);
+                    r.SetPropertyBlock(block);
+                }
+            }
+        }
+
         private void Update()
         {
+            IdentifyCrew();
             UpdateTestRespawn();
             bool playing = manager.IsListening && manager.LocalClient?.PlayerObject != null;
             if (previewCamera && previewCamera.enabled == playing) previewCamera.enabled = !playing;
