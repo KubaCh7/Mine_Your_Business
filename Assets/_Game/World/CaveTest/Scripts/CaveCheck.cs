@@ -9,6 +9,8 @@ namespace CaveTest
         /// Everything a mine promises: shafts that can be used, a track a cart can roll on, passages as wide as they should be, a sensible way down. "fault" says what was wrong.
         bool Sound()
         {
+            if (Flooded) return FloodSound();
+            if (Fungal) return SoundHollow();
             if (!Rusty) return true;
             return RigShafts() && TrackFits() && PassagesFit() && LeadsDown();
         }

@@ -39,10 +39,13 @@ namespace CaveTest
             Vector3 mn = Vector3.one * 1e9f, mx = -mn; foreach (var z in zones) { float m = z.a * 1.36f; mn = Vector3.Min(mn, new Vector3(z.pos.x - m, z.floor - 3, z.pos.z - m)); mx = Vector3.Max(mx, new Vector3(z.pos.x + m, z.top + 11, z.pos.z + m)); }
             foreach (var r in rooms) if (!r.open) { float m = r.R * 1.4f + 1, dn = 3; foreach (var o in r.bumps) if (o.kind == BumpKind.Lake) dn = Mathf.Max(dn, o.h + 2); mn = Vector3.Min(mn, new Vector3(r.pos.x - m, r.pos.y - dn, r.pos.z - m)); mx = Vector3.Max(mx, new Vector3(r.pos.x + m, r.pos.y + r.h * 1.3f + (r == landmark ? 9 : 0), r.pos.z + m)); } foreach (var s in shafts) mn = Vector3.Min(mn, s.room.pos - new Vector3(s.room.R + 4, 3, s.room.R + 4)); foreach (var t in tunnels) foreach (var p in t.pts) { mn = Vector3.Min(mn, p - new Vector3(6, Pit(t.bar) && t.way == Way.Gorge ? Trench + 2 : 3, 6)); mx = Vector3.Max(mx, p + new Vector3(6, t.height + 3, 6)); }
             org = mn - new Vector3(9, 4, 9); var sz = mx - org + new Vector3(9, 4, 9); nx = Mathf.CeilToInt(sz.x / S) + 1; ny = Mathf.CeilToInt(sz.y / S) + 1; nz = Mathf.CeilToInt(sz.z / S) + 1; f = new float[nx * ny * nz]; for (int i = 0; i < f.Length; i++) f[i] = -2;
+            if (Fungal) Even();
             foreach (var z in zones) Hollow(z); foreach (var k in skies) Shaft(k); foreach (var r in rooms) if (r.open) Island(r); else Dome(r); foreach (var r in rooms) foreach (var b in r.bumps) Solid(r, b); foreach (var t in tunnels) if (t.way == Way.Gorge) Clear(t, t.width * .5f, t.height); foreach (var h in hides) Clear(new List<Vector3> { h[0], h[1] }, 1.35f, 2.9f, .02f); Crags();
             // sciezki na koncu, zeby bryly na scianach ich nie zwezily
             foreach (var t in tunnels) if (t.way != Way.Bridge) Ridge(t.pts, t.width * .5f + .5f, t.way == Way.Arch ? t : null); foreach (var d in descents) Ridge(d, 1.9f, null); foreach (var q in stones) Stone(q); foreach (var t in tunnels) Clear(t, t.way == Way.Bridge ? 1.7f : t.width * .5f + .2f, 3.2f); foreach (var d in descents) Clear(d, 1.6f, 3.2f, .3f);
-            foreach (var h in hides) Clear(new List<Vector3> { h[0], h[1] }, 1.15f, 2.6f, .02f); CarveShafts(); foreach (var t in tunnels) if (t.way == Way.Gorge && t.bar != Bar.None) Notch(t); foreach (var t in tunnels) if (t.way == Way.Bridge) Span(t); rail = Rail();
+            foreach (var h in hides) Clear(new List<Vector3> { h[0], h[1] }, 1.15f, 2.6f, .02f); CarveShafts();
+            if (Flooded) CarveWater();
+            foreach (var t in tunnels) if (t.way == Way.Gorge && t.bar != Bar.None) Notch(t); foreach (var t in tunnels) if (t.way == Way.Bridge) Span(t); rail = Rail();
         }
         /// Tor pociagu na stacji: railP = punkt na torze naprzeciw srodka groty, railF = kierunek jazdy, railD = w strone peronu.
         /// railA = ile metrow za railP jest wlot tunelu, railB = ile przed nim konczy sie tor.
@@ -203,7 +206,7 @@ namespace CaveTest
         void Span(Tunnel t) { t.p0 = Shore(t.a.pos, t.b.pos); t.p1 = Shore(t.b.pos, t.a.pos); }
         Vector3 Shore(Vector3 a, Vector3 b)
         {
-            var u = To(a, b); Vector3 g, last; if (!Ground(a + Vector3.up * 2, out last)) last = a; float L = D2(a, b) * .62f; for (float s = .5f; s < L; s += .4f) { if (!Smoothly(new Vector3(a.x, last.y + 1.3f, a.z) + u * s, Vector3.down, 2.6f, out g) || Mathf.Abs(g.y - last.y) > .85f) break; last = g; } return last - u * .55f;
+            var u = To(a, b); Vector3 g, last; if (!Ground(a + Vector3.up * 2, out last)) last = a; float L = D2(a, b) * .62f; for (float s = .5f; s < L; s += .4f) { if (!Smoothly(new Vector3(a.x, last.y + 1.3f, a.z) + u * s, Vector3.down, 2.6f, out g) || Mathf.Abs(g.y - last.y) > .85f || Flooded && g.y < a.y - 1) break; last = g; } return last - u * .55f;
         }
 
         void Range(Vector3 a, Vector3 b, out int x0, out int x1, out int y0, out int y1, out int z0, out int z1)
@@ -248,7 +251,7 @@ namespace CaveTest
                 if (Chance(.7f)) { var h = rooms[Ri(0, rooms.Count)]; if (h == station || h == vault || h == exit) continue; from = h.pos; }
                 else { var t = tunnels[Ri(0, tunnels.Count)]; if (t.way != Way.Gorge || t.tight || t.pts.Count < 9) continue; from = t.pts[Ri(4, t.pts.Count - 4)]; }
                 if (!Ground(from + Vector3.up * 1.6f, out g) || !March(g + Vector3.up * 1.3f, d, 16, out a) || !Ground(a - d * 1.1f, out g)) continue;
-                if (Mathf.Abs(g.y + 1.3f - a.y) > 1.6f) continue; n = Normal(a); if (Vector3.Dot(n, d) > -.8f || D2(a, station.pos) < 22) continue;
+                if (Mathf.Abs(g.y + 1.3f - a.y) > 1.6f || g.y < waterline + .5f) continue; n = Normal(a); if (Vector3.Dot(n, d) > -.8f || D2(a, station.pos) < 22) continue;
                 bool near = true; for (float u = .8f; u < 4 && near; u += .5f) { Vector3 f0; if (!Ground(a - d * u, out f0) || Mathf.Abs(f0.y - g.y) > 1.1f) near = false; } if (!near) continue; // przed sciana musi byc rowna podloga, nie dziura
                 bool far = true; foreach (var s in secrets) if (D2(s.wall, a) < 26) far = false; if (!far) continue;
                 float r = Rf(3.3f, 5.3f), H = Rf(3.6f, 4.8f); var c = new Vector3(a.x, g.y, a.z) + d * (2.2f + r * 1.2f); if (!Rock(c, r * 1.2f + 1.5f, H * 1.15f + 1.4f) || NearRail(c, r + 6)) continue;
