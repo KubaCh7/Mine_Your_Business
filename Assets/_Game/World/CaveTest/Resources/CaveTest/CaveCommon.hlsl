@@ -3,7 +3,9 @@
 // Wspolne dla skaly, przedmiotow, wody i dymu: swiatlo otoczenia, mgla i poswiata lamp w zakurzonym powietrzu.
 // Wartosci _Cave... ustawia Look.cs (Shader.SetGlobal...).
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+#define _SPECULAR_SETUP 1 // CaveShadeOn sets by itself how strongly a surface shines
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+#include "CaveGrain.hlsl"
 
 #define LAMPS 16
 half4 _CaveFog;                 // rgb kolor, a gestosc
@@ -50,7 +52,10 @@ float3 CaveBeam(float3 eye, float3 v, float fog)
 float3 CaveAir(float3 col, float3 ws, float glow)
 {
     float3 eye = GetCameraPositionWS(), d = ws - eye; float len = max(length(d), 1e-3), f = 1 - exp(-pow(abs(len * _CaveFog.a), 1.5));
-    float tun = CaveTunnel(eye, ws); return lerp(lerp(col, _CaveFog.rgb, f), _CaveFog.rgb + float3(.020, .024, .024), tun) + CaveGlowOf(eye, d / len, len, (int)_CaveGlowN) * (glow * (1 - .85 * tun)) + CaveBeam(eye, d / len, tun);
+    float tun = CaveTunnel(eye, ws);
+    // depth: what stands further away is a little lighter and takes the colour of the shadows, and only the very end melts into the dark
+    float far = saturate(len * _CaveFog.a * .55) * (1 - smoothstep(.86, 1, f)); float3 veil = _CaveFog.rgb * (1 + 1.6 * far) + _CaveAmbTop.rgb * (.10 * far);
+    return lerp(lerp(col, veil, f), _CaveFog.rgb + float3(.020, .024, .024), tun) + CaveGlowOf(eye, d / len, len, (int)_CaveGlowN) * (glow * (1 - .85 * tun)) + CaveBeam(eye, d / len, tun);
 }
 // Uproszczone swiatlo lamp i latarki w punkcie (dla dymu i pylu)
 float3 CaveLightAt(float3 p)
@@ -76,14 +81,27 @@ void Tri(float3 p, float3 w, out float3 slope, out float2 ha)
 float Blots(float3 p, float3 w) { return SAMPLE_TEXTURE2D(_Tex, sampler_Tex, p.zy + .13).a * w.x + SAMPLE_TEXTURE2D(_Tex, sampler_Tex, p.xz + .59).a * w.y + SAMPLE_TEXTURE2D(_Tex, sampler_Tex, p.xy + .83).a * w.z; }
 float3 Bend(float3 n, float3 slope, float k) { return normalize(n - (slope - n * dot(n, slope)) * k); }
 
+// ---------- malowana powierzchnia ----------
+TEXTURE2D(_CaveGrain); SAMPLER(sampler_CaveGrain);
+// size = how many times the picture repeats in a metre. p has to stick to the thing (object space for everything that moves)
+float4 CaveGrainAt(float3 p, float3 n, float size)
+{
+    float2 o = CavePlane(0, n); return SAMPLE_TEXTURE2D_GRAD(_CaveGrain, sampler_CaveGrain, CavePlane(p, n) * size, (CavePlane(ddx(p), n) - o) * size, (CavePlane(ddy(p), n) - o) * size);
+}
+// Size of the object along its own axes, so that the grain is equally fine on a big and on a small copy
+float3 CaveSize() { return float3(length(UNITY_MATRIX_M._m00_m10_m20), length(UNITY_MATRIX_M._m01_m11_m21), length(UNITY_MATRIX_M._m02_m12_m22)); }
+
 // ---------- swiatlo URP + mgla ----------
-half4 CaveShade(float3 ws, float4 cs, float3 n, half3 albedo, half metal, half smooth, half occ, half3 emission)
+// gloss = 0 chalk-dry, 1 ordinary shine; tooth = grain of the surface (-1..1) on which the light breaks; chalk = how strongly
+half4 CaveShadeOn(float3 ws, float4 cs, float3 n, half3 albedo, half metal, half smooth, half occ, half3 emission, half gloss, half tooth, half chalk)
 {
     InputData d = (InputData)0; d.positionWS = ws; d.positionCS = cs; d.normalWS = n; d.viewDirectionWS = GetWorldSpaceNormalizeViewDir(ws); d.bakedGI = CaveAmbient(n); d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(cs); d.shadowMask = half4(1, 1, 1, 1);
-    SurfaceData s = (SurfaceData)0; s.albedo = albedo; s.metallic = metal; s.smoothness = smooth; s.normalTS = half3(0, 0, 1); s.occlusion = occ; s.alpha = 1;
-    float3 c = UniversalFragmentPBR(d, s).rgb; float fr = pow(1 - saturate(dot(n, d.viewDirectionWS)), 5); c += CaveAmbient(reflect(-d.viewDirectionWS, n)) * (smooth * smooth * occ * (.06 + fr)) * 1.5;
+    SurfaceData s = (SurfaceData)0; s.specular = lerp(.04 * gloss, albedo, metal); s.albedo = albedo * (.96 * (1 - metal) / max(.02, 1 - max(s.specular.r, max(s.specular.g, s.specular.b)))); s.smoothness = smooth; s.normalTS = half3(0, 0, 1); s.occlusion = occ; s.alpha = 1;
+    float3 c = UniversalFragmentPBR(d, s).rgb; float fr = pow(1 - saturate(dot(n, d.viewDirectionWS)), 5); c += CaveAmbient(reflect(-d.viewDirectionWS, n)) * (smooth * smooth * occ * (.06 + fr)) * 1.5 * gloss;
+    c *= CaveChalk(dot(c, float3(.30, .59, .11)), tooth, chalk); c = CaveFilm(c);
     // oswietlone rzeczy nie moga sie przepalac: rozblask maja tylko prawdziwe zrodla swiatla
     float top = max(c.r, max(c.g, c.b)); if (top > .5) c *= (.5 + .6 * (1 - exp(-(top - .5) / .9))) / top; c += emission;
     return half4(CaveAir(c, ws, 1), 1);
 }
+half4 CaveShade(float3 ws, float4 cs, float3 n, half3 albedo, half metal, half smooth, half occ, half3 emission) { return CaveShadeOn(ws, cs, n, albedo, metal, smooth, occ, emission, 1, 0, 0); }
 #endif

@@ -1,5 +1,5 @@
 // Skala jaskini w stylu low-poly: kazda scianka ma jeden czysty kolor (z siatki), jasniejsza krawedz i miekkie przejscie.
-// Bez tekstur na scianach. Wilgoc i kaluze zostaja gladkie, zeby odbijaly swiatlo.
+// Powierzchnia jest malowana i sucha jak kreda (CaveGrain.hlsl). Wilgoc i kaluze zostaja gladkie, zeby odbijaly swiatlo.
 Shader "CaveTest/Rock"
 {
     Properties
@@ -57,8 +57,11 @@ Shader "CaveTest/Rock"
                     float t = i.uv.y, own = frac(sin(dot(float3(UNITY_MATRIX_M[0].w, UNITY_MATRIX_M[1].w, UNITY_MATRIX_M[2].w), float3(12.99, 78.23, 37.72))) * 43758.5);
                     c = lerp(_C1.rgb, _C0.rgb, saturate(t * .75 + own * .4)); c = lerp(c, _C2.rgb, step(.84, t) * .6); c = lerp(c, _C3.rgb, smoothstep(.70, .80, N.y) * .6); c *= .80 + .36 * frac(t * 5.3 + own); we = .15;
                 }
-                // krawedzie: jasne i starte na zewnatrz, ciemne w szczelinach; miekkie przejscie na calej sciance
-                float w = max(.034, px * 1.3), rim = (1 - smoothstep(w * .3, w, edge)) * saturate(.05 / px), soft = 1 - smoothstep(0, .9, edge); c *= 1 + hi * (rim * 1.25 + soft * .30); c *= 1 - lo * (rim * .4 + soft * .45);
+                // farba: katowe plamy, drobne ziarno, rysy i duze zacieki. Luzne kamienie maja ja we wlasnym ukladzie, zeby nie plywala w locie
+                float3 gp = P, gn = sn; if (_Loose > .5) { gp = TransformWorldToObject(P) * CaveSize(); gn = TransformWorldToObjectDir(sn); }
+                float4 g = CaveGrainAt(gp, gn, .42), b = CaveGrainAt(gp, gn, .105); c *= CaveStone(g, b, 1); float chipped = CaveChip(g, b);
+                // krawedzie: jasne i starte na zewnatrz (nierowno, ziarno je wyszczerbia), ciemne w szczelinach
+                float w = max(.034, px * 1.3), rim = (1 - smoothstep(w * .3, w, edge)) * saturate(.05 / px), soft = 1 - smoothstep(0, .9, edge); c *= 1 + hi * (rim * 1.15 * chipped + soft * (.10 + .30 * chipped)); c *= 1 - lo * (rim * .45 + soft * .50);
                 c *= lerp(.30, 1.06, ao);
                 // slabe sciany: peknieta plyta
                 float gap = 0; float3 tilt = 0;
@@ -69,11 +72,11 @@ Shader "CaveTest/Rock"
                     c = lerp(c, _C3.rgb * ao, near * .5) * (1 + s.z * near * 1.1 + chip * .8) * lerp(1, .03, cut); gap = max(gap, cut); tilt += (side * s.z + float3(0, s.w, 0)) * near * 1.5;
                 }
                 // wilgoc: kaluze w plaskich miejscach i mokry pas nad woda
-                float line_ = _CaveWater > -900 ? smoothstep(1.1, 0, P.y - _CaveWater) : 0, pud = _Loose > .5 ? 0 : smoothstep(.965, .99, sn.y) * smoothstep(.98 - we * .40, 1.0 - we * .40, SAMPLE_TEXTURE2D(_Tex, sampler_Tex, P.xz * .061 + .2).a); float wet = max(line_, we * .5);
-                c *= lerp(1, .70, line_) * lerp(1, .42, pud); float sm = lerp(lerp(.10, .52, wet), .96, pud); N = normalize(lerp(N + tilt, float3(0, 1, 0), pud * .97));
+                float line_ = _CaveWater > -900 ? smoothstep(1.1, 0, P.y - _CaveWater) : 0, pud = _Loose > .5 ? 0 : smoothstep(.965, .99, sn.y) * smoothstep(.98 - we * .40, 1.0 - we * .40, SAMPLE_TEXTURE2D(_Tex, sampler_Tex, P.xz * .061 + .2).a); float wet = max(line_, saturate((we * .5 - .12) * 2.6 * b.a));
+                c *= lerp(1, .70, line_) * lerp(1, .42, pud); float sm = lerp(lerp(.04, .52, wet), .96, pud); N = normalize(lerp(N + tilt, float3(0, 1, 0), pud * .97));
                 // pyl lezy na plaskiej ziemi; na luznych glazach tylko przyciemnia gore
                 if (_Loose < .5) CaveDustOn(P, sn, (1 - pud) * (1 - line_), dot(i.c.rgb, half3(.30, .59, .11)), ao, c, N, sm); else if (_DustCol.a > 0) c = lerp(c, _DustCol.rgb * lerp(.30, 1.06, ao), smoothstep(.70, .80, sn.y) * .6);
-                return CaveShade(P, i.cs, N, c, 0, sm, lerp(.45, 1, ao) * (1 - gap * .8), 0);
+                return CaveShadeOn(P, i.cs, N, c, 0, sm, lerp(.45, 1, ao) * (1 - gap * .8), 0, smoothstep(.05, .35, sm), CaveTooth(g, b) * (1 - pud), .42 * (1 - pud));
             }
             ENDHLSL
         }

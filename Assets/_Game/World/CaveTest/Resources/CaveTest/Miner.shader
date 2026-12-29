@@ -43,7 +43,7 @@ Shader "CaveTest/Miner"
             half4 Frag(VOut i) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(i); UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
-                half4 c = CaveShade(i.ws, i.cs, normalize(i.n), _BaseColor.rgb, _Metal * .6, _Smooth * .8, 1, _Emission.rgb);
+                half4 c = CaveShadeOn(i.ws, i.cs, normalize(i.n), _BaseColor.rgb, _Metal * .6, _Smooth * lerp(.45, .8, _Metal), 1, _Emission.rgb, lerp(.45, 1, _Metal), 0, 0); // cloth and skin are matt, only metal shines
                 // CaveShade holds every colour under the same brightness. Here the limit follows the colour itself, so dark stays darker than light.
                 float own = max(_BaseColor.r, max(_BaseColor.g, _BaseColor.b)) * 1.3 + .03 + max(_Emission.r, max(_Emission.g, _Emission.b)), top = max(c.r, max(c.g, c.b)), knee = own * .6;
                 if (_MinerTrue > .5 && top > knee) c.rgb *= (knee + (own - knee) * (1 - exp(-(top - knee) / (own - knee)))) / top;

@@ -30,8 +30,8 @@ Shader "CaveTest/Prop"
             CBUFFER_START(UnityPerMaterial) float _Glow; CBUFFER_END
             TEXTURE2D(_Pal); SAMPLER(sampler_Pal); TEXTURE2D(_Emi); SAMPLER(sampler_Emi); TEXTURE2D(_Mg); SAMPLER(sampler_Mg);
             struct VIn { float4 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            struct VOut { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float3 os : TEXCOORD3; UNITY_VERTEX_INPUT_INSTANCE_ID UNITY_VERTEX_OUTPUT_STEREO };
-            VOut Vert(VIn i) { VOut o = (VOut)0; UNITY_SETUP_INSTANCE_ID(i); UNITY_TRANSFER_INSTANCE_ID(i, o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o); o.ws = TransformObjectToWorld(i.p.xyz); o.cs = TransformWorldToHClip(o.ws); o.n = TransformObjectToWorldNormal(i.n); o.uv = i.uv; o.os = i.p.xyz; return o; }
+            struct VOut { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; float2 uv : TEXCOORD2; float3 os : TEXCOORD3; float3 on : TEXCOORD4; UNITY_VERTEX_INPUT_INSTANCE_ID UNITY_VERTEX_OUTPUT_STEREO };
+            VOut Vert(VIn i) { VOut o = (VOut)0; UNITY_SETUP_INSTANCE_ID(i); UNITY_TRANSFER_INSTANCE_ID(i, o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o); o.ws = TransformObjectToWorld(i.p.xyz); o.cs = TransformWorldToHClip(o.ws); o.n = TransformObjectToWorldNormal(i.n); o.uv = i.uv; o.os = i.p.xyz * CaveSize(); o.on = i.n; return o; }
             // brud liczony z polozenia na przedmiocie, wiec nie plywa, gdy cos spada albo jedzie
             float H3(float3 p) { p = frac(p * .3183099 + float3(.71, .113, .419)); p *= 17; return frac(p.x * p.y * p.z * (p.x + p.y + p.z)); }
             float Nz(float3 p) { float3 b = floor(p), f = frac(p); f = f * f * (3 - 2 * f); return lerp(lerp(lerp(H3(b), H3(b + float3(1, 0, 0)), f.x), lerp(H3(b + float3(0, 1, 0)), H3(b + float3(1, 1, 0)), f.x), f.y), lerp(lerp(H3(b + float3(0, 0, 1)), H3(b + float3(1, 0, 1)), f.x), lerp(H3(b + float3(0, 1, 1)), H3(b + float3(1, 1, 1)), f.x), f.y), f.z); }
@@ -43,9 +43,12 @@ Shader "CaveTest/Prop"
                 float own = frac(sin(dot(float3(UNITY_MATRIX_M[0].w, UNITY_MATRIX_M[1].w, UNITY_MATRIX_M[2].w), float3(12.99, 78.23, 37.72))) * 43758.5), low = saturate((i.ws.y - UNITY_MATRIX_M[1].w) * .9);
                 c *= lerp(1, (.88 + .22 * own) * lerp(.72, 1.06, low), soft) * lerp(.30, 1.05, ao); c = lerp(c, _CaveDust.rgb, smoothstep(.72, .84, i.n.y) * soft * .22);
                 float rough = mg.a * .8, met = mg.r * .6;
+                // farba kladziona pedzlem: te same plamy i rysy co na skale, tylko drobniejsze i slabsze. To, co swieci, zostaje czyste
+                float3 gn = normalize(i.on); float4 g = CaveGrainAt(i.os + own * 3, gn, 1.1), b = CaveGrainAt(i.os + own * 3, gn, .30); float paint = 1 - saturate(max(e.r, max(e.g, e.b)) * 4);
+                c *= lerp(1, CaveStone(g, b, 1), paint * .85); rough *= lerp(.50, 1, saturate(met * 2)) * (.55 + .9 * b.a); float shine = lerp(.45, 1, saturate(met * 2));
                 if (_CaveDirt > .5 && mg.b > .1)
                 {
-                    float3 q = i.os + own * 7; float away = length(i.ws - GetCameraPositionWS()); float big = Nz(q * 2.3), mid = Nz(q * 7.1 + 3.7), run = Nz(float3(q.x * 13, q.y * 1.3, q.z * 13)); float pat = big * .6 + mid * .4;
+                    float3 q = i.os / CaveSize() + own * 7; float away = length(i.ws - GetCameraPositionWS()); float big = Nz(q * 2.3), mid = Nz(q * 7.1 + 3.7), run = Nz(float3(q.x * 13, q.y * 1.3, q.z * 13)); float pat = big * .6 + mid * .4;
                     if (mg.b < .45) // metal i farba: rdza w plamach, zacieki w dol, starta farba, tlusty brud
                     {
                         float fine = .5; [branch] if (_CaveLow < .5 || away < 25) fine = Nz(q * 29); // dalej ziarno jest mniejsze niz piksel
@@ -59,7 +62,7 @@ Shader "CaveTest/Prop"
                     else c *= lerp(.62, 1.08, pat * .7 + mid * .3); // liny, liscie, kapelusze: lekkie przybrudzenie
                 }
                 float wet = _CaveWater > -900 ? smoothstep(.5, 0, i.ws.y - _CaveWater) : 0; c *= lerp(1, .62, wet);
-                return CaveShade(i.ws, i.cs, n, c, met, lerp(rough, .7, wet), ao, e * (_Glow * lerp(.45, 1.1, saturate(dot(n, v))) * lerp(.35, 1, ao)));
+                return CaveShadeOn(i.ws, i.cs, n, c, met, lerp(rough, .7, wet), ao, e * (_Glow * lerp(.45, 1.1, saturate(dot(n, v))) * lerp(.35, 1, ao)), max(shine, wet), CaveTooth(g, b) * .8, .34 * paint);
             }
             ENDHLSL
         }
