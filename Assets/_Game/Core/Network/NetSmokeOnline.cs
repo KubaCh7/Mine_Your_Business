@@ -2,6 +2,8 @@ using System;
 using System.Collections;
 using System.IO;
 using System.Linq;
+using Unity.Services.Vivox;
+using Unity.Services.Vivox.AudioTaps;
 using UnityEngine;
 
 namespace MineYourBusiness.Core
@@ -49,6 +51,19 @@ namespace MineYourBusiness.Core
                     return level;
                 }
             }
+        }
+
+        // The sound of the whole channel as Vivox would play it, so after the fading with the distance. (The tap of a
+        // single participant gives the sound as it came from the network, always at full strength.)
+        private static VoiceMeter Listen(string channel)
+        {
+            var ear = new GameObject("Voice test");
+            ear.SetActive(false);
+            var tap = ear.AddComponent<VivoxChannelAudioTap>();
+            tap.ChannelName = channel;
+            var meter = ear.AddComponent<VoiceMeter>();
+            ear.SetActive(true);
+            return meter;
         }
 
         private static string At(float distance) => "at" + distance.ToString("0", Plain);
@@ -104,12 +119,23 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             yield return Until(() => voice.Voices.Any(), 30f, "voice: the client is in the same channel");
             if (failed) yield break;
-            var client = voice.Voices.First();
-            Check(client.DisplayName == Other().ClientId.ToString(), "voice: it knows whose voice it is, number " + client.DisplayName);
-            var tap = client.CreateVivoxParticipantTap("Voice test");
-            Check(tap, "voice: the test can listen");
-            if (!tap) yield break;
-            var meter = tap.AddComponent<VoiceMeter>();
+            string number = voice.Voices.First().DisplayName;
+            Check(number == Other().ClientId.ToString(), "voice: it knows whose voice it is, number " + number);
+            // Nothing may come out of the loudspeakers: Vivox plays to a device that does not exist, or, if the sound then
+            // stops altogether, to a muted one.
+            var vivox = VivoxService.Instance;
+            var real = vivox.ActiveOutputDevice;
+            var nowhere = vivox.AvailableOutputDevices.FirstOrDefault(d => d.DeviceName == "No Device" || d.DeviceID == "No Device");
+            vivox.MuteOutputDevice();
+            if (nowhere != null)
+            {
+                var switching = vivox.SetActiveOutputDeviceAsync(nowhere);
+                yield return new WaitUntil(() => switching.IsCompleted);
+                if (switching.IsFaulted) nowhere = null;
+                else vivox.UnmuteOutputDevice();
+            }
+            Step("voice: the test plays to " + (nowhere != null ? "no device" : "a muted device"));
+            var meter = Listen(voice.Channel);
             var levels = new float[Distances.Length];
             Mark("listening");
             for (int i = 0; i < Distances.Length; i++)
@@ -119,19 +145,38 @@ namespace MineYourBusiness.Core
                 if (failed) yield break;
                 yield return Wait(1.5f);
                 meter.Take();
-                double energy = 0;
-                for (float end = Time.realtimeSinceStartup + 3f; Time.realtimeSinceStartup < end;)
-                {
-                    energy = Math.Max(energy, client.AudioEnergy);
-                    yield return null;
-                }
+                yield return Wait(3f);
                 levels[i] = meter.Take();
-                Step("voice: " + at + " m loudness " + levels[i].ToString("0.0000", Plain) + ", energy " + energy.ToString("0.00", Plain));
+                if (i == 0 && levels[0] <= .003f && nowhere != null)
+                {
+                    vivox.MuteOutputDevice();
+                    var switching = vivox.SetActiveOutputDeviceAsync(real);
+                    yield return new WaitUntil(() => switching.IsCompleted);
+                    Step("voice: nothing arrives without a device, now to a muted one");
+                    yield return Wait(1.5f);
+                    meter.Take();
+                    yield return Wait(3f);
+                    levels[0] = meter.Take();
+                }
+                // Out of earshot Vivox takes the participant out of the channel, and the old object throws.
+                var now = voice.Voices.FirstOrDefault();
+                Step("voice: " + at + " m loudness " + levels[i].ToString("0.0000", Plain) + (now == null ? ", out of earshot" : ", in the channel"));
                 Mark("heard_" + at);
             }
             Check(levels[0] > .003f, "voice: close by the client is heard");
             Check(levels[1] < levels[0] * .7f && levels[2] < levels[1], "voice: it gets quieter with the distance");
             Check(levels[3] < levels[0] * .05f, "voice: far away there is silence");
+            yield return Until(() => Marked("client", "near"), 30f, "voice: the client is close by again");
+            yield return Until(() => voice.Voices.Any(), 30f, "voice: and in the channel");
+            if (failed) yield break;
+            yield return Wait(1.5f);
+            meter.Take();
+            heard = 0;
+            widest = 0f;
+            yield return Wait(3f);
+            float near = meter.Take();
+            Check(near > levels[0] * .5f, "voice: it is as loud as before, loudness " + near.ToString("0.0000", Plain));
+            // The loudness is made up here (TestEnergy). That Vivox measures a real microphone, only a person can check.
             Check(heard > 3 && widest > 1f, "voice: the monster hears it, " + heard + " noises, up to " + widest.ToString("0.0", Plain) + " m");
 
             // ---------- the dead ----------
@@ -182,18 +227,21 @@ namespace MineYourBusiness.Core
                 yield return new WaitUntil(() => wrong.IsCompleted);
                 Check(!wrong.Result && connection.Message == OnlineServices.NoGame, "online: a wrong code says so, message \"" + connection.Message + "\"");
             }
+            // Before the game: making the sound takes a while, and the window stands still meanwhile.
+            string sound = Path.Combine(folder, "talk.wav");
+            WriteTalk(sound, 40);
             yield return OnlineJoin(code.ToLowerInvariant());
             if (failed) yield break;
 
             // ---------- voice ----------
             var voice = VoiceChat.Instance;
-            string sound = Path.Combine(folder, "talk.wav");
-            WriteTalk(sound, 120);
+            float since = Time.realtimeSinceStartup;
             yield return VoiceOn();
             if (failed) yield break;
+            Step("voice: on " + (Time.realtimeSinceStartup - since).ToString("0.0", Plain) + " s after both stood in the lobby");
             yield return Until(() => Marked("host", "listening"), 60f, "voice: the host listens");
             if (failed) yield break;
-            var vivox = Unity.Services.Vivox.VivoxService.Instance;
+            var vivox = VivoxService.Instance;
             Check(voice.Talking, "voice: the microphone is open");
             vivox.StartAudioInjection(sound);
             foreach (float distance in Distances)
@@ -208,6 +256,8 @@ namespace MineYourBusiness.Core
                 if (failed) yield break;
             }
             voice.TestOffset = Other().Body.position + Vector3.right - Self.position;
+            voice.TestEnergy = .6f;
+            Mark("near");
 
             yield return Until(() => !MyHealth.IsAlive, 60f, "voice: the client is dead");
             yield return Until(() => voice.Talking, 30f, "voice: the dead can talk");
@@ -220,6 +270,7 @@ namespace MineYourBusiness.Core
             yield return Until(() => Marked("host", "voice_done"), 60f, "voice: the host is done");
             vivox.StopAudioInjection();
             voice.TestOffset = Vector3.zero;
+            voice.TestEnergy = null;
 
             // ---------- away and back ----------
             connection.Leave();
@@ -251,10 +302,12 @@ namespace MineYourBusiness.Core
         }
 
         // Something like speech: a humming voice cut into syllables. 48 kHz, one channel, 16 bits, as Vivox wants it.
-        private static void WriteTalk(string file, int seconds)
+        private static void WriteTalk(string file, int rounds)
         {
             const int rate = 48000;
-            int count = rate * seconds;
+            // Ten seconds of it, over and over.
+            var round = new short[rate * 10];
+            int count = round.Length * rounds;
             using var writer = new BinaryWriter(File.Create(file));
             writer.Write(new[] { 'R', 'I', 'F', 'F' });
             writer.Write(36 + count * 2);
@@ -269,7 +322,7 @@ namespace MineYourBusiness.Core
             writer.Write(new[] { 'd', 'a', 't', 'a' });
             writer.Write(count * 2);
             double phase = 0;
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < round.Length; i++)
             {
                 double t = i / (double)rate, beat = Math.Max(0, Math.Sin(t * 2 * Math.PI * 3.3));
                 phase += 2 * Math.PI * (135 + 25 * Math.Sin(t * 2.1)) / rate;
@@ -280,8 +333,10 @@ namespace MineYourBusiness.Core
                     double f = 135 * n;
                     sum += Math.Sin(phase * n) * (Math.Exp(-Math.Pow((f - low) / 180, 2)) + .5 * Math.Exp(-Math.Pow((f - high) / 260, 2)) + .04);
                 }
-                writer.Write((short)(Math.Max(-1, Math.Min(1, sum * beat * .35)) * 30000));
+                round[i] = (short)(Math.Max(-1, Math.Min(1, sum * beat * .35)) * 30000);
             }
+            for (int n = 0; n < rounds; n++)
+                foreach (short sample in round) writer.Write(sample);
         }
     }
 }
