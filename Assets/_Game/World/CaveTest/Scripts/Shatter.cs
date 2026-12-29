@@ -68,7 +68,7 @@ namespace CaveTest
         /// Po wybuchu i zawale jeszcze przez chwile sypie sie ze stropu
         public IEnumerator After(Vector3 c, float r, float time)
         {
-            float t = 0; while (t < time) { float w = Random.Range(.05f, .16f) * (1 + t); t += w; yield return new WaitForSeconds(w); Vector3 a, u = c + new Vector3(Random.Range(-r, r), .8f, Random.Range(-r, r)); if (cave.Sample(u) < .4f || !cave.Ceiling(u, out a) || a.y - c.y > 16) continue; var o = Props.Put("boulder" + Random.Range(0, 4), a + Vector3.down * .3f, Random.rotation, Vector3.one * Random.Range(.05f, .2f), transform); Fling.Add(o, this, a + Vector3.up, .8f); if (drips) Dust(a, 6); }
+            float t = 0; while (t < time) { float w = Random.Range(.05f, .16f) * (1 + t); t += w; yield return new WaitForSeconds(w); Vector3 a, u = c + new Vector3(Random.Range(-r, r), .8f, Random.Range(-r, r)); if (cave.Sample(u) < .4f || !cave.Ceiling(u, out a) || a.y - c.y > 16) continue; var o = Props.Put("boulder" + Random.Range(0, 4), a + Vector3.down * .3f, Random.rotation, Vector3.one * Random.Range(.05f, .2f), transform); EventRunner.Darken(o); Fling.Add(o, this, a + Vector3.up, .8f); if (drips) Dust(a, 6); }
         }
         /// Elementy wystroju o danej nazwie w poblizu punktu
         public List<GameObject> Near(string name, Vector3 p, float r) { var l = new List<GameObject>(); foreach (Transform t in deco) if (t.name == name || name == "Stemple" && t.name.StartsWith("rv_frame")) { var m = t.GetComponent<MeshRenderer>(); if (m && (m.bounds.center - p).sqrMagnitude < r * r) l.Add(t.gameObject); } return l; }

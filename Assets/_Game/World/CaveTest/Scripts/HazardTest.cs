@@ -72,9 +72,9 @@ namespace CaveTest
             var site = c.hazards.FindAll(h => h.kind == SiteKind.Ceiling); if (t == CaveType.RustyVein)
             {
                 foreach (var h in site) if (From(h.pos, h.dir, 9, 1.3f) || From(h.pos, -h.dir, 9, 1.3f)) { ev.Order(HazardKind.CeilingFall, c.hazards.IndexOf(h), 1); yield return Row(n + "ceiling", .75f, 15); break; }
-                site = c.hazards.FindAll(h => h.kind == SiteKind.Bridge); foreach (var h in site) { var tn = c.tunnels[h.tunnel]; var mid = tn.Deck(.5f); if (From(mid, (tn.p0 - mid).normalized, 16, .2f) || From(mid, (tn.p1 - mid).normalized, 16, .2f)) { ev.Order(HazardKind.BridgeTear, c.hazards.IndexOf(h), 1); yield return Row(n + "bridge", .75f, 12); break; } }
+                site = c.hazards.FindAll(h => h.kind == SiteKind.Bridge); foreach (var h in site) { var tn = c.tunnels[h.tunnel]; var mid = tn.Deck(.5f); var back = Cave.Way2(tn.p1, tn.p0); Eye(tn.p0 + back * 2.2f + Vector3.up * 2.1f + new Vector3(-back.z, 0, back.x) * 1.4f, tn.Deck(.35f)); { ev.Order(HazardKind.BridgeTear, c.hazards.IndexOf(h), 1); yield return new WaitForSeconds(3.5f); yield return Row(n + "bridge", .35f, 15); break; } }
                 if (w.track.Count > 50) { int a = Beside(w); ev.Order(HazardKind.RunawayCart, Mathf.Max(1, a - 30), 1); yield return new WaitForSeconds(3); yield return Row(n + "cart", .35f, 15); yield return new WaitForSeconds(9); }
-                site = c.hazards.FindAll(h => h.kind == SiteKind.Vent); foreach (var h in site) if (From(h.pos, h.dir, 9, .8f) || From(h.pos, -h.dir, 9, .8f)) { ev.Order(HazardKind.GasBlast, c.hazards.IndexOf(h), 1); yield return new WaitForSeconds(1.5f); yield return Row(n + "gas", .5f, 15); break; }
+                site = c.hazards.FindAll(h => h.kind == SiteKind.Vent); foreach (var h in site) if (From(h.pos, h.dir, 9, .8f) || From(h.pos, -h.dir, 9, .8f)) { ev.Order(HazardKind.GasBlast, c.hazards.IndexOf(h), 1); yield return new WaitForSeconds(4.6f); yield return Row(n + "gas", .22f, 15); break; }
             }
             if (t == CaveType.FungalHollow)
             {
