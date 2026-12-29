@@ -46,9 +46,10 @@ namespace CaveTest
             foreach (var b in plan.bulbs)
             {
                 var r = b.of >= 0 && made[b.of] ? made[b.of].GetComponent<MeshRenderer>() : null; if (b.dead) { if (r) r.sharedMaterial = CaveModels.matOff; continue; }
-                var a = Shine(b.p, b.kind, b.power, null); a.cave = true; a.r = r;
+                Tint(b.p); var a = Shine(b.p, b.kind, b.power, null); a.cave = true; a.r = r;
             }
             foreach (var w in plan.cables) { bool down = Flat2(w[0], w[1]) < .1f; if (down) wires.Line(w[0], w[1], .018f, "black"); else wires.Sag(w[0], w[1], Mathf.Min(.45f, (w[1] - w[0]).magnitude * .05f), .022f, "black"); }
+            Warren(made);
         }
         readonly List<Mesh> merged = new List<Mesh>();
 

@@ -12,14 +12,16 @@ namespace CaveTest
     public partial class CavePlan
     {
         /// Tops of the springy caps, and which things are puffballs and spore chimneys (indexes in "things")
-        public readonly List<Vector3> bounces = new List<Vector3>();
+        public readonly List<int> bounces = new List<int>();
+        /// Springy caps under a ledge: which thing, and the edge it has to throw a player onto
+        public readonly List<KeyValuePair<int, Vector3>> springs = new List<KeyValuePair<int, Vector3>>();
         public readonly List<int> puffs = new List<int>(), chimneys = new List<int>();
         static readonly string[] Giants = { "fh_mush_giant_c", "fh_mush_giant_b", "fh_mush_giant_a" };
 
         public void Fungal()
         {
-            Reserve(); foreach (var p in c.pools) Keep("pool", new Vector3(p.x, p.y, p.z), p.w * .78f, -2, 1.2f);
-            foreach (var r in c.rooms) if (r == c.landmark) MotherCap(r); Chimneys(); Mouths();
+            Reserve(); foreach (var p in c.pools) Keep("pool", new Vector3(p.x, p.y, p.z), p.w * .78f, -2, 1.2f); Chimneys(); Trials_();
+            foreach (var r in c.rooms) if (r == c.landmark) MotherCap(r); Mouths();
             foreach (var r in c.rooms) if (r.use == RoomUse.Grove) Grove(r);
             foreach (var r in c.rooms)
             {
@@ -76,7 +78,7 @@ namespace CaveTest
         {
             if (!Stand("fh_bounce_stem", p, Rf(0, 360), 1, .9f, .3f)) return false; var t = things[things.Count - 1]; var top = t.p + Vector3.up * (size("fh_bounce_stem").max.y - .06f); var m = size("fh_bounce_cap"); var lot = Around("fh_bounce_cap", m, top, 0, Vector3.one); lot.y0 += .15f; Vector3 f;
             bool ok = Clear(lot) && c.Ceiling(top + Vector3.up, out f) && f.y - top.y > 5; for (int i = 0; i < 8; i++) if (c.Sample(top + Dir(i * .785f) * 1.5f + Vector3.up * .3f) < .1f) ok = false; if (!ok) { things.RemoveAt(things.Count - 1); lots.RemoveAt(lots.Count - 1); return false; }
-            lots.Add(lot); Add("fh_bounce_cap", top, Quaternion.identity, Vector3.one); bounces.Add(top + Vector3.up * m.max.y); return true;
+            lots.Add(lot); Add("fh_bounce_cap", top, Quaternion.identity, Vector3.one); bounces.Add(things.Count - 1); return true;
         }
 
         // ---------- the places ----------
@@ -159,6 +161,28 @@ namespace CaveTest
         void Camp()
         {
             var l = c.rooms.FindAll(r => !r.open && !r.pocket && r.depth > .35f && (r.use == RoomUse.Pool || r.use == RoomUse.Garden || r.use == RoomUse.Roots)); for (int k = 0; k < 12 && l.Count > 0; k++) { var r = l[Ri(0, l.Count)]; foreach (var d in Quiet(r)) if (Against("fh_camp", r.pos + Vector3.up * 1.3f, d, r.R * 1.7f, .25f)) { var t = things[things.Count - 1]; Light(t.p + t.q * size("fh_camp").lamp + Vector3.up * .15f, "lantern", 1, things.Count - 1); return; } }
+        }
+
+        // ---------- the obstacles ----------
+
+        /// A cap under every ledge that is jumped, puffballs asleep along the burrows where nobody may run
+        void Trials_()
+        {
+            foreach (var t in c.tunnels)
+            {
+                Vector3 g; if (t.bar == Bar.Spring)
+                {
+                    var d = Flat(t.p1 - t.p0); var m = size("fh_bounce_stem"); for (float back = 1.5f; back < 3.2f; back += .4f) { if (!c.Ground(t.p0 - d * back + Vector3.up * 1.4f, out g) || Mathf.Abs(g.y - t.p0.y) > .9f) continue; float yaw = Rf(0, 360); Add("fh_bounce_stem", g, Quaternion.Euler(0, yaw, 0), Vector3.one); var top = g + Vector3.up * (m.max.y - .06f); Add("fh_bounce_cap", top, Quaternion.identity, Vector3.one); foreach (var lot in new[] { Around("fh_bounce_cap", size("fh_bounce_cap"), top, 0, Vector3.one), Around("fh_bounce_stem", m, g, yaw, Vector3.one) }) { var own = lot; own.kept = true; lots.Add(own); } springs.Add(new KeyValuePair<int, Vector3>(things.Count - 1, t.p1)); break; }
+                    Light(t.p1 + Vector3.up * 1.6f, "glow", 1.1f); var s = Side(d); for (int e = -1; e <= 1; e += 2) Soft("fh_mush_tiny_" + Any(AD), t.p1 + d * .5f + s * (e * 1.3f), 1.1f);
+                }
+                else if (t.bar == Bar.Puff)
+                {
+                    float gone = 2, e = Any(-1, 1); for (int i = Mathf.Max(1, t.from + 2); i < Mathf.Min(t.to - 1, t.pts.Count - 1); i++)
+                    {
+                        gone += Vector3.Distance(t.pts[i], t.pts[i - 1]); if (gone < 2.4f) continue; var s = Side(Flat(t.pts[i + 1] - t.pts[i - 1])) * e; Vector3 at, look; if (!Wall(t.pts[i] + Vector3.up * .8f, s, 6, out at, out look)) continue; var p = at + look * 1; p.y = t.pts[i].y; if (!Stand("fh_puff", p, Rf(0, 360), Rf(.65f, .9f), -99, .45f)) continue; puffs.Add(things.Count - 1); gone = 0; e = -e; if (P(.4f)) Light(things[things.Count - 1].p + Vector3.up * 1.2f, "green", .4f);
+                    }
+                }
+            }
         }
 
         // ---------- the burrows ----------

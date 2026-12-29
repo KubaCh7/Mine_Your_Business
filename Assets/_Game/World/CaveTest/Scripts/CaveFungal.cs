@@ -29,7 +29,7 @@ namespace CaveTest
             shafts.Clear(); throat.Clear(); gullet.Clear(); pools.Clear(); hazards.Clear(); stones.Clear();
             if (!Grow()) return false;
             landmark.name = spec.hall; vault.name = spec.vaultName;
-            Settle(); Loops(ways); Bars(); foreach (var t in gullet) if (t.bar == Bar.Puff) t.bar = Bar.None;
+            Settle(); Loops(ways); Bars(); foreach (var t in tunnels) if (t.bar == Bar.Door || t.bar == Bar.Puff && gullet.Contains(t)) t.bar = Bar.None; // the living door is not shared between players yet
             Narrow(); foreach (var t in gullet) t.tight = false;
             Paths(); Meander(); if (!PlaceShafts()) return false;
             Fittings(); Hollowed(); if (Chance(.5f)) Crevices(); Depths(); Vents(); return true;
@@ -123,7 +123,7 @@ namespace CaveTest
             // blind ends for the nests, away from the train
             var hosts = rooms.FindAll(r => !r.open && r != station && r != landmark && D2(r.pos, station.pos) > 60 && Deg(r) < 4); Mix(hosts); int nests = Ri(2, 5);
             foreach (var r in hosts) { if (nests <= 0) break; var s = Side(RoomKind.Medium, r, Rf(6.8f, 8.4f), 6, 13); if (s == null) continue; s.h = s.rx * .85f; s.use = RoomUse.Nest; Bore(r, s, Rf(4.2f, 4.8f), Rf(4.2f, 5), false); nests--; }
-            Sinkholes(Ri(1, 3)); if (!Ends(() => Rf(4.2f, 5.4f), 5, new[] { Bar.Door, Bar.Caps, Bar.Spring, Bar.Puff })) return false;
+            Sinkholes(Ri(1, 3)); if (!Ends(() => Rf(4.2f, 5.4f), 5, new[] { Bar.Caps, Bar.Spring, Bar.Puff })) return false;
             Deepen(); Shortcuts(Ri(6, 10)); Purposes(); return true;
         }
         /// The same line with points a metre apart
