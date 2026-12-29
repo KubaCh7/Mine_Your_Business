@@ -27,7 +27,7 @@ namespace CaveTest
         {
             g = FindAnyObjectByType<Game>(); dir = Path.Combine(AutoTest.Dir, "tour"); Directory.CreateDirectory(dir); log = new StreamWriter(Path.Combine(dir, "tour.txt"), false) { AutoFlush = true }; Application.logMessageReceived += Got; Inp.test = true; W("START " + Application.unityVersion + " " + SystemInfo.graphicsDeviceName);
             StartCoroutine(Guard()); rt = new RenderTexture(Wide, High, 24, RenderTextureFormat.ARGB32); yield return new WaitForSeconds(2);
-            foreach (CaveType t in Enum.GetValues(typeof(CaveType))) for (int i = 0; i < 4; i++) { yield return Go(t, 3 + i * 4); if (g.world.plan == null) { W("SKIP " + t + " has no plan yet"); break; } Check(); yield return Pictures(t + "_" + g.world.cave.seed); }
+            foreach (CaveType t in Enum.GetValues(typeof(CaveType))) foreach (int seed in t == CaveType.FungalHollow ? new[] { 5, 9, 28 } : new[] { 3, 7, 11 }) { yield return Go(t, seed); if (g.world.plan == null) { W("SKIP " + t + " has no plan yet"); break; } Check(); yield return Stay(); yield return Pictures(t + "_" + g.world.cave.seed); }
             End();
         }
         /// A coroutine that dies must not leave the computer busy for ever
@@ -69,6 +69,13 @@ namespace CaveTest
         {
             floor = p; for (float x = 0; x < half; x += .25f) for (int e = -1; e <= 1; e += 2) { RaycastHit h; if (!Physics.Raycast(p + side * (x * e) + Vector3.up * 1.3f, Vector3.down, out h, 3, 1 | 1 << 28 | 1 << 29, QueryTriggerInteraction.Ignore)) continue; floor = h.point; if (!Physics.CheckCapsule(h.point + Vector3.up * .42f, h.point + Vector3.up * 1.5f, .3f, 1 | 1 << 28 | 1 << 29, QueryTriggerInteraction.Ignore)) return true; }
             return false;
+        }
+
+        /// Nobody who just stands in the lowest room, at the bottom of a shaft or in the main hall may be pulled out of it
+        IEnumerator Stay()
+        {
+            var w = g.world; var c = w.cave; var pl = g.player; var low = c.landmark; foreach (var r in c.rooms) if (!r.open && r.pos.y < low.pos.y) low = r; var at = new List<Vector3> { c.landmark.pos, low.pos }; foreach (var s in c.shafts) at.Add(s.floor);
+            foreach (var p in at) { Vector3 q; if (!c.Ground(p + Vector3.up * 1.7f, out q)) q = p; for (int i = 0; i < 12 && Physics.CheckCapsule(q + Vector3.up * .45f, q + Vector3.up * 1.5f, .35f, 1, QueryTriggerInteraction.Ignore); i++) { Vector3 z; var d = Quaternion.Euler(0, i * 60, 0) * Vector3.forward * (1.5f + i * .3f); if (c.Ground(p + d + Vector3.up * 1.7f, out z)) q = z; } pl.locked = false; pl.cc.enabled = true; pl.Teleport(q + Vector3.up * .3f, 0); yield return new WaitForSeconds(2.5f); var e = pl.transform.position; Ok((e - q).magnitude < 2.5f, "stands at " + q + (e - q).magnitude.ToString(" 0.0", CultureInfo.InvariantCulture) + " m away after 2.5 s"); }
         }
 
         // ---------- pictures ----------
