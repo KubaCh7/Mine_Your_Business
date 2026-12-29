@@ -215,7 +215,7 @@ namespace MineYourBusiness.Player
                 foreach (var part in heads) part.forceRenderingOff = true;
         }
 
-        // PlayerHealth throws copies of these pieces when the monster is done with a miner. They get the colours of the clothes.
+        // The simple pieces of the figure get the colours of the clothes.
         private void TintPieces()
         {
             if (tinted == null)
@@ -374,6 +374,8 @@ namespace MineYourBusiness.Player
             if (tumble == null)
             {
                 if (!on || thrown.Start == seen) return false;
+                // Unity takes the parts of the last ragdoll away at the end of a frame.
+                if (limp == null && Time.frameCount <= backAt + 1) return false;
                 seen = thrown.Start;
                 // Somebody joined later: what is over is over.
                 if (health.ThrownAge > 3f && thrown.Kind != PlayerHealth.ThrowKind.Death) return false;

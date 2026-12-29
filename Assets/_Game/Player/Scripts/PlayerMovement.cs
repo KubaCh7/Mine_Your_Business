@@ -317,7 +317,7 @@ namespace MineYourBusiness.Player
             walked = stepSpeed = ungrounded = verticalSpeed = pendingJump = grace = 0;
             lastStepPosition = position;
             rode = false;
-            peak = position.y;
+            peak = top = position.y;
             if (!IsOwner) return;
             standBlend = 0;
             low.Value = false;
