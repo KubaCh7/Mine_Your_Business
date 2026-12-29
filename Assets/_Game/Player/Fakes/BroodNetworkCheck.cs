@@ -319,14 +319,20 @@ namespace MineYourBusiness.Player.Fakes
                 if (p.ClientId==0) witness=(PlayerHealth)p;
                 else victim=(PlayerHealth)p;
             int hp=victim.Health, safe=witness.Health;
+            bool rescue=System.Array.Exists(System.Environment.GetCommandLineArgs(),a=>a=="-briarHelper");
             if (host)
             {
+                ring.rules=Instantiate(ring.rules);
+                ring.rules.helperChance=rescue?1:0;
                 victim.ServerTeleport(new Vector3(-6,.04f,-7),Quaternion.identity);
                 yield return new WaitForSeconds(.7f);
                 GameEvents.RaiseNoiseMade(new NoiseInfo { Kind=NoiseKind.ItemDrop,
                     SourceClientId=victim.ClientId, Position=ring.At(0).feet });
             }
-            bool rise=false, slash=false;
+            bool rise=false, slash=false, distracted=false, dead=false, protectedMiner=true;
+            int helper=-1;
+            Vector3 from=default;
+            float run=0;
             var phase=BriarRing.Phase.Tease;
             while (victim.Health==hp)
             {
@@ -336,11 +342,27 @@ namespace MineYourBusiness.Player.Fakes
                     phase=g.phase;
                     Debug.Log($"BRIAR phase={phase} current={g.feet} target={victim.Body.position}");
                 }
-                if (g.phase==BriarRing.Phase.Rise && g.target==victim.ClientId) rise=true;
-                if (g.phase==BriarRing.Phase.Slash) slash=true;
+                int wolves=0;
+                for (int i=0;i<ring.Count;i++)
+                {
+                    var member=ring.At(i);
+                    if (member.phase==BriarRing.Phase.Rise && member.start==g.start && member.target==victim.ClientId) wolves++;
+                    if (member.phase==BriarRing.Phase.Slash) slash=true;
+                    if (member.phase==BriarRing.Phase.Guard) { helper=i; from=member.feet; }
+                    if (member.phase==BriarRing.Phase.Lure && i==helper)
+                    {
+                        distracted=true;
+                        run=Mathf.Max(run,Vector3.Distance(from,member.feet));
+                        if (slash) protectedMiner=false;
+                    }
+                    if (member.phase==BriarRing.Phase.Dead && i==helper) dead=true;
+                }
+                if (wolves==ring.Count-(rescue?1:0)) rise=true;
                 yield return null;
             }
-            bool ok=rise && slash && victim.Health==hp-ring.rules.damage && witness.Health==safe;
+            bool ok=rise && slash && victim.Health==hp-ring.rules.damage && witness.Health==safe &&
+                (rescue ? distracted && dead && protectedMiner && run>1 && ring.At(helper).phase==BriarRing.Phase.Dead : helper<0);
+            Debug.Log($"BRIAR pack={ring.Count} synchronized={rise} helper={helper} dead={dead} distraction={run} protected={protectedMiner}");
             Debug.Log($"BRIAR COOP host={host} seed={ring.At(0).seed} hp={victim.Health} witness={witness.Health} pass={ok}");
             yield return new WaitForSeconds(host?1:.2f);
             Application.Quit(ok?0:1);

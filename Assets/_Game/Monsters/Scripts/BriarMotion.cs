@@ -54,11 +54,13 @@ namespace MineYourBusiness.Monsters
             float bob = pace*Cos(2*cycle);
             bool stare = g.phase==Phase.Tease && pace < .35f;
             float peek = (1-pace)*Sin(clock*2.7f);
-            float sink = .29f*twist+.12f*wind+.11f*hit+.11f*shock;
+            float fallen = g.phase==Phase.Dead ? Ease(0,.42f,t) : 0;
+            float bite = g.feeding ? .75f+.25f*Sin(clock*11) : 0;
+            float sink = .29f*twist+.12f*wind+.11f*hit+.11f*shock+.23f*bite+.56f*fallen;
             float height = 1.074f - sink + .046f*bob - .06f*beast + .011f*breath + .08f*surge;
             hips.localPosition = new Vector3(.048f*pace*Sin(cycle),height,.31f*hit-.14f*wind);
-            Bend(hips,0,0,3*pace*Sin(cycle));
-            Bend(ribs,4+31*beast+6*pace+56*twist-26*surge-19*wind+18*hit+2*breath-20*shock,
+            Bend(hips,0,0,3*pace*Sin(cycle)+fallen*89);
+            Bend(ribs,4+31*beast+6*pace+56*twist-26*surge-19*wind+18*hit+2*breath-20*shock+47*bite,
                 12*pace*Cos(cycle)-42*wind+39*rake+10*shake,6*peek-12*wind+8*hit);
             ribs.localScale = new Vector3(1+.19f*beast+.018f*breath,1+.12f*surge,1+.026f*breath);
             skull.localPosition = new Vector3(0,1.34f,.09f+beast*.23f);
@@ -80,7 +82,7 @@ namespace MineYourBusiness.Monsters
             mask.localScale = Vector3.one*Max(.001f,1-split);
             muzzle.localScale = new Vector3(split,split,split*split);
             jaw.localScale = Vector3.one*split;
-            Bend(jaw,8+38*surge+27*hit+19*wind+4*breath+6*shake);
+            Bend(jaw,8+38*surge+27*hit+19*wind+4*breath+6*shake+30*bite);
             whiskers.localPosition = new Vector3(0,-.24f*split,-.18f*split);
             Bend(whiskers,-4+6*Sin(clock*5)*pace-14*twist,0,5*peek);
             coat.localScale = Vector3.one*Max(.001f,1-Ease(.24f,.56f,growth));
@@ -109,6 +111,7 @@ namespace MineYourBusiness.Monsters
                 Bend(toes[i],-(hip+bend)*Rad2Deg+18*lift,s*8);
                 float attack = i==1 ? -135*wind-94*hit+39*rake : 29*wind-28*hit;
                 float wave = stare && i==0 ? Ease(.65f,.91f,Sin(clock*2.8f)) : 0;
+                if (g.phase==Phase.Guard || g.phase==Phase.Lure) wave=.85f+.15f*Sin(clock*12+s);
                 Bend(arms[i],-29*step+12*beast-60*twist-(26+s*21)*surge+attack-72*wave,
                     i==1 ? 34*wind-46*rake : 0,s*(16+4*breath+30*twist+(17-11*s)*surge+wave*38+22*wind));
                 Bend(wrists[i],-26-14*lift-22*beast-42*twist+33*hit-49*wave-17*s*surge,0,s*(5+wave*19*Sin(clock*19)));
@@ -116,12 +119,13 @@ namespace MineYourBusiness.Monsters
                 Bend(claws[i],9+21*wind-21*hit+4*breath);
             }
             if (previous != g.phase) lastBeat=0;
-            if (g.phase==Phase.Rise && lastBeat < .25f && growth >= .25f) sound.Impact(hips.position);
+            if (g.phase==Phase.Dead && previous!=g.phase) sound.Bite(hips.position);
+            if (g.leader && g.phase==Phase.Rise && lastBeat < .25f && growth >= .25f) sound.Impact(hips.position);
             if (g.phase==Phase.Hunt && pace>.35f && Physics.Raycast(root.position+Vector3.up*.3f,Vector3.down,out var rock,.6f))
                 sound.Step(rock.collider,rock.point,pace);
-            if (g.phase==Phase.Rise && lastBeat < .56f && growth >= .56f) sound.Roar(skull.position);
+            if (g.leader && g.phase==Phase.Rise && lastBeat < .56f && growth >= .56f) sound.Roar(skull.position);
             if (g.phase==Phase.Slash && lastBeat < rules.contact && swing >= rules.contact) sound.Bite(jaw.position);
-            if (beast>.85f) sound.Breathe(skull.position,.88f,dt);
+            if (beast>.85f && g.leader) sound.Breathe(skull.position,.88f,dt);
             if (previous==Phase.Shrink && g.phase!=previous) sound.Clear();
             lastBeat = g.phase==Phase.Slash ? swing : growth;
             previous = g.phase;

@@ -26,6 +26,8 @@ namespace MineYourBusiness.Monsters.EditorTools
                 settings.sounds = AssetDatabase.LoadAssetAtPath<MonsterSettings>(Root+"Data/MonsterSettings.asset");
                 AssetDatabase.CreateAsset(settings,data);
             }
+            EditorUtility.SetDirty(settings);
+            AssetDatabase.SaveAssetIfDirty(settings);
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
             if (!prefab)
             {

@@ -30,3 +30,7 @@ MonoBehaviour:
   maxWhim: 2.6
   stepRate: 20
   sounds: {fileID: 11400000, guid: 25a73d06f702dc440ad7504237e8f41a, type: 2}
+  helperChance: 0.2
+  rescueRange: 3.4
+  lureSeconds: 3.6
+  feastSeconds: 1.8

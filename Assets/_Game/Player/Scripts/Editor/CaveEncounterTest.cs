@@ -239,7 +239,7 @@ namespace MineYourBusiness.Player.EditorTools
             float stompDeadline = Time.time+1.5f;
             while (ring.At(0).phase==BriarRing.Phase.Tease && Time.time<stompDeadline) yield return null;
             Require(ring.At(0).phase==BriarRing.Phase.Grudge,"Briar stomp");
-            float until = Time.time+25;
+            float until = Time.time+35;
             bool risen=false, attacking=false;
             var phase = BriarRing.Phase.Tease;
             while (Time.time<until && p.health>90)
@@ -253,12 +253,17 @@ namespace MineYourBusiness.Player.EditorTools
                     if (phase==BriarRing.Phase.Rise)
                     {
                         risen=true;
+                        int wolves=0;
+                        for (int j=0;j<ring.Count;j++)
+                            if (ring.At(j).phase==BriarRing.Phase.Rise && ring.At(j).start==g.start) wolves++;
+                        Require(wolves>=ring.Count-1,"unsynchronized pack");
                         Require(Vector3.Dot(dir.normalized,p.transform.forward)<-.65f,"visible transformation");
                         p.Face(dir);
                         p.Tilt(-8);
                     }
-                    if (phase==BriarRing.Phase.Slash) attacking=true;
                 }
+                for (int j=0;j<ring.Count;j++)
+                    if (ring.At(j).phase==BriarRing.Phase.Slash) attacking=true;
                 if (phase==BriarRing.Phase.Rise && ring.NetworkManager.ServerTime.Time-g.start>1.82 && risen)
                 {
                     Capture(p.cam,"briar-grown");

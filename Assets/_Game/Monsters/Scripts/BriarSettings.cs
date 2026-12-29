@@ -16,5 +16,10 @@ namespace MineYourBusiness.Monsters
         [Min(.2f)] public float minWhim = .75f, maxWhim = 2.6f;
         [Min(1)] public float stepRate = 20;
         public MonsterSettings sounds;
+        [Header("One helper roll per encounter")]
+        [Range(0,1)] public float helperChance = .2f;
+        [Min(2)] public float rescueRange = 3.4f;
+        [Min(1)] public float lureSeconds = 3.6f;
+        [Min(.5f)] public float feastSeconds = 1.8f;
     }
 }

@@ -10,22 +10,23 @@ namespace MineYourBusiness.Monsters
     [DefaultExecutionOrder(155)]
     public sealed class BriarRing : NetworkBehaviour
     {
-        public enum Phase : byte { Tease, Grudge, Stalk, Rise, Hunt, Slash, Shrink }
+        public enum Phase : byte { Tease, Grudge, Stalk, Guard, Lure, Dead, Rise, Hunt, Slash, Shrink }
         public struct Gnome : INetworkSerializeByMemcpy, System.IEquatable<Gnome>
         {
             public Vector3 feet;
             public float yaw;
             public int seed;
+            public bool leader, feeding;
             public double start;
             public ulong target;
             public Phase phase;
-            public bool Equals(Gnome g) => feet.Equals(g.feet) && yaw == g.yaw && seed == g.seed &&
-                start == g.start && phase == g.phase && target == g.target;
+            public bool Equals(Gnome g) => feet.Equals(g.feet) && yaw == g.yaw && seed == g.seed && leader == g.leader &&
+                start == g.start && phase == g.phase && target == g.target && feeding==g.feeding;
         }
 
         private sealed class Intent
         {
-            internal double next, hidden, end;
+            internal double next, hidden;
             internal Vector3 offset;
             internal float wait;
             internal bool struck;
@@ -40,6 +41,12 @@ namespace MineYourBusiness.Monsters
         private double last, retry;
         private int desired, seed, angry = -1;
         private CaveTest.World cave;
+        private int helper = -1, striker;
+        private bool rolled;
+        private double huntEnd, nextSwing, lureEnd, release;
+        private Vector3 escape;
+        private bool Distracted(double now) => helper >= 0 &&
+            (pack[helper].phase==Phase.Lure || now<release);
         private double Now => NetworkManager.ServerTime.Time;
         public int Count => pack.Count;
         public Gnome At(int i) => pack[i];
@@ -86,7 +93,7 @@ namespace MineYourBusiness.Monsters
             {
                 float dt = Mathf.Min(.12f,(float)(now-last));
                 last = now;
-                if (Count < desired && now >= retry)
+                if (angry < 0 && Count < desired && now >= retry)
                 {
                     retry = now + .5;
                     while (Count < desired && PlayerFor(Count,false) is IPlayer player &&
@@ -96,6 +103,7 @@ namespace MineYourBusiness.Monsters
                         pack.Add(new Gnome { feet = feet, seed = seed+Count, start = now });
                     }
                 }
+                if (angry>=0 && pack[angry].phase>=Phase.Rise) Coordinate(now,dt);
                 for (int i=0;i<Count;i++) Think(i,pack[i],now,dt);
             }
             if (!IsClient) return;
@@ -156,6 +164,7 @@ namespace MineYourBusiness.Monsters
             int best = -1;
             for (int i=0;i<Count;i++)
             {
+                if (pack[i].phase!=Phase.Tease) continue;
                 var delta = pack[i].feet + Vector3.up*.34f - eye;
                 float t = Vector3.Dot(delta,ray);
                 float chord = .074f - (delta-ray*t).sqrMagnitude;
@@ -193,33 +202,144 @@ namespace MineYourBusiness.Monsters
             g.start = time;
         }
 
+        private void Signal(Phase phase, double now, IPlayer victim)
+        {
+            if (phase==Phase.Rise)
+            {
+                if (!rolled)
+                {
+                    rolled = true;
+                    if (Count>1 && Random.value<rules.helperChance)
+                    {
+                        // Choose one companion with a short route to the ambush.
+                        float best = float.MaxValue;
+                        for (int j=0;j<Count;j++)
+                        {
+                            if (j==angry) continue;
+                            float d = Vector3.Distance(pack[j].feet,pack[angry].feet);
+                            if (d>=best) continue;
+                            helper = j;
+                            best = d;
+                        }
+                    }
+                }
+                if (helper==angry) helper=-1;
+                striker = angry;
+                nextSwing = now+rules.riseSeconds;
+                huntEnd = nextSwing+rules.huntSeconds;
+            }
+            for (int j=0;j<Count;j++)
+            {
+                var member = pack[j];
+                if (member.phase==Phase.Dead) continue;
+                member.leader = j==angry && phase!=Phase.Tease;
+                member.feeding = false;
+                var next = phase;
+                if (phase==Phase.Rise)
+                {
+                    member.target = victim.ClientId;
+                    var direction = Flat(victim.Body.position-member.feet);
+                    if (direction.sqrMagnitude>.001f) member.yaw = Quaternion.LookRotation(direction).eulerAngles.y;
+                    if (j==helper) next = Phase.Guard;
+                }
+                else if (j==helper)
+                    next = member.phase==Phase.Lure ? Phase.Dead : Phase.Tease;
+                Set(ref member,next,now);
+                pack[j] = member;
+            }
+            if (phase==Phase.Tease) { angry = -1; release=0; }
+        }
+
+        // Only the server chooses the sacrifice and the order of the bites.
+        private void Coordinate(double now,float dt)
+        {
+            var lead = pack[angry];
+            if (lead.phase==Phase.Shrink)
+            {
+                if (now-lead.start>=rules.shrinkSeconds) Signal(Phase.Tease,now,null);
+                return;
+            }
+            var victim = PlayerFor(angry,true);
+            if (victim==null || now>=huntEnd)
+            {
+                Signal(Phase.Shrink,now,null);
+                return;
+            }
+            var feet = victim.Body.position;
+            bool ready = lead.phase==Phase.Hunt || (lead.phase==Phase.Rise && now-lead.start>=rules.riseSeconds);
+            if (helper>=0 && pack[helper].phase==Phase.Guard && ready)
+            {
+                foreach (var wolf in pack)
+                {
+                    if (wolf.phase<Phase.Rise || Vector3.Distance(wolf.feet,feet)>rules.rescueRange ||
+                        !PitSites.Clear(wolf.feet+Vector3.up,feet+Vector3.up,victim.Body)) continue;
+                    var bait = pack[helper];
+                    escape = Flat(bait.feet-feet).normalized;
+                    if (escape.sqrMagnitude<.1f) escape = -victim.Body.forward;
+                    Set(ref bait,Phase.Lure,now);
+                    pack[helper]=bait;
+                    lureEnd=now+rules.lureSeconds;
+                    nextSwing=lureEnd+rules.feastSeconds;
+                    break;
+                }
+            }
+            if (helper>=0 && pack[helper].phase==Phase.Lure)
+            {
+                var bait = pack[helper];
+                if (now>=lureEnd)
+                {
+                    Set(ref bait,Phase.Dead,now);
+                    release=now+rules.feastSeconds;
+                }
+                else
+                {
+                    for (int k=0;k<8;k++)
+                    {
+                        var dir=Quaternion.Euler(0,((k+1)/2)*45*(k%2==0?1:-1),0)*escape;
+                        var step=bait.feet+dir*dt*rules.speed*.56f;
+                        if (!Ground(step,.34f,false,out var floor) ||
+                            Physics.Linecast(bait.feet+Vector3.up*.29f,floor+Vector3.up*.29f,Layers,Ignore)) continue;
+                        escape=dir;
+                        bait.feet=floor;
+                        bait.yaw=Quaternion.LookRotation(dir).eulerAngles.y;
+                        break;
+                    }
+                }
+                pack[helper]=bait;
+                return;
+            }
+            if (now<nextSwing || lead.phase==Phase.Rise) return;
+            float best=float.MaxValue;
+            for (int j=0;j<Count;j++)
+            {
+                var wolf=pack[j];
+                if (wolf.phase!=Phase.Hunt ||
+                    !PitSites.Clear(wolf.feet+Vector3.up*1.6f,feet+Vector3.up,victim.Body)) continue;
+                float cost=Vector3.Distance(feet,wolf.feet)+(j==striker?0:.45f);
+                if (cost>=best) continue;
+                best=cost;
+                striker=j;
+            }
+        }
+
         private void Think(int i,Gnome g,double now,float dt)
         {
+            if (g.phase is Phase.Guard or Phase.Lure or Phase.Dead or Phase.Shrink) return;
             var brain = minds[i];
-            var p = PlayerFor(i,angry == i);
+            var p = PlayerFor(i,angry==i || g.phase>=Phase.Rise);
             double age = now-g.start;
-            if (g.phase == Phase.Shrink)
+            if (p==null)
             {
-                if (age >= rules.shrinkSeconds)
+                if (angry==i && g.phase<Phase.Rise)
                 {
-                    angry = -1;
+                    angry=-1;
                     Set(ref g,Phase.Tease,now);
-                    pack[i] = g;
+                    pack[i]=g;
                 }
                 return;
             }
-            if (p == null || (g.phase == Phase.Hunt && now >= brain.end))
-            {
-                if (angry == i)
-                {
-                    if (g.phase >= Phase.Rise) Set(ref g,Phase.Shrink,now);
-                    else { angry = -1; Set(ref g,Phase.Tease,now); }
-                    pack[i] = g;
-                }
-                return;
-            }
-
-            var feet = p.Body.position;
+            bool diverted = Distracted(now);
+            var feet = diverted ? pack[helper].feet : p.Body.position;
             var toward = Flat(feet-g.feet);
             float distance = toward.magnitude;
             bool large = g.phase >= Phase.Rise;
@@ -227,14 +347,14 @@ namespace MineYourBusiness.Monsters
             {
                 if (age < rules.riseSeconds) return;
                 Set(ref g,Phase.Hunt,now);
-                brain.end = now + rules.huntSeconds;
+
             }
             if (g.phase == Phase.Slash)
             {
                 if (!brain.struck && age >= rules.swingSeconds*rules.contact)
                 {
                     brain.struck = true;
-                    if (Vector3.Distance(feet,g.feet) <= rules.reach &&
+                    if (!diverted && Vector3.Distance(feet,g.feet) <= rules.reach &&
                         Vector3.Dot(Quaternion.Euler(0,g.yaw,0)*Vector3.forward,toward.normalized) > .4f &&
                         PitSites.Clear(g.feet+Vector3.up*1.6f,feet+Vector3.up,p.Body))
                         p.ServerTakeDamage(rules.damage,DeathCause.Monster);
@@ -289,35 +409,39 @@ namespace MineYourBusiness.Monsters
                 else if (brain.hidden == 0) brain.hidden = now;
                 else if (now-brain.hidden >= rules.unseenSeconds)
                 {
-                    g.yaw = Quaternion.LookRotation(toward).eulerAngles.y;
-                    Set(ref g,Phase.Rise,now);
-                    pack[i] = g;
+                    Signal(Phase.Rise,now,p);
                     return;
                 }
             }
             else if (large)
             {
-                goal = toward;
+                g.feeding = diverted && distance<1.85f;
+                bool attack = !diverted && i==striker && now>=nextSwing;
+                float angle = (i-angry)*360f/Count + (float)(now-huntEnd)*18;
+                var flank = Quaternion.Euler(0,angle,0)*Vector3.forward;
+                goal = attack ? toward : toward+flank*(diverted?.96f:rules.reach*1.36f);
                 speed = rules.speed;
-                if (distance < rules.reach*.8f && Mathf.Abs(feet.y-g.feet.y)<1 &&
+                if (attack && distance < rules.reach*.8f && Mathf.Abs(feet.y-g.feet.y)<1 &&
                     PitSites.Clear(g.feet+Vector3.up*1.6f,feet+Vector3.up,p.Body))
                 {
                     if (distance > .01f) g.yaw = Quaternion.LookRotation(toward).eulerAngles.y;
                     Set(ref g,Phase.Slash,now);
                     brain.struck = false;
+                    nextSwing = now+rules.swingSeconds;
+                    striker = (i+1)%Count;
                     pack[i] = g;
                     return;
                 }
             }
             else if (angry >= 0 && angry != i) goal = toward - toward.normalized*4;
-            if (!large)
+            if (!large || i!=striker)
                 for (int j=0;j<Count;j++)
-                    if (j != i)
+                    if (j != i && pack[j].phase!=Phase.Dead)
                     {
                         var apart = Flat(g.feet-pack[j].feet);
-                        goal += apart.normalized * Mathf.Max(0,.62f-apart.magnitude)*3;
+                        goal += apart.normalized * Mathf.Max(0,(large?1.26f:.62f)-apart.magnitude)*3;
                     }
-            var facing = goal.magnitude > .16f ? goal : toward;
+            var facing = !large && goal.magnitude > .16f ? goal : toward;
             if (facing.sqrMagnitude > .001f)
                 g.yaw = Mathf.MoveTowardsAngle(g.yaw,Quaternion.LookRotation(facing).eulerAngles.y,dt*480);
             if (goal.magnitude > .11f)
