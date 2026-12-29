@@ -73,7 +73,7 @@ namespace MineYourBusiness.Player
             float depth = 0f;
             while (depth < Radius * 1.2f && Shape(Center + GemWay * depth) > 0f) depth += .01f;
             // In a wall more than half of the ore is in the stone, so it looks grown in and not stuck on.
-            Gem = wall ? Vector3.down * (gemRadius * .2f) : Center + GemWay * (depth - gemRadius * .12f);
+            Gem = wall ? Vector3.down * (gemRadius * .06f) : Center + GemWay * (depth - gemRadius * .12f);
             if (wall)
             {
                 // Small ones round it: more along a seam than across, close ones bigger, never in a row.

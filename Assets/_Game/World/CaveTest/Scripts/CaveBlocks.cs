@@ -14,7 +14,7 @@ namespace CaveTest
         /// How the rock of a wall breaks: smallest and largest block (half its width), how much flatter than wide, thickness of a layer,
         /// how far blocks and layers stand out, how much a front leans, share of blocks that are split
         struct Grain { public float small, large, flat, layer, lift, ledge, lean, split, vein; }
-        class Block { public Vector3 c, n, k, u, v, front; public float r, room, raise; public int q; public bool roof; public Grain g; public List<Vector2> poly; public List<int> some; public Vector2 lean; public System.Random dice; }
+        class Block { public Vector3 c, n, k, u, v, front; public float r, room, raise; public int q; public bool roof; public Grain g; public List<Vector2> poly; public List<int> some; public Vector2 lean; public System.Random dice; public Color dye; public Block beside; }
 
         Grain GrainOf(int cut, bool roof)
         {
@@ -58,20 +58,20 @@ namespace CaveTest
                 }
             }
             var rock = pieces.ToArray(); if (rock.Length == 0) return; var near = new Cells(low, high, rock.Length); for (int i = 0; i < rock.Length; i++) near.Add(i, rock[i].m); var hidden = new bool[rock.Length];
-            Lay(o, seeds, rock, near, widest, hidden, low, high, free);
+            Block[] first; Cells round1; Lay(o, seeds, rock, near, widest, hidden, low, high, free, null, null, out first, out round1);
             // corners and hollows where no big block fits: smaller ones close them, so no dark gaps stay between the blocks
             for (int round = 0; round < 2; round++)
             {
                 seeds.Clear(); for (int i = 0; i < rock.Length; i++) if (!hidden[i]) { var p = rock[i]; seeds.Add(new Seed { c = p.m, n = p.n, r = Mathf.Lerp(.3f, round == 0 ? .75f : .45f, (float)r.NextDouble()), q = pieceOf[i], cut = CutAt(p.m) }); }
-                Lay(o, seeds, rock, near, widest, hidden, low, high, free);
+                Block[] more; Cells them; Lay(o, seeds, rock, near, widest, hidden, low, high, free, first, round1, out more, out them);
             }
         }
 
         /// Fits blocks round these points against each other, biggest first, and builds them
-        void Lay(ChunkMesh[] o, List<Seed> seeds, Piece[] rock, Cells near, float widest, bool[] hidden, Vector3 low, Vector3 high, Func<Vector3, float, bool> free)
+        void Lay(ChunkMesh[] o, List<Seed> seeds, Piece[] rock, Cells near, float widest, bool[] hidden, Vector3 low, Vector3 high, Func<Vector3, float, bool> free, Block[] big, Cells where, out Block[] all, out Cells there)
         {
             var order = new int[seeds.Count]; var size = new float[seeds.Count]; for (int i = 0; i < order.Length; i++) { order[i] = i; size[i] = -seeds[i].r; } Array.Sort(size, order);
-            var blocks = new List<Block>(); var there = new Cells(low, high, seeds.Count); var dip = new Vector3(Hash(seed, 5, 1), 0, Hash(seed, 5, 2)) * .10f;
+            var blocks = new List<Block>(); there = new Cells(low, high, seeds.Count); var dip = new Vector3(Hash(seed, 5, 1), 0, Hash(seed, 5, 2)) * .10f;
             foreach (int i in order)
             {
                 var b = seeds[i]; bool roof = b.n.y < Roof; var g = GrainOf(b.cut, roof); var squash = new Vector3(1, g.flat, 1); bool ok = true; int cx, cy, cz; there.Of(b.c, out cx, out cy, out cz); int reach = Mathf.CeilToInt(b.r * 2 / Cellar);
@@ -81,7 +81,7 @@ namespace CaveTest
             }
            
             // the outlines and heights only look at the rock, so they are worked out side by side. The result does not depend on the order
-            var all = blocks.ToArray(); Parallel.For(0, all.Length, i => Outline(all[i], rock, near, widest, all, there, hidden)); blocks.RemoveAll(b => b.poly == null); foreach (var b in blocks) b.n = b.front;
+            all = blocks.ToArray(); var laid = all; var cells = there; Parallel.For(0, laid.Length, i => { if (big != null) laid[i].beside = Beside(laid[i], big, where); Outline(laid[i], rock, near, widest, laid, cells, hidden); }); blocks.RemoveAll(b => b.poly == null); foreach (var b in blocks) b.n = b.front;
             Parallel.For(0, blocks.Count, i => { var b = blocks[i]; Vector3 ground; float over = Smoothly(b.c + b.n * .6f, Vector3.down, 14, out ground) ? b.c.y - ground.y : 9; b.room = Mathf.Lerp(Out, .42f, Smooth(2.3f, 3.6f, over)); if (Sample(b.c + b.n * (b.room + .45f)) < .05f || !free(b.c, b.r * .8f)) b.room = .05f; });
             Parallel.For(0, blocks.Count, i => Raise(blocks[i], rock)); Base(Vector3.zero, Vector3.up, 0); // reads the colours once, before the parts share them
             // every part of the cave has its own mesh, so the parts can be built side by side
@@ -113,6 +113,14 @@ namespace CaveTest
             b.poly = poly; b.some = some;
         }
 
+        /// The big block next to a small one, which takes its colour
+        static Block Beside(Block b, Block[] big, Cells where)
+        {
+            Block o = null; float best = 4; int cx, cy, cz; where.Of(b.c, out cx, out cy, out cz);
+            for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) for (int i = where.First(cx + x, cy + y, cz + z); i >= 0; i = where.Next(i)) { var e = big[i]; float d = (e.c - b.c).magnitude - e.r; if (e.raise > -5 && d < best && Vector3.Dot(e.n, b.n) > .1f) { best = d; o = e; } }
+            return o;
+        }
+
         /// How a front leans and how far it stands out: at least enough to cover the rock behind it
         static void Raise(Block b, Piece[] rock)
         {
@@ -130,10 +138,10 @@ namespace CaveTest
 
         void Finish(ChunkMesh[] o, Block b, Piece[] rock, Vector3 dip)
         {
-            var g = b.g; var r = b.dice; Vector3 n = b.n, u = b.u, v = b.v; var poly = b.poly; var lean = b.lean; float room = b.room, raise = b.raise, y0 = Lie(b.c, dip); int layer = Mathf.FloorToInt(y0 / g.layer); bool vein = !b.roof && Veined(layer, g) && y0 - layer * g.layer < .55f;
+            var g = b.g; var r = b.dice; Vector3 n = b.n, u = b.u, v = b.v; var poly = b.poly; var lean = b.lean; float room = b.room, raise = b.raise, y0 = Lie(b.c, dip); int layer = Mathf.FloorToInt(y0 / g.layer); bool vein = b.beside == null && !b.roof && Veined(layer, g) && y0 - layer * g.layer < .55f;
             float stands = b.roof ? 0 : g.ledge * (.5f + .5f * Hash(layer, 17, seed % 97));
             raise = Mathf.Min(raise + .015f, room) + Mathf.Max(0, room - Mathf.Max(0, raise)) * Mathf.Clamp01((stands + g.lift * (float)(r.NextDouble() * r.NextDouble()) * 1.6f) / .42f);
-            float mo; var tint = (Color)Look(b.c, out mo); float open = Open(b.c + n * .1f, n), shade = (float)r.NextDouble() * 2 - 1; var c = vein ? Color.Lerp(Base(b.c, n, shade * .2f), dye[2], .85f) * 1.12f : Base(b.c, n, shade * .25f); if (o[b.q] == null) o[b.q] = new ChunkMesh { id = b.q };
+            float mo; var tint = (Color)Look(b.c, out mo); float open = Open(b.c + n * .1f, n), shade = (float)r.NextDouble() * 2 - 1; var c = vein ? Color.Lerp(Base(b.c, n, shade * .2f), dye[2], .85f) * 1.12f : b.beside != null ? b.beside.dye * (1 + .06f * shade) : Base(b.c, n, shade * .25f); b.dye = c; if (o[b.q] == null) o[b.q] = new ChunkMesh { id = b.q };
             // a cut through the front: the part beyond it falls back
             var parts = new List<KeyValuePair<List<Vector2>, Vector3>>(); var plane = new Vector3(lean.x, lean.y, raise); parts.Add(new KeyValuePair<List<Vector2>, Vector3>(new List<Vector2>(poly), plane));
             for (int cuts = b.r > .5f ? 1 + (r.NextDouble() < g.split ? 1 : 0) + (b.r > .85f ? 1 : 0) : 0; cuts > 0; cuts--)
