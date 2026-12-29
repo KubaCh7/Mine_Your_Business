@@ -7,13 +7,16 @@ using System.Threading.Tasks;
 using MineYourBusiness.Economy;
 using Unity.Netcode;
 using Unity.Netcode.Transports.UTP;
+using Unity.Networking.Transport.Relay;
 using UnityEngine;
 
 namespace MineYourBusiness.Core
 {
     // Starts and ends network sessions. Lives on the NetworkManager object.
-    // For now the connection is direct: the host listens on a UDP port and the join code is the host's IP address.
-    // Join codes through Relay replace this later, behind the same IConnectionService.
+    // There are two kinds of game. A direct one: the host listens on a UDP port and the join code is the host's IP
+    // address, for one computer or one local network. And one through the internet: OpenLineAsync gets a place on a
+    // relay server first, HostAsync then starts there, and the join code is the short code of that place.
+    // JoinAsync takes both: an address has dots, a code never does.
     [DisallowMultipleComponent]
     [RequireComponent(typeof(NetworkManager), typeof(UnityTransport))]
     public sealed class ConnectionManager : MonoBehaviour, IConnectionService
@@ -39,10 +42,17 @@ namespace MineYourBusiness.Core
         public string Message { get; private set; } = "";
         // The player has read the error and goes on in the menu.
         public void Dismiss() { if (State == Phase.Menu) Message = ""; }
-        // The host's address in the local network, for the other players to type in.
+        // What the other players type in: the host's address in the local network, or the code of an internet game.
         public string JoinCode { get; private set; } = "";
         // True between Leave() and the moment Netcode has finished shutting down.
         public bool Busy => manager && manager.ShutdownInProgress;
+
+        // The game that runs, or is being called, goes through the internet.
+        public bool Online { get; private set; }
+        // OpenLineAsync is waiting for the online service.
+        public bool Opening { get; private set; }
+        // Tests and tools: no online service and no voice, so nothing leaves this computer.
+        public bool DirectOnly { get; set; }
 
         // Spawned by the host right after it starts. Mine Your Business > Build Main scene sets it.
         [SerializeField] private NetworkObject dayManager;
@@ -53,12 +63,17 @@ namespace MineYourBusiness.Core
         private readonly Dictionary<ulong, int> assigned = new();
         private TaskCompletionSource<bool> joining;
         private bool connected, leaving;
+        private RelayServerData? line;
+        private string lineCode = "";
+        // Goes up with every start, call and hang-up. An answer of the online service to an older one is ignored.
+        private int turn;
 
         private void Awake()
         {
             manager = GetComponent<NetworkManager>();
             transport = GetComponent<UnityTransport>();
             GameServices.Connection = this;
+            if (!TryGetComponent<VoiceChat>(out _)) gameObject.AddComponent<VoiceChat>();
         }
 
         private void Start()
@@ -100,47 +115,138 @@ namespace MineYourBusiness.Core
             else JoinAsync(Localhost);
         }
 
+        // Before HostAsync, for a game through the internet. False: Message says why, or the player gave up.
+        public async Task<bool> OpenLineAsync()
+        {
+            if (!CanStart() || Opening || DirectOnly) return false;
+            int mine = ++turn;
+            Opening = true;
+            Message = "";
+            line = null;
+            try
+            {
+                var (place, code) = await OnlineServices.OpenLine(MaxPlayers - 1);
+                if (mine != turn) return false;
+                line = place;
+                lineCode = code;
+                return true;
+            }
+            catch (Exception e)
+            {
+                string why = OnlineServices.Explain(e);
+                if (mine == turn) Message = why == OnlineServices.NoGame ? OnlineServices.NoService : why;
+                return false;
+            }
+            finally
+            {
+                if (mine == turn) Opening = false;
+            }
+        }
+
+        public void CancelLine()
+        {
+            if (!Opening && line == null) return;
+            turn++;
+            Opening = false;
+            line = null;
+        }
+
+        // Starts a direct game, or one through the line that OpenLineAsync has opened.
         public Task<bool> HostAsync()
         {
             if (!CanStart()) return Task.FromResult(false);
+            turn++;
+            Opening = false;
+            var relay = line;
+            line = null;
+            Online = relay.HasValue;
             Array.Clear(slots, 0, slots.Length);
             assigned.Clear();
             // Forced: the transport's own -port and -ip command line arguments must not change this.
-            transport.SetConnectionData(true, Localhost, Port, ListenAddress);
+            if (relay.HasValue) transport.SetRelayServerData(relay.Value);
+            else transport.SetConnectionData(true, Localhost, Port, ListenAddress);
             connected = leaving = false;
             Message = "";
             if (!manager.StartHost())
             {
                 Message = "Could not start the host";
                 State = Phase.Menu;
+                Online = false;
                 return Task.FromResult(false);
             }
-            JoinCode = LanAddress();
+            JoinCode = relay.HasValue ? lineCode : LanAddress();
             State = Phase.Playing;
             if (dayManager) Instantiate(dayManager).Spawn();
             return Task.FromResult(true);
         }
 
-        // The join code is the host's IP address. Empty means this computer.
+        // The join code is the host's IP address or the code of an internet game. Empty means this computer.
         public Task<bool> JoinAsync(string joinCode)
         {
             if (!CanStart()) return Task.FromResult(false);
             string address = string.IsNullOrWhiteSpace(joinCode) ? Localhost : joinCode.Trim();
             if (address.Equals("localhost", StringComparison.OrdinalIgnoreCase)) address = Localhost;
+            if (LooksLikeCode(address)) return JoinByCode(address.ToUpperInvariant());
             if (!IPAddress.TryParse(address, out var parsed) || parsed.AddressFamily != AddressFamily.InterNetwork)
             {
                 Message = "Invalid host address";
                 return Task.FromResult(false);
             }
             transport.SetConnectionData(true, address, Port);
+            var result = Call(false);
+            if (!manager.StartClient()) Finish(Failed);
+            return result;
+        }
+
+        // Six to twelve letters and digits. An address has dots, so the two are never mixed up.
+        public static bool LooksLikeCode(string text)
+        {
+            if (text == null || text.Length < 6 || text.Length > 12) return false;
+            foreach (char ch in text)
+                if (!(ch >= '0' && ch <= '9' || ch >= 'A' && ch <= 'Z' || ch >= 'a' && ch <= 'z')) return false;
+            return true;
+        }
+
+        private Task<bool> Call(bool online)
+        {
+            turn++;
+            Opening = false;
+            line = null;
+            Online = online;
             connected = leaving = false;
             JoinCode = "";
             Message = "Connecting...";
             State = Phase.Connecting;
             joining = new TaskCompletionSource<bool>();
-            var result = joining.Task;
-            if (!manager.StartClient()) Finish(Failed);
+            return joining.Task;
+        }
+
+        private Task<bool> JoinByCode(string code)
+        {
+            if (DirectOnly)
+            {
+                Message = OnlineServices.NoService;
+                return Task.FromResult(false);
+            }
+            var result = Call(true);
+            Dial(code, turn);
             return result;
+        }
+
+        private async void Dial(string code, int mine)
+        {
+            try
+            {
+                var place = await OnlineServices.FindLine(code);
+                if (mine != turn || !this) return;
+                transport.SetRelayServerData(place);
+                if (!manager.StartClient()) Finish(Failed);
+            }
+            catch (Exception e)
+            {
+                string why = OnlineServices.Explain(e);
+                if (mine == turn && this) Finish(why);
+            }
         }
 
         public void Leave()
@@ -220,6 +326,10 @@ namespace MineYourBusiness.Core
         {
             if (State != Phase.Menu || joining != null) Message = message;
             State = Phase.Menu;
+            turn++;
+            Opening = false;
+            line = null;
+            Online = false;
             JoinCode = "";
             connected = false;
             Array.Clear(slots, 0, slots.Length);
