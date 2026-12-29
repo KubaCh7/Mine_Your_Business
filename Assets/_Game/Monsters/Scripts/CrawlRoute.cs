@@ -71,8 +71,8 @@ namespace MineYourBusiness.Monsters
             for (int i = 0; i < count; i++)
             {
                 if (!Surface(casts[i].collider)) continue;
-                // A body that already leans on a rock may still step away from it, or it would never get off.
-                if (casts[i].distance > 0f) return false;
+                // A body that already leans on a rock may still step away from it, or it would never get off. Only a step: no leap.
+                if (casts[i].distance > 0f || distance > 1.2f) return false;
                 leaning = true;
             }
             return count < casts.Length && (!leaning || ClearBehind(from, delta, distance));
@@ -81,6 +81,11 @@ namespace MineYourBusiness.Monsters
         // The same way seen from its far end, up to the rock the body leans on.
         private bool ClearBehind(Vector3 from, Vector3 delta, float distance)
         {
+            // From behind, a wall is invisible to the physics. So first a look from this side, or the step could lead out of the cave.
+            int walls = Physics.RaycastNonAlloc(from, delta / distance, casts, distance + .1f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < walls; i++)
+                if (Surface(casts[i].collider)) return false;
+            if (walls == casts.Length) return false;
             int count = Physics.SphereCastNonAlloc(from + delta, .285f, -delta / distance, casts, Mathf.Max(.01f, distance - .3f),
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
@@ -166,7 +171,8 @@ namespace MineYourBusiness.Monsters
             queue.Clear();
             Vector3Int origin = Vector3Int.RoundToInt(start / Step);
             var first = Sample(origin);
-            first.squeezed = Physics.CheckSphere(start, .285f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            int near = Physics.OverlapSphereNonAlloc(start, .285f, hits, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < near; i++) first.squeezed |= Surface(hits[i]);
             // Rounding near a corner can put the first grid point inside solid rock.
             first.pose = new Pose(start, first.closed || first.squeezed ? Vector3.zero : first.pose.Normal);
             first.cost = 0;
