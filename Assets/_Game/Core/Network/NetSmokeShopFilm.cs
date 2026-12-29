@@ -150,6 +150,7 @@ namespace MineYourBusiness.Core
             Check(InHand == vodka && vodka.IsPaid, "film: the host holds a paid vodka");
 
             // ---------- the train ----------
+            if (Lairs) Lairs.AtOnce = true;
             Line.Order(0);
             yield return Until(() => Stage(TrainStage.Boarding, true), Line.WaitSeconds + 8f, "film: the train stands at the platform");
             if (failed) yield break;

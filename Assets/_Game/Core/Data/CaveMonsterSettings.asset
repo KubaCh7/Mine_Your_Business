@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: afda7e57f0c4c2a40af63ed475925454, type: 3}
   m_Name: CaveMonsterSettings
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Core.CaveMonsterSettings
+  arriveAt: 0.3
   nearestWalk: 60
   farthestWalk: 1000
   straightDistance: 30
