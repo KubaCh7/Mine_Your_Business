@@ -30,6 +30,7 @@ Zmiana kontraktu wymaga zgody Kuby, bo psuje kod innym.
 | `DayStarted` | DayManager (Core) | Player (odnowienie złóż), Monsters | pociąg dojechał do kopalni |
 | `NoiseMade` | Player: kroki, kopanie, kryształ. Core: głos | Monsters | każdy hałas |
 | `PlayerDied` | Player | DayManager | HP spadło do 0 |
+| `PlayerLeaving` | Player (tylko host) | StorageRack | gracz wychodzi z trwającej gry, kieszenie są jeszcze pełne |
 | `OreDelivered` | DeliveryZone (Economy) | QuotaManager | urobek przyjęty w strefie |
 | `DayEnded` | DayManager (Core) | QuotaManager, Player (sprzątanie urobku), Monsters | koniec rozliczenia |
 | `QuotaMet` | QuotaManager (Economy) | DayManager | norma wyrobiona |

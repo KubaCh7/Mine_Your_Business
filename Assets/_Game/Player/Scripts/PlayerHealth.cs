@@ -323,6 +323,10 @@ namespace MineYourBusiness.Player
 
         public override void OnNetworkDespawn()
         {
+            // One player leaves while the game goes on: whoever keeps the crew's things can still empty the pockets.
+            if (IsServer && !NetworkManager.ShutdownInProgress) GameEvents.RaisePlayerLeaving(this);
+            handsPlate?.Free();
+            handsPlate = null;
             if (stainRoot) Destroy(stainRoot);
             if (bloodInk) Destroy(bloodInk);
             CloseChart();
@@ -462,6 +466,8 @@ namespace MineYourBusiness.Player
             chart ??= new TraumaView();
             chart.Draw(this);
             if (Examining) return;
+            if (Time.time - handsHint < 2f && HandsTaken)
+                (handsPlate ??= new PromptPlate()).Draw("!", "EMPTY YOUR HANDS TO TREAT A WOUND", Screen.height * .7f);
             var color = GUI.color;
             if (Time.time < hurtUntil)
             {

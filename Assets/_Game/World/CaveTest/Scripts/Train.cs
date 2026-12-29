@@ -204,10 +204,20 @@ namespace CaveTest
                     if (stage != Stage.Arriving) { stage = Stage.Arriving; doors = 0; Show(true); Pose(true); if (ab) Board_(pl); else Drop(); }
                     Roll(cave ? Nose + 22 - mouthBack : Home, e); break;
             }
+            ab = Hold(pl, want == TrainStage.Leaving || want == TrainStage.Arriving, live, ab);
             Place(); Pose(false); Anim(dt, acc, ab);
             if (Mathf.Abs(v) > 1.5f && !ab && live && body.gameObject.activeSelf) Bump(pl, dt);
             Physics.SyncTransforms();
         }
+        /// On the move a rider stays a rider. A teleport or a fall takes a body off the floor of the car, which would then slide away under it, so it is put back on it in the same frame. Whoever slips out of the car all the same is pulled back in.
+        bool Hold(Player pl, bool moving, bool live, bool ab)
+        {
+            if (!moving || !live) { rider = false; return ab; }
+            if (ab) { rider = true; Board_(pl); return true; }
+            if (!rider || pl.fly || pl.Fallen) return ab;
+            Pull(pl, "Mind the tunnel. The crew pulled you back in."); return true;
+        }
+        bool rider; // was in the car on this ride
         /// Doors shut: the loose things in the cars ride along, once per run
         void Pack() { if (packed) return; packed = true; cargo.Pin(); }
         /// Coming to a stop at s = 0: full speed first, then braking. d = metres to go at the start, t = seconds since then
@@ -231,9 +241,9 @@ namespace CaveTest
         bool Doorway(Player p) { var q = Local(p.transform.position); if (q.y < .5f || q.y > 4 || Mathf.Abs(q.z) > Half + .4f) return false; foreach (var d in all) if (d.use && Mathf.Abs(d.x - q.x) < d.w / 2) return true; return false; }
 
         /// Przenosi spoznialskiego do wagonu: na srodek przejscia, najblizej drzwi, przy ktorych stoi
-        void Pull(Player p)
+        void Pull(Player p, string note = "Too slow. The crew pulled you in.")
         {
-            float x = Local(p.transform.position).x, best = -1e9f; foreach (var d in all) if (d.use && Mathf.Abs(d.x - x) < Mathf.Abs(best - x)) best = d.x; if (best < -1e8f) best = -1.6f; game.fade = .85f; if (game.Net) game.CloseScreens(); p.Carry(transform.TransformPoint(new Vector3(best, Deck + .06f, 0)), 0); p.Settle(); Board_(p); game.Note("Too slow. The crew pulled you in.", 3);
+            float x = Local(p.transform.position).x, best = -1e9f; foreach (var d in all) if (d.use && Mathf.Abs(d.x - x) < Mathf.Abs(best - x)) best = d.x; if (best < -1e8f) best = -1.6f; game.fade = .85f; if (game.Net) game.CloseScreens(); p.Carry(transform.TransformPoint(new Vector3(best, Deck + .06f, 0)), 0); p.Settle(); Board_(p); game.Note(note, 3);
         }
         /// Gracz jedzie razem z wagonem
         void Board_(Player p) { if (p.Mount != transform) p.Ride(transform); }

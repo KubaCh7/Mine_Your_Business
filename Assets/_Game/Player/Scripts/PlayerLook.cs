@@ -22,6 +22,7 @@ namespace MineYourBusiness.Player
         {
             health = GetComponent<PlayerHealth>();
             bool local = controls != null;
+            spectator?.Free();
             spectator = null;
             falling = false;
             beer = 0f;
@@ -161,6 +162,7 @@ namespace MineYourBusiness.Player
             }
             else
             {
+                spectator?.Free();
                 spectator = null;
                 if (firstPerson) firstPerson.SetView(view.transform, GetComponent<CharacterController>());
             }

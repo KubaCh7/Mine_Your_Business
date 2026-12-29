@@ -199,8 +199,9 @@ namespace MineYourBusiness.Player
             if (item && item.IsBandage && item.IsPaid)
             {
                 int count = health.Bandages;
-                prompt = count >= 3 ? "No room  3/3" : "Bandage  " + count + "/3";
-                if (input.Grab && count < 3) InteractRpc(target.NetworkObjectId, eyes.forward);
+                bool full = count >= 3, busy = health.HandsTaken;
+                prompt = full ? "No room  3/3" : busy ? "Empty your hands to take it" : "Bandage  " + count + "/3";
+                if (input.Grab && !full && !busy) InteractRpc(target.NetworkObjectId, eyes.forward);
                 return true;
             }
             prompt = item && item.IsBandage ? "Take bandage" :

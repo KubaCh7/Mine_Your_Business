@@ -169,14 +169,18 @@ namespace MineYourBusiness.Player
                 }
                 return true;
             }
+            if (toggle && IsAlive && !Busy && HandsTaken) handsHint = Time.time;
             if (!toggle || BusyExceptWrap || !look.Controlling) return false;
             Examining = true;
             look.SetCapture(false);
             return true;
         }
 
-        private bool BusyExceptWrap => !IsAlive || Grabbed || Down || Tumbling || Drinking ||
-            GetComponent<PlayerCarry>() is { } carry && (carry.Occupied || carry.Left != null);
+        // A bandage needs both hands free. A pickaxe out of its slot is put away by itself.
+        internal bool HandsTaken => GetComponent<PlayerCarry>() is { } carry && (carry.Occupied || carry.Left != null);
+        private bool BusyExceptWrap => !IsAlive || Grabbed || Down || Tumbling || Drinking || HandsTaken;
+        private float handsHint = -9f;     // when B was pressed with something in the hands
+        private PromptPlate handsPlate;
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void WrapRpc(Zone part)

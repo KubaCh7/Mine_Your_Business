@@ -237,9 +237,9 @@ namespace MineYourBusiness.Monsters
         private void OnGUI()
         {
             if (!IsSpawned || !IsClient) return;
-            string line = reader == null ? "F8 + mikrofon M  •  Zezwól na powtarzanie krótkich zawołań w tej sesji" :
-                reader.Loading ? "Uruchamianie polskiego modelu mowy…" : reader.Available ?
-                "F8  •  Wyłącz powtarzanie głosu i usuń próbki" : "Brak modelu PL  •  Skinwalker używa gestów";
+            string line = reader == null ? "F8 + microphone M  -  Allow it to repeat short calls in this session" :
+                reader.Loading ? "Starting the Polish speech model..." : reader.Available ?
+                "F8  -  Stop the voice repeating and delete the samples" : "No Polish model  -  The Skinwalker uses gestures";
             GUI.Label(new Rect(18, Screen.height - 132, 570, 25), line);
         }
     }
