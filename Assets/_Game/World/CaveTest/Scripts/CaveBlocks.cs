@@ -14,7 +14,7 @@ namespace CaveTest
         /// How the rock of a wall breaks: smallest and largest block (half its width), how much flatter than wide, thickness of a layer,
         /// how far blocks and layers stand out, how much a front leans, share of blocks that are split
         struct Grain { public float small, large, flat, layer, lift, ledge, lean, split, vein; }
-        class Block { public Vector3 c, n, k, u, v; public float r, room, raise; public int q; public bool roof; public Grain g; public List<Vector2> poly; public List<int> some; public Vector2 lean; public System.Random dice; }
+        class Block { public Vector3 c, n, k, u, v, front; public float r, room, raise; public int q; public bool roof; public Grain g; public List<Vector2> poly; public List<int> some; public Vector2 lean; public System.Random dice; }
 
         Grain GrainOf(int cut, bool roof)
         {
@@ -23,71 +23,84 @@ namespace CaveTest
             return new Grain { small = .34f, large = 1.7f, flat = roof ? 1.1f : 1.75f, layer = 1.25f, lift = .22f, ledge = .20f, lean = .24f, split = .75f, vein = .15f };
         }
 
-        const float Cellar = 1.6f;
-        static long At(Vector3 p) { return ((long)(Mathf.FloorToInt(p.x / Cellar) + 4096) << 40) | ((long)(Mathf.FloorToInt(p.y / Cellar) + 4096) << 20) | (uint)(Mathf.FloorToInt(p.z / Cellar) + 4096); }
-        const long Dx = 1L << 40, Dy = 1L << 20;
+        const float Cellar = 1.6f, Roof = -.72f;
+        /// Things sorted into cells of space, to find what lies near a point. Things in one cell are chained: head is the last one, next leads to the one before
+        class Cells
+        {
+            readonly Vector3 low; readonly int nx, ny, nz; readonly int[] head, next;
+            public Cells(Vector3 low, Vector3 high, int count) { this.low = low; nx = (int)((high.x - low.x) / Cellar) + 1; ny = (int)((high.y - low.y) / Cellar) + 1; nz = (int)((high.z - low.z) / Cellar) + 1; head = new int[nx * ny * nz]; next = new int[count]; for (int i = 0; i < head.Length; i++) head[i] = -1; }
+            public void Of(Vector3 p, out int x, out int y, out int z) { x = Mathf.Clamp((int)((p.x - low.x) / Cellar), 0, nx - 1); y = Mathf.Clamp((int)((p.y - low.y) / Cellar), 0, ny - 1); z = Mathf.Clamp((int)((p.z - low.z) / Cellar), 0, nz - 1); }
+            public void Add(int i, Vector3 p) { int x, y, z; Of(p, out x, out y, out z); x += nx * (y + ny * z); next[i] = head[x]; head[x] = i; }
+            public int First(int x, int y, int z) { return x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz ? -1 : head[x + nx * (y + ny * z)]; }
+            public int Next(int i) { return next[i]; }
+        }
 
+        struct Seed { public Vector3 c, n; public float r; public int q, cut; }
         struct Piece { public Vector3 a, b, d, n, m; public float area, r; }
 
         void Blocks(ChunkMesh[] o, Func<Vector3, float, bool> free)
         {
             // the rock that has to be covered: everything but the ground
-            var rock = new List<Piece>(); var near = new Dictionary<long, List<int>>(); var seeds = new List<Block>(); var r = new System.Random(seed * 9176 + 41);
+            var pieces = new List<Piece>(1 << 17); var seeds = new List<Seed>(1 << 18); Vector3 low = Vector3.one * 1e6f, high = -low; float widest = 0; var r = new System.Random(seed * 9176 + 41);
             foreach (var k in chunks)
             {
                 if (k == null) continue;
                 for (int t = 0; t < k.t.Count; t += 3)
                 {
                     var p = new Piece { a = k.v[k.t[t]], b = k.v[k.t[t + 1]], d = k.v[k.t[t + 2]] }; p.n = Vector3.Cross(p.b - p.a, p.d - p.a); p.area = p.n.magnitude * .5f; if (p.area < 1e-5f) continue; p.n /= p.area * 2; if (p.n.y > .58f) continue; p.m = (p.a + p.b + p.d) / 3; p.r = Mathf.Max((p.a - p.m).magnitude, Mathf.Max((p.b - p.m).magnitude, (p.d - p.m).magnitude));
-                    int id = rock.Count; rock.Add(p); var lo = Vector3.Min(p.a, Vector3.Min(p.b, p.d)); var hi = Vector3.Max(p.a, Vector3.Max(p.b, p.d));
-                    for (int x = Mathf.FloorToInt(lo.x / Cellar); x <= Mathf.FloorToInt(hi.x / Cellar); x++) for (int y = Mathf.FloorToInt(lo.y / Cellar); y <= Mathf.FloorToInt(hi.y / Cellar); y++) for (int z = Mathf.FloorToInt(lo.z / Cellar); z <= Mathf.FloorToInt(hi.z / Cellar); z++)
-                            { long key = ((long)(x + 4096) << 40) | ((long)(y + 4096) << 20) | (uint)(z + 4096); List<int> l; if (!near.TryGetValue(key, out l)) near[key] = l = new List<int>(); l.Add(id); }
+                    pieces.Add(p); low = Vector3.Min(low, p.m); high = Vector3.Max(high, p.m); widest = Mathf.Max(widest, p.r);
                     float want = p.area * 5; for (int i = (int)want + (r.NextDouble() < want - (int)want ? 1 : 0); i > 0; i--)
                     {
-                        float a = (float)r.NextDouble(), b = (float)r.NextDouble(); if (a + b > 1) { a = 1 - a; b = 1 - b; } var c = p.a + (p.b - p.a) * a + (p.d - p.a) * b; bool roof = p.n.y < -.72f; var g = GrainOf(CutAt(c), roof);
+                        float a = (float)r.NextDouble(), b = (float)r.NextDouble(); if (a + b > 1) { a = 1 - a; b = 1 - b; } var c = p.a + (p.b - p.a) * a + (p.d - p.a) * b; int cut = CutAt(c); var g = GrainOf(cut, p.n.y < Roof);
                         // big calm blocks and broken places take turns along the wall
-                        float where = .5f + .5f * Noise(c.x * .16f, c.y * .22f + 90, c.z * .16f), big = Mathf.Pow((float)r.NextDouble(), Mathf.Lerp(3.4f, 1.1f, where)); seeds.Add(new Block { c = c, n = p.n, r = Mathf.Lerp(g.small, g.large, big), k = new Vector3(1, g.flat, 1), roof = roof, q = k.id, g = g });
+                        float where = .5f + .5f * Noise(c.x * .16f, c.y * .22f + 90, c.z * .16f), big = Mathf.Pow((float)r.NextDouble(), Mathf.Lerp(3.4f, 1.1f, where)); seeds.Add(new Seed { c = c, n = p.n, r = Mathf.Lerp(g.small, g.large, big), q = k.id, cut = cut });
                     }
                 }
             }
-            var order = new int[seeds.Count]; var size = new float[seeds.Count]; for (int i = 0; i < order.Length; i++) { order[i] = i; size[i] = -seeds[i].r; } Array.Sort(size, order);
-            var blocks = new List<Block>(); var there = new Dictionary<long, List<Block>>(); var dip = new Vector3(Hash(seed, 5, 1), 0, Hash(seed, 5, 2)) * .10f;
+            var rock = pieces.ToArray(); if (rock.Length == 0) return; var near = new Cells(low, high, rock.Length); for (int i = 0; i < rock.Length; i++) near.Add(i, rock[i].m); var order = new int[seeds.Count]; var size = new float[seeds.Count]; for (int i = 0; i < order.Length; i++) { order[i] = i; size[i] = -seeds[i].r; } Array.Sort(size, order);
+            var blocks = new List<Block>(); var there = new Cells(low, high, seeds.Count); var dip = new Vector3(Hash(seed, 5, 1), 0, Hash(seed, 5, 2)) * .10f;
             foreach (int i in order)
             {
-                var b = seeds[i]; bool ok = true; long at = At(b.c); int reach = Mathf.CeilToInt(b.r * 2 / Cellar);
-                for (int x = -reach; x <= reach && ok; x++) for (int y = -reach; y <= reach && ok; y++) for (int z = -reach; z <= reach && ok; z++) { List<Block> l; if (!there.TryGetValue(at + x * Dx + y * Dy + z, out l)) continue; foreach (var e in l) if (Vector3.Dot(e.n, b.n) > .1f && Vector3.Scale(e.c - b.c, b.k).magnitude < (e.r + b.r) * .86f) { ok = false; break; } }
-                if (!ok) continue; List<Block> m; if (!there.TryGetValue(at, out m)) there[at] = m = new List<Block>(); m.Add(b); blocks.Add(b);
+                var b = seeds[i]; bool roof = b.n.y < Roof; var g = GrainOf(b.cut, roof); var squash = new Vector3(1, g.flat, 1); bool ok = true; int cx, cy, cz; there.Of(b.c, out cx, out cy, out cz); int reach = Mathf.CeilToInt(b.r * 2 / Cellar);
+                // most places are taken by a block close by, so the nearest cells are asked first
+                for (int s = 0; s <= reach && ok; s++) for (int x = -s; x <= s && ok; x++) for (int y = -s; y <= s && ok; y++) for (int z = -s; z <= s && ok; z += s > 0 && x > -s && x < s && y > -s && y < s ? s * 2 : 1) for (int j = there.First(cx + x, cy + y, cz + z); j >= 0; j = there.Next(j)) { var e = blocks[j]; var way = Vector3.Scale(e.c - b.c, squash); float full = (e.r + b.r) * .86f; if (way.sqrMagnitude < full * full && Vector3.Dot(e.n, b.n) > .1f) { ok = false; break; } }
+                if (!ok) continue; there.Add(blocks.Count, b.c); blocks.Add(new Block { c = b.c, n = b.n, r = b.r, k = squash, roof = roof, q = b.q, g = g });
             }
+           
             // the outlines and heights only look at the rock, so they are worked out side by side. The result does not depend on the order
-            Parallel.For(0, blocks.Count, i => Outline(blocks[i], rock, near, there)); blocks.RemoveAll(b => b.poly == null);
-            foreach (var b in blocks) { Vector3 ground; float over = Ground(b.c + b.n * .6f, out ground) ? b.c.y - ground.y : 9; b.room = Mathf.Lerp(Out, .42f, Smooth(2.3f, 3.6f, over)); if (Sample(b.c + b.n * (b.room + .45f)) < .05f || !free(b.c, b.r * .8f)) b.room = .05f; }
-            Parallel.For(0, blocks.Count, i => Raise(blocks[i], rock)); foreach (var b in blocks) if (b.raise > -5) Finish(o, b, rock, dip);
+            var all = blocks.ToArray(); Parallel.For(0, all.Length, i => Outline(all[i], rock, near, widest, all, there)); blocks.RemoveAll(b => b.poly == null); foreach (var b in blocks) b.n = b.front;
+            Parallel.For(0, blocks.Count, i => { var b = blocks[i]; Vector3 ground; float over = Smoothly(b.c + b.n * .6f, Vector3.down, 14, out ground) ? b.c.y - ground.y : 9; b.room = Mathf.Lerp(Out, .42f, Smooth(2.3f, 3.6f, over)); if (Sample(b.c + b.n * (b.room + .45f)) < .05f || !free(b.c, b.r * .8f)) b.room = .05f; });
+            Parallel.For(0, blocks.Count, i => Raise(blocks[i], rock)); Base(Vector3.zero, Vector3.up, 0); // reads the colours once, before the parts share them
+            // every part of the cave has its own mesh, so the parts can be built side by side
+            var parts = new List<Block>[o.Length]; foreach (var b in blocks) if (b.raise > -5) { if (parts[b.q] == null) parts[b.q] = new List<Block>(); parts[b.q].Add(b); }
+            Parallel.For(0, parts.Length, i => { if (parts[i] != null) foreach (var b in parts[i]) Finish(o, b, rock, dip); });
         }
 
-        void Outline(Block b, List<Piece> rock, Dictionary<long, List<int>> near, Dictionary<long, List<Block>> there)
+        void Outline(Block b, Piece[] rock, Cells near, float widest, Block[] all, Cells there)
         {
-            var some = new List<int>(); var seen = new HashSet<int>(); var poly = new List<Vector2>(); long at = At(b.c); float wide = b.r * 1.9f + .25f;
+            var some = new List<int>(64); var poly = new List<Vector2>(16); var spare = new List<Vector2>(16); int cx, cy, cz; float wide = b.r * 1.9f + .25f;
             // the rock round it and the way it looks there
-            int reach = Mathf.CeilToInt(wide / Cellar); var n = Vector3.zero;
-            for (int x = -reach; x <= reach; x++) for (int y = -reach; y <= reach; y++) for (int z = -reach; z <= reach; z++) { List<int> l; if (near.TryGetValue(at + x * Dx + y * Dy + z, out l)) foreach (int i in l) { var p = rock[i]; float d = wide + p.r; if ((p.m - b.c).sqrMagnitude > d * d || Vector3.Dot(p.n, b.n) < .1f || !seen.Add(i)) continue; some.Add(i); d = (p.m - b.c).magnitude / (b.r * 1.2f + .3f); if (d < 1) n += p.n * (p.area * (1 - d * d)); } }
+            int reach = Mathf.CeilToInt((wide + widest) / Cellar); near.Of(b.c, out cx, out cy, out cz); var n = Vector3.zero;
+            for (int x = -reach; x <= reach; x++) for (int y = -reach; y <= reach; y++) for (int z = -reach; z <= reach; z++) for (int i = near.First(cx + x, cy + y, cz + z); i >= 0; i = near.Next(i)) { ref var p = ref rock[i]; float d = wide + p.r; if ((p.m - b.c).sqrMagnitude > d * d || Vector3.Dot(p.n, b.n) < .1f ) continue; some.Add(i); d = (p.m - b.c).magnitude / (b.r * 1.2f + .3f); if (d < 1) n += p.n * (p.area * (1 - d * d)); }
             n = n.sqrMagnitude < 1e-6f ? b.n : n.normalized; Vector3 u, v; Axes(n, out u, out v);
             // its outline: the place that is nearer to it than to the blocks around
-            for (int i = 0; i < 8; i++) { float a = (i + .5f) * .7854f; poly.Add(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * wide); } var kk = Vector3.Scale(b.k, b.k); int far = Mathf.CeilToInt((wide + 1.6f) / Cellar);
+            for (int i = 0; i < 8; i++) { float a = (i + .5f) * .7854f; poly.Add(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * wide); } var kk = Vector3.Scale(b.k, b.k); int far = Mathf.CeilToInt((wide + 1.6f) / Cellar); float size = Size(poly); there.Of(b.c, out cx, out cy, out cz);
             for (int x = -far; x <= far; x++) for (int y = -far; y <= far; y++) for (int z = -far; z <= far; z++)
                     {
-                        List<Block> l; if (!there.TryGetValue(at + x * Dx + y * Dy + z, out l)) continue; foreach (var e in l)
+                        for (int i = there.First(cx + x, cy + y, cz + z); i >= 0; i = there.Next(i))
                         {
-                            if (e == b || Vector3.Dot(e.n, b.n) < .1f) continue; var way = Vector3.Scale(e.c - b.c, kk) * 2; float rhs = Vector3.Scale(e.c - b.c, b.k).sqrMagnitude - e.r * e.r + b.r * b.r; var side = new Vector2(Vector3.Dot(way, u), Vector3.Dot(way, v)); float len = side.magnitude; if (len < 1e-3f || rhs > len * wide * 1.09f) continue;
-                            List<Vector2> low, high; Split(poly, side / len, rhs / len, out low, out high); poly = low; if (poly.Count < 3) return;
+                            var e = all[i]; if (e == b || Vector3.Dot(e.n, b.n) < .1f) continue; var way = Vector3.Scale(e.c - b.c, kk) * 2; float rhs = Vector3.Scale(e.c - b.c, b.k).sqrMagnitude - e.r * e.r + b.r * b.r; var side = new Vector2(Vector3.Dot(way, u), Vector3.Dot(way, v)); float len = side.magnitude; if (len < 1e-3f || rhs > len * size) continue;
+                            Keep(poly, side / len, rhs / len, spare); var was = poly; poly = spare; spare = was; if (poly.Count < 3) return; size = Size(poly);
                         }
                     }
             for (int i = 0; i < 3; i++) { float before = Area(poly); if (!Trim(poly, rock, some, b.c, n, u, v)) return; if (Area(poly) > before * .985f) break; } Tidy(poly); if (poly.Count < 3 || Area(poly) < .03f) return;
-            float size = 0; foreach (var p in poly) size = Mathf.Max(size, p.sqrMagnitude); size = Mathf.Sqrt(size) + .1f; some.RemoveAll(i => { float d = size + rock[i].r; var q = rock[i].m - b.c; q -= n * Vector3.Dot(q, n); return q.sqrMagnitude > d * d; });
-            b.n = n; b.u = u; b.v = v; b.poly = poly; b.some = some;
+            size = Size(poly) + .1f; some.RemoveAll(i => { float d = size + rock[i].r; var q = rock[i].m - b.c; q -= n * Vector3.Dot(q, n); return q.sqrMagnitude > d * d; });
+            b.front = n; b.u = u; b.v = v; // the others still ask for b.n, so it changes when all are done
+            b.poly = poly; b.some = some;
         }
 
         /// How a front leans and how far it stands out: at least enough to cover the rock behind it
-        static void Raise(Block b, List<Piece> rock)
+        static void Raise(Block b, Piece[] rock)
         {
             var g = b.g; var r = b.dice = new System.Random(unchecked(Mathf.RoundToInt(b.c.x * 50) * 73856093 ^ Mathf.RoundToInt(b.c.y * 50) * 19349663 ^ Mathf.RoundToInt(b.c.z * 50) * 83492791)); Vector3 n = b.n, u = b.u, v = b.v; var poly = b.poly; var some = b.some; float room = b.room; b.raise = -9;
             var lean = new Vector2(((float)r.NextDouble() * 2 - 1) * g.lean, ((float)r.NextDouble() * 2 - 1) * g.lean * .8f - g.lean * .25f) / Mathf.Max(1, b.r / .8f); // a bit more often leaning over
@@ -101,7 +114,7 @@ namespace CaveTest
             b.lean = lean; b.raise = raise;
         }
 
-        void Finish(ChunkMesh[] o, Block b, List<Piece> rock, Vector3 dip)
+        void Finish(ChunkMesh[] o, Block b, Piece[] rock, Vector3 dip)
         {
             var g = b.g; var r = b.dice; Vector3 n = b.n, u = b.u, v = b.v; var poly = b.poly; var lean = b.lean; float room = b.room, raise = b.raise, y0 = Lie(b.c, dip); int layer = Mathf.FloorToInt(y0 / g.layer); bool vein = !b.roof && Veined(layer, g) && y0 - layer * g.layer < .55f;
             float stands = b.roof ? 0 : g.ledge * (.5f + .5f * Hash(layer, 17, seed % 97));
@@ -118,7 +131,7 @@ namespace CaveTest
         }
 
         /// The flat parts of the front, and round them the sides that slope back into the rock
-        void Front(ChunkMesh o, Vector3 c, Vector3 n, Vector3 u, Vector3 v, List<Vector2> outline, List<KeyValuePair<List<Vector2>, Vector3>> parts, List<Piece> rock, List<int> some, Color32 col, float wet, float open)
+        void Front(ChunkMesh o, Vector3 c, Vector3 n, Vector3 u, Vector3 v, List<Vector2> outline, List<KeyValuePair<List<Vector2>, Vector3>> parts, Piece[] rock, List<int> some, Color32 col, float wet, float open)
         {
             Vector2 mid = Vector2.zero; foreach (var p in outline) mid += p; mid /= outline.Count; float inner = Inner(outline, mid), bevel = -Mathf.Min(.09f, inner * .2f) / Mathf.Max(.05f, inner); int ring = 0;
             Func<Vector2, float> high = p => { float h = 9; foreach (var x in parts) h = Mathf.Min(h, x.Value.x * p.x + x.Value.y * p.y + x.Value.z); return h; };
@@ -140,7 +153,7 @@ namespace CaveTest
         }
 
         /// Draws the corners in until there is rock behind them, so no block stands past an edge
-        static bool Trim(List<Vector2> p, List<Piece> rock, List<int> some, Vector3 c, Vector3 n, Vector3 u, Vector3 v)
+        static bool Trim(List<Vector2> p, Piece[] rock, List<int> some, Vector3 c, Vector3 n, Vector3 u, Vector3 v)
         {
             float h; if (!High(rock, some, c, n, out h)) return false;
             for (int i = p.Count - 1; i >= 0; i--) { var a = p[i]; var b = p[(i + 1) % p.Count]; if ((b - a).magnitude > .9f) p.Insert(i + 1, (a + b) * .5f); } // long sides follow the edge better in two halves
@@ -155,14 +168,20 @@ namespace CaveTest
 
         static void Axes(Vector3 n, out Vector3 u, out Vector3 v) { u = Vector3.Cross(Vector3.up, n); u = u.magnitude < .2f ? Vector3.right - n * n.x : u; u = u.normalized; v = Vector3.Cross(n, u).normalized; if (v.y < 0) { v = -v; u = -u; } }
         /// Height of the rock along n over the plane through p
-        static bool High(List<Piece> rock, List<int> some, Vector3 p, Vector3 n, out float h)
+        static bool High(Piece[] rock, List<int> some, Vector3 p, Vector3 n, out float h)
         {
             h = -9; bool any = false; foreach (int i in some)
             {
-                var k = rock[i]; float d = Vector3.Dot(k.n, n); if (d < .05f) continue; var away = k.m - p; float up = Vector3.Dot(away, n); if (away.sqrMagnitude - up * up > k.r * k.r) continue; float s = Vector3.Dot(k.a - p, k.n) / d; if (s < -1.2f || s > 1.2f || s <= h) continue; var q = p + n * s; if (Vector3.Dot(Vector3.Cross(k.b - k.a, q - k.a), k.n) < -1e-4f || Vector3.Dot(Vector3.Cross(k.d - k.b, q - k.b), k.n) < -1e-4f || Vector3.Dot(Vector3.Cross(k.a - k.d, q - k.d), k.n) < -1e-4f) continue; h = s; any = true;
+                ref var k = ref rock[i]; float d = Vector3.Dot(k.n, n); if (d < .05f) continue; var away = k.m - p; float up = Vector3.Dot(away, n); if (away.sqrMagnitude - up * up > k.r * k.r) continue; float s = Vector3.Dot(k.a - p, k.n) / d; if (s < -1.2f || s > 1.2f || s <= h) continue; var q = p + n * s; if (Vector3.Dot(Vector3.Cross(k.b - k.a, q - k.a), k.n) < -1e-4f || Vector3.Dot(Vector3.Cross(k.d - k.b, q - k.b), k.n) < -1e-4f || Vector3.Dot(Vector3.Cross(k.a - k.d, q - k.d), k.n) < -1e-4f) continue; h = s; any = true;
             }
             return any;
         }
+        /// The part of an outline up to a line, like Split without the rest
+        static void Keep(List<Vector2> p, Vector2 n, float at, List<Vector2> low)
+        {
+            low.Clear(); for (int i = 0; i < p.Count; i++) { var a = p[i]; var b = p[(i + 1) % p.Count]; float x = Vector2.Dot(a, n) - at, y = Vector2.Dot(b, n) - at; if (x <= 0) low.Add(a); if (x < 0 && y > 0 || x > 0 && y < 0) low.Add(a + (b - a) * (x / (x - y))); }
+        }
+        static float Size(List<Vector2> p) { float o = 0; foreach (var x in p) o = Mathf.Max(o, x.sqrMagnitude); return Mathf.Sqrt(o); }
         static bool Inside(List<Vector2> p, Vector2 x) { bool a = false, b = false; for (int i = 0; i < p.Count; i++) { if (Turned(p[i], p[(i + 1) % p.Count], x) < 0) a = true; else b = true; } return !(a && b); }
         /// Corners that lie nearly on each other become one
         static void Tidy(List<Vector2> p) { for (int i = p.Count - 1; i >= 0 && p.Count > 3; i--) if ((p[i] - p[(i + 1) % p.Count]).magnitude < .09f) p.RemoveAt(i); }
