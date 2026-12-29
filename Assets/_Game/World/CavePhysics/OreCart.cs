@@ -12,7 +12,7 @@ namespace CaveTest
     public sealed class OreCart : MonoBehaviour
     {
         public const float Wide = 1.12f, Long = 1.64f, Rim = 1.14f, Deck = .52f; const float Stand = 1.44f, Axle = .36f, Wheel = .17f, Hit = 3, TipTime = 1.7f, Out = .6f;
-        const float Walk = 2.7f, Run = 4.1f, Seat = Deck + .06f;
+        const float Walk = 2.7f, Run = 4.1f, Seat = Deck + .06f, Kick = 1.1f;   // Kick: how fast a rider gets it going alone, with one foot
 
         internal struct Pin { public ulong id; public Vector3 at; public Quaternion turn; }
         sealed class Load { public NetworkObject thing; public Rigidbody body; public ICargo cargo; public ILoose loose; public Vector3 at; public Quaternion turn; public bool Carried { get { return cargo != null && cargo.IsCarried || loose != null && loose.IsCarried; } } }
@@ -72,7 +72,7 @@ namespace CaveTest
         {
             int hands = 0, push = 0, riders = 0; float want = 0; foreach (var m in rig.crew)
             {
-                var h = m.Holds; if (h.Id != Id || !m.Body || !m.Player.IsAlive) continue; if (h.Kind == HoldKind.CartRide) riders++; if (h.Kind != HoldKind.CartPush) continue; hands++; if (h.Push != 0) { push++; want += h.Push * (h.Fast ? Run : Walk); }
+                var h = m.Holds; if (h.Id != Id || !m.Body || !m.Player.IsAlive) continue; if (h.Kind == HoldKind.CartRide) { riders++; if (h.Push != 0 && (Sim.V * h.Push < 0 || Mathf.Abs(Sim.V) < Kick)) { hands++; push++; want += h.Push * Kick; } } if (h.Kind != HoldKind.CartPush) continue; hands++; if (h.Push != 0) { push++; want += h.Push * (h.Fast ? Run : Walk); }
             }
             if (Tipping) { hands = 1; push = 0; }
             bool was = Moving; float kg = 0; foreach (var l in load) if (l.cargo != null) kg += l.cargo.WeightKg; else kg += 3; Sim.Load = kg + riders * 80;
@@ -85,6 +85,14 @@ namespace CaveTest
         void Send(bool sure) { sendAt = Time.time + (Moving ? .07f : 1); rig.net.Cart(this, sure || !Moving); }
         void Blow(float v) { if (Mathf.Abs(v) > 1.2f) GameEvents.RaiseNoiseMade(new NoiseInfo { Kind = NoiseKind.ItemDrop, Position = transform.position, Radius = Mathf.Lerp(8, 22, Mathf.Abs(v) / 5.5f), SourceClientId = 0 }); Crash(v); }
         void Crash(float v) { var c = Crashed; if (c != null) c(v); }
+
+        // Host: something heavy hit it (another cart). It rolls off along its rails and throws out whoever sits in it; hit from the
+        // side it tips over with what is in it.
+        public void Struck(Vector3 velocity)
+        {
+            if (!RigNet.Host || Sim == null) return; velocity.y = 0; float v = Mathf.Clamp(Vector3.Dot(velocity, ahead) * .85f, -6, 6), across = Vector3.Dot(velocity, transform.right);
+            Sim.Braked = false; Sim.Blow = Mathf.Abs(v) > 1 ? v : 1; Sim.Blows++; if (Mathf.Abs(v) > .3f) Sim.V = v; else if (!Moving && Mathf.Abs(across) > 1.5f) AskTip(across > 0 ? 1 : -1);
+        }
 
         // What the host says
         internal void Heard(float s, float v, int bumps, float blow, int cargo)
@@ -189,16 +197,16 @@ namespace CaveTest
 
     sealed class RideDriver : RigDriver
     {
-        readonly OreCart cart; readonly CaveRig rig; readonly ILocalBody body; float into, blow; bool open = true;
+        readonly OreCart cart; readonly CaveRig rig; readonly ILocalBody body; float into, blow; int push; bool open = true;
         public RideDriver(OreCart c, CaveRig r, ILocalBody b) { cart = c; rig = r; body = b; c.Ghost(b.Controller, true); c.Crashed += Crashed; }
         void Crashed(float v) { blow = v; }
         void Close() { if (!open) return; open = false; if (!cart) return; cart.Crashed -= Crashed; cart.Ghost(body.Controller, false); }
-        public override Hold Hold { get { return new Hold(HoldKind.CartRide, cart.Id); } }
+        public override Hold Hold { get { return new Hold(HoldKind.CartRide, cart.Id, push); } }
         public override bool Crouched { get { return true; } }
-        public override string Text { get { return "[E] Climb out"; } }
+        public override string Text { get { return "[E] Climb out   [W] [S] Kick off, brake"; } }
         public override bool Drive(in BodyInput input, float dt, out Vector3 leave)
         {
-            leave = Vector3.zero; if (!cart) return false; into = Mathf.MoveTowards(into, 1, dt / .3f); body.Root.position = into < 1 ? Vector3.Lerp(body.Root.position, cart.SeatAt, into) : cart.SeatAt; Physics.SyncTransforms();
+            leave = Vector3.zero; if (!cart) return false; into = Mathf.MoveTowards(into, 1, dt / .3f); Vector3 ahead, right; Flat(input.Look, out ahead, out right); float k = Vector3.Dot(ahead * input.Move.y, cart.Ahead); push = k > .35f ? 1 : k < -.35f ? -1 : 0; body.Root.position = into < 1 ? Vector3.Lerp(body.Root.position, cart.SeatAt, into) : cart.SeatAt; Physics.SyncTransforms();
             if (Mathf.Abs(blow) > 2.6f) { var v = cart.Ahead * (blow * 1.25f) + Vector3.up * 3.4f; body.Root.position += Vector3.up * .5f; Close(); rig.Trip(body, v); return false; } blow = 0;
             if (cart.Tipping) { Close(); rig.Trip(body, cart.transform.right * 2 + Vector3.up * 2); return false; }
             if (input.JumpNow || drop && into >= 1) { var speed = cart.Ahead * cart.Sim.V; if (input.JumpNow) { body.Root.position += Vector3.up * .55f; leave = speed + Vector3.up * 6; } else { body.Root.position = cart.Beside(body.Controller); leave = speed * .6f; } Physics.SyncTransforms(); Close(); return false; }

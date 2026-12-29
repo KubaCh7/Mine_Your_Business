@@ -185,11 +185,15 @@ namespace MineYourBusiness.Player
             }
         }
 
+        // For automated runs without a window: the mouse counts as captured.
+        internal static bool Unattended;
+
         public bool ReadLook(PlayerSettings settings, float beerStrength)
         {
             beer = beerStrength;
             turn = Vector2.zero;
-            if (!Core.Hud.EscMenu && release.WasPressedThisFrame()) SetCapture(false);
+            if (Unattended) controlling = true;
+            else if (!Core.Hud.EscMenu && release.WasPressedThisFrame()) SetCapture(false);
             else if (controlling != (Cursor.lockState == CursorLockMode.Locked))
             {
                 // The world locked or freed the cursor for one of its screens. Follow it and skip this frame, like a capture click.

@@ -48,6 +48,8 @@ namespace CaveTest
         const float Roll = .24f, Drag = .018f, Park = .42f, Force = 270, Grip = 420;
 
         public readonly TrackPath Track; public float S, V, Load;
+        // The brake: on when somebody lets go of the standing cart, off with the first push. Let go while it rolls, it rolls on.
+        public bool Braked = true;
         // The speed of the last blow against a buffer, and how many there were
         public float Blow; public int Blows;
         public float First { get { return Track.Closed ? 0 : Half; } }
@@ -60,14 +62,15 @@ namespace CaveTest
             float mass = Empty + Load, slope = Track.Along(S).y, g = -9.81f * slope;
             if (pushing > 0)
             {
-                want /= pushing; float a = Force * pushing / mass, gap = want - V;
+                Braked = false;                 want /= pushing; float a = Force * pushing / mass, gap = want - V;
                 V += g * dt + Mathf.Clamp(gap / dt - g, -a, a) * dt;
             }
             else if (hands > 0)
             {
                 // held back: the boots brake it
-                float hold = Grip * hands / mass + Roll; V += g * dt; V = Mathf.MoveTowards(V, 0, (hold + Mathf.Abs(g) * .5f) * dt);
+                float hold = Grip * hands / mass + Roll; V += g * dt; V = Mathf.MoveTowards(V, 0, (hold + Mathf.Abs(g) * .5f) * dt); Braked = Mathf.Abs(V) < .25f;
             }
+            else if (Braked) V = 0;
             else if (Mathf.Abs(V) < .04f && Mathf.Abs(g) < Park) V = 0;
             else { V += (g - Drag * V * Mathf.Abs(V)) * dt; V = Mathf.MoveTowards(V, 0, Roll * dt); }
             S += V * dt;

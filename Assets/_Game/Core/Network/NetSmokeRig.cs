@@ -1,0 +1,431 @@
+using System;
+using System.Collections;
+using System.Linq;
+using CaveTest;
+using MineYourBusiness.Player;
+using Unity.Netcode;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+
+namespace MineYourBusiness.Core
+{
+    // The test of what moves in a cave (CaveRig), in an arena with one of each. The client plays with the keys, the
+    // host watches the same things on its own machine, and both push and ride the cart.
+    //     -netsmoke host|client -rig [-port <n>] [-out <folder>] [-shots <folder>]
+    public sealed partial class NetSmoke
+    {
+        private bool rigRun;
+
+        private static PlayerMovement Mine => Self.GetComponent<PlayerMovement>();
+        private static PlayerHealth MyHealth => Self.GetComponent<PlayerHealth>();
+        private static Hold OtherHolds => Other() != null ? Other().Body.GetComponent<IHolder>().Holding : default;
+        private static float OtherMiss => Other() != null ? Other().Body.GetComponent<PlayerMiner>().GripMiss : 9f;
+        private static float MyMiss => Self.GetComponent<PlayerMiner>().GripMiss;
+        private static Vector3 Spot(float x, float y, float z) => RigArena.O + new Vector3(x, y, z);
+
+        private void Keep(params Key[] down) => InputSystem.QueueStateEvent(keys, new KeyboardState(down));
+
+        private IEnumerator To(Vector3 at, float yaw)
+        {
+            Keep();
+            GameServices.LocalBody.Teleport(at + Vector3.up * .08f, yaw);
+            yield return Wait(.7f);
+        }
+
+        private IEnumerator TapE()
+        {
+            yield return Tap(Key.E);
+        }
+
+        private bool Upright => !MyHealth.Tumbling && MyHealth.IsAlive;
+
+        private IEnumerator Fresh(string what)
+        {
+            yield return Until(() => Upright, 14f, what + ": the player stands again");
+        }
+
+        // Pictures work without a window too: in batch mode the camera draws into a texture of its own.
+        private IEnumerator RigSnap(string name)
+        {
+            if (!Application.isBatchMode) { yield return Snap(name); yield break; }
+            if (Camera.main != null) Draw(name, Camera.main.transform.position, Camera.main.transform.rotation);
+        }
+
+        // The other player from outside, to see how they hold on. The offset is in the axes of the world.
+        private IEnumerator ViewOther(string name, Vector3 offset)
+        {
+            if (Other() == null || Camera.main == null) yield break;
+            Vector3 at = Other().Body.position + Vector3.up * 1.1f, from = at + offset;
+            Draw(name, from, Quaternion.LookRotation(at - from));
+            yield return null;
+        }
+
+        private void Draw(string name, Vector3 at, Quaternion turn)
+        {
+            if (shots == null) return;
+            System.IO.Directory.CreateDirectory(shots);
+            var eye = new GameObject("Rig photo").AddComponent<Camera>();
+            eye.CopyFrom(Camera.main);
+            eye.enabled = false;
+            eye.transform.SetPositionAndRotation(at, turn);
+            var target = RenderTexture.GetTemporary(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            eye.targetTexture = target;
+            eye.aspect = 1280f / 720f;
+            eye.Render();
+            var before = RenderTexture.active;
+            RenderTexture.active = target;
+            var picture = new Texture2D(1280, 720, TextureFormat.RGB24, false);
+            picture.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0);
+            RenderTexture.active = before;
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(shots, name + ".png"), picture.EncodeToPNG());
+            eye.targetTexture = null;
+            RenderTexture.ReleaseTemporary(target);
+            Destroy(picture);
+            Destroy(eye.gameObject);
+            Step("picture " + name);
+        }
+
+        private static string Place3(Vector3 p) => (p - RigArena.O).ToString("0.00");
+
+        private IEnumerator RigStart()
+        {
+            Devices();
+            PlayerLook.Unattended = true;
+            yield return Until(() => InLobby() && Players == 2, 90f, "rig: both are in the lobby");
+            if (failed) yield break;
+            yield return Wait(1f);
+            RigArena.Build();
+            GameServices.LocalBody.Teleport(Host ? Spot(-10f, .1f, 2f) : Spot(-6f, .1f, 0f), 90f);
+            yield return Wait(1f);
+            Check(Mathf.Abs(Self.position.y - RigArena.O.y) < .3f, "rig: stands in the arena at " + Place3(Self.position));
+            Mark("arena");
+            yield return Until(() => Marked(Host ? "client" : "host", "arena"), 30f, "rig: the other one is there too");
+        }
+
+        // ---------- the host ----------
+
+        private IEnumerator RigHost()
+        {
+            var hosting = connection.HostAsync();
+            yield return new WaitUntil(() => hosting.IsCompleted);
+            Check(hosting.Result, "the host started on port " + port);
+            if (!hosting.Result) yield break;
+            yield return RigStart();
+            if (failed) yield break;
+
+            // ---------- the rope, as somebody who watches ----------
+            yield return Until(() => OtherHolds.Kind == HoldKind.Rope || Marked("client", "swung"), 30f, "swing: the client had its turn");
+            Check(OtherHolds.Kind == HoldKind.Rope, "swing: the host sees who holds the rope");
+            float widest = 0f, off = 0f, lowest = 0f;
+            FrameWatch.Now(() =>
+            {
+                if (OtherHolds.Kind != HoldKind.Rope) return;
+                var at = Other().Body.position;
+                widest = Mathf.Max(widest, at.x - RigArena.O.x);
+                lowest = Mathf.Min(lowest, at.y - RigArena.O.y);
+                off = Mathf.Max(off, OtherMiss);
+            });
+            yield return Wait(1f);
+            yield return ViewOther("rig_host_1_swing", new Vector3(0f, .6f, -3.6f));
+            for (float end = Time.time + 12f; OtherHolds.Kind == HoldKind.Rope && Time.time < end;) yield return null;
+            FrameWatch.Now(null);
+            Step("swing: seen as far as x " + widest.ToString("0.0", Plain) + ", hands off the rope by " + off.ToString("0.00", Plain));
+            Check(off < .12f, "swing: the hands are on the rope as the host sees it");
+            Check(widest > 1.5f, "swing: the host sees the swing over the gap");
+
+            // ---------- the shaft ----------
+            yield return Until(() => OtherHolds.Kind == HoldKind.Descent && Other().Body.position.y < RigArena.O.y - 2.5f || Marked("client", "bottom"), 60f, "descent: the client is on its way");
+            Check(OtherHolds.Kind == HoldKind.Descent, "descent: the host sees the client on the rope");
+            Check(OtherMiss < .12f, "descent: its hands are on the rope, off by " + OtherMiss.ToString("0.00", Plain));
+            yield return ViewOther("rig_host_2_descent", new Vector3(-.9f, 1.6f, -1.6f));
+            yield return Until(() => Marked("client", "bottom"), 60f, "descent: the client is down");
+            if (failed) yield break;
+            yield return Wait(.4f);
+            Check(Mathf.Abs(Other().Body.position.y - (RigArena.O.y - 10f)) < .4f, "descent: the host sees the client at the bottom, " + Place3(Other().Body.position));
+
+            // ---------- the cart ----------
+            yield return Until(() => Marked("client", "cartready"), 90f, "cart: the client is ready");
+            if (failed) yield break;
+            var cart = RigArena.TheCart;
+            yield return To(RigArena.Rail(14f) + new Vector3(0f, .1f, -3.5f), 0f);
+            var prefab = NetworkManager.Singleton.NetworkConfig.Prefabs.Prefabs.Select(p => p.Prefab).First(p => p && p.GetComponent<OreItem>() && !p.GetComponent<HeavyCrystal>());
+            var ores = new OreItem[4];
+            for (int i = 0; i < ores.Length; i++)
+            {
+                var o = Instantiate(prefab, cart.transform.TransformPoint(new Vector3(i % 2 * .3f - .15f, .95f, i / 2 * .5f - .25f)), Quaternion.identity);
+                o.GetComponent<OreItem>().ServerSetup(0, 6f, 100 + i);
+                o.GetComponent<NetworkObject>().Spawn();
+                ores[i] = o.GetComponent<OreItem>();
+                yield return Wait(.3f);
+            }
+            yield return Wait(1.5f);
+            foreach (var o in ores) Check(cart.Inside(o.transform.position) && o.CanPickUp, "cart: ore lies in the cart and can be picked up, " + cart.transform.InverseTransformPoint(o.transform.position).ToString("0.00"));
+            Write("ORES " + string.Join(" ", ores.Select(o => o.NetworkObjectId)));
+            Mark("loaded");
+            yield return Until(() => OtherHolds.Kind == HoldKind.CartPush && cart.Sim.V > 1f || Marked("client", "pushed"), 20f, "cart: the client pushes");
+            Check(OtherHolds.Kind == HoldKind.CartPush && OtherMiss < .12f, "cart: the host sees its hands on the handle, off by " + OtherMiss.ToString("0.00", Plain));
+            yield return ViewOther("rig_host_3_push", new Vector3(.8f, .9f, -3.4f));
+            yield return Until(() => Marked("client", "pushed"), 40f, "cart: the client has pushed");
+            yield return Wait(1f);
+            Write("CART " + cart.Sim.S.ToString("0.000", Plain));
+            foreach (var o in ores) Check(o && cart.Inside(o.transform.position), "cart: the ore came along");
+            yield return Until(() => Marked("client", "tipped"), 30f, "cart: the client has tipped it");
+            yield return Wait(2.5f);
+            foreach (var o in ores)
+                Check(o && !cart.Inside(o.transform.position) && o.CanPickUp && o.transform.position.y > RigArena.Rail(cart.Sim.S).y - .1f && Flat(o.transform.position, cart.transform.position) < 2.4f,
+                    "cart: the ore lies whole beside it, " + (o ? cart.transform.InverseTransformPoint(o.transform.position).ToString("0.00") : "gone"));
+
+            // The client sits in the cart, the host shoves it downhill.
+            yield return Until(() => Marked("client", "inside"), 40f, "ride: the client sits in the cart");
+            if (failed) yield break;
+            yield return To(cart.StandAt(false, 0f, cart.transform.position.y), 90f);
+            yield return TapE();
+            yield return Wait(.3f);
+            Check(Mine.Holding.Kind == HoldKind.CartPush, "ride: the host holds the cart");
+            Keep(Key.W, Key.LeftShift);
+            yield return Wait(2.2f);
+            Keep(Key.W);
+            yield return TapE();
+            Keep();
+            yield return ViewOther("rig_host_4_ride", new Vector3(1.6f, .8f, -2.8f));
+            Check(OtherMiss < .12f, "ride: the hands of the rider are on the rim, off by " + OtherMiss.ToString("0.00", Plain));
+            Step("ride: let go at " + cart.Sim.V.ToString("0.0", Plain) + " m/s");
+            float fastest = 0f, gap = 0f;
+            FrameWatch.Now(() =>
+            {
+                fastest = Mathf.Max(fastest, cart.Sim.V);
+                if (OtherHolds.Kind == HoldKind.CartRide) gap = Mathf.Max(gap, (Other().Body.position - cart.SeatAt).magnitude);
+            });
+            for (float end = Time.time + 20f; cart.Sim.Blows == 0 && Time.time < end;) yield return null;
+            FrameWatch.Now(null);
+            Step("ride: fastest " + fastest.ToString("0.0", Plain) + " m/s, rider off its seat by " + gap.ToString("0.00", Plain));
+            Check(cart.Sim.Blows > 0 && fastest > 3.5f, "ride: the cart runs to the end of the rails");
+            Check(gap < .1f, "ride: the rider stays on the seat as the host sees it");
+            Mark("rode");
+            yield return Until(() => Other() != null && Other().Body.GetComponent<PlayerHealth>().Tumbling, 3f, "ride: the client is thrown out");
+
+            yield return Until(() => Marked("client", "wet"), 90f, "water: the client swims");
+            Check(OtherHolds.Kind == HoldKind.Swim, "water: the host sees it swim");
+            yield return ViewOther("rig_host_5_swim", new Vector3(2.4f, 1.4f, -2.6f));
+            yield return Until(() => Marked("client", "rigdone"), 90f, "rig: the client is through");
+            // Hit by another cart: it stands at the end of the rails and rolls back up.
+            float stood = cart.Sim.S;
+            cart.Struck(-cart.transform.forward * 5f);
+            yield return Wait(1f);
+            Check(stood - cart.Sim.S > 1.2f, "cart: struck, it rolls away, " + (stood - cart.Sim.S).ToString("0.0", Plain) + " m");
+            foreach (var o in ores) if (o) o.GetComponent<NetworkObject>().Despawn();
+            Mark("end");
+            yield return Wait(1.5f);
+        }
+
+        // ---------- the client ----------
+
+        private IEnumerator RigClient()
+        {
+            yield return Join("join");
+            if (failed) yield break;
+            yield return RigStart();
+            if (failed) yield break;
+            var body = GameServices.LocalBody;
+            int health = MyHealth.Health;
+
+            // ---------- swing over the gap ----------
+            yield return To(Spot(-2.75f, 0f, 0f), 90f);
+            string hint = CaveRig.Hint(Self.position, out var act);
+            Check(hint == "[E] Grab the rope" && act != null, "swing: the rope offers itself: " + hint);
+            yield return RigSnap("rig_1_rope");
+            yield return TapE();
+            Check(Mine.Holding.Kind == HoldKind.Rope, "swing: the client holds the rope");
+            Keep(Key.W);
+            float speed = 0f, low = 0f;
+            for (float end = Time.time + 9f; Time.time < end && (body.Driver != null && !(Self.position.x > RigArena.O.x + 2.7f && body.Velocity.x > .5f));)
+            {
+                yield return null;
+                speed = Mathf.Max(speed, body.Velocity.magnitude);
+                low = Mathf.Min(low, Self.position.y - RigArena.O.y);
+            }
+            Step("swing: at " + Place3(Self.position) + ", fastest " + speed.ToString("0.0", Plain) + ", lowest " + low.ToString("0.0", Plain));
+            Keep(Key.W, Key.Space);
+            yield return Wait(.2f);
+            Keep();
+            yield return Wait(1.6f);
+            Check(body.Driver == null && Self.position.x > RigArena.O.x + 2.3f && Mathf.Abs(Self.position.y - RigArena.O.y) < .3f, "swing: it stands on the other side, " + Place3(Self.position));
+            Check(MyHealth.Health == health, "swing: no harm done, health " + MyHealth.Health);
+
+            Mark("swung");
+
+            // ---------- down the shaft and up again ----------
+            yield return To(Spot(-3.1f, 0f, 30f), 90f);
+            hint = CaveRig.Hint(Self.position, out act);
+            Check(hint == "[E] Go down the rope", "descent: the rope offers itself: " + hint);
+            yield return TapE();
+            Keep(Key.S);
+            yield return Wait(2.2f);
+            yield return RigSnap("rig_2_descent");
+            Check(MyMiss < .12f, "descent: the own hands are on the rope, off by " + MyMiss.ToString("0.00", Plain));
+            Step("descent: under way at " + Place3(Self.position));
+            Check(Mine.Holding.Kind == HoldKind.Descent, "descent: the client hangs on the rope");
+            yield return Until(() => body.Driver == null, 12f, "descent: it reaches the bottom");
+            Keep();
+            yield return Wait(.6f);
+            Check(Self.position.y < RigArena.O.y - 9.7f && Upright && MyHealth.Health == health, "descent: it stands there unhurt, " + Place3(Self.position) + " health " + MyHealth.Health);
+            Mark("bottom");
+            yield return Wait(1.5f);
+            hint = CaveRig.Hint(Self.position, out act);
+            Check(hint == "[E] Climb the rope", "descent: the way up: " + hint);
+            yield return TapE();
+            Keep(Key.W);
+            yield return Until(() => body.Driver == null, 16f, "descent: it is up again");
+            Keep();
+            yield return Wait(.6f);
+            Check(Mathf.Abs(Self.position.y - RigArena.O.y) < .3f && Flat(Self.position, Spot(-3.1f, 0f, 30f)) < .8f, "descent: it stands at the edge, " + Place3(Self.position));
+            yield return TapE();
+            Keep(Key.S, Key.LeftShift);
+            yield return Until(() => MyHealth.Tumbling, 8f, "descent: whoever slides down too fast falls over");
+            Keep();
+            yield return Fresh("descent");
+            Check(MyHealth.Health >= health - 20, "descent: the slide costs little, health " + MyHealth.Health);
+
+            // ---------- the railing ----------
+            yield return To(Spot(-3f, 0f, 78f), 90f);
+            Keep(Key.W);
+            yield return Wait(1.6f);
+            Check(Self.position.x < RigArena.O.x && Self.position.x > RigArena.O.x - 1.2f && Upright, "railing: it holds back a walking player, " + Place3(Self.position));
+            GameServices.LocalBody.LookAt(90f, 48f);
+            yield return Wait(.2f);
+            yield return RigSnap("rig_3_railing");
+            yield return To(Spot(-7f, 0f, 78f), 90f);
+            Keep(Key.W, Key.LeftShift);
+            yield return Until(() => MyHealth.Tumbling, 4f, "railing: a running player goes over it");
+            Keep();
+            yield return Fresh("railing");
+            Check(Self.position.x > RigArena.O.x, "railing: it lands on the other side, " + Place3(Self.position));
+
+            // ---------- the cart ----------
+            var cart = RigArena.TheCart;
+            yield return To(RigArena.Rail(6.4f) + new Vector3(0f, .1f, 0f), 90f);
+            Mark("cartready");
+            yield return Until(() => Marked("host", "loaded"), 40f, "cart: the ore is in it");
+            if (failed) yield break;
+            var ores = Read("host", "ORES").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Where(w => ulong.TryParse(w, out _)).Select(w => NetworkManager.Singleton.SpawnManager.SpawnedObjects[ulong.Parse(w)]).ToArray();
+            yield return RigSnap("rig_4_cart");
+            hint = CaveRig.Hint(Self.position, out act);
+            Check(hint == "[E] Hold the cart", "cart: the handle offers itself: " + hint);
+            yield return TapE();
+            Check(Mine.Holding.Kind == HoldKind.CartPush, "cart: the client holds it");
+            float from = cart.Sim.S, drift = 0f, away = 0f;
+            var rest = ores.Select(o => cart.transform.InverseTransformPoint(o.transform.position)).ToArray();
+            Keep(Key.W);
+            FrameWatch.Now(() =>
+            {
+                if (cart.Sim.V < .3f) return;
+                for (int i = 0; i < ores.Length; i++) drift = Mathf.Max(drift, (cart.transform.InverseTransformPoint(ores[i].transform.position) - rest[i]).magnitude);
+                away = Mathf.Max(away, Flat(Self.position, cart.StandAt(false, 0f, Self.position.y)));
+            });
+            yield return Wait(4f);
+            FrameWatch.Now(null);
+            yield return RigSnap("rig_5_push");
+            Keep();
+            Step("cart: pushed " + (cart.Sim.S - from).ToString("0.0", Plain) + " m, ore moved in it by " + drift.ToString("0.00", Plain) + ", player off the handle by " + away.ToString("0.00", Plain));
+            Check(cart.Sim.S - from > 5f, "cart: it rolls when it is pushed");
+            Check(drift < .3f, "cart: the ore lies still in it on the client");
+            yield return Until(() => Mathf.Abs(cart.Sim.V) < .02f, 5f, "cart: held back, it stands on the slope");
+            yield return Wait(1f);
+            Mark("pushed");
+            yield return Until(() => Read("host", "CART") != null, 10f, "cart: the host says where it is");
+            yield return Wait(.5f);
+            float hosts = float.Parse(Read("host", "CART").Trim().Split(' ').Last(), Plain);
+            Check(Mathf.Abs(hosts - cart.Sim.S) < .05f, "cart: both see it in the same place, " + hosts.ToString("0.00", Plain) + " and " + cart.Sim.S.ToString("0.00", Plain));
+            yield return TapE();
+            yield return Wait(.6f);
+            Check(body.Driver == null, "cart: let go");
+            yield return To(cart.transform.position + new Vector3(0f, 0f, -1.2f), 0f);
+            Check(cart.Sim.V == 0f, "cart: left alone it stands on its brake");
+            yield return Until(() => { hint = CaveRig.Hint(Self.position, out act); return hint == "[E] Tip out the ore"; }, 3f, "cart: it offers to be tipped");
+            yield return TapE();
+            Mark("tipped");
+            yield return Wait(.6f);
+            yield return RigSnap("rig_6_tip");
+            yield return Wait(3f);
+            yield return To(cart.transform.position + new Vector3(0f, 0f, 1.2f), 180f);
+            yield return Until(() => { hint = CaveRig.Hint(Self.position, out act); return hint == "[E] Climb in"; }, 3f, "ride: the empty cart offers a seat");
+            yield return TapE();
+            yield return Wait(.6f);
+            Check(Mine.Holding.Kind == HoldKind.CartRide, "ride: the client sits in it");
+            Mark("inside");
+            float top = 0f;
+            for (float end = Time.time + 40f; Time.time < end && !MyHealth.Tumbling;)
+            {
+                yield return null;
+                top = Mathf.Max(top, body.Velocity.magnitude);
+            }
+            Check(MyHealth.Tumbling, "ride: thrown out at the end of the rails, fastest " + top.ToString("0.0", Plain));
+            yield return Fresh("ride");
+            Step("ride: landed at " + Place3(Self.position) + ", health " + MyHealth.Health);
+            yield return Until(() => Marked("host", "rode"), 10f, "ride: the host saw it too");
+
+            // ---------- a springy cap ----------
+            yield return To(Spot(-5f, 0f, 78f), 90f);
+            int whole = MyHealth.Health;
+            CaveRig.Bounce(body, 14.5f);
+            float peak = 0f;
+            for (float end = Time.time + 4f; Time.time < end && (body.Driver != null || peak < .5f);)
+            {
+                yield return null;
+                peak = Mathf.Max(peak, Self.position.y - RigArena.O.y);
+            }
+            yield return Wait(.8f);
+            Check(Mathf.Abs(peak - 5.84f) < .35f, "spring: it goes up " + peak.ToString("0.0", Plain) + " m");
+            Check(Upright && MyHealth.Health == whole && body.Driver == null, "spring: a soft landing, health " + MyHealth.Health);
+
+            // ---------- water ----------
+            yield return To(Spot(-2f, 0f, 92f), 90f);
+            Keep(Key.W);
+            yield return Until(() => Mine.Holding.Kind == HoldKind.Swim, 5f, "water: walking in, it swims");
+            yield return Wait(1f);
+            Keep();
+            yield return Wait(3f);
+            float deep = RigArena.Pool.Level - Self.position.y;
+            Check(Mathf.Abs(deep - Swim.Float) < .15f, "water: it floats with the head out, feet " + deep.ToString("0.00", Plain) + " m deep");
+            Mark("wet");
+            yield return RigSnap("rig_7_swim");
+            Keep(Key.W, Key.LeftCtrl);
+            yield return Wait(2f);
+            Keep(Key.LeftCtrl);
+            yield return Wait(1.5f);
+            Check(RigArena.Pool.Level - Self.position.y > 2.5f && body.Air < .98f, "water: it dives, feet " + (RigArena.Pool.Level - Self.position.y).ToString("0.0", Plain) + " m deep, air " + body.Air.ToString("0.00", Plain));
+            yield return RigSnap("rig_8_under");
+            GameServices.LocalBody.LookAt(-90f, 0f);
+            Keep(Key.Space, Key.W);
+            yield return Until(() => body.Driver == null && body.Controller.isGrounded && Self.position.y > RigArena.O.y - .2f, 12f, "water: it climbs out over the edge");
+            Keep();
+            yield return Wait(.5f);
+            Check(MyHealth.Health >= 1 && Upright, "water: out and well, " + Place3(Self.position) + " health " + MyHealth.Health);
+            yield return To(Spot(8f, -.6f, 107f), 90f);
+            yield return Wait(.5f);
+            float z = Self.position.z;
+            yield return Wait(2f);
+            Check(Self.position.z - z > 1.4f, "water: the stream carries it, " + (Self.position.z - z).ToString("0.0", Plain) + " m in 2 s");
+            Mark("rigdone");
+            yield return Until(() => Marked("host", "end"), 20f, "rig: the host is through");
+            RigArena.Clear();
+        }
+    }
+
+    // Looks at the finished frame, after every other LateUpdate. In batch mode there may be no end of frame to wait for.
+    [DefaultExecutionOrder(32000)]
+    internal sealed class FrameWatch : MonoBehaviour
+    {
+        private static FrameWatch one;
+        private Action look;
+
+        public static void Now(Action what)
+        {
+            if (one == null) one = new GameObject("Frame watch").AddComponent<FrameWatch>();
+            one.look = what;
+        }
+
+        private void LateUpdate() => look?.Invoke();
+    }
+}

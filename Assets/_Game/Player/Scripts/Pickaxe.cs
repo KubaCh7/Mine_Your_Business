@@ -225,7 +225,7 @@ namespace MineYourBusiness.Player
             }
             else miner.localRotation = Quaternion.identity;
             bool drinking = health.Drinking;
-            bool showTool = carry.PickaxeOut && !drinking && !health.Busy;
+            bool showTool = carry.ToolShown && !drinking && !health.Busy;
             if (worldTool.gameObject.activeSelf != showTool)
                 worldTool.gameObject.SetActive(showTool);
             if (drinking || carry.HasDrink)

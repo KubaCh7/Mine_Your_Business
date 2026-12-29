@@ -61,6 +61,9 @@ namespace MineYourBusiness.Core
     //         register it again, the way it does on a machine whose list was made before that prefab existed.
     //     -netsmoke host|client -lift [-port <n>] [-out <folder>] [-film <folder>] [-shots <folder>]
     //         Pickaxes from the lobby, loose things of the world, the left hand and the lamp (NetSmokeLift.cs).
+    //     -netsmoke host|client -rig [-port <n>] [-out <folder>] [-shots <folder>]
+    //         Ropes, a descent, the ore cart, a railing and water in an arena of their own (NetSmokeRig.cs). Works
+    //         with -batchmode too, so no window opens. Not with -nographics: the lobby needs a graphics card.
     //     -fps <n>   with any of the runs above
     //         Never draws faster than that. A window that nobody sees is not slowed down by the monitor.
     // Each run writes <folder>/<role>.txt. The last line is "END errors <n>".
@@ -134,6 +137,7 @@ namespace MineYourBusiness.Core
             smoke.oreRun = Array.IndexOf(args, "-ores") >= 0;
             smoke.handsRun = Array.IndexOf(args, "-hands") >= 0;
             smoke.liftRun = Array.IndexOf(args, "-lift") >= 0;
+            smoke.rigRun = Array.IndexOf(args, "-rig") >= 0;
             // Every other run is about something else and digs from the first second, so there each player gets a
             // pickaxe of its own in slot 1. In the game itself, and in this run, they lie in the lobby.
             MineYourBusiness.Player.PlayerCarry.BuiltInPickaxe = !smoke.liftRun && role != "manual";
@@ -204,6 +208,7 @@ namespace MineYourBusiness.Core
                     else yield return Host ? QuotaHost() : QuotaClient();
                     recording = false;
                 }
+                else if (rigRun) yield return Host ? RigHost() : RigClient();
                 else if (liftRun)
                 {
                     yield return Host ? LiftHost() : LiftClient();
