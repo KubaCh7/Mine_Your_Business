@@ -79,10 +79,10 @@ namespace CaveTest
         void Weights(int phase, List<HazardKind> into)
         {
             void Add(HazardKind k, int w1, int w2, int w3) { int w = phase <= 1 ? w1 : phase == 2 ? w2 : w3; if (k == last || count[(int)k] >= Limit(k)) return; for (int i = 0; i < w; i++) into.Add(k); }
-            Add(HazardKind.Tremor, 3, 3, 4); if (!dark) Add(HazardKind.Blackout, 2, 2, 3); Add(HazardKind.Bats, 0, 1, 1);
+            Add(HazardKind.Tremor, 3, 2, 2); if (!dark) Add(HazardKind.Blackout, 2, 2, 3); Add(HazardKind.Bats, 0, 1, 1);
             if (type == CaveType.RustyVein) { Add(HazardKind.CeilingFall, 3, 4, 4); Add(HazardKind.RunawayCart, 3, 4, 6); Add(HazardKind.GasBlast, 2, 4, 6); Add(HazardKind.BridgeTear, 0, 3, 4); }
             else if (type == CaveType.FungalHollow) { Add(HazardKind.Spores, 4, 6, 9); Add(HazardKind.SuperBounce, 1, 2, 4); }
-            else { Add(HazardKind.Surge, 3, 3, 3); Add(HazardKind.CeilingFall, 2, 3, 3); Add(HazardKind.GasBlast, 0, 2, 3); }
+            else { Add(HazardKind.Surge, 3, 3, 3); Add(HazardKind.CeilingFall, 2, 3, 3); Add(HazardKind.GasBlast, 0, 2, 3); Add(HazardKind.BridgeTear, 0, 3, 3); }
         }
 
         /// The event that announces the monster
@@ -135,13 +135,18 @@ namespace CaveTest
             return best;
         }
 
+        /// First point of the rail the cart may reach: the platform stays a safe place
+        public const int Platform = 14;
+        /// Point of the rail where the crew's own cart stands, -1 = none. The runaway cart is not sent into it before it has passed the target.
+        public int parked = -1;
         /// The cart starts out of sight, about 38 m of rail away from the target, and runs towards it. Only when somebody is near the rail.
         bool Rail(Vector3 target, IList<Vector3> track, out int from, out sbyte way)
         {
             from = -1; way = 1; if (track == null || track.Count < 24) return false; int at = 0; for (int i = 1; i < track.Count; i++) if ((track[i] - target).sqrMagnitude < (track[at] - target).sqrMagnitude) at = i;
-            if (Vector3.Distance(track[at], target) > Far) return false; int back = Step(track, at, -1, 38), ahead = Step(track, at, 1, 38);
+            if (at < Platform || Vector3.Distance(track[at], target) > Far) return false; int back = Step(track, at, -1, 38), ahead = Step(track, at, 1, 38);
             // down towards the station when there is enough rail above, the cart then ends where the crew has to pass
-            way = (sbyte)(ahead - at >= at - back ? -1 : 1); from = way < 0 ? ahead : back; return Mathf.Abs(from - at) >= 6;
+            back = Mathf.Max(back, Platform); bool upper = !(parked >= at && parked <= ahead + 2) && ahead - at >= 6, lower = !(parked <= at && parked >= back - 2) && at - back >= 6; if (!upper && !lower) return false;
+            way = (sbyte)(upper && (!lower || ahead - at >= at - back) ? -1 : 1); from = way < 0 ? ahead : back; return true;
         }
         static int Step(IList<Vector3> track, int i, int way, float metres) { while (i + way >= 1 && i + way <= track.Count - 2 && metres > 0) { metres -= Vector3.Distance(track[i], track[i + way]); i += way; } return i; }
     }
