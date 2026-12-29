@@ -34,21 +34,99 @@ namespace MineYourBusiness.Monsters
         }
 
         private readonly Vector3[] corners = new Vector3[32];
+        // A low crate may leave both faces visible but block a grab. Walk round it
+        // to the nearest reachable side, keeping the original distance check.
+        private bool StepAround(Vector3 centre)
+        {
+            Vector3 radial=Vector3.ProjectOnPlane(Position-centre,Vector3.up).normalized;
+            float best=float.PositiveInfinity;
+            Vector3 point=Position;
+            for (int i=1;i<=12;i++)
+            {
+                float angle=((i+1)/2)*30*(i%2==0 ? 1 : -1);
+                var p=centre+Quaternion.Euler(0,angle,0)*radial*1.14f;
+                if (!NavMesh.SamplePosition(p,out var hit,.38f,agent.areaMask)) continue;
+                p=hit.position;
+                if (D(p,centre)>rules.touch-.13f || D(p,centre)<.83f ||
+                    !Clear(p+Vector3.up,centre+Vector3.up) ||
+                    !Clear(p+Vector3.up*1.56f,centre+Vector3.up*1.5f)) continue;
+                float score=Cost(p,false);
+                if (score>=best) continue;
+                best=score;
+                point=p;
+            }
+            if (!float.IsFinite(best) || !agent.CalculatePath(point,path)) return false;
+            agent.stoppingDistance=.09f;
+            return agent.SetPath(path);
+        }
+
         private void Navigate(float now)
         {
             var state = mind.State;
             bool escape = state == Phase.Retreat || state == Phase.Tear;
             bool lure = state == Phase.Beckon;
-            if (state == Phase.Change || state == Phase.Reveal || state == Phase.Seize ||
-                (lure && target != null && D(Position, target.known) < 4))
+            if (state == Phase.Change || state == Phase.Reveal || state == Phase.Seize)
             {
                 agent.ResetPath();
                 return;
             }
             if (people.Count == 0) { agent.ResetPath(); return; }
+            if (lure)
+            {
+                if (target==null || model==null || !people.Contains(target) || !people.Contains(model))
+                {
+                    agent.ResetPath();
+                    return;
+                }
+                // Follow the last observed position. Avoid walking through the real player's group.
+                float range=D(Position,target.known);
+                agent.speed=rules.approachSpeed;
+                bool blocked=range<2.1f && target.visible && !Clear(Position+Vector3.up,target.known+Vector3.up);
+                if (blocked && !agent.pathPending && (!agent.hasPath || agent.stoppingDistance>.1f) &&
+                    StepAround(target.known)) return;
+                if (blocked && agent.hasPath && agent.stoppingDistance<=.1f && agent.remainingDistance>.14f) return;
+                if (!blocked && range<1.36f && target.visible)
+                {
+                    agent.ResetPath();
+                    return;
+                }
+                agent.stoppingDistance=blocked ? .35f : 1.13f;
+                var point=target.known;
+                if (range>4.5f)
+                {
+                    var offset=Vector3.Cross(Vector3.up,(point-Position).normalized)*.6f;
+                    if (NavMesh.SamplePosition(point+offset,out var near,.65f,agent.areaMask)) point=near.position;
+                }
+                if (!agent.pathPending && (!agent.hasPath || D(agent.destination,point)>.52f))
+                {
+                    if (agent.CalculatePath(point,path) && path.status==NavMeshPathStatus.PathComplete)
+                    {
+                        int n=path.GetCornersNonAlloc(corners);
+                        for (int j=1;j<n;j++)
+                            foreach (var t in people)
+                                if (t!=target && D(corners[j],t.Feet)<rules.witnessRange)
+                                {
+                                    agent.ResetPath();
+                                    return;
+                                }
+                        agent.SetPath(path);
+                    }
+                }
+                return;
+            }
+            agent.stoppingDistance=.24f;
             bool stalk = solo && target != null && target.study >= rules.studySeconds && !escape;
             Vector3 focus = target?.known ?? Position;
-            if (stalk && target.visible)
+            bool waitingForSplit = target != null && (solo || model == null || Witness(target) || Conflict(target,model));
+            if (state == Phase.Watch && waitingForSplit && now >= nextHide && (!stalk || now < cooldown) &&
+                (solo || target.study>=rules.studySeconds || !target.visible))
+            {
+                var aim = focus + Vector3.up*1.5f;
+                bool high = now >= highAfter && previousHide != Vector3.zero;
+                if (SeekHide(aim,high) || SeekHide(aim,!high)) return;
+                nextHide=now+rules.hideRest*.5f;
+            }
+            if (stalk && target.visible && now>=cooldown)
             {
                 agent.speed = rules.walk;
                 agent.SetDestination(focus);
@@ -67,8 +145,8 @@ namespace MineYourBusiness.Monsters
                 Vector3 p = Position + Quaternion.Euler(0, angle, 0) * Vector3.forward * radius;
                 if (!NavMesh.SamplePosition(p, out var hit, 1.35f, agent.areaMask)) continue;
                 p = hit.position;
-                Vector3 head = p + Vector3.up * 1.7f;
-                if (!Clear(p + Vector3.up * .25f, head + Vector3.up * .56f)) continue;
+                Vector3 head = p + Vector3.up * 2.53f;
+                if (!Clear(p + Vector3.up * .25f, head + Vector3.up * .39f)) continue;
                 float gap = D(p, focus);
                 bool sight = target != null && Clear(head, focus + Vector3.up * 1.45f);
                 bool seen = false;
@@ -82,26 +160,13 @@ namespace MineYourBusiness.Monsters
                 float score = -Brightness(head) * (lure ? 1 : 5);
                 if (escape) score += Mathf.Min(16, closest) - (seen ? 11 : 0) - (sight ? 3 : 0);
                 else if (target == null) score += (seen ? -8 : 0) + Mathf.Min(5, radius);
-                else if (lure)
-                {
-                    if (model == null || D(head, model.Head) <= rules.voiceRange + .4f) continue;
-                    score += (sight ? 9 : 0) - Mathf.Abs(gap - 5) * 1.4f;
-                }
                 else
                 {
                     score += (sight ? 5 : 0) - (seen ? 9 : 0) - Mathf.Abs(gap - (stalk ? 1 : 7));
                     if (model != null && D(head, model.Head) <= rules.voiceRange + .4f) score -= 7;
                 }
-                if (score <= best || !agent.CalculatePath(p, path) || path.status != NavMeshPathStatus.PathComplete)
-                    continue;
-                int count = path.GetCornersNonAlloc(corners);
-                float cost = 0;
-                for (int k = 1; k < count; ++k)
-                {
-                    cost += D(corners[k - 1], corners[k]);
-                    if (!lure && !escape && target != null && Watching(target, corners[k] + Vector3.up) &&
-                        Clear(target.Head, corners[k] + Vector3.up)) cost += 5;
-                }
+                if (score <= best) continue;
+                float cost=Cost(p,!lure && !escape);
                 score -= cost * .28f;
                 if (score <= best) continue;
                 best = score;
@@ -110,7 +175,8 @@ namespace MineYourBusiness.Monsters
             }
             agent.speed = escape ? rules.flee : rules.walk;
             if (D(destination, Position) < .45f) agent.ResetPath();
-            else agent.SetDestination(destination);
+            else if (!agent.hasPath || D(agent.destination,destination)>.65f)
+                agent.SetDestination(destination);
         }
     }
 }
