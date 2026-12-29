@@ -149,6 +149,8 @@ namespace CaveTest
             game = null;
             // Switched off first: no world script runs again this frame and touches a player that is going away.
             g.gameObject.SetActive(false);
+            // The cave is an object of its own. Left behind (the host quits during a shift) it would look for its player for ever.
+            if (g.world) { g.world.gameObject.SetActive(false); Destroy(g.world.gameObject); }
             if (g.player) g.player.Detach();
             Destroy(g.gameObject);
             Game.Lock(false);

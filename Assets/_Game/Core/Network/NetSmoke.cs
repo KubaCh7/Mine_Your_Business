@@ -643,7 +643,7 @@ namespace MineYourBusiness.Core
         // A player clicks into the window before the game takes the mouse. Needed again whenever the window lost focus.
         private IEnumerator Grab()
         {
-            if (Cursor.lockState == CursorLockMode.Locked) yield break;
+            if (Player.PlayerLook.Unattended || Cursor.lockState == CursorLockMode.Locked) yield break;
             InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer }.WithButton(MouseButton.Left));
             yield return null;
             yield return null;
@@ -1168,7 +1168,8 @@ namespace MineYourBusiness.Core
         {
             if (shots == null) yield break;
             Directory.CreateDirectory(shots);
-            ScreenCapture.CaptureScreenshot(Path.Combine(shots, name + ".png"));
+            if (Application.isBatchMode) Render(Path.Combine(shots, name + ".png"));
+            else ScreenCapture.CaptureScreenshot(Path.Combine(shots, name + ".png"));
             yield return Wait(.4f);
             Step("screenshot " + name);
         }
