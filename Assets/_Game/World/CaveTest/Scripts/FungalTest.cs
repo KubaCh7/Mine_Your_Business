@@ -104,10 +104,10 @@ namespace CaveTest
         {
             var w = g.world; foreach (var q in w.cave.pools)
             {
-                float deep = 0, dry = 99; const int Mask = 1; RaycastHit h; for (int i = 0; i < 40; i++) { float a = i * 2.4f, r = q.w * .8f * Mathf.Sqrt(i / 40f); if (Physics.Raycast(new Vector3(q.x + Mathf.Cos(a) * r, q.y + 1.2f, q.z + Mathf.Sin(a) * r), Vector3.down, out h, 5, Mask, QueryTriggerInteraction.Ignore)) deep = Mathf.Max(deep, q.y - h.point.y); }
-                // on the rim and beyond, rock has to stand above the water, or its edge would hang in the air
-                for (int i = 0; i < 36; i++) { float a = i * .1745f; var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); float best = -9; for (float r = q.w * .6f; r < q.w * 1.15f; r += .2f) { var s = new Vector3(q.x, q.y + 1.2f, q.z) + d * r; if (Physics.CheckSphere(s, .05f, Mask)) { best = 9; break; } if (Physics.Raycast(s, Vector3.down, out h, 5, Mask, QueryTriggerInteraction.Ignore)) best = Mathf.Max(best, h.point.y - q.y); } dry = Mathf.Min(dry, best); }
-                Ok(deep > .2f && deep < 1.1f, "pool " + F(deep) + " m deep, it is waded"); Ok(dry > 0, "rock closes the water all round, lowest rim " + dry.ToString("0.00", CultureInfo.InvariantCulture) + " m above it");
+                float deep = 0; const int Mask = 1; RaycastHit h; for (int i = 0; i < 40; i++) { float a = i * 2.4f, r = q.w * .8f * Mathf.Sqrt(i / 40f); if (Physics.Raycast(new Vector3(q.x + Mathf.Cos(a) * r, q.y + 1.2f, q.z + Mathf.Sin(a) * r), Vector3.down, out h, 5, Mask, QueryTriggerInteraction.Ignore)) deep = Mathf.Max(deep, q.y - h.point.y); }
+                // from the middle along the surface: rock has to come before the water ends
+                bool leaks; var box = w.cave.Basin(q, out leaks); int open = 0; for (int i = 0; i < 72; i++) { float a = i * .08727f; var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); float end = Mathf.Min((box.extents.x + Mathf.Abs(box.center.x - q.x)) / Mathf.Max(.001f, Mathf.Abs(d.x)), (box.extents.z + Mathf.Abs(box.center.z - q.z)) / Mathf.Max(.001f, Mathf.Abs(d.z))); if (!Physics.Raycast(new Vector3(q.x, q.y + .02f, q.z), d, out h, end + .3f, Mask, QueryTriggerInteraction.Ignore)) open++; }
+                Ok(deep > .2f && deep < 1.1f, "pool " + F(deep) + " m deep, it is waded"); Ok(open == 0 && !leaks, "rock closes the water all round, open directions " + open);
             }
         }
 

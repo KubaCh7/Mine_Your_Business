@@ -269,6 +269,14 @@ namespace CaveTest
 
         // ---------- the inspection ----------
 
+        /// The water of a pool as a box that ends just inside the rock of its shore. leaks: a part of it would show in some other place behind the rock
+        public Bounds Basin(Vector4 q, out bool leaks)
+        {
+            var o = new Vector3(q.x, q.y, q.z); var b = new Bounds(o, Vector3.zero); for (int i = 0; i < 72; i++) { var d = Turned(i * .08727f); float r = 0; while (r < q.w * 1.3f && Sample(o + d * r) > 0) r += .05f; b.Encapsulate(o + d * (r + .2f)); }
+            int odd = 0; for (float x = b.min.x; x <= b.max.x; x += .2f) for (float z = b.min.z; z <= b.max.z; z += .2f) { var at = new Vector3(x, q.y, z); if (Sample(at) <= 0) continue; float far = (at - o).magnitude; for (float r = 0; r < far; r += .1f) if (Sample(Vector3.Lerp(o, at, r / far)) < -.15f) { odd++; break; } }
+            leaks = odd > 4; b.min = new Vector3(b.min.x, q.y - 2.5f, b.min.z); b.max = new Vector3(b.max.x, q.y + .5f, b.max.z); return b;
+        }
+
         /// Two burrows that break into each other, or into a room they do not lead to, make a mess of holes instead of a warren
         bool Merged()
         {
@@ -294,6 +302,9 @@ namespace CaveTest
 
         bool SoundHollow()
         {
+            // a bowl that other rock has filled up again stays dry
+            for (int i = pools.Count - 1; i >= 0; i--) { Vector3 g; var q = pools[i]; if (Ground(new Vector3(q.x, q.y + 2, q.z), out g) && g.y < q.y - .6f) continue; pools.RemoveAt(i); foreach (var r in rooms) if (r.use == RoomUse.Pool && r.Q(q.x, q.z) < 1) r.use = RoomUse.Garden; }
+            foreach (var q in pools) { bool leaks; Basin(q, out leaks); if (leaks) { fault = "a pool shows in another place"; return false; } }
             if (!RigShafts() || !PassagesFit() || Merged()) return false;
             foreach (var h in hazards) { Vector3 g; if (!Ground(h.pos + Vector3.up * 1.6f, out g) || Mathf.Abs(g.y - h.pos.y) > 2) { fault = "vent in the air"; return false; } h.pos = g; }
             if (landmark.pos.y > -16) { fault = "the Mother cap is not deep"; return false; } if (Deg(landmark) < 2) { fault = "the Mother cap is a dead end"; return false; }

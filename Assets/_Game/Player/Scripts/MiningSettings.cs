@@ -10,6 +10,9 @@ namespace MineYourBusiness.Player
         // One hit breaks off a piece this big. The ore falls out once this part of the stone around it is left.
         [Range(.08f, .5f)] public float biteRadius = .21f;
         [Range(0f, .9f)] public float releaseAt = .25f;
+        // What one hit does to a bare cave wall: how wide and how deep it presses the stone in. The wall itself says when it is deep enough.
+        [Range(.2f, .8f)] public float dentRadius = .42f;
+        [Range(.02f, .3f)] public float dentDepth = .13f;
         [Min(0f)] public float noiseRadius = 14f;
         // Shared by the editor and the existing Poligon player build.
         [System.NonSerialized] public float glassCrackSpeed = 4.1f;

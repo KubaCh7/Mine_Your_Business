@@ -11,16 +11,19 @@ namespace CaveTest
         class Chunk { public List<Vector3> v = new List<Vector3>(), n = new List<Vector3>(); public List<Vector2> u = new List<Vector2>(); public List<int> t = new List<int>(); public Vector3 Used() { var m = Vector3.zero; foreach (int i in t) m += v[i]; return m / t.Count; } public void Corner(Vector3 p, Vector3 q, Vector2 w) { t.Add(v.Count); v.Add(p); n.Add(q); u.Add(w); } public Bounds Box() { var b = new Bounds(v[0], Vector3.zero); foreach (var p in v) b.Encapsulate(p); return b; } }
 
         /// Rozbija model na kawalki. from = skad przyszlo uderzenie, power = predkosc odlamkow, cuts = ile ciec
-        public void Smash(GameObject g, Vector3 from, float power, int cuts)
+        public void Smash(GameObject g, Vector3 from, float power, int cuts) { var e = Break(g, from, power, cuts, int.MaxValue); while (e.MoveNext()) { } }
+        /// The same, but at most few cuts per frame, so that a model with many cuts does not stop the game
+        IEnumerator Break(GameObject g, Vector3 from, float power, int cuts, int few)
         {
-            if (!g) return; var f = g.GetComponent<MeshFilter>(); var r = g.GetComponent<MeshRenderer>(); if (!f || !r || !f.sharedMesh) { Destroy(g); return; } var m = f.sharedMesh; var tr = g.transform; var at = tr.position; var s = tr.lossyScale; var q = tr.rotation; var l = new List<Chunk>(); var c0 = new Chunk(); var v = m.vertices; var n = m.normals; var u = m.uv; var t = m.triangles;
-            if (shards > MaxShards || t.Length > 12000 || t.Length < 3) { Destroy(g); return; } for (int i = 0; i < v.Length; i++) { c0.v.Add(q * Vector3.Scale(v[i], s)); c0.n.Add(n.Length > i ? q * n[i] : Vector3.up); c0.u.Add(u.Length > i ? u[i] : Vector2.zero); } c0.t.AddRange(t); l.Add(c0);
+            if (!g) yield break; var f = g.GetComponent<MeshFilter>(); var r = g.GetComponent<MeshRenderer>(); if (!f || !r || !f.sharedMesh) { Destroy(g); yield break; } var m = f.sharedMesh; var tr = g.transform; var at = tr.position; var s = tr.lossyScale; var q = tr.rotation; var l = new List<Chunk>(); var c0 = new Chunk(); var v = m.vertices; var n = m.normals; var u = m.uv; var t = m.triangles;
+            if (shards > MaxShards || t.Length > 12000 || t.Length < 3) { Destroy(g); yield break; } for (int i = 0; i < v.Length; i++) { c0.v.Add(q * Vector3.Scale(v[i], s)); c0.n.Add(n.Length > i ? q * n[i] : Vector3.up); c0.u.Add(u.Length > i ? u[i] : Vector2.zero); } c0.t.AddRange(t); l.Add(c0);
             for (int k = 0; k < cuts; k++)
             {
+                if (k > 0 && k % few == 0) { yield return null; if (!g) yield break; }
                 // zawsze peka najwiekszy kawalek, w poprzek najdluzszego boku i troche na ukos
                 int big = 0; float bs = 0; for (int i = 0; i < l.Count; i++) { float z = l[i].Box().size.magnitude; if (z > bs) { bs = z; big = i; } } if (bs < .22f) break; var b = l[big].Box(); var e = b.size; var ax = e.x > e.y && e.x > e.z ? Vector3.right : e.y > e.z ? Vector3.up : Vector3.forward; var no = (ax + Random.insideUnitSphere * .55f).normalized; Chunk x, y; Cut(l[big], b.center + ax * (Vector3.Dot(e, ax) * Random.Range(-.18f, .18f)), no, out x, out y); if (x.t.Count == 0 || y.t.Count == 0) continue; l[big] = x; l.Add(y);
             }
-            Color dust = r.sharedMaterial == Props.stone ? new Color(.5f, .46f, .42f, .5f) : new Color(.56f, .45f, .32f, .5f); foreach (var c in l) Bit_(c, at, r.sharedMaterial, from, power); var heart = at + q * Vector3.Scale(m.bounds.center, s); if (events && (heart - game.player.transform.position).sqrMagnitude < 1600) events.Crumbs(heart, Mathf.Min(2.4f, Vector3.Scale(m.bounds.size, s).magnitude), dust); Destroy(g);
+            Color dust = r.sharedMaterial == Props.stone ? new Color(.5f, .46f, .42f, .5f) : new Color(.56f, .45f, .32f, .5f); var mat = r.sharedMaterial; var heart = at + q * Vector3.Scale(m.bounds.center, s); if (events && (heart - game.player.transform.position).sqrMagnitude < 1600) events.Crumbs(heart, Mathf.Min(2.4f, Vector3.Scale(m.bounds.size, s).magnitude), dust); Destroy(g); int made = 0; foreach (var c in l) { if (made++ >= few) { made = 1; yield return null; } Bit_(c, at, mat, from, power); }
         }
         void Bit_(Chunk c, Vector3 at, Material mat, Vector3 from, float power)
         {
@@ -47,7 +50,7 @@ namespace CaveTest
         public void Crack(GameObject g, float wait, Vector3 from, float power, int cuts) { if (g) StartCoroutine(Creak(g, wait, from, power, cuts)); }
         IEnumerator Creak(GameObject g, float wait, Vector3 from, float power, int cuts)
         {
-            var p = g.transform.position; var q = g.transform.rotation; var rr = g.GetComponent<MeshRenderer>(); var c = rr ? rr.bounds.center : p; float t = 0; while (t < wait && g) { t += Time.deltaTime; float k = t / Mathf.Max(.01f, wait); var z = Quaternion.Euler(Random.insideUnitSphere * 1.6f * k); g.transform.rotation = z * q; g.transform.position = c + z * (p - c) + Random.insideUnitSphere * .035f * k; yield return null; } Smash(g, from, power, cuts);
+            var p = g.transform.position; var q = g.transform.rotation; var rr = g.GetComponent<MeshRenderer>(); var c = rr ? rr.bounds.center : p; float t = 0; while (t < wait && g) { t += Time.deltaTime; float k = t / Mathf.Max(.01f, wait); var z = Quaternion.Euler(Random.insideUnitSphere * 1.6f * k); g.transform.rotation = z * q; g.transform.position = c + z * (p - c) + Random.insideUnitSphere * .035f * k; yield return null; } yield return Break(g, from, power, cuts, 3);
         }
         /// Most rozpina sie od srodka: przesla po kolei opadaja, obracaja sie i leca w dol
         public IEnumerator Unzip(Span s)
@@ -62,7 +65,7 @@ namespace CaveTest
             float wait = .34f; foreach (var g in part)
             {
                 var p = g.transform.position; for (float a = 0; a < wait; a += Time.deltaTime) { g.transform.position = p + Vector3.down * (a / wait * .16f) + Random.insideUnitSphere * .02f; yield return null; }
-                var r = g.AddComponent<Rigidbody>(); r.mass = 25; r.angularVelocity = Vector3.Cross(Vector3.up, d) * Random.Range(-1.6f, 1.6f) + Random.insideUnitSphere * .7f; r.linearVelocity = Vector3.down * 1.5f; var x = g.AddComponent<Shard>(); x.w = this; x.life = Random.Range(9, 14f); shards++; Rumble(p, .55f, 28); if (events) events.Crumbs(p, 1.3f, new Color(.56f, .45f, .32f, .45f)); wait = Mathf.Max(.09f, wait * .82f);
+                var r = g.AddComponent<Rigidbody>(); r.mass = 25; r.angularVelocity = Vector3.Cross(Vector3.up, d) * Random.Range(-1.6f, 1.6f) + Random.insideUnitSphere * .7f; r.linearVelocity = Vector3.down * 1.5f; var x = g.AddComponent<Shard>(); x.w = this; x.life = Random.Range(9, 14f); shards++; Rumble(p, .55f, 28); if (events) events.Crumbs(p, .55f, new Color(.56f, .45f, .32f, .3f)); wait = Mathf.Max(.09f, wait * .82f);
             }
         }
         /// Po wybuchu i zawale jeszcze przez chwile sypie sie ze stropu

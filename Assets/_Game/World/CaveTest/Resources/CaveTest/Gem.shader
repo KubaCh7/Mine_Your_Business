@@ -1,0 +1,100 @@
+// Ore and gems: in the wall, in the hand and on the floor of the lobby. A smooth material without metal is a crystal, metal is a worn nugget,
+// and everything rough (stone around the ore, bank notes) is matt and painted. Set by OreShapes.Paint.
+Shader "CaveTest/Gem"
+{
+    Properties
+    {
+        _BaseColor ("Colour", Color) = (1, 1, 1, 1)
+        _Metallic ("Metal", Range(0, 1)) = 0
+        _Smoothness ("Smooth", Range(0, 1)) = .8
+    }
+    SubShader
+    {
+        Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
+        HLSLINCLUDE
+        #define GEM_DATA CBUFFER_START(UnityPerMaterial) float4 _BaseColor; float _Metallic; float _Smoothness; CBUFFER_END
+        ENDHLSL
+        Pass
+        {
+            Name "ForwardLit"
+            Tags { "LightMode" = "UniversalForward" }
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma target 3.5
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fragment _ _LIGHT_COOKIES
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #define _ENVIRONMENTREFLECTIONS_OFF 1
+            #include "CaveCommon.hlsl"
+            #include "CaveGem.hlsl"
+            GEM_DATA
+            struct VIn { float4 p : POSITION; float3 n : NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct VOut { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; float3 os : TEXCOORD2; float3 on : TEXCOORD3; nointerpolation float k : TEXCOORD4; UNITY_VERTEX_INPUT_INSTANCE_ID UNITY_VERTEX_OUTPUT_STEREO };
+            VOut Vert(VIn i)
+            {
+                VOut o = (VOut)0; UNITY_SETUP_INSTANCE_ID(i); UNITY_TRANSFER_INSTANCE_ID(i, o); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+                o.ws = TransformObjectToWorld(i.p.xyz); o.cs = TransformWorldToHClip(o.ws); o.n = TransformObjectToWorldNormal(i.n); o.os = i.p.xyz * CaveSize(); o.on = i.n; o.k = CaveFacet(i.n); return o;
+            }
+            half4 Frag(VOut i) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(i); UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+                float3 n = normalize(i.n), on = normalize(i.on), v = GetWorldSpaceNormalizeViewDir(i.ws); half3 c = _BaseColor.rgb;
+                float gem = smoothstep(.30, .50, _Smoothness) * (1 - smoothstep(.14, .24, _Metallic)), metal = smoothstep(.14, .30, _Metallic), k = i.k;
+                // metal, stone and paper are painted like everything else, a crystal stays clean
+                float4 g = CaveGrainAt(i.os, on, 2.2), b = CaveGrainAt(i.os, on, .6); half3 dull = c * CaveStone(g, b, 1) * (.86 + .28 * k), body = CaveGemBody(c, on, normalize(TransformWorldToObjectDir(v)), k); c = lerp(dull, body, gem);
+                // facets flash one by one in the light of the helmet lamp
+                float3 l = _CaveHeadP.xyz - i.ws; float d = max(length(l), .2); l /= d; float cone = saturate((dot(-l, _CaveHeadD.xyz) - _CaveHeadD.w) / max(.001, 1 - _CaveHeadD.w)), flash = pow(saturate(dot(n, normalize(l + v))), lerp(60, 140, gem)) * cone / (d * d + 3);
+                half3 e = _CaveHeadC.rgb * lerp(dull, 1, gem) * (flash * (gem * .9 + metal * .5)) + body * (gem * .055);
+                // scenes without a cave have no light of the cave: take the light of the scene
+                if (_CaveFog.a <= 0) e += c * SampleSH(n);
+                return CaveShadeOn(i.ws, i.cs, n, c, _Metallic, _Smoothness * lerp(lerp(.5, .8, metal), .95, gem) * lerp(.6 + .8 * b.a, 1, gem), 1, e, lerp(lerp(.3, 1, metal), 1, gem), CaveTooth(g, b) * .8, .3 * (1 - gem), 1 - gem); // a gem keeps its full colour even right under the lamp
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+            HLSLPROGRAM
+            #pragma vertex PassVert
+            #pragma fragment PassFrag
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #define CAVE_SHADOW 1
+            #include "CavePasses.hlsl"
+            GEM_DATA
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+            ZWrite On
+            ColorMask R
+            HLSLPROGRAM
+            #pragma vertex PassVert
+            #pragma fragment PassFrag
+            #include "CavePasses.hlsl"
+            GEM_DATA
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode" = "DepthNormals" }
+            ZWrite On
+            HLSLPROGRAM
+            #pragma vertex PassVert
+            #pragma fragment PassFrag
+            #include "CavePasses.hlsl"
+            GEM_DATA
+            ENDHLSL
+        }
+    }
+}

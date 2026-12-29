@@ -79,7 +79,7 @@ namespace CaveTest
             if (!stale)
             {
                 // the warning: the timber screams, stones trickle, dust runs out of cracks that open one after the other
-                sound.Play("creak", at + Vector3.up * 2, 1, 55, R(rnd, .8f, .95f)); StartCoroutine(w.After(at, 3, Creaking)); foreach (var x in w.Near("Stemple", at, 6)) w.Crack(x, Random.Range(Creaking - 2, Creaking), at + Vector3.up * 3, 5, 15);
+                sound.Play("creak", at + Vector3.up * 2, 1, 55, R(rnd, .8f, .95f)); StartCoroutine(w.After(at, 3, Creaking)); foreach (var x in w.Near("Stemple", at, 6)) w.Crack(x, Random.Range(Creaking - 2, Creaking), at + Vector3.up * 3, 9, 15);
                 var dust = new List<ParticleSystem>(); float shot = 0, open = 0; int n = 0;
                 for (float t = Age(o); t < Creaking; t = Age(o))
                 {
@@ -96,7 +96,7 @@ namespace CaveTest
                 // a few small ones, then the slabs, then everything else on top
                 bool slab = i > 5 && i < 13; float size = i <= 5 ? R(rnd, .3f, .5f) : slab ? R(rnd, 1.25f, 1.7f) : R(rnd, .6f, 1.1f), pile = Mathf.Max(0, (i - 5f) / (N - 5f)); to[i] = at + sd * (R(rnd, -1, 1) * half) + dir * R(rnd, -2, 2) * (1 - pile * .45f) + Vector3.up * (pile * high * .92f - .1f);
                 from[i] = new Vector3(to[i].x, Mathf.Max(roof, to[i].y + .4f), to[i].z); go[i] = i <= 5 ? i * .09f : slab ? .5f + (i - 6) * .13f : 1.2f + (i - 13) * .05f; spin[i] = new Vector3(R(rnd, -240, 240), R(rnd, -240, 240), R(rnd, -240, 240)); rest[i] = Quaternion.Euler(R(rnd, 0, 360), R(rnd, 0, 360), R(rnd, 0, 360));
-                var g = Props.Put("boulder" + rnd.Next(0, 4), stale ? to[i] : from[i], rest[i], Vector3.one * size, fx); g.SetActive(stale); stone[i] = g.transform; Darken(g); if (stale) { Props.Solid(g, true); down[i] = true; }
+                var g = Props.Put("boulder" + rnd.Next(0, 4), stale ? to[i] : from[i], rest[i], Vector3.one * size, fx); g.SetActive(stale); stone[i] = g.transform; Darken(g); if (stale) { Props.Solid(g, true); down[i] = true; } else if (i % 8 == 7) yield return null;
             }
             if (!stale)
             {
@@ -120,7 +120,7 @@ namespace CaveTest
             // no gap between the stones is wide enough to squeeze through, and none of this reaches above the heap
             var wall = new GameObject("Zawal"); wall.transform.SetParent(fx, false); wall.transform.position = at + Vector3.up * (high * .5f); wall.transform.rotation = Quaternion.LookRotation(dir); wall.AddComponent<BoxCollider>().size = new Vector3(s.width + 1.6f, high, 1.5f);
             StartCoroutine(Free(at, dir, half));
-            if (stale) yield break; var cloud = Fx("Chmura pylu", at + Vector3.up, Haze, 80, 5, 3.6f, 1.6f, 0, new Vector3(5, 3, 5)); StartCoroutine(w.After(at, 5, 4)); yield return new WaitForSeconds(1.2f); Stop(cloud, 6);
+            if (stale) yield break; var cloud = Fx("Chmura pylu", at + Vector3.up * .4f, Haze, 30, 3.2f, 2.6f, 1.6f, 0, new Vector3(5, 3, 5)); StartCoroutine(w.After(at, 5, 4)); yield return new WaitForSeconds(1.2f); Stop(cloud, 6);
         }
 
         /// Nobody stays inside the heap: who stands in it once the dust settles, or gets up in it, is put next to it
@@ -135,7 +135,7 @@ namespace CaveTest
         static MaterialPropertyBlock tone; static readonly string[] Tones = { "_C0", "_C1", "_C2", "_C3" };
         internal static void Darken(GameObject g)
         {
-            var r = g.GetComponent<MeshRenderer>(); if (!r || !r.sharedMaterial) return; var m = r.sharedMaterial; if (tone == null) tone = new MaterialPropertyBlock(); tone.Clear(); foreach (var n in Tones) if (m.HasProperty(n)) { var c = m.GetColor(n) * .68f; c.a = 1; tone.SetColor(n, c); } r.SetPropertyBlock(tone);
+            var r = g.GetComponent<MeshRenderer>(); if (!r || !r.sharedMaterial) return; var m = r.sharedMaterial; if (tone == null) tone = new MaterialPropertyBlock(); tone.Clear(); foreach (var n in Tones) if (m.HasProperty(n)) { var c = m.GetColor(n) * new Color(.6f, .54f, .48f); c.a = 1; tone.SetColor(n, c); } r.SetPropertyBlock(tone);
         }
 
         // ---------- a bridge gives way ----------
@@ -152,7 +152,7 @@ namespace CaveTest
             sound.Play("groan", caveAt, 1, 80, .7f); sound.Play("crack", caveAt, 1, 80, .7f); 
             // who stands on it goes down with it, head over heels
             var line = t.p1 - t.p0; line.y = 0; float along = Vector3.Dot(P - t.p0, line) / Mathf.Max(.01f, line.sqrMagnitude); if (along > .02f && along < .98f && Mathf.Abs(P.y - t.Deck(along).y) < 1.6f && Apart(P, t.p0, t.p1) < 1.6f) w.game.Hit(Across(line.normalized) * R(new System.Random(o.seed), -2, 2) + Vector3.up * 1.5f, 0, false, "");
-            yield return StartCoroutine(w.Unzip(span)); var puff = Fx("Kurz", caveAt, Haze, 60, 3, 2.4f, 1, 0, new Vector3(5, 1, 5)); yield return new WaitForSeconds(1.1f); sound.Play("collapse", caveAt + Vector3.down * 12, .6f, 90, 1.25f); Stop(puff, 4);
+            yield return StartCoroutine(w.Unzip(span)); var puff = Fx("Kurz", caveAt + Vector3.down * 5, Haze, 24, 3, 2.4f, 1, 0, new Vector3(5, 1, 5)); yield return new WaitForSeconds(1.1f); sound.Play("collapse", caveAt + Vector3.down * 12, .6f, 90, 1.25f); Stop(puff, 4);
         }
 
         // ---------- the runaway cart ----------
@@ -163,7 +163,7 @@ namespace CaveTest
             // the rails sing where the player stands before anything is in sight, and small stones dance on the sleepers
             var ring = sound.Play("rails", Closest(path, P), .8f, 28, 1, true); ring.level = 0; float jump = 0;
             for (float a = Age(o); a < Sing; a = Age(o)) { var q = Closest(path, P); ring.transform.position = q; ring.level = Mathf.Clamp01(a / Sing) * .8f; if (a > jump) { jump = a + .3f; Puff(Fx("Drzace kamyki", q + Vector3.up * .15f, new Color(.6f, .5f, .4f, 1), 60, .35f, .04f, .8f, 1, new Vector3(1.4f, .05f, 3)), .12f, 1); } yield return null; }
-            var axles = new List<Transform>(); bool iron = CaveModels.Get("rv_cart_body") != null; var g = iron ? Iron(axles) : Props.Put("cart", path[0], Quaternion.identity, Vector3.one * 1.1f, fx); g.transform.position = path[0]; var car = g.transform; cart = car; bool crash = false; float ride = iron ? RigLook.RailTop : .2f, yaw = iron ? 0 : 90; var lamp = new GameObject("Lampa wozka").AddComponent<Light>(); lamp.transform.SetParent(car, false); lamp.transform.localPosition = new Vector3(0, 1.6f, 0); lamp.type = LightType.Point; lamp.color = new Color(1, .52f, .2f); lamp.range = 16;
+            var axles = new List<Transform>(); bool iron = CaveModels.Get("rv_cart_body") != null; var g = iron ? Iron(axles) : Props.Put("cart", path[0], Quaternion.identity, Vector3.one * 1.1f, fx); g.transform.position = path[0]; var car = g.transform; cart = car; bool crash = false; float ride = iron ? RigLook.RailTop : .2f, yaw = iron ? 0 : 90; var lamp = new GameObject("Lampa wozka").AddComponent<Light>(); lamp.transform.SetParent(car, false); lamp.transform.localPosition = new Vector3(0, 1.6f, 0); lamp.type = LightType.Point; lamp.color = new Color(1, .52f, .2f); lamp.range = 24;
             var roll = sound.Play("wheels", path[0], 1, 60, 1, true); var spark = Fx("Iskry spod kol", path[0], new Color(1, .7f, .3f, 1), 110, .5f, .05f, 2.4f, .7f, new Vector3(1, .1f, 1), true, 1); var smoke = Fx("Kurz za wozkiem", path[0], Haze, 16, 2.2f, 1.1f, .3f, 0, new Vector3(1, .2f, 1)); bool hit = false; int k = 1; Vector3 go = Vector3.forward, last = path[0];
             for (float d = (Age(o) - Sing) * CartSpeed; d < len; d = (Age(o) - Sing) * CartSpeed)
             {
@@ -201,7 +201,11 @@ namespace CaveTest
             // the gas itself burns off, low over the whole floor, after the bang
             Puff(Fx("Plonacy gaz", at + Vector3.up * .4f, new Color(1, .5f, .16f, .95f), 260, .8f, 1.5f, 1.4f, -.35f, new Vector3(BlastR * 1.5f, .3f, BlastR * 1.5f), true, 1), 1.1f, 2); w.Rumble(at, 1.1f, 48); StartCoroutine(w.After(at, 6, 3.5f));
             var off = P + Vector3.up * .9f - at; if (off.magnitude < BlastR && !Physics.Linecast(at + Vector3.up * 1.2f, P + Vector3.up * 1.2f, 1, QueryTriggerInteraction.Ignore)) { off.y = 0; float close = 1 - off.magnitude / BlastR; Knock(off.normalized * (8 + 6 * close) + Vector3.up * (4 + 4 * close), Mathf.RoundToInt(25 + 55 * close)); }
-            StartCoroutine(Shred(at)); glow.color = new Color(1, .7f, .35f); glow.range = 26; for (float a = 0; a < .7f; a += Time.deltaTime) { glow.intensity = 260 * Mathf.Pow(1 - a / .7f, 2); yield return null; } Destroy(glow.gameObject);
+            StartCoroutine(Shred(at)); foreach (var x in w.Near("Stemple", at + Vector3.up, 3.5f)) w.Crack(x, Random.Range(.05f, .4f), at, 8, 12);
+            // a white hot heart inside the orange, and black smoke above it
+            Puff(Fx("Jadro ognia", at + Vector3.up * .5f, new Color(1, .88f, .5f, 1), 200, .5f, .8f, 1.6f, -.3f, new Vector3(BlastR, .4f, BlastR), true, 1), .7f, 2); Puff(Fx("Czarny dym", at + Vector3.up * 1.6f, new Color(.13f, .11f, .1f, .6f), 40, 3.4f, 1.8f, 1, -.05f, new Vector3(BlastR, .6f, BlastR)), 1.2f, 5); glow.color = new Color(1, .7f, .35f); glow.range = 26; for (float a = 0; a < .7f; a += Time.deltaTime) { glow.intensity = Mathf.Max(60, 260 * Mathf.Pow(1 - a / .7f, 2)); yield return null; }
+            // the burning gas lights the walls until it is gone
+            glow.color = new Color(1, .5f, .18f); for (float a = 0; a < 1.6f; a += Time.deltaTime) { glow.intensity = 60 * (1 - a / 1.6f) * (.75f + .5f * Mathf.PerlinNoise(Time.time * 11, 5)); yield return null; } Destroy(glow.gameObject);
         }
         /// One thing per frame, so the blast does not stop the picture
         IEnumerator Shred(Vector3 at) { foreach (string n in Light_) foreach (var x in w.Near(n, at + Vector3.up * .5f, 4.5f)) { yield return null; if (x) w.Smash(x, at, 9, 4); } }

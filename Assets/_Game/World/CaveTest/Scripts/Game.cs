@@ -43,8 +43,8 @@ namespace CaveTest
         public static VolumeProfile Post(Transform parent)
         {
             var v = new GameObject("Post").AddComponent<Volume>(); if (parent) v.transform.SetParent(parent, false); v.isGlobal = true; v.priority = 50; var p = ScriptableObject.CreateInstance<VolumeProfile>(); v.profile = p;
-            var bloom = p.Add<Bloom>(true); bloom.intensity.Override(.9f); bloom.threshold.Override(.85f); bloom.scatter.Override(.72f); var tm = p.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.Neutral); var vig = p.Add<Vignette>(true); vig.intensity.Override(.42f); vig.smoothness.Override(.45f);
-            var ca = p.Add<ColorAdjustments>(true); ca.postExposure.Override(.20f); ca.contrast.Override(10); ca.saturation.Override(10); var fg = p.Add<FilmGrain>(true); fg.type.Override(FilmGrainLookup.Medium2); fg.intensity.Override(.12f); fg.response.Override(.75f); p.Add<ChromaticAberration>(true).intensity.Override(.10f); p.Add<MotionBlur>(true).intensity.Override(0); return p;
+            var bloom = p.Add<Bloom>(true); bloom.intensity.Override(.75f); bloom.threshold.Override(.95f); bloom.tint.Override(new Color(1, .93f, .84f)); bloom.scatter.Override(.72f); var tm = p.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.Neutral); var vig = p.Add<Vignette>(true); vig.intensity.Override(.42f); vig.smoothness.Override(.45f);
+            var ca = p.Add<ColorAdjustments>(true); ca.postExposure.Override(.20f); ca.contrast.Override(14); ca.saturation.Override(-6); var st = p.Add<SplitToning>(true); st.shadows.Override(new Color(.42f, .50f, .60f)); st.highlights.Override(new Color(.56f, .50f, .43f)); st.balance.Override(-20); /* cold shadows, warm light */ var fg = p.Add<FilmGrain>(true); fg.type.Override(FilmGrainLookup.Medium2); fg.intensity.Override(.18f); fg.response.Override(.75f); p.Add<ChromaticAberration>(true).intensity.Override(.05f); p.Add<MotionBlur>(true).intensity.Override(0); return p;
         }
         public static void Lock(bool on) { Cursor.lockState = on ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !on; }
 

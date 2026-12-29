@@ -261,7 +261,7 @@ Tabela wszystkich rud to `OreCatalog` (kod w `Core/Contracts`, dane w `Core/Reso
 - **Wartość** = waga x cena za kg x stan. Gotową kwotę podaje `ICargo.Value`.
 - **Rozmiar** wynika z wagi tak samo dla każdej rudy (`OreCatalog.RadiusOf`).
 - **Mnożnik jaskini** decyduje, ile dolarów w niej leży i jak dobre są rudy (`PoolFor`, `Roll`). Nie mnoż przez niego drugi raz przy sprzedaży.
-- **Złoże** (`OreDeposit`): każde uderzenie odłupuje jeden kamień skorupy. Gdy zostanie około 1/3, ruda wypada.
+- **Złoże** (`OreDeposit`): każde uderzenie odłupuje kawałek kamienia (w ścianie jaskini wgniata samą ścianę). Gdy zostanie około 1/3, ruda wypada.
 - **Uszkodzenia** liczy host w `OreItem`: mocny upadek obniża stan, bardzo mocny niszczy rudę. Pierwszy upadek ze złoża jest za darmo.
 - `HeavyCrystal` to „Heart of the Mountain" (`OreCatalog.HeavyTypeId`), niosą je dwie osoby. Nie losuje się go w `Roll`.
 
@@ -523,9 +523,10 @@ Branch `kuba/one-game`. Opis dla ekipy: `docs/ONE_GAME.md`. Co się zmieniło pr
 
 Host rozstawia rudy na każdą zmianę. Robi to `CaveOres` (Core, komponent na prefabie `DayManager`): po `DayStarted` losuje rudy, aż ich suma dojdzie do puli jaskini (`OreCatalog.PoolFor`, na Rusty Vein 1500 $, na innych 1500 $ razy mnożnik jaskini, nigdy więcej, najwyżej 2% mniej), i osadza je w ścianach (`Player/Prefabs/OreDeposit.prefab`) w miejscach z `IWorldService.WallSpots`. Osobnych głazów na podłodze już nie ma. Droższe leżą raczej głębiej. Ta sama jaskinia (typ i seed) daje te same rudy.
 
-- `IOreDeposit` (nowy, implementuje `OreDeposit` z Player): kamień z rudą widziany przez Core. `ServerSetup(typ, kg, seed)` między `Instantiate` a `Spawn`. Lokalna oś +Y patrzy ze ściany (albo z podłogi). Gdy patrzy w bok, `OreDeposit` buduje płaskie wybrzuszenie w kolorze ściany z rudą na środku. Na podłodze buduje głaz jak dawniej, a ruda wystaje wtedy po stronie +Z.
+- `IOreDeposit` (nowy, implementuje `OreDeposit` z Player): kamień z rudą widziany przez Core. `ServerSetup(typ, kg, seed)` między `Instantiate` a `Spawn`. Lokalna oś +Y patrzy ze ściany (albo z podłogi). Gdy patrzy w bok, ruda siedzi wprost w ścianie, bez osobnej skały wokół, a każde uderzenie wgniata ścianę przy niej. Na podłodze buduje głaz jak dawniej, a ruda wystaje wtedy po stronie +Z.
 - `IWorldService.WallSpots`: miejsca na rudę w gołym kamieniu ścian, od najbliższego. `Position` leży na ścianie na wysokości rąk, `Normal` patrzy ze ściany, przed nią jest wolna, równa podłoga. Nigdy na mchu ani trawie. Są tu też ściany na dnie szybów z liną, za syfonami i za bramą. Liczy je `Cave.Seams` (`CaveSeams.cs`).
-- `IWorldService.WallLook(punkt)`: materiał skały i kolor ściany w tym miejscu, żeby kamień wokół rudy wyglądał jak ściana.
+- `IWorldService.WallLook(punkt)`: materiał skały i kolor ściany w tym miejscu, żeby okruchy przy rudzie wyglądały jak ściana.
+- **Kopanie gołej ściany:** każda skalna ściana daje się wgnieść najwyżej o około 40 cm, więc tunelu nie da się zrobić. Kilof woła na hoście `GameServices.Digger.ServerDig(punkt, normalna, promień, głębokość)` (`IWallDigger`, robi to `CaveOres`). Host pyta `IWorldService.CanDent`, zapisuje `WallDent` na liście sieciowej, a każdy komputer pokazuje go przez `DentWall`, zawsze w tej samej kolejności. Kolizje ściany się nie zmieniają. `WallFace(punkt, normalna)` daje widoczną powierzchnię skały razem z wgnieceniami. Wielkość jednego uderzenia: `dentRadius` i `dentDepth` w `MiningSettings`.
 - `IWorldService.CaveMultiplier`: ile płaci ta jaskinia (1 na Rusty Vein, 1,8 na Fungal Hollow, 2,2 na Flooded Shaft), 0 poza jaskinią. Decyduje tylko o puli i rzadkości. Wartości rudy nie mnoży się przez to drugi raz.
 - `IWorldService.RockBetween` pomija głazy z rudą, żeby nie wygłuszały potworowi kroków.
 - Sprzątanie: gdy pociąg jest już w tunelu, host usuwa wszystkie głazy i każdą rudę (`ICargo`), która została w jaskini (`CargoKeeper.LeftInCave`). Ruda w lobby, w wagonie i w rękach zostaje.

@@ -88,7 +88,7 @@ namespace CaveTest
             float wait = .34f; foreach (var g in s.parts)
             {
                 if (!g) continue; var t = g.transform; var p = t.position; for (float a = 0; a < wait; a += Time.deltaTime) { t.position = p + Vector3.down * (a / wait * .16f) + Random.insideUnitSphere * .02f; yield return null; }
-                g.layer = Loose.Small; t.SetParent(transform, true); var r = g.AddComponent<Rigidbody>(); r.mass = 25; r.angularVelocity = Random.insideUnitSphere * 1.6f; r.linearVelocity = Vector3.down * 1.5f; g.AddComponent<Bury>().life = Random.Range(7, 11f); Rumble(p, .55f, 28); if (events) events.Crumbs(p, 1.3f, new Color(.56f, .45f, .32f, .45f)); wait = Mathf.Max(.06f, wait * .82f);
+                g.layer = Loose.Small; t.SetParent(transform, true); var r = g.AddComponent<Rigidbody>(); r.mass = 25; r.angularVelocity = Random.insideUnitSphere * 1.6f; r.linearVelocity = Vector3.down * 1.5f; g.AddComponent<Bury>().life = Random.Range(7, 11f); Rumble(p, .55f, 28); if (events) events.Crumbs(p, .55f, new Color(.56f, .45f, .32f, .3f)); wait = Mathf.Max(.06f, wait * .82f);
             }
         }
     }

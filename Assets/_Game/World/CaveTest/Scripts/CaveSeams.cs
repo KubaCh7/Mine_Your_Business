@@ -58,7 +58,7 @@ namespace CaveTest
             if (!Ground(at + flat * StandOff + Vector3.up * .5f, out stand)) return false; float high = at.y - stand.y; if (high < .8f || high > 1.7f || Normal(stand + Vector3.up * .1f).y < .8f || Sample(stand + Vector3.up) < .42f || Sample(stand + Vector3.up * 1.75f) < .2f || stand.y < waterline + .15f || at.y < waterline + .5f) return false;
             // the wall has to be about flat, or the stone around the ore would hang over an edge
             var side = Vector3.Cross(Vector3.up, flat); var up = Vector3.Cross(n, side); if (up.y < 0) up = -up; for (int i = 0; i < 4; i++) { var q = at + n * .9f + (i < 2 ? side * (i == 0 ? .6f : -.6f) : up * (i == 2 ? .5f : -.5f)); if (Sample(q) <= 0 || !March(q, -n, 1.35f, out x) || (x - q).magnitude < .45f) return false; }
-            foreach (var s in list) if ((s.at - at).sqrMagnitude < SeamGap * SeamGap) return false; Color32 look; if (!Stone(at, out look) || !bare(at, .7f) || !vacant(stand, .4f)) return false;
+            foreach (var s in list) if ((s.at - at).sqrMagnitude < SeamGap * SeamGap) return false; Color32 look; if (!Stone(at, out look) || !Diggable(at, n) || !bare(at, .7f) || !vacant(stand, .4f)) return false;
             o = new Seam { at = at, n = n, stand = stand }; return true;
         }
     }

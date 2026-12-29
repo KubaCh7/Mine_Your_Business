@@ -71,17 +71,11 @@ namespace CaveTest
         /// The gate in front of the safe room. frame: its number in things. valve: the one that opens it, hand: where a player stands to turn it
         public class FloodGate { public Tunnel t; public int frame, valve; public Vector3 hand; }
         public readonly List<FloodGate> gates = new List<FloodGate>();
-        /// The frame is stretched until rock is behind it on both sides. Without a place for the valve the way stays open.
+        /// Without a place for the valve the way stays open.
         void Gate(Tunnel t)
         {
-            Vector3 g, a, b, at = t.mid, d = Vector3.forward; float wide = 0, top = 0; var ks = new List<int>(); for (int i = t.from; i <= t.to; i++) if (i > 0 && i < t.pts.Count - 1) ks.Add(i); ks.Sort((x, y) => Dist2(t.pts[x], t.mid).CompareTo(Dist2(t.pts[y], t.mid)));
-            foreach (int k in ks)
-            {
-                d = Flat(t.pts[k + 1] - t.pts[k - 1]); var s = Side(d); wide = top = 0; if (!c.Ground(t.pts[k] + Vector3.up * 1.6f, out g) || !c.March(g + Vector3.up * 1.6f, s, 5, out a) || !c.March(g + Vector3.up * 1.6f, -s, 5, out b)) continue; at = (a + b) * .5f; at.y = g.y; if (!c.Ground(at + Vector3.up * 1.5f, out at)) continue;
-                for (float x = 1; x < 1.75f && wide == 0; x += .05f) { bool shut = true; for (int e = -1; e <= 1; e += 2) for (float y = .5f; y < 3.4f; y += .7f) if (c.Sample(at + s * (e * 2.1f * x) + Vector3.up * y) > .05f) shut = false; if (shut) wide = x; }
-                for (float y = 1; y < 1.5f && top == 0; y += .05f) { bool shut = true; for (float x = -1.2f; x <= 1.3f; x += .6f) if (c.Sample(at + s * x + Vector3.up * (4.3f * y)) > .05f) shut = false; if (shut) top = y; } if (wide > 0 && top > 0) break;
-            }
-            if (wide == 0 || top == 0) return;
+            // the cave has cut a place for the frame: open in front, closed all round behind it
+            Vector3 at, d = c.gateInto; if (!c.Ground(c.gateAt + Vector3.up * 1.5f, out at)) return; var side = Side(d); for (int e = -1; e <= 1; e += 2) for (float y = .6f; y < 3.8f; y += .6f) if (c.Sample(at + side * (e * 2.1f) + d * .75f + Vector3.up * y) > .05f) return;
             // the valve first: a gate nobody can open is worse than none
             int had = things.Count; var rooms = c.rooms.FindAll(r => r != c.station && r != c.vault && r != c.exit && !r.pocket); rooms.Sort((x, y) => (x == t.lever ? -1 : Dist2(x.pos, t.a.pos)).CompareTo(y == t.lever ? -1 : Dist2(y.pos, t.a.pos)));
             foreach (var r in rooms)
@@ -91,7 +85,7 @@ namespace CaveTest
             }
             if (things.Count == had) return;
             var v = things[had]; var gate = new FloodGate { t = t, valve = had, hand = v.p + v.q * Vector3.back * 1.15f }; Keep("valve of the gate", gate.hand, .6f, -.5f, 2.2f); Light(v.p + v.q * size("fs_valve").lamp + Vector3.up * .3f, "lantern", 1, had);
-            float yaw = Facing(t.b.kind == RoomKind.Vault ? -d : d); var turn = Quaternion.Euler(0, yaw, 0); var full = new Vector3(wide, top, 1); var lot = Around("fs_gate", size("fs_gate"), at, yaw, full); lots.RemoveAll(o => (o.what == "obstacle" || o.what == "slope") && Dist2(new Vector3(o.x, 0, o.z), at) < 5 && Meet(o, lot)); lots.Add(lot); gate.frame = things.Count; Add("fs_gate", at, turn, full); gates.Add(gate);
+            float yaw = Facing(-d); var turn = Quaternion.Euler(0, yaw, 0); var full = Vector3.one; var lot = Around("fs_gate", size("fs_gate"), at, yaw, full); lots.RemoveAll(o => (o.what == "obstacle" || o.what == "slope") && Dist2(new Vector3(o.x, 0, o.z), at) < 5 && Meet(o, lot)); lots.Add(lot); gate.frame = things.Count; Add("fs_gate", at, turn, full); gates.Add(gate);
         }
         /// Water that breaks out of the wall of a hall: top edge, the way it looks, the surface below it, width in w
         public class Cascade { public Vector3 top, look, hit; public float width; }
@@ -121,7 +115,7 @@ namespace CaveTest
         bool Afloat(string model, Vector3 at, float yaw, float deep)
         {
             at.y = c.waterline; var m = size(model); var lot = Around(model, m, at, yaw, Vector3.one); lot.a += .15f; lot.b += .15f; lot.y1 += 2.3f;
-            for (int u = -1; u <= 1; u++) for (int v = -1; v <= 1; v++) { var k = Corner(lot, u, v); k.y = c.waterline - deep; if (c.Sample(k) <= 0) return false; k.y = c.waterline + m.max.y; if (c.Sample(k) <= .1f) return false; k.y = c.waterline; if (c.Sample(k) <= .1f) return false; }
+            for (int u = -1; u <= 1; u++) for (int v = -1; v <= 1; v++) { var k = Corner(lot, u, v); k.y = c.waterline - deep; if (c.Sample(k) <= 0) return false; for (float up = 0; up < Cave.Rise_ + m.max.y + .3f; up += .4f) { k.y = c.waterline + up; if (c.Sample(k) <= .1f) return false; } }
             if (!Clear(lot)) return false; lots.Add(lot); Add(model, at, Quaternion.Euler(0, yaw, 0), Vector3.one); return true;
         }
         /// A diving bell stands where a sump starts: this way down leads somewhere
@@ -136,11 +130,11 @@ namespace CaveTest
         /// One pier in every hall, with a ladder down to the water and a boat or a raft tied up beside it
         void Pier(Zone z)
         {
-            var l = z.rooms.FindAll(r => r != c.landmark && r.pos.y - c.waterline < 2.7f); for (int i = 0; i < 160 && l.Count > 0; i++)
+            var l = z.rooms.FindAll(r => r != c.landmark && r.pos.y - c.waterline > Cave.Rise_); for (int i = 0; i < 160 && l.Count > 0; i++)
             {
                 var r = l[Ri(0, l.Count)]; var d = Dir(Rf(0, 6.283f)); Vector3 g, f, edge = r.pos; bool shore = false; if (!c.Ground(r.pos + Vector3.up * 2, out g)) continue; float top = g.y;
                 for (float s = r.R * .5f; s < r.R * 1.6f; s += .25f) { if (!c.Ground(r.pos + d * s + Vector3.up * 2, out f)) break; if (f.y < top - .45f) { shore = f.y < c.waterline + .3f || c.Ground(r.pos + d * (s + 1.2f) + Vector3.up * 2, out f) && f.y < c.waterline; break; } edge = f; top = Mathf.Lerp(top, f.y, .5f); }
-                float deck = edge.y + .06f, over = deck - c.waterline; if (!shore || over < .7f || over > 1.9f || c.PathDist(edge) < .6f) continue; int n = Ri(2, 5); var from = edge - d * .7f; bool ok = true; float yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg; var side = Side(d);
+                float deck = edge.y + .06f, over = deck - c.waterline; if (!shore || over < Cave.Rise_ + .15f || over > 4.4f || c.PathDist(edge) < .6f) continue; int n = Ri(2, 5); var from = edge - d * .7f; bool ok = true; float yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg; var side = Side(d);
                 for (float s = 1.2f; s <= n * 2 + 1 && ok; s += .6f) for (int e = -1; e <= 1; e++) { var p = from + d * s + side * (e * 1.1f); p.y = deck + .2f; if (c.Sample(p) < .1f || c.Sample(p + Vector3.up * 1.9f) < .1f) ok = false; p.y = c.waterline - .6f; if (s > 2.6f && c.Sample(p) <= 0) ok = false; if (s > 1.8f && c.PathDist(p) < 1) ok = false; }
                 var lot = new Lot { what = "pier", x = (from + d * n).x, z = (from + d * n).z, a = 1, b = n + .15f, c = Mathf.Cos(yaw * Mathf.Deg2Rad), s = Mathf.Sin(yaw * Mathf.Deg2Rad), y0 = deck - 3, y1 = deck + 2 }; if (!ok || !Clear(lot)) continue; var tip = from + d * (n * 2); tip.y = c.waterline; bool stream = false; foreach (var k in c.canals) foreach (var q in k.pts) if (Dist2(q, tip) < k.half + .4f || Dist2(q, from + d * n) < k.half + .4f) stream = true; if (stream) continue;
                 lots.Add(lot); var turn = Quaternion.Euler(0, yaw, 0); from.y = deck; for (int k = 0; k < n; k++)
