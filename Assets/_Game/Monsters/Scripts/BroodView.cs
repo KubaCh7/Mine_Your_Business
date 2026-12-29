@@ -79,6 +79,8 @@ namespace MineYourBusiness.Monsters
                 }
                 else front = Vector3.MoveTowards(front,goal,settings.chaseSpeed*Time.deltaTime*1.35f);
             }
+            float recovery = pit.Timing.Recovery(age);
+            age = pit.Timing.AnimationAge(age,settings.pullSeconds);
             float elapsed = age - settings.pullSeconds - settings.darknessSeconds - settings.ejectSeconds;
             if (elapsed >= 0 && !scattered)
             {
@@ -122,8 +124,9 @@ namespace MineYourBusiness.Monsters
                         Chase(i,pursuit,pit.Returning,ref ground,ref direction);
                     if (cling > 0 && motion.Beat < 1)
                         Hunt(i,pit,motion,ref pos,ref facing,ref size);
-                    pos = Vector3.Lerp(ground,pos,cling);
-                    facing = Quaternion.Slerp(direction,facing,cling);
+                    float grip = cling*(1-recovery);
+                    pos = Vector3.Lerp(ground,pos,grip);
+                    facing = Quaternion.Slerp(direction,facing,grip);
                 }
                 if (elapsed > 0)
                 {

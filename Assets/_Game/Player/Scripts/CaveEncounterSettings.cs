@@ -27,6 +27,11 @@ namespace MineYourBusiness.Player
         [Min(.5f)] public float chaseSeconds = 2.4f;
         [Min(.1f)] public float contactRadius = .36f;
         [Min(.5f)] public float pullSeconds = 2.55f;
+        [Min(0)] public float extraDragSeconds = 1.65f;
+        [Min(.1f)] public float rescueSeconds = .55f;
+        [Min(.5f)] public float rescueRadius = 2.3f;
+        [Min(.1f)] public float riseSeconds = .65f;
+        [Min(0)] public float rescueGraceSeconds = 3;
         [Min(.2f)] public float darknessSeconds = 1.65f;
         [Min(.35f)] public float ejectSeconds = .8f;
         [Min(1)] public float scatterSeconds = 2.4f;

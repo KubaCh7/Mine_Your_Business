@@ -36,6 +36,11 @@ MonoBehaviour:
   chaseSeconds: 2.4
   contactRadius: 0.36
   pullSeconds: 2.55
+  extraDragSeconds: 1.65
+  rescueSeconds: 0.55
+  rescueRadius: 2.3
+  riseSeconds: 0.65
+  rescueGraceSeconds: 3
   darknessSeconds: 1.65
   ejectSeconds: 0.8
   scatterSeconds: 2.4

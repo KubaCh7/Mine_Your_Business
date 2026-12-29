@@ -17,6 +17,7 @@ namespace MineYourBusiness.Monsters
             public double Alert, Retreat;
             public ulong Victim;
             public double Began;
+            internal PitTiming Timing;
             public bool Done;
             public bool Active => Began > 0;
             public bool Chasing => Alert > 0 && !Active && Retreat == 0;
@@ -25,7 +26,7 @@ namespace MineYourBusiness.Monsters
                 rules.emergeSeconds + Vector3.Distance(Front,Point)/rules.chaseSpeed;
             public bool Equals(Pit other) => Point.Equals(other.Point) && Began == other.Began &&
                 Alert == other.Alert && Retreat == other.Retreat && Front.Equals(other.Front) &&
-                Done == other.Done && Victim == other.Victim && From.Equals(other.From);
+                Timing.Equals(other.Timing) && Done == other.Done && Victim == other.Victim && From.Equals(other.From);
         }
 
         private NetworkList<Pit> pits;
@@ -184,10 +185,17 @@ namespace MineYourBusiness.Monsters
             // Only contact can lock controls, drop carried items or start the camera animation.
             pit.From = feet;
             pit.Began = Now;
+            if (target is PlayerHealth)
+                foreach (var other in PlayerRegistry.All)
+                    if (other.ClientId != pit.Victim && other.IsAlive && other.Body)
+                    {
+                        pit.Timing.Extra = rules.extraDragSeconds;
+                        break;
+                    }
             pits[index] = pit;
             if (target is PlayerHealth miner)
                 miner.ServerGrab(NetworkObjectId,pit.Point,rules.pullSeconds,rules.darknessSeconds,
-                    PlayerHealth.Finish.Pit,rules.ejectSeconds);
+                    PlayerHealth.Finish.Pit,rules.ejectSeconds,pit.Timing);
             else if (target is CaveEncounter solo)
             {
                 var p = solo.Miner;
@@ -208,6 +216,16 @@ namespace MineYourBusiness.Monsters
             }
 
             float age = (float)(Now - pit.Began);
+            if (pit.Timing.Saved)
+            {
+                if (age >= pit.Timing.SavedAt + pit.Timing.Rise)
+                {
+                    Free(pit, false);
+                    pits[index] = new Pit { Point = pit.Point };
+                }
+                return;
+            }
+            age = pit.Timing.AnimationAge(age,rules.pullSeconds);
             if (pit.Done)
             {
                 if (age > Release + rules.scatterSeconds && Now >= nextMove[index])
@@ -283,10 +301,30 @@ namespace MineYourBusiness.Monsters
         }
     }
 
+    // Shared by the colony and player snapshots. Stretch only the grounded drag,
+    // keeping the fall, submersion and ejection at their normal speeds.
+    internal struct PitTiming : System.IEquatable<PitTiming>
+    {
+        internal float Extra, SavedAt, Rise;
+        internal bool Saved => SavedAt > 0;
+        internal float Recovery(float age) => Saved ? PitMotion.Ease(SavedAt,SavedAt+Rise,age) : 0;
+        public bool Equals(PitTiming other) => Extra == other.Extra && SavedAt == other.SavedAt && Rise == other.Rise;
+
+        internal float AnimationAge(float age, float pull)
+        {
+            if (Saved) age = Mathf.Min(age,SavedAt);
+            if (Extra == 0) return age;
+            float start = pull * Mathf.InverseLerp(.21f,1,PitMotion.Grounded);
+            float end = pull * Mathf.InverseLerp(.21f,1,PitMotion.Submerge);
+            return age - Extra * Mathf.InverseLerp(start,end+Extra,age);
+        }
+    }
+
     // Reconstruct from the host's two endpoints and clock on every peer. Feet are
     // the pivot: the boots get yanked forward before the shoulders hit the ground.
     internal readonly struct PitMotion
     {
+        internal const float Grounded = .415f, Submerge = .765f;
         internal readonly Vector3 Feet;
         internal readonly Quaternion Facing, Body;
         internal readonly float Beat, Fall, Impact, Sink, Strain;
@@ -295,24 +333,27 @@ namespace MineYourBusiness.Monsters
         internal static float Ease(float a, float b, float t) =>
             Mathf.SmoothStep(0, 1, Mathf.InverseLerp(a,b,t));
 
-        internal PitMotion(Vector3 from, Vector3 mouth, float age, float pull, float dark, float eject)
+        internal PitMotion(Vector3 from, Vector3 mouth, float age, float pull, float dark, float eject,
+            PitTiming timing = default)
         {
+            float rise = timing.Recovery(age);
+            age = timing.AnimationAge(age,pull);
             // The first fifth of the original motion is now the playable pursuit.
             float progress = Mathf.Clamp01(age / pull);
             Beat = Mathf.Lerp(.21f,1,progress);
             float exit = Mathf.Clamp01((age - pull - dark) / eject);
             var toward = Vector3.ProjectOnPlane(mouth - from, Vector3.up);
             Facing = Quaternion.LookRotation(toward.sqrMagnitude < .001f ? Vector3.forward : toward);
-            turn = Ease(0,.16f,progress) * (1-Ease(.48f,1,exit));
-            float tip = Mathf.InverseLerp(.255f,.415f,Beat);
+            turn = Ease(0,.16f,progress) * (1-Ease(.48f,1,exit)) * (1-rise);
+            float tip = Mathf.InverseLerp(.255f,Grounded,Beat)*(1-rise);
             Fall = tip * tip;
-            float hit = Mathf.Max(0, Beat-.415f);
-            Impact = Mathf.Sin(98*hit)*Mathf.Exp(-27*hit);
-            Sink = Ease(.765f,1,Beat);
+            float hit = Mathf.Max(0, Beat-Grounded);
+            Impact = Mathf.Sin(98*hit)*Mathf.Exp(-27*hit)*(1-rise);
+            Sink = Ease(Submerge,1,Beat);
             Strain = Fall * (1-Ease(.7f,.89f,Beat));
             float drag = .36f*Ease(.235f,.412f,Beat) + .29f*Ease(.456f,.593f,Beat)
                 + .35f*Ease(.618f,.803f,Beat);
-            var basePoint = Vector3.Lerp(from,mouth,drag);
+            var basePoint = Vector3.Lerp(from,mouth,drag*(1-rise));
             float rim = 1-Ease(.36f,.88f,Vector3.Distance(basePoint,mouth));
             height = Fall * (.145f + .047f*Impact + .16f*rim) * (1-Sink);
             float angle = -(90+5*rim)*Fall*(1-Mathf.Pow(Sink,.72f)) + 3*Impact + 1.4f*Strain*Mathf.Sin(Beat*46);

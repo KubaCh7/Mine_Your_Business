@@ -152,6 +152,7 @@ namespace MineYourBusiness.Player
             public Vector3 From, Mouth;
             public float Reach, Lift, Apex;
             public Finish Kind;
+            public Monsters.PitTiming Pit;
         }
 
         private readonly NetworkVariable<Grip> grip = new();
@@ -170,7 +171,7 @@ namespace MineYourBusiness.Player
             get
             {
                 var g = grip.Value;
-                return new Monsters.PitMotion(g.From,g.Mouth,GripAge,g.Reach,g.Lift,g.Apex);
+                return new Monsters.PitMotion(g.From,g.Mouth,GripAge,g.Reach,g.Lift,g.Apex,g.Pit);
             }
         }
         internal Vector3 GripPosition
@@ -209,14 +210,23 @@ namespace MineYourBusiness.Player
             }
         }
 
-        internal void ServerGrab(ulong monster, Vector3 mouth, float reach, float lift, Finish kind = Finish.Ceiling, float apex = 0)
+        internal void ServerGrab(ulong monster, Vector3 mouth, float reach, float lift, Finish kind = Finish.Ceiling, float apex = 0,
+            Monsters.PitTiming pit = default)
         {
             if (!IsServer || !IsAlive || Grabbed) return;
             wrapping.Value = -1;
-            grip.Value = new Grip { Kind = kind, Apex = apex, Monster = monster, Began = NetworkManager.ServerTime.Time,
+            grip.Value = new Grip { Kind = kind, Pit = pit, Apex = apex, Monster = monster, Began = NetworkManager.ServerTime.Time,
                 From = transform.position, Mouth = mouth, Reach = reach, Lift = lift };
             GetComponent<PlayerCarry>().ServerReleaseCargo();
             GetComponent<Pickaxe>().Stow();
+        }
+
+        internal void RescueFromPit(ulong monster, Monsters.PitTiming timing)
+        {
+            if (!IsServer || !HeldBy(monster) || Ending != Finish.Pit) return;
+            var state = grip.Value;
+            state.Pit = timing;
+            grip.Value = state;
         }
 
         internal void ReleaseGrip(ulong monster)
@@ -250,6 +260,8 @@ namespace MineYourBusiness.Player
         private void GripChanged(Grip oldGrip, Grip newGrip)
         {
             if (!IsOwner) return;
+            // A rescue updates the current grip without starting a second camera capture.
+            if (oldGrip.Reach > 0 && newGrip.Reach > 0 && oldGrip.Began == newGrip.Began) return;
             bool held = newGrip.Reach > 0;
             GetComponent<CharacterController>().enabled = !held && IsAlive;
             GetComponent<PlayerLook>().SetHeld(held, IsAlive, newGrip.Kind != Finish.Ceiling);
