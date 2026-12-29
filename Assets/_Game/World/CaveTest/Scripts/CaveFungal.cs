@@ -19,6 +19,7 @@ namespace CaveTest
         public readonly HashSet<Tunnel> gullet = new HashSet<Tunnel>();
         /// Shallow glowing pools: middle, surface height (y) and radius (w)
         public readonly List<Vector4> pools = new List<Vector4>();
+        int growing;
         const float PoolDeep = 1.3f, WidestGap = 30;
 
         // ---------- the whole recipe ----------
@@ -39,7 +40,7 @@ namespace CaveTest
         /// The line of the Throat in metres, first point at the train. A second line, if there is one, leaves the Throat at "fork" and joins it again at "meet" (0-1 along the first).
         List<Vector3> Growth(out List<Vector3> twin, out float fork, out float meet, out Vector4 rift)
         {
-            var l = new List<Vector3>(); twin = null; fork = meet = 0; rift = new Vector4(0, 0, 0, 0); plan = Ri(0, 5); const int n = 160;
+            var l = new List<Vector3>(); twin = null; fork = meet = 0; rift = new Vector4(0, 0, 0, 0); if (growing % 12 == 0) plan = Ri(0, 5); growing++; const int n = 160; // the same growth is tried a few times, so the difficult ones are not rarer
             if (plan == 0)
             {
                 // Coil: once round the mountain, down to the Mother cap in the middle
@@ -58,7 +59,7 @@ namespace CaveTest
             }
             else if (plan == 3)
             {
-                // Crater: down along the walls of one great rift, always with a window onto it
+                // Crater: down along the walls of one great rift, with ways out onto its shelves
                 float a = Rf(66, 74), b = Rf(56, 62), round = Rf(4.2f, 4.8f); for (int i = 0; i <= n; i++) { float k = i / (float)n, an = k * round; l.Add(new Vector3(Mathf.Cos(an) * a, 0, Mathf.Sin(an) * b)); }
                 var e = l[l.Count - 1]; l.Add(e + e.normalized * 6 + new Vector3(-Mathf.Sin(round), 0, Mathf.Cos(round)) * 38); rift = new Vector4(0, 0, a - 26, b - 24);
             }
@@ -119,6 +120,9 @@ namespace CaveTest
             // what has grown onto the Throat
             for (int i = 0, n = Ri(9, 13); i < n; i++) { bool big = i < 2 && Chance(.6f); float R = big ? Rf(12, 14.5f) : Rf(6.8f, 10); Vector3 p; if (!Nook(R, 3, 5, 14, 24, out p)) { R = 6.5f; if (!Nook(R, 3, 5, 16, 24, out p)) continue; big = false; } Place(p, R, big); }
             if (rooms.Count < 18 || !Web(Pairs(27), 0, () => Rf(4.2f, 5.6f), () => Rf(4.2f, 5.6f))) return false;
+            // blind ends for the nests, away from the train
+            var hosts = rooms.FindAll(r => !r.open && r != station && r != landmark && D2(r.pos, station.pos) > 60 && Deg(r) < 4); Mix(hosts); int nests = Ri(2, 5);
+            foreach (var r in hosts) { if (nests <= 0) break; var s = Side(RoomKind.Medium, r, Rf(6.8f, 8.4f), 6, 13); if (s == null) continue; s.h = s.rx * .85f; s.use = RoomUse.Nest; Bore(r, s, Rf(4.2f, 4.8f), Rf(4.2f, 5), false); nests--; }
             Sinkholes(Ri(1, 3)); if (!Ends(() => Rf(4.2f, 5.4f), 5, new[] { Bar.Door, Bar.Caps, Bar.Spring, Bar.Puff })) return false;
             Deepen(); Shortcuts(Ri(6, 10)); Purposes(); return true;
         }
@@ -139,7 +143,7 @@ namespace CaveTest
         /// Quiet rooms whose floor has fallen in
         void Sinkholes(int want)
         {
-            var l = rooms.FindAll(r => !r.open && r.kind == RoomKind.Medium && r != throat[0] && Deg(r) <= 2 && D2(r.pos, station.pos) > 70); Mix(l);
+            var l = rooms.FindAll(r => !r.open && r.kind == RoomKind.Medium && r.use != RoomUse.Nest && r != throat[0] && Deg(r) <= 2 && D2(r.pos, station.pos) > 70); Mix(l);
             foreach (var r in l)
             {
                 if (shafts.Count >= want) break; bool fits = true; foreach (var s in shafts) if (D2(s.host.pos, r.pos) < 60) fits = false; foreach (var o in rooms) if (o != r && !o.open && D2(o.pos, r.pos) < o.R + 14) fits = false; foreach (var z in zones) if (D2(z.pos, r.pos) < z.Ext(To(z.pos, r.pos)) * 1.12f + 14) fits = false; if (!fits) continue;
@@ -173,7 +177,7 @@ namespace CaveTest
             Second(l, e => e.a == landmark || e.b == landmark, () => Deg(landmark) < 2); foreach (var z in zones) { var y = z; Second(l, e => (e.a.zone == y) != (e.b.zone == y), () => Deg(y.rooms[0]) < 3); }
             for (int pass = 0; pass < 2; pass++) foreach (var e in l)
                 {
-                    if (want <= 0) return; if (e.a == station || e.b == station || e.a == exit || e.b == exit || e.a == vault || e.b == vault || e.a.pocket || e.b.pocket) continue; int da = Deg(e.a), db = Deg(e.b); if (pass == 0 && da > 1 && db > 1 && e.a != landmark && e.b != landmark || da > 3 || db > 3) continue;
+                    if (want <= 0) return; if (e.a.use == RoomUse.Nest || e.b.use == RoomUse.Nest || e.a == station || e.b == station || e.a == exit || e.b == exit || e.a == vault || e.b == vault || e.a.pocket || e.b.pocket) continue; int da = Deg(e.a), db = Deg(e.b); if (pass == 0 && da > 1 && db > 1 && e.a != landmark && e.b != landmark || da > 3 || db > 3) continue;
                     if (Mathf.Abs(e.a.pos.y - e.b.pos.y) > Gap(e.a, e.b) * .36f || Tangled(e.a, e.b) || Narrowly(e.a, e.b) || pass == 1 && Dist(e.a)[e.b.id] < 3) continue; Bore(e.a, e.b, Rf(4.2f, 5.4f), Rf(4.2f, 5.4f), true); want--;
                 }
         }
@@ -202,7 +206,7 @@ namespace CaveTest
         {
             foreach (var r in rooms)
             {
-                if (r.use == RoomUse.Shaft) { r.bumps.Clear(); r.step = 0; }
+                if (r.use == RoomUse.Shaft) r.bumps.Clear(); if (r == landmark) r.bumps.RemoveAll(b => D2(b.p, r.pos) < b.a + 6.5f);
                 if (r.use != RoomUse.Pool) continue; r.bumps.RemoveAll(b => b.kind == BumpKind.Pillar || b.kind == BumpKind.Mesa); Bump best = null; float t;
                 for (int k = 0; k < 60; k++)
                 {
@@ -212,6 +216,9 @@ namespace CaveTest
                 if (best == null) { r.use = RoomUse.Garden; continue; } r.bumps.RemoveAll(b => D2(b.p, best.p) < b.a + best.a); r.bumps.Add(best); pools.Add(new Vector4(best.p.x, r.pos.y - .35f, best.p.z, best.a * 1.15f));
             }
         }
+
+        /// Floors without a step where something big stands or the floor has to be level. Runs just before the rock is cut.
+        void Even() { foreach (var r in rooms) if (r == landmark || r.use == RoomUse.Shaft || r.use == RoomUse.Pool || r.use == RoomUse.Nest) r.step = 0; }
 
         // ---------- the burrows ----------
 
@@ -253,17 +260,41 @@ namespace CaveTest
         void Vents()
         {
             var walk = WalkHome(); var l = new List<HazardSite>(); int want = Ri(9, 14); var nests = rooms.FindAll(r => r.use == RoomUse.Nest && walk[r.id] >= 0); Mix(nests);
-            foreach (var r in nests) if (l.Count < 5 && Apart(r.pos)) l.Add(new HazardSite { kind = SiteKind.Vent, room = r.id, pos = r.pos, dir = Turned(Rf(0, 6.283f)), width = r.R * 2, roof = Mathf.Min(9, r.h), walk = walk[r.id] });
+            foreach (var r in nests) if (l.Count < 5 && Apart(r.pos)) l.Add(new HazardSite { kind = SiteKind.Vent, room = r.id, pos = r.At(Rf(0, 6.283f), .42f), dir = Turned(Rf(0, 6.283f)), width = r.R * 2, roof = Mathf.Min(9, r.h), walk = walk[r.id] });
             var ts = tunnels.FindAll(t => Foot(t) && t.way == Way.Gorge && !t.tight && t.to - t.from > 5 && t.a != station && t.b != station && walk[t.a.id] >= 0 && walk[t.b.id] >= 0); Mix(ts);
-            foreach (var t in ts) { if (l.Count >= want) break; int i = Ri(t.from + 2, t.to - 1); var p = t.pts[i]; bool ok = Apart(p); foreach (var s in l) if (D2(s.pos, p) < 16) ok = false; if (ok) l.Add(new HazardSite { kind = SiteKind.Vent, tunnel = tunnels.IndexOf(t), pos = p, dir = Flatly(t.pts[i + 1] - t.pts[i - 1]), width = t.width, roof = t.height, walk = Mathf.Min(walk[t.a.id], walk[t.b.id]) + t.Length * .5f }); }
+            foreach (var t in ts) { if (l.Count >= want) break; int i = Ri(t.from + 2, t.to - 1); var p = t.pts[i]; bool ok = Apart(p); foreach (var s in l) if (D2(s.pos, p) < 16) ok = false; if (ok) { var d = Flatly(t.pts[i + 1] - t.pts[i - 1]); p += new Vector3(-d.z, 0, d.x) * ((t.width * .5f - 1.05f) * (Chance(.5f) ? 1 : -1)); }
+                if (ok) l.Add(new HazardSite { kind = SiteKind.Vent, tunnel = tunnels.IndexOf(t), pos = p, dir = Flatly(t.pts[i + 1] - t.pts[i - 1]), width = t.width, roof = t.height, walk = Mathf.Min(walk[t.a.id], walk[t.b.id]) + t.Length * .5f }); }
             hazards = l;
         }
 
         // ---------- the inspection ----------
 
+        /// Two burrows that break into each other, or into a room they do not lead to, make a mess of holes instead of a warren
+        bool Merged()
+        {
+            foreach (var r in rooms) if (!r.open) foreach (var z in zones)
+                    {
+                        if (D2(r.pos, z.pos) > r.R + z.a * 1.4f) continue; Vector3 g, c = Ground(r.pos + Vector3.up * 2, out g) ? g + Vector3.up * 1.5f : r.pos + Vector3.up * 1.5f;
+                        for (int i = 0; i < 24; i++) { var d = Turned(i * .2618f); for (float s = r.Ext(d) * .6f; s < r.Ext(d) + 9; s += .6f) { var p = c + d * s; if (Sample(p) <= 0) break; if (z.Q(p.x, p.z) > 1.02f) continue; bool led = false; float t0; foreach (var t in tunnels) if (t.a == r || t.b == r) for (int k = 1; k < t.pts.Count && !led; k++) if (SegD(p, t.pts[k - 1], t.pts[k], out t0) < t.width * .5f + 1.5f) led = true; if (led) break; fault = "room open to the rift"; return true; } }
+                    }
+            for (int n = 0; n < tunnels.Count; n++)
+            {
+                var t = tunnels[n]; if (t.way != Way.Gorge) continue; for (int i = t.from + 1; i < t.to; i++)
+                {
+                    var p = t.pts[i]; foreach (var r in rooms) if (!r.open && r != t.a && r != t.b && r.Q(p.x, p.z) < 1.1f && p.y > r.pos.y - 4 && p.y < r.pos.y + r.h) { fault = "burrow through a room"; return true; }
+                    for (int m = 0; m < n; m++)
+                    {
+                        var e = tunnels[m]; if (e.way != Way.Gorge) continue; bool a = e.a == t.a || e.a == t.b, b = e.b == t.a || e.b == t.b;
+                        for (int k = e.from + 1; k < e.to; k++) { var q = e.pts[k]; if ((q - p).magnitude > (t.width + e.width) * .5f + .5f || a && D2(q, e.a.pos) < e.a.R + 6 || b && D2(q, e.b.pos) < e.b.R + 6) continue; fault = "burrows run into each other"; return true; }
+                    }
+                }
+            }
+            return false;
+        }
+
         bool SoundHollow()
         {
-            if (!RigShafts() || !PassagesFit()) return false;
+            if (!RigShafts() || !PassagesFit() || Merged()) return false;
             foreach (var h in hazards) { Vector3 g; if (!Ground(h.pos + Vector3.up * 1.6f, out g) || Mathf.Abs(g.y - h.pos.y) > 2) { fault = "vent in the air"; return false; } h.pos = g; }
             if (landmark.pos.y > -16) { fault = "the Mother cap is not deep"; return false; } if (Deg(landmark) < 2) { fault = "the Mother cap is a dead end"; return false; }
             if (hazards.Count < 8) { fault = "few vents"; return false; }
