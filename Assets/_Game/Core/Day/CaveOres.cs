@@ -10,14 +10,17 @@ namespace MineYourBusiness.Core
     // pool of this cave (OreCatalog.PoolFor), and sets them into the bare stone of the cave walls, the better
     // ones rather deeper. The same cave gets the same ores. When the train is gone, the rocks and every ore left in
     // the cave are removed. Ores in the lobby, in the train and in somebody's hands are never touched.
+    // In about every second cave a big crystal for two people stands free on the floor. Its value is a part of the
+    // pool, so such a cave has fewer small ores and is worth the same.
     //
     // Core knows a rock only as a network prefab with an IOreDeposit. The prefab and the numbers come from the
     // DayManager prefab, wired by Mine Your Business > Build Main scene.
     // Sits on the DayManager prefab. "-noores" on the host's command line leaves the caves without ore, for tests.
+    // "-crystal" puts a crystal into every cave that has a place for it.
     [RequireComponent(typeof(DayManager), typeof(CargoKeeper))]
     public sealed partial class CaveOres : NetworkBehaviour
     {
-        private const string OffArgument = "-noores";
+        private const string OffArgument = "-noores", CrystalArgument = "-crystal";
         private const int Layers = Physics.DefaultRaycastLayers;
         private const int Ways = 8;                 // directions tried for the side the ore looks to
         private const int Patience = 40;            // rolls that may be too expensive before the rest is made to fit
@@ -26,6 +29,7 @@ namespace MineYourBusiness.Core
         private const float AroundRock = 1.3f;      // metres from the middle of a rock where a player gets past it
         private const float HighestStep = .5f;     // metres up or down a player walks without a jump
         private const float MonsterRoom = 3f;       // metres kept free around the monster's lair
+        private const float CrystalRadius = .5f, CrystalLift = .55f;   // of the big crystal, and its middle over the floor
 
         public struct Ore
         {
@@ -44,8 +48,11 @@ namespace MineYourBusiness.Core
 
         // Tests that need empty caves switch this on before the host starts.
         public static bool Off { get; set; }
+        // Every cave gets a big crystal, not only some. For tests.
+        public static bool CrystalAlways { get; set; }
 
         [SerializeField] private NetworkObject prefab;
+        [SerializeField] private NetworkObject crystalPrefab;
         [SerializeField] private CaveOreSettings settings;
 
         private DayManager day;
@@ -57,6 +64,10 @@ namespace MineYourBusiness.Core
         private readonly List<NetworkObject> left = new();
 
         public NetworkObject Prefab => prefab;
+        public NetworkObject CrystalPrefab => crystalPrefab;
+        // Host only: the big crystal this shift's cave was given, or null, and where it was put.
+        public NetworkObject Crystal { get; private set; }
+        public Place? CrystalPlace { get; private set; }
         // Host only: what this shift's cave was given, and whether all of it stands already.
         public IReadOnlyList<Place> Places => places;
         public bool Placed => places.Count > 0 && placing == null;
@@ -65,7 +76,11 @@ namespace MineYourBusiness.Core
         public int Pool { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void Reset() => Off = Array.IndexOf(Environment.GetCommandLineArgs(), OffArgument) >= 0;
+        private static void Reset()
+        {
+            Off = Array.IndexOf(Environment.GetCommandLineArgs(), OffArgument) >= 0;
+            CrystalAlways = Array.IndexOf(Environment.GetCommandLineArgs(), CrystalArgument) >= 0;
+        }
 
         private void Awake()
         {
@@ -117,13 +132,27 @@ namespace MineYourBusiness.Core
             var monster = lair && lair.Current ? lair.Current.transform.position : (Vector3?)null;
             var random = new System.Random(unchecked(day.Seed * 7919 + day.CaveType * 104729 + 17));
             var spots = world.WallSpots;
-            Plan(catalog, settings, spots, multiplier, random, monster, places);
-            int sum = 0;
+            // Its own dice, so the ores of a cave without a crystal do not depend on it.
+            var luck = new System.Random(unchecked(day.Seed * 6271 + day.CaveType * 7717 + 29));
+            if (crystalPrefab && (luck.NextDouble() < settings.crystalChance || CrystalAlways) &&
+                PlanCrystal(catalog, settings, world.CaveSpots, multiplier, luck, monster, out var big)) CrystalPlace = big;
+            int sum = CrystalPlace?.Ore.Value ?? 0;
+            Plan(catalog, settings, spots, multiplier, random, monster, places, sum);
             foreach (var place in places) sum += place.Ore.Value;
-            string line = "CaveOres: day " + info.DayNumber + ", " + places.Count + " ores worth $" + sum + " (pool $" + Pool + ")";
+            string line = "CaveOres: day " + info.DayNumber + ", " + places.Count + " ores" + (CrystalPlace.HasValue ? " and a big crystal" : "") +
+                          " worth $" + sum + " (pool $" + Pool + ")";
             if (Mathf.Abs(sum - Pool) > Pool * settings.tolerance) Debug.LogWarning(line + ", this cave has too few free places.");
             else Debug.Log(line);
+            if (CrystalPlace.HasValue) PutCrystal(CrystalPlace.Value);
             if (places.Count > 0) placing = StartCoroutine(Put(random));
+        }
+
+        // From here on it is a thing like any other ore: who leaves it in the cave loses it (see Update).
+        private void PutCrystal(Place place)
+        {
+            Crystal = Instantiate(crystalPrefab, place.Spot.Position + Vector3.up * CrystalLift, place.Rotation);
+            Crystal.GetComponent<ICrystal>().ServerSetup(place.Ore.Kg);
+            Crystal.Spawn();
         }
 
         // A few rocks a frame, the nearest first: every machine builds the shape of each one.
@@ -157,20 +186,22 @@ namespace MineYourBusiness.Core
             }
             rocks.Clear();
             places.Clear();
+            Crystal = null;
+            CrystalPlace = null;
         }
 
         // ---------- what a cave gets, and where ----------
 
         // The ores of a cave and their places, nearest to the train first. The cave has to stand, because the places
-        // are checked against its colliders.
+        // are checked against its colliders. "taken" is the part of the pool the big crystal is worth.
         public static void Plan(OreCatalog catalog, CaveOreSettings settings, IReadOnlyList<CaveSpot> spots, float multiplier,
-            System.Random random, Vector3? monster, List<Place> into)
+            System.Random random, Vector3? monster, List<Place> into, float taken = 0f)
         {
             into.Clear();
-            var ores = Roll(catalog, multiplier, settings.tolerance, random);
+            var ores = Roll(catalog, multiplier, settings.tolerance, random, taken);
             Choose(settings, spots, random, monster, ores.Count, into);
             if (into.Count == 0) return;
-            Merge(catalog, ores, into.Count, catalog.PoolFor(multiplier));
+            Merge(catalog, ores, into.Count, catalog.PoolFor(multiplier) - taken);
             into.Sort((a, b) => a.Spot.Distance.CompareTo(b.Spot.Distance));
 
             // The value says how deep an ore lies, mixed up a little so nobody can read the cave from the train.
@@ -188,11 +219,33 @@ namespace MineYourBusiness.Core
             }
         }
 
+        // A big crystal and a free place for it: open floor that can be walked to, not close to the train and not at the
+        // end of the cave. False when the cave has no such place.
+        public static bool PlanCrystal(OreCatalog catalog, CaveOreSettings settings, IReadOnlyList<CaveSpot> spots, float multiplier,
+            System.Random random, Vector3? monster, out Place place)
+        {
+            place = default;
+            int first = random.Next(Mathf.Max(1, spots.Count));
+            for (int i = 0; i < spots.Count; i++)
+            {
+                var spot = spots[(first + i) % spots.Count];
+                if (spot.Distance < settings.crystalNearest || spot.Distance > settings.crystalFarthest || spot.Normal.y < .9f ||
+                    monster.HasValue && Vector3.Distance(monster.Value, spot.Position) < MonsterRoom ||
+                    Physics.CheckSphere(spot.Position + Vector3.up * (CrystalLift + .2f), CrystalRadius + .1f, Layers, QueryTriggerInteraction.Ignore) ||
+                    InTheWay(spot.Position) || !Facing(spot, spot.Position, out var way, out var stand)) continue;
+                int id = catalog.HeavyTypeId;
+                float kg = catalog.RollWeight(random, id, multiplier);
+                place = new Place { Ore = Of(catalog, id, kg), Spot = spot, Stand = stand, Rotation = Quaternion.LookRotation(way) };
+                return true;
+            }
+            return false;
+        }
+
         // Ores worth the pool of the cave together: never more, and less by the tolerance at most.
-        public static List<Ore> Roll(OreCatalog catalog, float multiplier, float tolerance, System.Random random)
+        public static List<Ore> Roll(OreCatalog catalog, float multiplier, float tolerance, System.Random random, float taken = 0f)
         {
             var ores = new List<Ore>();
-            float left = catalog.PoolFor(multiplier), slack = left * tolerance;
+            float left = catalog.PoolFor(multiplier) - taken, slack = left * tolerance;
             int misses = 0;
             while (left > slack)
             {

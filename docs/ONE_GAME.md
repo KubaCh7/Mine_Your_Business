@@ -80,7 +80,6 @@ Wózek ($1370) zamawiasz małym wózkiem na dolnej półce (E), po zapłacie sto
 
 ## Czego jeszcze nie ma
 
-- Dużego kryształu na 2 osoby w jaskini. Jest tylko na scenie `Test_Antek`.
 - Dwóch pozostałych jaskiń w grze sieciowej.
 - Rozmowy głosowej.
 - Pływania i lin w grze sieciowej.

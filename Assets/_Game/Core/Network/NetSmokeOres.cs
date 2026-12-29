@@ -101,6 +101,7 @@ namespace MineYourBusiness.Core
             yield return Until(() => Stage(TrainStage.Waiting, false) && Day.Phase == DayPhase.Settlement && InLobby(), 90f, "day 1: home, settlement");
             if (failed) yield break;
             yield return Wait(1.5f);
+            Check(Spawned<ICrystal>().Count == 0, "day 1: the big crystal nobody took is gone");
             Check(Spawned<IOreDeposit>().Count == 0, "day 1: no rock is left (" + Spawned<IOreDeposit>().Count + ")");
             Check(Thing(lost.ToString(Plain)) == null, "day 1: the ore left in the cave is gone");
             Check(one && one.IsSpawned && GameServices.World.InTrain(one.transform.position), "day 1: the ore in the train came home");
@@ -140,9 +141,11 @@ namespace MineYourBusiness.Core
             yield return Until(() => Veins.Placed, 10f, "day " + day + ": all rocks stand");
             if (failed) yield break;
             var rocks = Spawned<IOreDeposit>();
-            int value = rocks.Sum(r => r.Value), pool = Veins.Pool;
+            int big = Veins.Crystal ? Veins.Crystal.GetComponent<ICargo>().Value : 0;
+            int value = rocks.Sum(r => r.Value) + big, pool = Veins.Pool;
+            Check(Spawned<ICrystal>().Count == (big > 0 ? 1 : 0), "day " + day + ": the big crystal of this cave is worth $" + big);
             var places = Veins.Places;
-            Check(rocks.Count == places.Count && Mathf.Abs(value - pool) <= pool * .02f + 1f, "day " + day + ": " + rocks.Count + " rocks hold ores worth $" + value +
+            Check(rocks.Count == places.Count && value <= pool && value >= pool * .98f - 1f, "day " + day + ": " + rocks.Count + " rocks hold ores worth $" + value +
                                                                                           " of the pool $" + pool);
             int half = places.Count / 2;
             Step("measure ores day " + day + ": the nearest " + places[0].Spot.Distance.ToString("0", Plain) + " m, the farthest " +

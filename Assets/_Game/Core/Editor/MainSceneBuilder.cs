@@ -33,6 +33,7 @@ namespace MineYourBusiness.Core.EditorTools
         private const string MonsterSettingsPath = CoreFolder + "/Data/CaveMonsterSettings.asset";
         private const string OreSettingsPath = CoreFolder + "/Data/CaveOreSettings.asset";
         private const string DepositPath = "Assets/_Game/Player/Prefabs/OreDeposit.prefab";
+        private const string CrystalPath = "Assets/_Game/Player/Prefabs/HeavyCrystal.prefab";
         private const string QuotaSettingsPath = "Assets/_Game/Economy/Data/QuotaSettings.asset";
         private const string LoosePath = "Assets/_Game/Player/Prefabs/LooseItem.prefab";
         private const string PickaxePath = "Assets/_Game/Player/Prefabs/Pickaxe.prefab";
@@ -137,6 +138,8 @@ namespace MineYourBusiness.Core.EditorTools
             var oreSettings = BuildOreSettings();
             var deposit = AssetDatabase.LoadAssetAtPath<NetworkObject>(DepositPath);
             if (!deposit) Debug.LogWarning("Build Main scene: missing " + DepositPath + ", the caves hold no ore.");
+            var crystal = AssetDatabase.LoadAssetAtPath<NetworkObject>(CrystalPath);
+            if (!crystal) Debug.LogWarning("Build Main scene: missing " + CrystalPath + ", no cave holds a big crystal.");
             var quotaSettings = BuildQuotaSettings();
             var cash = AssetDatabase.LoadAssetAtPath<OreItem>(OreItemPath);
             if (!cash) Debug.LogWarning("Build Main scene: missing " + OreItemPath + ", the pipe gives out no cash.");
@@ -167,6 +170,7 @@ namespace MineYourBusiness.Core.EditorTools
                 lair.ApplyModifiedPropertiesWithoutUndo();
                 var veins = new SerializedObject(ores);
                 veins.FindProperty("prefab").objectReferenceValue = deposit;
+                veins.FindProperty("crystalPrefab").objectReferenceValue = crystal;
                 veins.FindProperty("settings").objectReferenceValue = oreSettings;
                 veins.ApplyModifiedPropertiesWithoutUndo();
                 var quota = root.GetComponent<QuotaManager>();
