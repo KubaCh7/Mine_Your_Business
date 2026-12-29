@@ -401,6 +401,13 @@ namespace MineYourBusiness.Core
             }
             yield return new WaitForEndOfFrame();
             float light = Brightest();
+            if (light <= .06f)
+            {
+                var eye = Camera.main ? Camera.main.transform : null;
+                Step("dark: camera " + (eye ? Text(eye.position) + " under " + (eye.parent ? eye.parent.name : "nothing") : "none") + ", others at " + (Other() != null ? Text(Other().Body.position) : "-") + ", touching " +
+                     (eye ? string.Join(", ", Physics.OverlapSphere(eye.position, .2f).Select(c => c.name)) : ""));
+                PitPicture("dark");
+            }
             Check(light > .06f, what + " (brightest point " + light.ToString("0.00", Plain) + ")");
         }
 
