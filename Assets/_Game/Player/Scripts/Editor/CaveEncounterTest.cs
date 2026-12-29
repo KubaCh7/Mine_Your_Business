@@ -6,6 +6,8 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using Object = UnityEngine.Object;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace MineYourBusiness.Player.EditorTools
 {
@@ -33,7 +35,7 @@ namespace MineYourBusiness.Player.EditorTools
 
         static void Hook()
         {
-            deadline = EditorApplication.timeSinceStartup + 240;
+            deadline = EditorApplication.timeSinceStartup + 360;
             EditorApplication.update += Tick;
             Application.logMessageReceived += OnLog;
         }
@@ -60,6 +62,7 @@ namespace MineYourBusiness.Player.EditorTools
 
         static void Finish()
         {
+            CaveEncounter.TestOverride = null;
             SessionState.EraseBool(Key);
             EditorApplication.update -= Tick;
             Debug.Log($"CAVE CHECK END errors={errors}");
@@ -138,8 +141,101 @@ namespace MineYourBusiness.Player.EditorTools
             Object.Destroy(settings);
         }
 
+        static void Capture(Camera camera, string name)
+        {
+            if (!System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-broodPreview")) return;
+            var old = RenderTexture.active;
+            var rt = RenderTexture.GetTemporary(960, 600, 24);
+            camera.targetTexture = rt;
+            camera.Render();
+            RenderTexture.active = rt;
+            var pixels = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+            pixels.ReadPixels(new Rect(0,0,rt.width,rt.height),0,0);
+            System.IO.File.WriteAllBytes("Logs/" + name + ".jpg", pixels.EncodeToJPG(94));
+            Object.Destroy(pixels);
+            camera.targetTexture = null;
+            RenderTexture.active = old;
+            RenderTexture.ReleaseTemporary(rt);
+        }
+
+        static IEnumerator CheckSpiders(Game game, CaveEncounterSettings pools)
+        {
+            var colony = Object.FindAnyObjectByType<SpiderColony>();
+            Require(colony && colony.IsServer && colony.Count >= 3 && colony.Count <= 4, "pit count");
+            if (!colony || colony.Count == 0) yield break;
+            var p = game.player;
+            var site = colony.At(0).Point;
+            Require(colony.hollow && colony.distant && colony.stride.Length == 6 &&
+                System.Array.TrueForAll(colony.stride, mesh => mesh && mesh.vertexCount > colony.distant.vertexCount),
+                "missing spider mesh or stride");
+            Debug.Log($"BROOD {game.world.cave.spec.type} count={colony.Count} site={site}");
+            float distance = game.world.cave.spec.type == CaveType.FloodedShaft ? 1.43f : .85f;
+            p.Teleport(site + Vector3.up*.08f + Vector3.back*distance,0);
+            p.Tilt(55);
+            bool preview = System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-broodPreview");
+            float start = Time.time;
+            while (!colony.At(0).Active && Time.time - start < 1) yield return null;
+            Require(p.locked && colony.At(0).Active, "no grab");
+            if (!colony.At(0).Active) yield break;
+            int frame = 0;
+            double elapsed = 0;
+            string prefix = "brood-" + game.world.cave.spec.type;
+            while (elapsed < pools.pullSeconds + .35f)
+            {
+                elapsed = colony.NetworkManager.ServerTime.Time - colony.At(0).Began;
+                if (preview && elapsed < pools.pullSeconds*.88f && elapsed >= frame/30.0)
+                {
+                    int number = Mathf.FloorToInt((float)elapsed*30);
+                    Capture(p.cam, $"{prefix}-{number:D3}");
+                    frame = number + 1;
+                }
+                yield return null;
+            }
+            Require(p.transform.position.y < site.y-1.6f, "not submerged");
+            yield return new WaitForSeconds(pools.darknessSeconds+pools.ejectSeconds);
+            int count = colony.Wounds(0).Count;
+            Require(!p.locked && p.cc.enabled && count >= 2 && count <= 5, "ejection or bite count");
+            yield return new WaitForSeconds(pools.venomInterval);
+            Require(Vector3.Distance(site,colony.At(0).Point)>3, "pit did not move");
+            Require(p.health <= 100-count+.1f, "venom cancelled by regen");
+            Debug.Log($"BROOD relocated={colony.At(0).Point} bites={count} hp={p.health}");
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            InputSystem.EnableDevice(keyboard);
+            for (int i = 0; i < 5; i++)
+            {
+                if (colony.Wounds(0).At(i) == 0) continue;
+                p.Tilt(43+i*9);
+                yield return null;
+                Capture(p.cam,"brood-care");
+                float stop = Time.time + pools.selfSeconds + .55f;
+                bool sawHold = false;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(UnityEngine.InputSystem.Key.X));
+                while (Time.time < stop)
+                {
+                    keyboard.MakeCurrent();
+                    sawHold |= colony.Pulling;
+                    yield return null;
+                }
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+                Require(colony.Wounds(0).At(i) == 0, $"fang extraction {i} angle={p.cam.transform.eulerAngles} focus={colony.Focused} held={sawHold}");
+                if (errors > 0) break;
+            }
+            InputSystem.RemoveDevice(keyboard);
+            Require(colony.Wounds(0).Count == 0, "venom remains");
+            float hp = p.health;
+            yield return new WaitForSeconds(pools.venomInterval+.2f);
+            Require(p.health >= hp, "damage after treatment");
+        }
+
         static IEnumerator Check(Game game)
         {
+            Application.targetFrameRate = 60;
+            // Dedicated batch process exits at Finish. Keep the project's input asset untouched.
+            var input = Object.Instantiate(InputSystem.settings);
+            input.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            input.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings = input;
             yield return null;
             // The game opens on the main menu, which holds the player and the camera: press PLAY, without the film.
             if (game.front && game.front.On)
@@ -166,16 +262,30 @@ namespace MineYourBusiness.Player.EditorTools
             }
             Require(!Object.FindAnyObjectByType<MonsterAI>(), "monster in lobby");
             var player = game.player;
+            bool quick = System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-broodQuick");
             foreach (CaveType type in System.Enum.GetValues(typeof(CaveType)))
             {
                 int last = -1;
-                foreach (int seed in new[] { 137, 137, 291 })
+                foreach (int seed in quick ? new[] { 291 } : new[] { 137, 137, 291 })
                 {
                     Debug.Log($"CAVE CHECK loading {type} seed={seed}");
                     Random.InitState(seed + last);
+                    CaveEncounter.TestOverride = seed == 291 ?
+                        System.Linq.Enumerable.First(pools.MonstersFor(type), x => x.GetComponent<SpiderColony>()) :
+                        pools.monsterPrefab;
                     game.Go(type, seed);
                     while (game.busy) yield return null;
                     yield return null;
+                    if (seed == 291)
+                    {
+                        yield return CheckSpiders(game,pools);
+                        game.Hub();
+                        yield return null;
+                        yield return null;
+                        Require(!Object.FindAnyObjectByType<SpiderColony>() && PlayerRegistry.All.Count == 0, "colony cleanup");
+                        if (quick || errors > 0) { Finish(); yield break; }
+                        continue;
+                    }
                     var all = Object.FindObjectsByType<MonsterAI>(FindObjectsSortMode.None);
                     Require(all.Length == 1 && all[0].IsSpawned && all[0].IsServer, $"spawn {type} {seed} count={all.Length}");
                     if (all.Length != 1) { game.Hub(); yield return null; continue; }

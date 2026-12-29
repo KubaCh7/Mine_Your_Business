@@ -1,0 +1,152 @@
+using UnityEngine;
+
+namespace MineYourBusiness.Monsters
+{
+    // One instance per hunt. No player transforms or microphone data in the decision layer.
+    public sealed class SkinwalkerMind
+    {
+        public enum Phase : byte { Watch, Retreat, Change, Beckon, Reveal, Seize, Tear }
+        public struct Facts
+        {
+            public bool tracked, studied, exposed, unsafePair, witness, speaking, hasCall;
+            public bool hidden, atCover, clearReach, holding, solo, plausible, movingCloser;
+            public float distance, approach;
+        }
+
+        public Phase State { get; private set; }
+        public float Since { get; private set; }
+        public bool Call { get; private set; }
+        public bool CanSpeak { get; private set; }
+        public bool Kill { get; private set; }
+        public bool Deceiving => State == Phase.Change || State == Phase.Beckon;
+        private float alone = -1, retry, nearest;
+        private bool called;
+        private readonly SkinwalkerSettings cfg;
+
+        public SkinwalkerMind(SkinwalkerSettings settings) => cfg = settings;
+
+        private void Enter(Phase phase, float now)
+        {
+            State = phase;
+            Since = now;
+            if (phase == Phase.Retreat)
+            {
+                alone = -1;
+                retry = now + cfg.retrySeconds;
+            }
+        }
+
+        public void Tick(float now, Facts f)
+        {
+            Call = Kill = CanSpeak = false;
+            float age = now - Since;
+            if (State == Phase.Tear || State == Phase.Retreat)
+            {
+                if (age >= cfg.escapeSeconds) Enter(Phase.Watch, now);
+                return;
+            }
+
+            // Always veto before timers, including the last frame of the grab.
+            bool safe = f.tracked && !f.unsafePair && !f.witness && f.plausible;
+            if (!safe) alone = -1;
+            else if (alone < 0) alone = now;
+            if (State != Phase.Watch && !safe) { Enter(Phase.Retreat, now); return; }
+
+            switch (State)
+            {
+                case Phase.Watch:
+                    if (f.exposed) { Enter(Phase.Retreat, now); break; }
+                    if (!safe || now < retry || !f.studied || now - alone < cfg.aloneSeconds) break;
+                    if (f.solo)
+                    {
+                        if (f.clearReach && f.distance <= cfg.touch) Enter(Phase.Reveal, now);
+                    }
+                    else if (f.hidden && f.atCover && !f.speaking && f.distance > cfg.touch + 1)
+                        Enter(Phase.Change, now);
+                    break;
+                case Phase.Change:
+                    if (!f.hidden || f.exposed) { Enter(Phase.Retreat, now); break; }
+                    if (age >= cfg.changeSeconds)
+                    {
+                        nearest = f.distance;
+                        called = false;
+                        Enter(Phase.Beckon, now);
+                    }
+                    break;
+                case Phase.Beckon:
+                    nearest = Mathf.Min(nearest, f.distance);
+                    if (age > cfg.lureSeconds || f.distance > nearest + 3.5f)
+                    {
+                        Enter(Phase.Retreat, now);
+                        break;
+                    }
+                    if (f.clearReach && f.distance <= cfg.touch && f.approach > 1)
+                    {
+                        Enter(Phase.Reveal, now);
+                        break;
+                    }
+                    CanSpeak = !f.speaking && f.distance >= 3 && f.distance <= cfg.voiceRange;
+                    if (!called && CanSpeak && f.hasCall && age >= cfg.callAfter &&
+                        !f.movingCloser && f.approach < 1.6f)
+                        Call = called = true;
+                    break;
+                case Phase.Reveal:
+                    if (!f.clearReach || f.distance > cfg.touch + .45f) Enter(Phase.Retreat, now);
+                    else if (age >= cfg.revealSeconds) Enter(Phase.Seize, now);
+                    break;
+                case Phase.Seize:
+                    if (!f.holding || !f.clearReach || f.distance > cfg.touch + .8f)
+                        Enter(Phase.Retreat, now);
+                    else if (age >= cfg.breakSeconds)
+                    {
+                        Kill = true;
+                        retry = now + cfg.retrySeconds;
+                        alone = -1;
+                        Enter(Phase.Tear, now);
+                    }
+                    break;
+            }
+        }
+    }
+
+    // Last shared sight or audible conversation is a lower bound on travel time.
+    public static class SkinwalkerTrust
+    {
+        public static bool Contradiction(float realToVictim, float realToDouble, bool seenTogether,
+            float separation, float voiceRange)
+            => seenTogether || realToVictim <= separation || realToDouble <= voiceRange;
+
+        public static bool CouldArrive(Vector3 last, Vector3 here, float elapsed, float speed)
+            => (here - last).sqrMagnitude <= Mathf.Pow(Mathf.Max(0, elapsed) * speed + .6f, 2);
+
+        public enum Meaning : byte { Come, Location, Help, Discovery }
+
+        // Only classify a whole phrase that passed Invitation. The text stays on the client.
+        public static Meaning Intent(string text)
+        {
+            if (text.Contains("pom")) return Meaning.Help;
+            if (text.Contains("jestem")) return Meaning.Location;
+            if (text.Contains("zobacz")) return Meaning.Discovery;
+            return Meaning.Come;
+        }
+
+        public static bool Fits(Meaning meaning, bool heardVictim, bool recentImpact, bool nearMining)
+            => meaning switch
+            {
+                Meaning.Come => true,
+                Meaning.Location => heardVictim,
+                Meaning.Help => recentImpact,
+                Meaning.Discovery => nearMining,
+                _ => false
+            };
+
+        public static bool Invitation(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            string words = text.Trim().ToLowerInvariant();
+            return words is "chodź" or "chodź tu" or "chodź tutaj" or "chodź do mnie" or "chodź szybko"
+                or "chodź zobacz" or "podejdź" or "tu jestem" or "tutaj jestem" or "pomóż mi"
+                or "pomocy" or "ej chodź" or "ej chodź tu" or "ej pomóż mi" or "zobacz to";
+        }
+    }
+}

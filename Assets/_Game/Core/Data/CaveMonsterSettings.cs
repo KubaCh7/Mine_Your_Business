@@ -9,6 +9,7 @@ namespace MineYourBusiness.Core
     {
         [Header("When it comes")]
         [Range(0f, .9f)] public float arriveAt = .3f;    // share of the shift without a monster (.3 of 10 minutes = 3 minutes)
+        [Range(0f, .3f)] public float colonyStep = .07f; // share of the shift from one place of a colony to the next (.07 of 10 minutes = 42 seconds)
 
         [Header("How far from the train")]
         [Min(0f)] public float nearestWalk = 60f;        // metres of walking from the train stop, at least

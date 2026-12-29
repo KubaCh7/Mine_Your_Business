@@ -35,6 +35,9 @@ namespace CaveTest
 
         // ---------- stage 2: the train, the lift and places for other systems ----------
 
+        /// The cave that stands right now, null in the lobby. For monsters that need its map (SpiderColony)
+        public World Cave { get { return CaveReady ? game.world : null; } }
+
         public bool CaveReady { get { return game && game.world && !game.busy; } }
 
         public float TrainSeconds(TrainStage stage) { return game && game.train ? game.train.Seconds(stage) : 0; }

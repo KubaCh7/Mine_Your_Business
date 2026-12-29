@@ -15,12 +15,25 @@ MonoBehaviour:
   monsterPrefab: {fileID: 8491521710151902108, guid: b1b776756dde9504dba533c29b9f4cd4, type: 3}
   rustyVeinMonsters:
   - {fileID: 8491521710151902108, guid: b1b776756dde9504dba533c29b9f4cd4, type: 3}
+  - {fileID: 4859443680091443088, guid: a9c1ed0bae17ead4b8bd36ea7392740e, type: 3}
   fungalHollowMonsters:
   - {fileID: 8491521710151902108, guid: b1b776756dde9504dba533c29b9f4cd4, type: 3}
+  - {fileID: 4859443680091443088, guid: a9c1ed0bae17ead4b8bd36ea7392740e, type: 3}
   floodedShaftMonsters:
   - {fileID: 8491521710151902108, guid: b1b776756dde9504dba533c29b9f4cd4, type: 3}
+  - {fileID: 4859443680091443088, guid: a9c1ed0bae17ead4b8bd36ea7392740e, type: 3}
   safeDistance: 30
   minTunnels: 2
   stepDistance: 1.65
   walkRadius: 6
   runRadius: 12
+  minPits: 3
+  maxPits: 4
+  grabRadius: 1.65
+  pullSeconds: 2.4
+  darknessSeconds: 1.65
+  ejectSeconds: 0.8
+  scatterSeconds: 2.4
+  venomInterval: 4
+  selfSeconds: 2.25
+  helpSeconds: 0.8

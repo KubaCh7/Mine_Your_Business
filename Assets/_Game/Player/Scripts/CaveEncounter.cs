@@ -106,9 +106,30 @@ namespace MineYourBusiness.Player
             });
         }
 
+#if UNITY_EDITOR
+        public static GameObject TestOverride { get; set; }
+#endif
         private void Spawn()
         {
             var type = current.cave.spec.type;
+            var prefab = settings.RollMonster(type);
+#if UNITY_EDITOR
+            if (Application.isBatchMode && TestOverride) prefab = TestOverride;
+#endif
+            if (!prefab)
+            {
+                Debug.LogWarning($"CaveTest: no monster configured for {type}.");
+                return;
+            }
+            if (prefab.TryGetComponent<Monsters.SpiderColony>(out _))
+            {
+                var colony = Instantiate(prefab).GetComponent<Monsters.SpiderColony>();
+                colony.SetCave(current);
+                monster = colony.GetComponent<NetworkObject>();
+                monster.Spawn(true);
+                PlayerRegistry.Register(this);
+                return;
+            }
             int previous = lastRooms.TryGetValue(type, out var room) ? room : -1;
             if (!CaveLair.Choose(current, Body.position, settings, previous, out var pose, out int id))
             {
@@ -116,12 +137,6 @@ namespace MineYourBusiness.Player
                 return;
             }
             lastRooms[type] = id;
-            var prefab = settings.RollMonster(type);
-            if (!prefab)
-            {
-                Debug.LogWarning($"CaveTest: no monster configured for {type}.");
-                return;
-            }
             monster = Instantiate(prefab, pose.position, pose.rotation).GetComponent<NetworkObject>();
             monster.Spawn(true);
             PlayerRegistry.Register(this);
@@ -146,6 +161,8 @@ namespace MineYourBusiness.Player
         }
 
         public ulong ClientId => NetworkManager.ServerClientId;
+        internal CaveTest.Player Miner => game.player;
+        internal bool InCave => current && current == game.world && !game.busy;
         public Transform Body => game.player.transform;
         public bool IsAlive => current && current == game.world && !game.busy &&
             !game.player.locked && !game.player.fly && game.player.health > 0;
