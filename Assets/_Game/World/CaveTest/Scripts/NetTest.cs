@@ -13,7 +13,7 @@ namespace CaveTest
     /// "screens": the wardrobe screen and the lift screen, opened and closed. "lift": one ride down on the platform.
     /// "ladder": in a cave, up and down the first ladder with [E].
     /// "places": the floor kept in the lobby for the shop and the storage rack is free; saves net_places.png, the lobby seen from above.
-    /// "ores": the ores of many caves, see NetTestOres.cs.
+    /// "ores": the ores of many caves, see NetTestOres.cs. "pits": the spider pits of many caves, see NetTestPits.cs.
     /// Log: Logs/CaveTest/net_screens.txt or net_lift.txt, last line "END errors n". A failed check is also a Debug.LogError.
     public partial class NetTest : MonoBehaviour
     {
@@ -22,7 +22,7 @@ namespace CaveTest
         public static void Run(Game game, ILocalBody b, string what)
         {
             var t = game.gameObject.AddComponent<NetTest>(); t.g = game; t.body = b; Directory.CreateDirectory(AutoTest.Dir);
-            t.log = new StreamWriter(Path.Combine(AutoTest.Dir, "net_" + what + ".txt"), false) { AutoFlush = true }; t.W("START " + what); t.StartCoroutine(what == "lift" ? t.Ride() : what == "places" ? t.Places() : what == "ladder" ? t.Ladder() : what == "ores" ? t.Ores() : t.Screens());
+            t.log = new StreamWriter(Path.Combine(AutoTest.Dir, "net_" + what + ".txt"), false) { AutoFlush = true }; t.W("START " + what); t.StartCoroutine(what == "lift" ? t.Ride() : what == "places" ? t.Places() : what == "ladder" ? t.Ladder() : what == "ores" ? t.Ores() : what == "pits" ? t.Pits() : t.Screens());
         }
         void OnDestroy() { if (log != null) { log.Close(); log = null; } }
         void W(string s) { if (log != null) log.WriteLine(Time.realtimeSinceStartup.ToString("0.0", CultureInfo.InvariantCulture) + " " + s); }

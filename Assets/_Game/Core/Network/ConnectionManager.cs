@@ -71,7 +71,8 @@ namespace MineYourBusiness.Core
                 foreach (var fixture in lobby.All) Register(fixture.prefab);
                 foreach (var prefab in lobby.SpawnedLater) Register(prefab);
             }
-            if (dayManager && dayManager.TryGetComponent<CaveMonster>(out var cave)) Register(cave.Prefab);
+            if (dayManager && dayManager.TryGetComponent<CaveMonster>(out var cave))
+                foreach (var monster in cave.Prefabs) Register(monster);
             if (dayManager && dayManager.TryGetComponent<CaveOres>(out var ores)) Register(ores.Prefab);
             if (dayManager && dayManager.TryGetComponent<QuotaManager>(out var quota) && quota.CashPrefab)
                 Register(quota.CashPrefab.GetComponent<NetworkObject>());

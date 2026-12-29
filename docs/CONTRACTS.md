@@ -519,6 +519,20 @@ Branch `kuba/one-game`. Opis dla ekipy: `docs/ONE_GAME.md`. Co się zmieniło pr
 - **Szyldy sklepu i podpowiedź przy celowniku** są rysowane zestawem terminala: `PixelPlate` (Economy) na obiektach, `PromptPlate` (Player) na ekranie. Test sklepu czyta litery z obrazka na szyldzie, więc nowy szyld nie potrzebuje niczego dodatkowego.
 - **Testy.** `-netsmoke host|client -shop -shift 40` to zakupy we dwóch i wyjazd z towarem (`NetSmokeShop.cs`). `-fps 60` ogranicza liczbę klatek w oknach, których nikt nie ogląda.
 
+## Jedno spotkanie na wyprawę: Vesper albo pająki
+
+- **Losuje host.** `CaveMonster` (Core) bierze jeden wpis z puli typu jaskini (`MonsterPool.Roll`). Pulę trzyma `Player/Resources/CaveEncounterSettings.asset`: Vesper i kolonia pająków, każde z taką samą szansą. Build Main scene wpisuje ją do prefabu `DayManager`, a `ConnectionManager` rejestruje wszystkie prefaby z puli u hosta i klientów.
+- **Kolonia** to prefab z `ICaveColony` (nowy interfejs, implementuje `SpiderColony`). Pojawia się dopiero, gdy stoją rudy (`CaveOres.Placing`), bo pająki kopią nory przy złożach. Przed `Spawn` dostaje jaskinię (`ServerEnter`).
+- **Znika razem z Vesperem**: po zamknięciu drzwi na drogę do domu, po odwołanej wyprawie i na końcu gry. Kto siedzi wtedy w norze, wraca na miejsce, z którego go porwała.
+- **Jad kończy się razem z kolonią.** Kły należą do niej, więc po odjeździe pociągu nikt nie traci już zdrowia i nie musi nic wyjmować.
+- **Gdzie nie ma nor** (`PitSites`): na przystanku, bliżej niż 6 m od torów pociągu i 2,6 m od torów wózków, oraz tam, gdzie gracz nie obejdzie nory poza zasięgiem łap.
+- **Kto jest na pociągu** (`PlatformRider`), tego nora nie złapie.
+- **Kły widać na prawdziwej siatce** (`MinerSkin.cs`): własne na lewym przedramieniu przed oczami, cudze na ubraniu górnika, w każdym stroju. `PlayerMiner.HoldForearm` podnosi rękę, gdy gracz patrzy w dół.
+- **Klawisz T** („PULL OUT FANG") zmienisz w SETTINGS > CONTROLS. Napisy są po angielsku, na `PromptPlate`.
+- **Do testów**: `-encounter vesper|spiders|random` u hosta. Testy `NetSmoke` dostają Vespera, o ile nie poproszą o coś innego.
+- **Testy**: `-netsmoke host|client -day -spiders -shift 240` (dwa okna, dwa dni), `-netsmoke world -selftest pits -caves 10` (nory w wielu jaskiniach i dojście pieszo), `-netsmoke frames -seed 7 -encounter spiders` (klatki w jednym oknie).
+- **Skinwalker** jest w repo, ale nie w puli i nie w scenie `Main`. Uruchamia go tylko `Test_Antek`.
+
 ## Rudy w jaskini
 
 Host rozstawia rudy na każdą zmianę. Robi to `CaveOres` (Core, komponent na prefabie `DayManager`): po `DayStarted` losuje rudy, aż ich suma dojdzie do puli jaskini (`OreCatalog.PoolFor`, na Rusty Vein 10 000 $, najwyżej 2% obok), i stawia je w głazach (`Player/Prefabs/OreDeposit.prefab`) na wolnych punktach z `IWorldService.CaveSpots`. Droższe leżą raczej głębiej. Ta sama jaskinia (typ i seed) daje te same rudy.
