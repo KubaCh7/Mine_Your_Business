@@ -155,7 +155,10 @@ namespace MineYourBusiness.Player
         }
 
         private readonly NetworkVariable<Grip> grip = new();
-        internal bool Grabbed => IsSpawned && IsAlive && grip.Value.Reach > 0;
+        // Owner: the grip the host has already put this player out of. The message with the new place comes before the
+        // end of the grip does, and until then the old grip would carry the player away from that place.
+        private double leftGrip = -1;
+        internal bool Grabbed => IsSpawned && IsAlive && grip.Value.Reach > 0 && grip.Value.Began != leftGrip;
         internal bool HeldBy(ulong monster) => Grabbed && grip.Value.Monster == monster;
         internal float GripAge => Mathf.Max(0, (float)(NetworkManager.ServerTime.Time - grip.Value.Began));
         internal float ArmReach => Mathf.SmoothStep(0, 1, GripAge / grip.Value.Reach);
@@ -431,6 +434,7 @@ namespace MineYourBusiness.Player
         private void PlaceRpc(Vector3 position, Quaternion rotation)
         {
             var controller = GetComponent<CharacterController>();
+            if (grip.Value.Reach > 0) leftGrip = grip.Value.Began;
             if (figure) figure.Drop();
             controller.enabled = false;
             movement.ResetMotion(position);

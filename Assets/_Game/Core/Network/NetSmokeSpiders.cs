@@ -137,16 +137,31 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             Check(Colony.NetworkObjectId != first, "day 2: another colony, not yesterday's");
             Check(Fangs(MyId) == 0 && Fangs(patient) == 0, "day 2: yesterday's fangs are gone");
+            // The colony is taken away while a pit holds the client, as when a trip is called off.
             if (!PitWithApproach(out pit, out stand)) yield break;
-            Write("LATEPIT " + pit + " " + Numbers(stand));
-            yield return Until(() => Vital(Other().Body).Grabbed, 25f, "late: a pit has the client");
-            if (failed) yield break;
-            EndShiftIn(1.2f);
-            yield return Until(() => Stage(TrainStage.Closing, false) || Stage(TrainStage.Leaving, false), 6f, "late: the doors close while the client is in the pit");
-            yield return Wait(.25f);
-            Check(!Colony, "late: the colony is gone when the doors close");
+            Write("LATEPIT 1 " + pit + " " + Numbers(stand));
             var victim = Vital(Other().Body);
-            Check(!victim.Grabbed, "late: the client is no longer held");
+            yield return Until(() => victim.Grabbed && victim.GripAge > 2.6f, 30f, "gone: a pit has the client");
+            if (failed) yield break;
+            var lairs = Lairs;
+            typeof(CaveMonster).GetMethod("Remove", Inside).Invoke(lairs, null);
+            yield return Wait(.4f);
+            Check(!Colony && !victim.Grabbed && Other().IsAlive, "gone: the colony was taken away and let the client go, alive");
+            yield return Until(() => Marked("client", "freed"), 15f, "gone: the client looked at itself");
+            typeof(CaveMonster).GetMethod("Put", Inside).Invoke(lairs, null);
+            yield return NewColony(3);
+            if (failed) yield break;
+
+            // The doors close while a pit holds the client: it is not on the train, so it dies with the others left behind.
+            if (!PitWithApproach(out pit, out stand)) yield break;
+            Write("LATEPIT 2 " + pit + " " + Numbers(stand));
+            yield return Until(() => victim.Grabbed, 25f, "late: a pit has the client");
+            if (failed) yield break;
+            EndShiftIn(.6f);
+            yield return Until(() => Stage(TrainStage.Leaving, false), 12f, "late: the train leaves");
+            yield return Wait(.3f);
+            Check(!Colony && !victim.Grabbed && !Other().IsAlive, "late: the colony is gone, nobody is held, the client was left behind");
+            Check(deaths.Count == 1 && deaths[0].Cause == DeathCause.LeftBehind, "late: one death, of being left behind (" + string.Join(" ", deaths.Select(d => d.Cause)) + ")");
             yield return Until(() => Stage(TrainStage.Waiting, false) && InLobby(), 90f, "late: the train is home");
             if (failed) yield break;
             yield return Wait(1f);
@@ -249,34 +264,61 @@ namespace MineYourBusiness.Core
             // ---------- day 2 ----------
             yield return SeeColony(2);
             if (failed) yield break;
-            yield return Until(() => Read("host", "LATEPIT") != null, 20f, "late: the host says where");
+            yield return IntoLatePit(1);
             if (failed) yield break;
-            ReadPlace("LATEPIT", out pit, out stand);
+            var from = Colony.At(int.Parse(Read("host", "LATEPIT 1").Split(' ')[0], Plain)).From;
+            yield return Until(() => !Me.Grabbed && !Colony, 10f, "gone: the pit let go, there is no colony any more");
+            yield return Wait(.6f);
+            float off = Vector3.Distance(Self.position, from);
+            Check(SelfAlive && off < .3f && Self.GetComponent<CharacterController>().enabled && !Me.Busy, "gone: the client stands where it was taken from, free (" + off.ToString("0.00", Plain) + " m off)");
+            yield return NotDark("gone: it sees again");
+            CheckOwnArms();
+            Check(FindObjectsByType<SpiderColony>(FindObjectsSortMode.None).Length == 0, "gone: nothing of the colony is left here");
+            Mark("freed");
+            yield return IntoLatePit(2);
+            if (failed) yield break;
+            yield return Until(() => !SelfAlive, 15f, "late: the train left without it, so it is dead");
+            yield return Wait(5f);
+            yield return NotDark("late: the dead client watches, it is not left in the dark");
+            yield return Snap("spiders_07_left_behind");
+            yield return Until(() => Stage(TrainStage.Waiting, false) && InLobby() && !GameServices.World.CaveReady, 90f, "late: the client's machine is home");
+            yield return Wait(1f);
+            Check(!Colony, "late: no colony in the lobby");
+            Mark("end");
+        }
+
+        private IEnumerator IntoLatePit(int number)
+        {
+            yield return Until(() => Read("host", "LATEPIT " + number) != null, 40f, "late: the host says where, pit " + number);
+            if (failed) yield break;
+            yield return Until(() => Colony, 5f, "late: there is a colony");
+            if (failed) yield break;
+            ReadPlace("LATEPIT " + number, out int pit, out var stand);
             StandAt(stand, Colony.At(pit).Point);
             yield return Wait(.6f);
             yield return Grab();
             Buttons(false, false, Key.W);
             yield return Until(() => Me.Grabbed, 8f, "late: the pit has the client");
             Buttons(false);
-            if (failed) yield break;
-            var from = Colony.At(pit).From;
-            bool free = false;
-            float off = 99f;
-            while (!Stage(TrainStage.Leaving, false) && SelfAlive)
-            {
-                if (!Me.Grabbed)
-                {
-                    free = true;
-                    off = Mathf.Min(off, Vector3.Distance(Self.position, from));
-                }
-                yield return null;
-            }
-            Check(free && off < .4f, "late: the client was let go before the train left and stood where it was taken from (" + off.ToString("0.00", Plain) + " m off)");
-            yield return Until(() => !SelfAlive, 10f, "late: it was not on the train, so it is dead");
-            yield return Until(() => Stage(TrainStage.Waiting, false) && InLobby() && !GameServices.World.CaveReady, 90f, "late: the client's machine is home");
-            yield return Wait(1f);
-            Check(!Colony, "late: no colony in the lobby");
-            Mark("end");
+        }
+
+        // The window shows something.
+        private IEnumerator NotDark(string what)
+        {
+            yield return new WaitForEndOfFrame();
+            float light = Brightest();
+            Check(light > .06f, what + " (brightest point " + light.ToString("0.00", Plain) + ")");
+        }
+
+        // The brightest of some points of the picture, away from the boxes at its edges.
+        private static float Brightest()
+        {
+            var picture = ScreenCapture.CaptureScreenshotAsTexture();
+            float light = 0f;
+            for (int x = 1; x < 16; x++)
+                for (int y = 3; y < 13; y++) light = Mathf.Max(light, picture.GetPixel(picture.width * x / 16, picture.height * y / 16).maxColorComponent);
+            Destroy(picture);
+            return light;
         }
 
         // Rides along and compares the pits with the host's.
@@ -414,11 +456,7 @@ namespace MineYourBusiness.Core
                 {
                     dark = true;
                     yield return new WaitForEndOfFrame();
-                    var picture = ScreenCapture.CaptureScreenshotAsTexture();
-                    float light = 0f;
-                    for (int x = 1; x < 16; x++)
-                        for (int y = 3; y < 13; y++) light = Mathf.Max(light, picture.GetPixel(picture.width * x / 16, picture.height * y / 16).maxColorComponent);
-                    Destroy(picture);
+                    float light = Brightest();
                     Check(light < .03f, "pit: inside it is dark, brightest point " + light.ToString("0.000", Plain));
                 }
                 yield return null;
@@ -613,10 +651,10 @@ namespace MineYourBusiness.Core
         // Both ride home with fangs in them: the colony stays behind and the venom ends with it.
         private IEnumerator HomeHurt(int day)
         {
-            yield return Until(() => Stage(TrainStage.Closing, false) || Stage(TrainStage.Leaving, false), 15f, "home: the doors close");
+            yield return Until(() => Stage(TrainStage.Leaving, false), 20f, "home: the doors have closed, the train leaves");
             if (failed) yield break;
             yield return Wait(.5f);
-            Check(!Colony && Spawned<SpiderColony>().Count == 0 && FindObjectsByType<SpiderColony>(FindObjectsSortMode.None).Length == 0, "home: the colony is gone when the doors close");
+            Check(!Colony && Spawned<SpiderColony>().Count == 0 && FindObjectsByType<SpiderColony>(FindObjectsSortMode.None).Length == 0, "home: the colony is gone when the train leaves");
             Check(SelfAlive && !Me.Grabbed, "home: this player is alive in the train");
             int health = Health();
             float left = Time.realtimeSinceStartup;
@@ -624,7 +662,7 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             float missing = 9f - (Time.realtimeSinceStartup - left);
             if (missing > 0f) yield return Wait(missing);
-            Check(Health() == health, "home: the venom ended with the colony, health " + health + " when the doors closed and " + Health() + " after " +
+            Check(Health() == health, "home: the venom ended with the colony, health " + health + " when the train left and " + Health() + " after " +
                 (Time.realtimeSinceStartup - left).ToString("0", Plain) + " s");
             Check(Self.GetComponent<CharacterController>().enabled && !Me.Busy, "home: this player is free to walk");
         }

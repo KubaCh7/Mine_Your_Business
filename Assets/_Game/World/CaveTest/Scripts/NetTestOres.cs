@@ -84,7 +84,8 @@ namespace CaveTest
 
         /// Walks over the floor of the cave in steps of half a metre and returns the ores it never came near. Every step can be made back with an ore in the hands.
         /// The first floor is looked for with a ball, because a thin ray can fall between two boards of the train platform.
-        List<int> Walk(Vector3 from, List<CaveOres.Place> places)
+        /// "easy": only what the floor alone allows, without trying it with the body. Fast.
+        List<int> Walk(Vector3 from, List<CaveOres.Place> places, bool easy = false)
         {
             var left = new List<int>(); for (int i = 0; i < places.Count; i++) left.Add(i); var seen = new HashSet<Vector3Int>(); var open = new Queue<Vector3>(); var hard = new Queue<KeyValuePair<Vector3, Vector3>>(); RaycastHit hit; int mask = ~((1 << Loose.Man) | (1 << Loose.Small) | (1 << 2));
             if (!Physics.SphereCast(from + Vector3.up, .25f, Vector3.down, out hit, 4, mask, QueryTriggerInteraction.Ignore)) return left; open.Enqueue(hit.point); seen.Add(Key(hit.point));
@@ -93,7 +94,7 @@ namespace CaveTest
                 // the easy steps first, the body only for what they do not reach
                 if (open.Count == 0)
                 {
-                    if (hard.Count == 0) break; var h = hard.Dequeue(); Vector3 end; if (seen.Contains(Key(new Vector3(h.Value.x, h.Key.y, h.Value.z)))) continue; tried++; if (!Pass(h.Key, h.Value, out end) || !seen.Add(Key(end))) continue; passed++; open.Enqueue(end);
+                    if (easy || hard.Count == 0) break; var h = hard.Dequeue(); Vector3 end; if (seen.Contains(Key(new Vector3(h.Value.x, h.Key.y, h.Value.z)))) continue; tried++; if (!Pass(h.Key, h.Value, out end) || !seen.Add(Key(end))) continue; passed++; open.Enqueue(end);
                 }
                 var p = open.Dequeue(); for (int i = left.Count - 1; i >= 0; i--) if ((places[left[i]].Stand - p).sqrMagnitude < 1) left.RemoveAt(i);
                 for (int k = 0; k < 8; k++)
