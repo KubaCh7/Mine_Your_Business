@@ -8,12 +8,12 @@ namespace MineYourBusiness.Player.Fakes
     // computer, and the keys of the arena. FakeNetworkManager owns it.
     internal sealed class ArenaPage : TermPage
     {
-        internal const int HostRow = 0, JoinRow = 1;
+        internal const int HostRow = 0, SpiderRow = 1, JoinRow = 2;
 
         // Set by the owner before every paint.
         internal bool Waiting;
         internal string Error;
-        internal Action Host, Join, Cancel;
+        internal Action Host, Spiders, Join, Cancel;
 
         private static readonly string[] KeyList =
         {
@@ -23,6 +23,7 @@ namespace MineYourBusiness.Player.Fakes
             "SPACE ....... JUMP",
             "LMB ......... MINE OR HOLD",
             "E ........... PICK UP / DROP ORE",
+            "T ........... HOLD TO PULL OUT A FANG",
             "M ........... MONSTER MICROPHONE",
             "N ........... SWITCH MICROPHONE",
             "J ........... NOISE ON THE PLATFORMS (HOST)",
@@ -31,7 +32,7 @@ namespace MineYourBusiness.Player.Fakes
 
         internal ArenaPage() : base("Test arena", TermTheme.Ice)
         {
-            Rows = 2;
+            Rows = 3;
             Exit = () =>
             {
                 if (Waiting) Cancel?.Invoke();
@@ -48,26 +49,29 @@ namespace MineYourBusiness.Player.Fakes
             Background();
             Header("TEST ARENA", Waiting ? "CONNECTING" : "OFFLINE", "ACOUSTICS", Waiting ? TermTone.Warn : TermTone.Normal);
             ListRow(HostRow, "HOST", "ALONE OR WITH FRIENDS", "H");
+            ListRow(SpiderRow, "SPIDER PITS", "PITS IN PLACE OF THE MONSTER", "P");
             ListRow(JoinRow, "JOIN", "FROM A SECOND WINDOW", "C");
 
-            C.Text(ListX, 128, "KEYS IN THE ARENA", T.Mid);
-            C.Box(ListX, 138, 284, 1, T.Dark);
+            int keys = RowTop(Rows) + 1;
+            C.Text(ListX, keys, "KEYS IN THE ARENA", T.Mid);
+            C.Box(ListX, keys + 10, 284, 1, T.Dark);
             for (int i = 0; i < KeyList.Length; i++)
             {
                 int cut = KeyList[i].IndexOf(' ');
-                C.Text(ListX, 146 + i * 12, KeyList[i], T.Mid);
-                C.Text(ListX, 146 + i * 12, KeyList[i].Substring(0, cut), T.Ink);
+                C.Text(ListX, keys + 16 + i * 11, KeyList[i], T.Mid);
+                C.Text(ListX, keys + 16 + i * 11, KeyList[i].Substring(0, cut), T.Ink);
             }
 
-            bool host = Row == HostRow;
-            Title(host ? "HOST" : "JOIN", host ? "PLAY ALONE OR START A SESSION" : "JOIN FROM A SECOND WINDOW");
+            bool host = Row != JoinRow, pits = Row == SpiderRow;
+            Title(pits ? "SPIDERS" : host ? "HOST" : "JOIN", host ? "PLAY ALONE OR START A SESSION" : "JOIN FROM A SECOND WINDOW");
             Art(Picture(Waiting ? TermTone.Warn : TermTone.Normal), host ? 1 : 2);
-            if (host) Lines("YOU, A MONSTER AND A LOT OF NOISE.", "", "PORT ........ 7777", "REACH ....... THIS COMPUTER ONLY");
+            if (pits) Lines("THREE OR FOUR PITS. LOOK DOWN.", "", "PORT ........ 7777", "REACH ....... THIS COMPUTER ONLY");
+            else if (host) Lines("YOU, A MONSTER AND A LOT OF NOISE.", "", "PORT ........ 7777", "REACH ....... THIS COMPUTER ONLY");
             else Lines("THE HOST MUST BE RUNNING FIRST.", "", "ADDRESS ..... 127.0.0.1", "PORT ........ 7777");
             Message(string.IsNullOrEmpty(Error) || Waiting ? null : "! " + Error.ToUpperInvariant());
             if (Waiting) Button("CONNECTING", Cancel, TermButton.Busy, Mathf.Repeat(Now * .5f, 1f), "ESC OR CLICK TO CANCEL");
-            else Button(host ? "START THE ARENA" : "JOIN THE ARENA", host ? Host : Join);
-            Footer("W/S ROW    E GO    H HOST    C JOIN    MOUSE CLICK", Waiting ? "ESC CANCEL" : null);
+            else Button(host ? "START THE ARENA" : "JOIN THE ARENA", pits ? Spiders : host ? Host : Join);
+            Footer("W/S ROW    E GO    H HOST    P PITS    C JOIN    MOUSE CLICK", Waiting ? "ESC CANCEL" : null);
         }
 
         // The arena in one picture: miners make noise, something in the dark listens.
