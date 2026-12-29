@@ -38,7 +38,7 @@ namespace CaveTest
         /// Going down a rope and back counts as a long walk, so the richest ore of the cave tends to lie there
         List<CaveSpot> FindRoped()
         {
-            var list = new List<CaveSpot>(); if (reach == null) reach = Reach(); var rnd = new System.Random(cave.seed * 37 + 3); foreach (var s in cave.shafts) if (reach[s.host.id] >= 0) Search(s.room, reach[s.host.id] + (s.top.y - s.floor.y) * 6, rnd, list); return list;
+            var list = new List<CaveSpot>(); if (reach == null) reach = Reach(); var rnd = new System.Random(cave.seed * 37 + 3); foreach (var s in cave.shafts) if (reach[s.host.id] >= 0) Search(s.room, reach[s.host.id] + (s.top.y - s.floor.y) * 6, rnd, list); if (Wet) Sunken(rnd, list); return list;
         }
         void Search(Room r, float far, System.Random rnd, List<CaveSpot> list)
         {
