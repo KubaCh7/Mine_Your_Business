@@ -86,6 +86,14 @@ namespace CaveTest
         void Blow(float v) { if (Mathf.Abs(v) > 1.2f) GameEvents.RaiseNoiseMade(new NoiseInfo { Kind = NoiseKind.ItemDrop, Position = transform.position, Radius = Mathf.Lerp(8, 22, Mathf.Abs(v) / 5.5f), SourceClientId = 0 }); Crash(v); }
         void Crash(float v) { var c = Crashed; if (c != null) c(v); }
 
+        // Host: something heavy hit it (another cart). It rolls off along its rails and throws out whoever sits in it; hit from the
+        // side it tips over with what is in it.
+        public void Struck(Vector3 velocity)
+        {
+            if (!RigNet.Host || Sim == null) return; velocity.y = 0; float v = Mathf.Clamp(Vector3.Dot(velocity, ahead) * .85f, -6, 6), across = Vector3.Dot(velocity, transform.right);
+            Sim.Braked = false; Sim.Blow = Mathf.Abs(v) > 1 ? v : 1; Sim.Blows++; if (Mathf.Abs(v) > .3f) Sim.V = v; else if (!Moving && Mathf.Abs(across) > 1.5f) AskTip(across > 0 ? 1 : -1);
+        }
+
         // What the host says
         internal void Heard(float s, float v, int bumps, float blow, int cargo)
         {

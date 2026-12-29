@@ -209,6 +209,11 @@ namespace MineYourBusiness.Core
             Check(OtherHolds.Kind == HoldKind.Swim, "water: the host sees it swim");
             yield return ViewOther("rig_host_5_swim", new Vector3(2.4f, 1.4f, -2.6f));
             yield return Until(() => Marked("client", "rigdone"), 90f, "rig: the client is through");
+            // Hit by another cart: it stands at the end of the rails and rolls back up.
+            float stood = cart.Sim.S;
+            cart.Struck(-cart.transform.forward * 5f);
+            yield return Wait(1f);
+            Check(stood - cart.Sim.S > 1.2f, "cart: struck, it rolls away, " + (stood - cart.Sim.S).ToString("0.0", Plain) + " m");
             foreach (var o in ores) if (o) o.GetComponent<NetworkObject>().Despawn();
             Mark("end");
             yield return Wait(1.5f);
