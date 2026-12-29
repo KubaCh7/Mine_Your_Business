@@ -19,7 +19,7 @@ namespace CaveTest
         static void Ask() { if (Array.IndexOf(Environment.GetCommandLineArgs(), "-hazards") >= 0 && FindAnyObjectByType<Game>()) new GameObject("Hazard test").AddComponent<HazardTest>(); }
         void W(string s) { log.WriteLine(Time.realtimeSinceStartup.ToString("0.0", CultureInfo.InvariantCulture) + " " + s); }
         void Ok(bool ok, string s) { W((ok ? "OK   " : "FAIL ") + s); if (!ok) errors++; }
-        void Got(string m, string st, LogType t) { if (t == LogType.Error || t == LogType.Exception || t == LogType.Assert) { errors++; if (errors < 40) W("ERROR " + m + "\n" + st); } else if (m.StartsWith("Cave events")) W(m); }
+        void Got(string m, string st, LogType t) { if (st.Contains("UnityEditor.Search")) return; if (t == LogType.Error || t == LogType.Exception || t == LogType.Assert) { errors++; if (errors < 40) W("ERROR " + m + "\n" + st); } else if (m.StartsWith("Cave events")) W(m); }
         void Update() { if (timing) worst = Mathf.Max(worst, Time.unscaledDeltaTime * 1000); }
 
         IEnumerator Start()
@@ -49,6 +49,15 @@ namespace CaveTest
         {
             var c = g.world.cave; for (float f = dist; f > 3; f -= .5f) for (int a = 0; a < 12; a++) { var d = Quaternion.Euler(0, (a + 1) / 2 * 15 * (a % 2 == 0 ? 1 : -1), 0) * way; Vector3 h; if (!c.Ground(at + d * f + Vector3.up * 1.5f, out h) || Mathf.Abs(h.y - at.y) > 3) continue; var e = h + Vector3.up * 1.65f; if (c.Sample(e) < .35f || Physics.Linecast(e, at + Vector3.up * up, 1, QueryTriggerInteraction.Ignore)) continue; Eye(e, at + Vector3.up * up); return true; } return false;
         }
+        /// Next to the rails, where the most of them can be seen
+        int Beside(World w)
+        {
+            int best = 40; float most = -1; Vector3 eye = w.track[40] + Vector3.up * 1.7f; for (int a = 32; a < w.track.Count - 8; a += 2) foreach (float s in new[] { -1.5f, -1, 1, 1.5f })
+            {
+                var e = w.track[a] + Vector3.up * 1.7f + Vector3.Cross((w.track[a + 1] - w.track[a]).normalized, Vector3.up) * s; if (w.cave.Sample(e) < .5f) continue; int far = 0; for (int i = 3; i < 26 && !Physics.Linecast(e, w.track[a - i] + Vector3.up * .8f, 1, QueryTriggerInteraction.Ignore); i++) far = i; if (far <= most) continue; most = far; best = a; eye = e;
+            }
+            W("CART seen over " + most + " m of rails"); Eye(eye, w.track[best - 10] + Vector3.up * .7f); return best;
+        }
         const int Wide = 640, High = 360, Cols = 3;
         IEnumerator Row(string name, float every, int count)
         {
@@ -64,7 +73,7 @@ namespace CaveTest
             {
                 foreach (var h in site) if (From(h.pos, h.dir, 9, 1.3f) || From(h.pos, -h.dir, 9, 1.3f)) { ev.Order(HazardKind.CeilingFall, c.hazards.IndexOf(h), 1); yield return Row(n + "ceiling", .75f, 15); break; }
                 site = c.hazards.FindAll(h => h.kind == SiteKind.Bridge); foreach (var h in site) { var tn = c.tunnels[h.tunnel]; var mid = tn.Deck(.5f); if (From(mid, (tn.p0 - mid).normalized, 16, .2f) || From(mid, (tn.p1 - mid).normalized, 16, .2f)) { ev.Order(HazardKind.BridgeTear, c.hazards.IndexOf(h), 1); yield return Row(n + "bridge", .75f, 12); break; } }
-                if (w.track.Count > 50) { int a = Mathf.Min(w.track.Count - 8, 60); var side = Vector3.Cross((w.track[a + 1] - w.track[a]).normalized, Vector3.up); Eye(w.track[a] + Vector3.up * 1.7f + side * 1.5f, w.track[a - 6] + Vector3.up * .8f); ev.Order(HazardKind.RunawayCart, Mathf.Max(1, a - 30), 1); yield return new WaitForSeconds(3); yield return Row(n + "cart", .35f, 15); yield return new WaitForSeconds(9); }
+                if (w.track.Count > 50) { int a = Beside(w); ev.Order(HazardKind.RunawayCart, Mathf.Max(1, a - 30), 1); yield return new WaitForSeconds(3); yield return Row(n + "cart", .35f, 15); yield return new WaitForSeconds(9); }
                 site = c.hazards.FindAll(h => h.kind == SiteKind.Vent); foreach (var h in site) if (From(h.pos, h.dir, 9, .8f) || From(h.pos, -h.dir, 9, .8f)) { ev.Order(HazardKind.GasBlast, c.hazards.IndexOf(h), 1); yield return new WaitForSeconds(1.5f); yield return Row(n + "gas", .5f, 15); break; }
             }
             // where the bats come past: a passage on their way, seen along it
@@ -85,7 +94,7 @@ namespace CaveTest
             }
             if (c.hazards.Exists(x => x.kind == SiteKind.Bridge))
             {
-                var h = c.hazards.Find(x => x.kind == SiteKind.Bridge); var span = w.spans.Find(x => x.t == c.tunnels[h.tunnel]); Begin(); ev.Order(HazardKind.BridgeTear, c.hazards.IndexOf(h), 5); yield return new WaitForSeconds(10); Stop_("bridge"); Ok(span != null && span.down, "the bridge is down"); Ok(!Physics.Raycast(c.tunnels[h.tunnel].Deck(.5f) + Vector3.up * .6f, Vector3.down, 1.4f, 1, QueryTriggerInteraction.Ignore), "nothing to stand on where the bridge was");
+                var h = c.hazards.Find(x => x.kind == SiteKind.Bridge); var span = w.spans.Find(x => x.t == c.tunnels[h.tunnel]); Eye(span.t.Deck(0) + Vector3.up * 1.7f, span.t.Deck(.5f)); Begin(); ev.Order(HazardKind.BridgeTear, c.hazards.IndexOf(h), 5); int parts = 0; float deck = span.t.Deck(.5f).y, low = deck; for (float e = Time.time + 10; Time.time < e;) { int on = 0; foreach (Transform x in w.transform) if (x.name == "Przeslo") { on++; if (x.GetComponent<Rigidbody>()) low = Mathf.Min(low, x.position.y); } parts = Mathf.Max(parts, on); yield return null; } Stop_("bridge"); Ok(span.down, "the bridge is down"); Ok(parts > 3 && low < deck - 2, "the bridge came apart and fell: " + parts + " pieces, " + (deck - low).ToString("0.0", CultureInfo.InvariantCulture) + " m deep"); Ok(!Physics.Raycast(c.tunnels[h.tunnel].Deck(.5f) + Vector3.up * .6f, Vector3.down, 1.4f, 1, QueryTriggerInteraction.Ignore), "nothing to stand on where the bridge was");
             }
             if (t == CaveType.RustyVein && w.track.Count > 60)
             {
