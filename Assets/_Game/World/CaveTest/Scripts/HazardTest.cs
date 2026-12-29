@@ -25,7 +25,7 @@ namespace CaveTest
         IEnumerator Start()
         {
             g = FindAnyObjectByType<Game>(); dir = Path.Combine(AutoTest.Dir, "hazards"); Directory.CreateDirectory(dir); log = new StreamWriter(Path.Combine(dir, "hazards.txt"), false) { AutoFlush = true }; Application.logMessageReceived += Got; Inp.test = true; W("START " + Application.unityVersion + " " + SystemInfo.graphicsDeviceName);
-            StartCoroutine(Guard()); yield return new WaitForSeconds(2); yield return Pictures(CaveType.RustyVein, 201); foreach (int seed in new[] { 7, 58, 311 }) yield return Checks(CaveType.RustyVein, seed); yield return Checks(CaveType.FloodedShaft, 12); yield return Death(90); yield return Pictures(CaveType.FungalHollow, 14);
+            StartCoroutine(Guard()); yield return new WaitForSeconds(2); yield return Pictures(CaveType.RustyVein, 201); foreach (int seed in new[] { 7, 58, 311 }) yield return Checks(CaveType.RustyVein, seed); yield return Checks(CaveType.FloodedShaft, 12); yield return Drop(91); yield return Death(90); yield return Pictures(CaveType.FungalHollow, 14);
             End();
         }
         /// A coroutine that dies must not leave the computer busy for ever
@@ -115,6 +115,12 @@ namespace CaveTest
         {
             yield return Cave_(CaveType.RustyVein, seed); var c = g.world.cave; var p = g.player; var h = c.hazards.Find(x => x.kind == SiteKind.Ceiling); Eye(h.pos + Vector3.up * 1.65f, h.pos + h.dir * 5 + Vector3.up * 1.5f); p.health = 100; g.world.events.Order(HazardKind.CeilingFall, c.hazards.IndexOf(h), 5);
             bool flew = false; float far = 0; var at = h.pos; for (float e = Time.time + 25; Time.time < e && g.world;) { if (p.Fallen) { flew = true; far = Mathf.Max(far, (p.transform.position - at).magnitude); } yield return null; } Ok(flew, "the falling roof threw the body as a ragdoll, " + far.ToString("0.0", CultureInfo.InvariantCulture) + " m"); Ok(!g.world, "who stood right under it did not get up in the cave");
+        }
+        /// On the bridge when it goes: a tumbling body, then out of the chasm again
+        IEnumerator Drop(int seed)
+        {
+            yield return Cave_(CaveType.RustyVein, seed); var c = g.world.cave; var p = g.player; var h = c.hazards.Find(x => x.kind == SiteKind.Bridge); if (h == null) { W("no bridge in cave " + seed); yield break; } var t = c.tunnels[h.tunnel]; p.locked = false; p.cc.enabled = true; p.Teleport(t.Deck(.4f) + Vector3.up * .3f, 0); yield return new WaitForSeconds(1); Ok(Mathf.Abs(p.transform.position.y - t.Deck(.4f).y) < 1.5f, "the player stands on the bridge"); p.health = 100;
+            g.world.events.Order(HazardKind.BridgeTear, c.hazards.IndexOf(h), 5); bool flew = false; float low = 999; for (float e = Time.time + 25; Time.time < e && g.world;) { flew |= p.Fallen; low = Mathf.Min(low, p.transform.position.y); yield return null; } Ok(flew, "the bridge took the player down as a ragdoll, lowest point " + low.ToString("0", CultureInfo.InvariantCulture)); Ok(!p.Fallen && !g.busy, "afterwards the player stands again");
         }
         void Begin() { worst = 0; timing = true; }
         void Stop_(string n) { timing = false; W("FRAME longest during " + n + ": " + worst.ToString("0", CultureInfo.InvariantCulture) + " ms"); }

@@ -149,7 +149,10 @@ namespace CaveTest
                 if (a > shot) { shot = a + Mathf.Lerp(1.1f, .25f, k); var q = t.Deck(.5f + Random.Range(-.45f, .45f) * (1 - k * .6f)); if (n++ % 2 == 0) sound.Play("groan", q, .8f, 60, Random.Range(.85f, 1.15f)); else sound.Play("crack", q, .7f, 50, Random.Range(1.2f, 1.6f)); Crumbs(q, .35f, new Color(.56f, .45f, .32f, .4f)); }
                 yield return null;
             }
-            sound.Play("groan", caveAt, 1, 80, .7f); sound.Play("crack", caveAt, 1, 80, .7f); yield return StartCoroutine(w.Unzip(span)); var puff = Fx("Kurz", caveAt, Haze, 60, 3, 2.4f, 1, 0, new Vector3(5, 1, 5)); yield return new WaitForSeconds(1.1f); sound.Play("collapse", caveAt + Vector3.down * 12, .6f, 90, 1.25f); Stop(puff, 4);
+            sound.Play("groan", caveAt, 1, 80, .7f); sound.Play("crack", caveAt, 1, 80, .7f); 
+            // who stands on it goes down with it, head over heels
+            var line = t.p1 - t.p0; line.y = 0; float along = Vector3.Dot(P - t.p0, line) / Mathf.Max(.01f, line.sqrMagnitude); if (along > .02f && along < .98f && Mathf.Abs(P.y - t.Deck(along).y) < 1.6f && Apart(P, t.p0, t.p1) < 1.6f) w.game.Hit(Across(line.normalized) * R(new System.Random(o.seed), -2, 2) + Vector3.up * 1.5f, 0, false, "");
+            yield return StartCoroutine(w.Unzip(span)); var puff = Fx("Kurz", caveAt, Haze, 60, 3, 2.4f, 1, 0, new Vector3(5, 1, 5)); yield return new WaitForSeconds(1.1f); sound.Play("collapse", caveAt + Vector3.down * 12, .6f, 90, 1.25f); Stop(puff, 4);
         }
 
         // ---------- the runaway cart ----------
