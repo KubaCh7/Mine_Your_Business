@@ -357,7 +357,8 @@ namespace MineYourBusiness.Core
             return !Physics.CheckCapsule(floor + Vector3.up * .55f, floor + Vector3.up * 1.45f, .34f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
         }
 
-        // A waiting pit and a place from which it can be walked into in a straight line.
+        // A waiting pit and a place from which it can be walked into in a straight line. The place is on the side the other
+        // player comes from: on this machine it glides to where it was put, and on its way it must not pass over the pit.
         private bool PitWithApproach(out int pit, out Vector3 stand)
         {
             var colony = Colony;
@@ -366,9 +367,10 @@ namespace MineYourBusiness.Core
             {
                 if (colony.At(pit).Active) continue;
                 var hole = colony.At(pit).Point;
+                var here = Vector3.ProjectOnPlane(Other().Body.position - hole, Vector3.up).normalized;
                 for (int i = 0; i < 24; i++)
                 {
-                    var way = Quaternion.Euler(0f, i * 15f, 0f) * Vector3.forward;
+                    var way = Quaternion.Euler(0f, (i % 2 == 0 ? 1 : -1) * ((i + 1) / 2) * 15f, 0f) * here;
                     if (!Ground(hole + way * Approach, hole.y, .35f, out stand)) continue;
                     bool free = true;
                     for (float r = 1.3f; r < Approach && free; r += .3f) free = Ground(hole + way * r, hole.y, .35f, out _);
