@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 namespace MineYourBusiness.Player
 {
     [RequireComponent(typeof(CharacterController), typeof(PlayerLook))]
-    public sealed class PlayerMovement : NetworkBehaviour, ILocalBody, ILamp
+    public sealed partial class PlayerMovement : NetworkBehaviour, ILocalBody, ILamp
     {
         [SerializeField] private PlayerSettings settings;
         [SerializeField] private InputActionAsset controls;
@@ -64,6 +64,7 @@ namespace MineYourBusiness.Player
         // Owner side. Same steps as PlayerHealth.PlaceRpc, plus the view direction.
         public void Teleport(Vector3 position, float yaw)
         {
+            LetGo();
             if (figure) figure.Drop();
             var rotation = Quaternion.Euler(0, yaw, 0);
             body.enabled = false;
@@ -196,7 +197,14 @@ namespace MineYourBusiness.Player
                 return;
             }
             var world = GameServices.World;
-            if (world != null && point.y + .5f < world.WaterLevel) peak = point.y;
+            if (world != null && point.y + .5f < world.WaterAt(point)) peak = point.y;
+            if (OffFeet)
+            {
+                walked = stepSpeed = ungrounded = 0;
+                peak = point.y;
+                onFloor = false;
+                return;
+            }
             float distance = delta.magnitude;
             stepSpeed = Mathf.Lerp(stepSpeed, distance / Time.deltaTime, 1 - Mathf.Exp(-10 * Time.deltaTime));
             if (!Physics.Raycast(point + Vector3.up * .15f, Vector3.down,
@@ -304,6 +312,7 @@ namespace MineYourBusiness.Player
             // The world lets go of this body before its camera and controls are switched off.
             if (!active && ReferenceEquals(GameServices.LocalBody, this)) GameServices.LocalBody = null;
             InputLocked = UseTaken = ClickTaken = ThrowTaken = false;
+            LetGo();
             vaultImpact = default;
             body.enabled = active;
             planarVelocity = Vector3.zero;
@@ -399,6 +408,7 @@ namespace MineYourBusiness.Player
             if (!IsSpawned || !IsOwner || actions == null || !health.IsAlive) return;
             if (health.Down || health.Grabbed)
             {
+                LetGo();
                 vaultImpact = default;
                 health.CloseChart();
             }
@@ -411,6 +421,7 @@ namespace MineYourBusiness.Player
             }
             if (figure ? figure.Tumbling : health.Tumbling)
             {
+                LetGo();
                 vaultImpact = default;
                 planarVelocity = Velocity = Vector3.zero;
                 grace = pendingJump = verticalSpeed = standBlend = 0;
@@ -437,13 +448,14 @@ namespace MineYourBusiness.Player
             Vector2 input = accept ? move.ReadValue<Vector2>() : Vector2.zero;
             if (accept && standBlend <= 0 && jump.WasPressedThisFrame()) pendingJump = settings.jumpBuffer + Time.deltaTime;
             float dt = Mathf.Min(Time.deltaTime, .1f);
-            SetStance(treating ? low.Value : accept && crouch.IsPressed(), dt);
+            SetStance(Driver != null ? Driver.Crouched : treating ? low.Value : accept && crouch.IsPressed(), dt);
             if (!accept || carry.Dragging || low.Value) pendingJump = 0;
-            bool running = accept && sprint.IsPressed() && !low.Value && !exhausted && input.sqrMagnitude > .01f;
+            bool driven = Drive(input, accept, dt);
+            bool running = !driven && accept && sprint.IsPressed() && !low.Value && !exhausted && input.sqrMagnitude > .01f;
             // Bound displacement on slow frames, especially on stairs.
             Vector3 start = transform.position;
             int steps = Mathf.CeilToInt(dt * 90f);
-            for (int i = 0; i < steps; i++)
+            for (int i = 0; i < steps && !driven; i++)
                 Simulate(input, running, dt / steps, beer, speedBonus, mystery);
             Vector3 moved = transform.position - start;
             Velocity = dt > 0f ? moved / dt : Vector3.zero;
@@ -466,7 +478,7 @@ namespace MineYourBusiness.Player
                 standBlend = Mathf.MoveTowards(standBlend, 0, dt * 2.6f);
                 view.Rising(standBlend);
             }
-            if (health.Drinking || treating)
+            if (health.Drinking || treating || Driver is { HandsBusy: true })
             {
                 pickaxe.Stow();
                 interactor.TickOwner(false, default);
@@ -519,9 +531,10 @@ namespace MineYourBusiness.Player
                 staminaPage = new StatPage("Stamina box", 22);
                 staminaBox = new TermScreen(staminaPage, TextAnchor.LowerLeft, StatPage.Left, 10);
             }
-            staminaPage.Text = (low.Value ? "SNEAKING" : exhausted ? "RESTING" : "STAMINA") + " " + Mathf.RoundToInt(Stamina * 100) + "%";
-            staminaPage.Level = Stamina;
-            staminaPage.BarTone = exhausted ? TermTone.Bad : TermTone.Normal;
+            bool gasping = Air < .995f;
+            staminaPage.Text = gasping ? "AIR " + Mathf.CeilToInt(Air * 100) + "%" : (low.Value ? "SNEAKING" : exhausted ? "RESTING" : "STAMINA") + " " + Mathf.RoundToInt(Stamina * 100) + "%";
+            staminaPage.Level = gasping ? Air : Stamina;
+            staminaPage.BarTone = (gasping ? Air < .3f : exhausted) ? TermTone.Bad : TermTone.Normal;
             staminaBox.Open = show;
             staminaBox.Tick();
         }

@@ -22,6 +22,8 @@ namespace CaveTest
         public int seed = 1, runs, sticks = 3, cash;
         public Lobby lobby; public Train train; public FreightTrain freight; public float fade; CaveType loadType; bool loadHome; string note = ""; float noteT; Bloom bloom; ColorAdjustments ca; Vignette vig; MapView view; Color tint = Color.white; Font font, big;
         public float WaterY { get { return world ? world.water : -999; } }
+        /// Woda w tym miejscu: osobne zbiorniki z CaveRig, a poza nimi wspolne lustro jaskini
+        public float WaterAt(Vector3 p) { return world ? CaveRig.WaterAt(p, world.water) : -999; }
         /// Network mode (scene Main): the player is the networked body given by NetWorld, everything this game creates hangs under its own object, and home is the spawn place that body got from the host. Solo: net is null and home is Lobby.Spawn.
         MineYourBusiness.Core.ILocalBody net; Vector3 home = Lobby.Spawn; float homeYaw = -90; public bool Net { get { return net != null; } }
         /// Network mode: is the local player alive. The dead stay where they fell and watch the others, but their machine still travels with the crew.
@@ -139,7 +141,7 @@ namespace CaveTest
             }
             else
             {
-                hint = train.Hint(p, out act) ?? world.Hint(p, out act);
+                hint = train.Hint(p, out act) ?? CaveRig.Hint(p, out act) ?? world.Hint(p, out act);
                 // the test keys of the solo game (events, dynamite, new cave, home) stay out of the network game
                 if (net == null) { int k = Inp.Num; if (k > 0) world.events.Fire(k - 1); if (Inp.Dynamite) world.Plant(); if (Inp.New) Go(world.cave.spec.type, Random.Range(1, 99999)); if (Inp.Home) { Hub(); return; } }
                 if (Inp.Map) { map = !map; if (map) view.Auto(); } if (map && Inp.Floor) view.Switch();

@@ -336,7 +336,7 @@ namespace MineYourBusiness.Player
         private void FixedUpdate()
         {
             if (!IsSpawned || !IsServer || IsCarried || shape.Value.Floats == 0 || body.isKinematic || !LooseKeeper.World) return;
-            float deep = LooseKeeper.World.WaterY - body.position.y;
+            float deep = LooseKeeper.World.WaterAt(body.position) - body.position.y;
             if (deep < -.4f || body.IsSleeping() && deep <= .12f) return;
             float k = Mathf.Clamp01((deep + .1f) * 2.2f);
             body.AddForce(Vector3.up * (k * 13.5f + (k > 0f ? Mathf.Sin(Time.time * 1.3f + body.position.x) * .25f : 0f)), ForceMode.Acceleration);
