@@ -89,6 +89,15 @@ namespace CaveTest
         }
         /// Wysokosc dna przepasci w danym miejscu i lustra rzeki
         public float BedAt(Zone r, float x, float z) { return r.floor + Bed(r, x, z, r.Q(x, z)); }
+        /// Where the river on the floor of a chasm really is: a grid of K x K squares over 2h metres, true where the water can flow from the middle.
+        /// Rooms behind the rock can lie lower than the river, and no water may show in them.
+        public bool[,] Stream(Zone z, out float h, out int K)
+        {
+            h = z.a * 1.25f; K = Mathf.CeilToInt(h * 2 / .8f); var o = new bool[K + 1, K + 1]; var q = new Queue<int>(); float y = River(z), w = h * 2 / K;
+            for (int j = 0; j <= K; j++) for (int i = 0; i <= K; i++) { float x = z.pos.x - h + i * w, u = z.pos.z - h + j * w; if (z.Q(x, u) < .8f && Sample(new Vector3(x, y, u)) > 0) { o[i, j] = true; q.Enqueue(i + j * (K + 1)); } }
+            while (q.Count > 0) { int k = q.Dequeue(), i0 = k % (K + 1), j0 = k / (K + 1); for (int d = 0; d < 4; d++) { int i = i0 + (d == 0 ? 1 : d == 1 ? -1 : 0), j = j0 + (d == 2 ? 1 : d == 3 ? -1 : 0); if (i < 0 || j < 0 || i > K || j > K || o[i, j]) continue; float x = z.pos.x - h + i * w, u = z.pos.z - h + j * w; if (z.Q(x, u) > 1.2f || Sample(new Vector3(x, y, u)) <= 0) continue; o[i, j] = true; q.Enqueue(i + j * (K + 1)); } }
+            return o;
+        }
         public static float River(Zone r) { return r.bottom == Bottom.River ? r.floor - 1.1f : -999; }
         /// Dziura w stropie, przez ktora wpada swiatlo
         void Shaft(Vector4 q)
