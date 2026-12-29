@@ -716,7 +716,8 @@ namespace MineYourBusiness.Core
             if (!test) yield break;
             Check(!SelfAlive, "bait: the monster caught the client");
             if (SelfAlive) yield break;
-            yield return Wait(3f);
+            // The eyes stay in the falling body for 3.1 s, until they close.
+            yield return Wait(4.5f);
             var other = Other();
             var eyes = body.Eyes;
             float watching = eyes && other != null ? Vector3.Distance(eyes.transform.position, other.Body.position) : -1f;
