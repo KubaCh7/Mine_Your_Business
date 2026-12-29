@@ -66,6 +66,7 @@ namespace MineYourBusiness.Core
     //         Two working days in a cave with a spider colony: see NetSmokeSpiders.cs. The runs above meet the monster.
     //     -netsmoke frames -seed <n> [-cave <0 to 2>] [-encounter vesper|spiders] [-nomonster]
     //         One window rides alone into the cave of that seed and measures its frames: see NetSmokeFrames.cs.
+    //         With -film <folder> the looks around are recorded instead, so the numbers mean nothing.
     //     -runtimeprefab   with any of the runs above
     //         Takes Core's own network prefab off the list this build was made with and lets ConnectionManager
     //         register it again, the way it does on a machine whose list was made before that prefab existed.
@@ -217,7 +218,11 @@ namespace MineYourBusiness.Core
                 }
                 else if (mode == "photo") yield return PhotoScript();
                 else if (mode == "probe") yield return ProbeScript();
-                else if (mode == "frames") yield return FramesScript();
+                else if (mode == "frames")
+                {
+                    yield return FramesScript();
+                    recording = false;
+                }
                 else if (mode == "world") yield return WorldScript();
                 else if (modelRun && film == null) yield return Host ? ModelHost() : ModelClient();
                 else if (modelRun)

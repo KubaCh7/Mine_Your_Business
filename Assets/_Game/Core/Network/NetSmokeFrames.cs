@@ -54,6 +54,7 @@ namespace MineYourBusiness.Core
             yield return Wait(4f);
             var all = new List<float>();
             yield return Round("train", all, true);
+            if (film != null) StartFilm();
             var spots = GameServices.World.CaveSpots.OrderBy(p => p.Distance).ThenBy(p => p.Position.x).ToList();
             for (int i = 1; i <= Views && SelfAlive; i++)
             {
