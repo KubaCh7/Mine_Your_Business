@@ -23,7 +23,6 @@ namespace MineYourBusiness.Core.EditorTools
         private const string Root = "Assets/_Game/Economy/", Models = "Assets/_Game/World/Models/";
         private const string GoodsPath = "Assets/_Game/Player/Prefabs/NoiseLure.prefab";
         private const string OrePath = "Assets/_Game/Player/Prefabs/OreItem.prefab";
-        private const string PickaxePath = "Assets/_Game/Player/Prefabs/Pickaxe.prefab";
         private const string ScenePath = "Assets/_Game/Scenes/Test_Kuba.unity";
         // Signs, prices, the speech bubble and the register are PixelPlates and take their colours from TermTheme.
         private static readonly Color IceFrame = TermTheme.Ice.Mid, AmberDim = TermTheme.Amber.Mid,
@@ -51,9 +50,6 @@ namespace MineYourBusiness.Core.EditorTools
             var cart = BuildCart();
             var clerk = BuildClerk();
             var settings = Settings(cart);
-            // The goods show a pickaxe with the model the players hold.
-            Set(settings.goodsPrefab.GetComponent<NoiseLure>(), "pickaxeModel", Load<GameObject>(PickaxePath));
-            EditorUtility.SetDirty(settings.goodsPrefab);
             var shop = BuildShop(settings, clerk);
             var rack = BuildRack(settings.goodsPrefab);
             BuildScene(shop, rack, settings);
@@ -82,6 +78,7 @@ namespace MineYourBusiness.Core.EditorTools
                 };
             }
             settings.goodsPrefab = Load<GameObject>(GoodsPath);
+            settings.pickaxePrefab = Load<LooseItem>("Assets/_Game/Player/Prefabs/LooseItem.prefab");
             settings.cashPrefab = Load<OreItem>(OrePath);
             settings.cartPrefab = cart;
             if (fresh) AssetDatabase.CreateAsset(settings, path);
@@ -180,7 +177,7 @@ namespace MineYourBusiness.Core.EditorTools
             shelfSpots[12] = Child(root.transform, "Spot", new Vector3(.33f, 1f, 1.49f));
             shelfSpots[12].localRotation = Quaternion.Euler(0, 90, 0) * Quaternion.Euler(180, 0, 0);
             Cube(root.transform, "Hook", new Vector3(.33f, 1.55f, 1.53f), new Vector3(.3f, .03f, .1f), metal, false);
-            tags[12] = Plate(root.transform, "Price", new Vector3(.33f, .86f, 1.56f), .416f, 80, 31);
+            tags[12] = Plate(root.transform, "Price", new Vector3(.33f, .7f, 1.56f), .416f, 80, 31);
 
             // One interactive group: counter, register and cashier.
             var checkout = Child(root.transform, "Checkout", new Vector3(1.9f, 0, .2f));
@@ -284,6 +281,7 @@ namespace MineYourBusiness.Core.EditorTools
             Set(test, "shopPrefab", shop);
             Set(test, "rackPrefab", rack);
             Set(test, "goodsPrefab", settings.goodsPrefab);
+            Set(test, "pickaxePrefab", settings.pickaxePrefab.gameObject);
             Set(test, "cashPrefab", settings.cashPrefab.gameObject);
             Set(test, "cartPrefab", settings.cartPrefab.gameObject);
             Set(test, "shopPoint", shopPoint);

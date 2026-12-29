@@ -298,7 +298,7 @@ namespace MineYourBusiness.Economy
             TickCounter();
             int free = System.Array.IndexOf(counter, null);
             if (money >= settings.pickaxePrice || free < 0) return;
-            var item = Instantiate(settings.goodsPrefab, counterSpots[free].position, counterSpots[free].rotation);
+            var item = Instantiate(settings.PrefabOf(Goods.Pickaxe), counterSpots[free].position, counterSpots[free].rotation);
             counter[free] = item.GetComponent<IGoods>();
             counter[free].ServerSetup(Goods.Pickaxe, true);
             item.GetComponent<NetworkObject>().Spawn(true);
@@ -336,7 +336,7 @@ namespace MineYourBusiness.Economy
                     restockAt[i] = Time.time + settings.restockSeconds;
                 }
                 if (Time.time < restockAt[i]) continue;
-                var item = Instantiate(settings.goodsPrefab, shelfSpots[i].position, shelfSpots[i].rotation);
+                var item = Instantiate(settings.PrefabOf(OfferAt(i).itemId), shelfSpots[i].position, shelfSpots[i].rotation);
                 stock[i] = item.GetComponent<IGoods>();
                 stock[i].ServerSetup(OfferAt(i).itemId, false);
                 item.GetComponent<NetworkObject>().Spawn(true);
@@ -391,7 +391,7 @@ namespace MineYourBusiness.Economy
             if (free < 0) return;
             // A pickaxe is as long as the counter is deep, so it lies in the middle of it.
             var spot = counterSpots[free];
-            goods.ServerPlace(goods is NoiseLure { IsPickaxe: true } ? spot.position + spot.forward * .12f : spot.position, spot.rotation);
+            goods.ServerPlace(goods.ItemId == Goods.Pickaxe ? spot.position + spot.forward * .12f : spot.position, spot.rotation);
             counter[free] = goods;
             TickCounter();
             SayRpc(Line.Next);

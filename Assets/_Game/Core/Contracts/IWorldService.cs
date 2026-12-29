@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using Unity.Netcode;
 using UnityEngine;
 
 namespace MineYourBusiness.Core
@@ -12,12 +14,21 @@ namespace MineYourBusiness.Core
         public float Distance;        // metres of walking from the train stop
     }
 
+    // One blow of a pickaxe that pressed a cave wall in. Point lies on the wall, Normal looks out of it.
+    public struct WallDent : INetworkSerializeByMemcpy, IEquatable<WallDent>
+    {
+        public Vector3 Point, Normal;
+        public float Radius, Depth;
+
+        public bool Equals(WallDent other) => Point == other.Point && Normal == other.Normal && Radius == other.Radius && Depth == other.Depth;
+    }
+
     // Names of the places in the lobby kept free for things from other systems.
     public static class LobbyPlaces
     {
         public const string Shop = "Shop";                  // 6.3 x 1.9 m, 2.9 m high, free floor in front of its local -Z side
         public const string StorageRack = "StorageRack";    // 3.46 x 0.45 m, 2.29 m high
-        public const string QuotaBoard = "QuotaBoard";      // 4.6 x 0.5 m, 6.5 m high, the world's own screen
+        public const string QuotaBoard = "QuotaBoard";      // the world's own screen, no floor place: the middle of its lower edge, 13.8 m wide, 5.8 m high
     }
 
     // The world as Core sees it. Implemented by World, present in scene Main from scene start.
@@ -40,6 +51,9 @@ namespace MineYourBusiness.Core
 
         // Height of the water in the cave, far below everything when there is none. It breaks a fall.
         float WaterLevel { get; }
+
+        // Height of the water above or below that point, waves included. A cave can hold several waters of its own.
+        float WaterAt(Vector3 point);
 
         // Is that point on this machine's lift platform (where a rider or a thing travels along).
         bool OnLift(Vector3 position);
@@ -67,6 +81,30 @@ namespace MineYourBusiness.Core
         // Every free floor spot of the cave on this machine, nearest to the train stop first. The same cave type and
         // seed give the same list. Empty while CaveReady is false.
         IReadOnlyList<CaveSpot> CaveSpots { get; }
+
+        // Free floor spots at the bottom of rope shafts. For ore only: a player climbs down and back up, a monster that
+        // starts there never gets out. Same rules as CaveSpots.
+        IReadOnlyList<CaveSpot> RopeSpots { get; }
+
+        // Places for ore in the bare stone walls of the cave, nearest to the train stop first, also at the bottom of rope
+        // shafts. Position lies on the wall at the height of the hands, Normal points out of it, and there is free,
+        // level floor in front. Never on moss or grass. Same rules as CaveSpots.
+        IReadOnlyList<CaveSpot> WallSpots { get; }
+
+        // The material of the cave's rock and the vertex colour it has at that point, for splinters that fly out of the
+        // wall. False outside a cave.
+        bool WallLook(Vector3 point, out Material material, out Color32 look);
+
+        // Dents pickaxes made in the walls of this machine's cave. Every wall gives way a little (about 40 cm), the way
+        // stays closed: nothing changes for collisions. The host asks CanDent and spreads the dents (CaveOres), every
+        // machine shows them with DentWall, always in the same order. WallDents counts those shown in this cave.
+        int WallDents { get; }
+        bool CanDent(Vector3 point, Vector3 normal);
+        void DentWall(WallDent dent);
+
+        // The rock a player sees at a point of a wall, dents included. It stands out of the wall that stops a player by
+        // up to 30 cm. Returns the point when there is no rock.
+        Vector3 WallFace(Vector3 point, Vector3 normal);
 
         // Metres of solid rock on the straight line between two points of the cave on this machine: from the first
         // solid thing seen from one end to the first seen from the other (or to the other end, when that one stands

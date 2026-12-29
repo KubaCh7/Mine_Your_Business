@@ -26,8 +26,8 @@ namespace MineYourBusiness.Core
     [CreateAssetMenu(menuName = "Mine Your Business/Ore catalog")]
     public sealed class OreCatalog : ScriptableObject
     {
-        [Header("Caves: worst (multiplier 1.5) and best (2.2)")]
-        public float worstMultiplier = 1.5f;
+        [Header("Caves: worst (multiplier 1) and best (2.2)")]
+        public float worstMultiplier = 1f;
         public float bestMultiplier = 2.2f;
         // All ores of one cave together, and so the most a crew can earn in one day. A cave never holds more.
         public float worstPool = 2000f, bestPool = 2000f;

@@ -131,11 +131,12 @@ namespace CaveTest
         /// Film ma w grze sieciowej wlasna kamere: na ten czas dostaje te sama jakosc i to od niej licza sie dalekie przedmioty
         public static void Watch(Camera c) { if (!me) return; me.view = c.GetUniversalAdditionalCameraData(); me.detail.Watch(c); me.Smooth(); }
         void Smooth() { if (view) { view.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing; view.antialiasingQuality = Pick(AntialiasingQuality.Low, AntialiasingQuality.Medium, AntialiasingQuality.High); } }
-        void Occlusion(bool half) { for (int i = 0; i < ssao.Count; i++) if (ssao[i]) { JsonUtility.FromJsonOverwrite(ssaoWas[i], ssao[i]); if (half) JsonUtility.FromJsonOverwrite("{\"m_Settings\":{\"Downsample\":true}}", ssao[i]); } }
+        /// back = give the project its own numbers again. In the game the corners are a bit darker and softer, so that things stand on the ground instead of floating
+        void Occlusion(bool half, bool back = false) { for (int i = 0; i < ssao.Count; i++) if (ssao[i]) { JsonUtility.FromJsonOverwrite(ssaoWas[i], ssao[i]); if (!back) JsonUtility.FromJsonOverwrite("{\"m_Settings\":{\"Intensity\":0.5,\"Radius\":0.3" + (half ? ",\"Downsample\":true" : "") + "}}", ssao[i]); } }
         void OnDestroy()
         {
             // wszystko, co wspolne z reszta projektu, wraca na swoje miejsce
-            Occlusion(false); if (copy) { if (QualitySettings.renderPipeline == copy) QualitySettings.renderPipeline = before; Destroy(copy); }
+            Occlusion(false, true); if (copy) { if (QualitySettings.renderPipeline == copy) QualitySettings.renderPipeline = before; Destroy(copy); }
             Application.targetFrameRate = fps; QualitySettings.vSyncCount = sync; Shader.SetGlobalFloat("_CaveLow", 0); hold = false; strain = 0; if (me == this) me = null;
         }
         void Update()

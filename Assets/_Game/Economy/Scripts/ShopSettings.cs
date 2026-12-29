@@ -17,6 +17,7 @@ namespace MineYourBusiness.Economy
         }
 
         public GameObject goodsPrefab;
+        public LooseItem pickaxePrefab;               // the same pickaxe that lies on the lift
         public OreItem cashPrefab;
         public Cart cartPrefab;
         [Min(0)] public int startingCash = 200;       // one stack on the counter when a game starts
@@ -26,6 +27,8 @@ namespace MineYourBusiness.Economy
         [Min(0)] public float restockSeconds = 4f;
         [Min(1)] public float leaveDistance = 7f;   // unpaid goods go back to the shelf past this
         public Offer[] offers;                        // the shelves; the pickaxe and the cart have their own places
+
+        public GameObject PrefabOf(int itemId) => itemId == Goods.Pickaxe ? pickaxePrefab.gameObject : goodsPrefab;
 
         public int PriceOf(int itemId)
         {

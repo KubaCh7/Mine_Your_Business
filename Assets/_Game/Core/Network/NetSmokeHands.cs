@@ -27,10 +27,12 @@ namespace MineYourBusiness.Core
         // What a player has in the hands and in the slots, the same line on both machines.
         private static string HandsOf(PlayerCarry carry)
         {
-            string line = "slot " + (carry.ActiveSlot + 1) + " held " + (carry.Holding ? carry.Held.NetworkObjectId.ToString() : "-") +
+            string line = "slot " + (carry.ActiveSlot + 1) + " held " + (carry.Holding ? carry.Held.NetworkObjectId.ToString() :
+                              carry.Prop && !carry.PickaxeOut ? carry.Prop.NetworkObjectId.ToString() : "-") +
                           " tool " + (carry.Lure ? carry.Lure.NetworkObjectId.ToString() : carry.PickaxeOut ? "pickaxe" : "-") + " slots";
             for (int i = 0; i < PlayerCarry.SlotCount; i++)
-                line += carry.InSlot(i, out var item) ? " pickaxe" : item ? " " + item.NetworkObjectId : " -";
+                line += carry.IsBuiltIn(i) ? " pickaxe" : carry.InSlot(i) is { } item ? " " + item.NetworkObject.NetworkObjectId : " -";
+            if (carry.Left != null) line += " left " + carry.Left.NetworkObject.NetworkObjectId;
             return line;
         }
 
@@ -79,7 +81,7 @@ namespace MineYourBusiness.Core
         private static bool HasInHand(NetworkObject thing)
         {
             var carry = Hands(Self);
-            return thing && (carry.Holding && carry.Held.NetworkObject == thing || carry.Lure && carry.Lure.NetworkObject == thing);
+            return thing && carry.Right != null && carry.Right.NetworkObject == thing;
         }
 
         // Back at the start with a level view, Q for so long, and how far the thing lies then.
@@ -93,6 +95,8 @@ namespace MineYourBusiness.Core
             Buttons(true, false, Key.Q);
             yield return Wait(seconds);
             Buttons(true);
+            // A window that loses the focus lets the mouse go, and then the hands do nothing until a click: not a fault of the throw.
+            if (!Application.isBatchMode && Cursor.lockState != CursorLockMode.Locked) Step("throw: this window lost the mouse, in front " + Application.isFocused);
             yield return Until(() => !HasInHand(thing), 2f, "throw: it left the hand");
             Buttons(false);
             var ore = thing.GetComponent<OreItem>();
@@ -274,7 +278,7 @@ namespace MineYourBusiness.Core
             Check(HasInHand(beer), "slots: 2 draws the beer again");
             Check(!Visible(rattle), "slots: the rattle is put away and out of sight");
             yield return SameHands("beer drawn again");
-            caption = "Both hands free the slot tool while they carry";
+            caption = "The slot tool makes room for what the hand picks up";
             yield return Seize(light, "Pick up ore");
             Check(!carry.Lure, "slots: the beer makes room for the ore");
             yield return SameHands("ore while a tool is drawn");
@@ -348,6 +352,11 @@ namespace MineYourBusiness.Core
         // At the piano the keys belong to the piano: nothing is thrown, dropped or drawn, also not on standing up.
         private IEnumerator AtThePiano()
         {
+            if (!CaveTest.Parlor.Placed)
+            {
+                Step("piano: the bar is empty for now, nothing to test");
+                yield break;
+            }
             var parlor = FindFirstObjectByType<CaveTest.Parlor>();
             Check(parlor && parlor.piano, "piano: it stands in the lobby");
             if (!parlor || !parlor.piano) yield break;
@@ -391,7 +400,7 @@ namespace MineYourBusiness.Core
             var cargo = ore.GetComponent<ICargo>();
             Check(HasInHand(tool) && MugInView(), "fall: before the hit the beer is in the hand and to be seen");
             yield return Seize(ore, "Pick up ore");
-            Check(!MugInView(), "fall: the beer is out of sight while both hands carry");
+            Check(!MugInView(), "fall: the beer is out of sight while the hand carries");
             GameServices.LocalBody.Struck(throwWay * 4f + Vector3.up * 3f, null);
             yield return Until(() => GameServices.LocalBody.Down, 2f, "fall: the hit throws the client over");
             yield return Wait(.5f);

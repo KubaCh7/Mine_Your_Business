@@ -19,7 +19,7 @@ namespace MineYourBusiness.Core.Fakes
         private static readonly Vector3 Lobby = new(0, .05f, -2.5f), Mine = new(0, .05f, -40f);
 
         [SerializeField] private Camera previewCamera;
-        [SerializeField] private GameObject shopPrefab, rackPrefab, goodsPrefab, cashPrefab, cartPrefab;
+        [SerializeField] private GameObject shopPrefab, rackPrefab, goodsPrefab, pickaxePrefab, cashPrefab, cartPrefab;
         [SerializeField] private Transform shopPoint, rackPoint;
         private NetworkManager manager;
         private Shop shop;
@@ -32,8 +32,9 @@ namespace MineYourBusiness.Core.Fakes
 
         private void Start()
         {
+            PlayerCarry.BuiltInPickaxe = false;   // here it comes from the shop
             manager = GetComponent<NetworkManager>();
-            foreach (var prefab in new[] { shopPrefab, rackPrefab, goodsPrefab, cashPrefab, cartPrefab })
+            foreach (var prefab in new[] { shopPrefab, rackPrefab, goodsPrefab, pickaxePrefab, cashPrefab, cartPrefab })
                 if (!manager.NetworkConfig.Prefabs.Contains(prefab)) manager.AddNetworkPrefab(prefab);
             GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", 7777, "127.0.0.1");
             manager.ConnectionApprovalCallback = (request, response) =>
@@ -49,6 +50,7 @@ namespace MineYourBusiness.Core.Fakes
 
         private void OnDestroy()
         {
+            PlayerCarry.BuiltInPickaxe = null;
             if (manager) manager.OnServerStarted -= SpawnLobby;
             if (ReferenceEquals(GameServices.Day, this)) GameServices.Day = null;
         }
@@ -204,19 +206,23 @@ namespace MineYourBusiness.Core.Fakes
             Check(CashText == "460 200 130 100" && FindObjectsByType<Cart>(FindObjectsSortMode.None).Length == 1, "cart for $1500, change $130: " + CashText);
 
             // Without a pickaxe and without money the boss pays for one.
-            Check(carry.PickaxeOut, "the player has a pickaxe");
-            carry.ServerThrow(player.transform, player.transform.forward, .5f);
-            yield return wait;
-            Check(!carry.HasPickaxe, "thrown away, the slot is empty");
-            foreach (var thing in FindObjectsByType<NoiseLure>(FindObjectsSortMode.None))
-                if (thing.ItemId == Goods.Pickaxe && thing.IsPaid) thing.ServerRemove();
+            Check(!carry.HasPickaxe, "nobody has a pickaxe");
             foreach (var stack in FindObjectsByType<OreItem>(FindObjectsSortMode.None)) stack.ServerConsume();
             yield return new WaitForSeconds(4f);
-            var free = FindObjectsByType<NoiseLure>(FindObjectsSortMode.None).FirstOrDefault(item => item.ItemId == Goods.Pickaxe && item.IsPaid);
+            var free = PaidPickaxe();
             Check(free, "the boss put a free pickaxe on the counter");
-            if (free) yield return Use(player, free.transform.position);
+            if (free) yield return Aim(player, free.GetComponent<Rigidbody>().worldCenterOfMass, "InteractRpc", free);
             yield return wait;
-            Check(carry.HasPickaxe, "the player has a pickaxe again");
+            carry.ServerSlot(0);
+            yield return wait;
+            Check(carry.HasPickaxe && carry.PickaxeOut, "the player has it in a slot");
+            // In a slot, thrown away and lying about: the boss counts it all the same.
+            carry.ServerThrow(free, player.transform, player.transform.forward, .5f);
+            yield return new WaitForSeconds(4f);
+            Check(!carry.HasPickaxe && PaidPickaxe() == free, "thrown away it lies there and there is no second free one");
+            free.ServerRemove();
+            yield return new WaitForSeconds(4f);
+            Check(PaidPickaxe() && PaidPickaxe() != free, "gone for good, the boss put out another one");
 
             // Full hands cannot reach the pocket, so the bandage goes first.
             yield return Use(player, bandage.transform.position);
@@ -255,6 +261,8 @@ namespace MineYourBusiness.Core.Fakes
             Check(!((IGoods)beer).IsCarried && health.Bandages == 0 && OnRack(rack) == 2, "after the raid on the rack: " + OnRack(rack));
             Check(true, "scenario finished");
         }
+
+        private static LooseItem PaidPickaxe() => FindObjectsByType<LooseItem>(FindObjectsSortMode.None).FirstOrDefault(item => item.IsPickaxe && item.IsPaid);
 
         // The farthest one from the counter, so goods already lying there are not chosen again.
         private NoiseLure Unpaid(int itemId) => FindObjectsByType<NoiseLure>(FindObjectsSortMode.None)

@@ -66,9 +66,23 @@ namespace MineYourBusiness.Core
     //         Two working days in a cave with a spider colony: see NetSmokeSpiders.cs. The runs above meet the monster.
     //     -netsmoke frames -seed <n> [-cave <0 to 2>] [-encounter vesper|spiders] [-nomonster]
     //         One window rides alone into the cave of that seed and measures its frames: see NetSmokeFrames.cs.
+    //         With -film <folder> the looks around are recorded instead, so the numbers mean nothing.
     //     -runtimeprefab   with any of the runs above
     //         Takes Core's own network prefab off the list this build was made with and lets ConnectionManager
     //         register it again, the way it does on a machine whose list was made before that prefab existed.
+    //     -netsmoke host|client -lift [-port <n>] [-out <folder>] [-film <folder>] [-shots <folder>]
+    //         Pickaxes from the lobby, loose things of the world, the left hand and the lamp (NetSmokeLift.cs).
+    //     -netsmoke host|client -quarters [-seat <1 to 3>] [-port <n>] [-out <folder>]
+    //         Four windows, every client with its own seat: who comes back sees the same crew quarters open as the
+    //         others (NetSmokeQuarters.cs).
+    //     -netsmoke host|client -rig [-port <n>] [-out <folder>] [-shots <folder>]
+    //         Ropes, a descent, the ore cart, a railing and water in an arena of their own (NetSmokeRig.cs). Works
+    //         with -batchmode too, so no window opens. Not with -nographics: the lobby needs a graphics card.
+    //     -netsmoke host|client -voyage [-cave <0 to 2>]
+    //         Two trips ordered at the terminal, drowning, a fall under the map: see NetSmokeVoyage.cs. -cave also
+    //         sends the runs -day, -ores, -monster and -spiders to that cave.
+    //     -netsmoke host|client -walls [-cave <0 to 2>] [-seed <n>] [-alone]
+    //         Thousands of blows into bare cave walls (NetSmokeWalls.cs).
     //     -fps <n>   with any of the runs above
     //         Never draws faster than that. A window that nobody sees is not slowed down by the monitor.
     // Each run writes <folder>/<role>.txt. The last line is "END errors <n>".
@@ -141,13 +155,26 @@ namespace MineYourBusiness.Core
             smoke.modelRun = Array.IndexOf(args, "-model") >= 0;
             smoke.oreRun = Array.IndexOf(args, "-ores") >= 0;
             smoke.handsRun = Array.IndexOf(args, "-hands") >= 0;
+            smoke.liftRun = Array.IndexOf(args, "-lift") >= 0;
+            smoke.quartersRun = Array.IndexOf(args, "-quarters") >= 0;
+            if (int.TryParse(Arg(args, "-seat"), out int seat)) smoke.seat = seat;
+            smoke.wallsRun = Array.IndexOf(args, "-walls") >= 0;
+            smoke.rigRun = Array.IndexOf(args, "-rig") >= 0;
+            // Every other run is about something else and digs from the first second, so there each player gets a
+            // pickaxe of its own in slot 1. In the game itself, and in this run, they lie in the lobby.
+            MineYourBusiness.Player.PlayerCarry.BuiltInPickaxe = !smoke.liftRun && !smoke.shopRun && role != "manual";
             smoke.quotaRun = Array.IndexOf(args, "-quota") >= 0;
             smoke.spiderRun = Array.IndexOf(args, "-spiders") >= 0;
-            if (smoke.spiderRun) CaveMonster.Wanted = CaveMonster.Encounter.Spiders;
-            if (!smoke.oreRun && !smoke.spiderRun && role != "frames" && role != "manual") CaveOres.Off = true;
+            if (smoke.spiderRun)
+            {
+                CaveMonster.Wanted = CaveMonster.Encounter.Spiders;
+                Player.PlayerLook.Unattended = Application.isBatchMode;
+            }
+            if (!smoke.oreRun && !smoke.wallsRun && !smoke.spiderRun && role != "frames" && role != "manual") CaveOres.Off = true;
             smoke.billRun = Array.IndexOf(args, "-bill") >= 0;
             smoke.cartRun = Array.IndexOf(args, "-cart") >= 0;
             smoke.leaveRun = Array.IndexOf(args, "-leave") >= 0;
+            smoke.voyageRun = Array.IndexOf(args, "-voyage") >= 0;
             if (!smoke.quotaRun && !smoke.billRun && !smoke.cartRun && role != "manual") QuotaManager.Off = true;
             // The sums in these runs were made for ore at five times the price: a few pieces pay a whole quota.
             if (smoke.quotaRun || smoke.billRun)
@@ -174,9 +201,12 @@ namespace MineYourBusiness.Core
 
         private IEnumerator Start()
         {
+            // No test plays out loud, only a run that records the sound (-soundrec) looks after that by itself.
+            CaveTest.Options.Silent = Array.IndexOf(Environment.GetCommandLineArgs(), "-soundrec") < 0;
+            CaveTest.Options.Hear();
             Application.logMessageReceived += OnLog;
             Directory.CreateDirectory(folder);
-            path = Path.Combine(folder, mode + ".txt");
+            path = Path.Combine(folder, mode + (seat > 0 ? seat.ToString() : "") + ".txt");
             File.WriteAllText(path, "START " + mode + " port " + port + " Unity " + Application.unityVersion + "\n");
             began = Time.realtimeSinceStartup;
             yield return Until(() => (connection = GameServices.Connection as ConnectionManager) != null, 20f,
@@ -195,7 +225,11 @@ namespace MineYourBusiness.Core
                 }
                 else if (mode == "photo") yield return PhotoScript();
                 else if (mode == "probe") yield return ProbeScript();
-                else if (mode == "frames") yield return FramesScript();
+                else if (mode == "frames")
+                {
+                    yield return FramesScript();
+                    recording = false;
+                }
                 else if (mode == "world") yield return WorldScript();
                 else if (modelRun && film == null) yield return Host ? ModelHost() : ModelClient();
                 else if (modelRun)
@@ -216,6 +250,7 @@ namespace MineYourBusiness.Core
                     else yield return Host ? QuotaHost() : QuotaClient();
                     recording = false;
                 }
+                else if (voyageRun) yield return Host ? VoyageHost() : VoyageClient();
                 else if (leaveRun) yield return Host ? LeaveHost() : LeaveClient();
                 else if (cartRun && film == null) yield return Host ? CartHost() : CartClient();
                 else if (cartRun)
@@ -223,6 +258,14 @@ namespace MineYourBusiness.Core
                     Devices();
                     StartFilm();
                     yield return Host ? CartFilmHost() : CartFilmClient();
+                    recording = false;
+                }
+                else if (quartersRun) yield return Host ? QuartersHost() : QuartersClient();
+                else if (wallsRun) yield return Host ? WallsHost() : WallsClient();
+                else if (rigRun) yield return Host ? RigHost() : RigClient();
+                else if (liftRun)
+                {
+                    yield return Host ? LiftHost() : LiftClient();
                     recording = false;
                 }
                 else if (handsRun)
@@ -318,6 +361,12 @@ namespace MineYourBusiness.Core
 
         // ---------- the test: two instances check each other ----------
 
+        // As many crew quarters are open as there are players, on every machine.
+        private static CaveTest.Quarters Rooms => FindFirstObjectByType<CaveTest.Quarters>();
+
+        private IEnumerator QuartersOpen(int count) =>
+            Until(() => Rooms && Rooms.Open == count, 5f, "crew quarters open: " + count);
+
         private IEnumerator HostScript()
         {
             var hosting = connection.HostAsync();
@@ -327,17 +376,26 @@ namespace MineYourBusiness.Core
             yield return Until(InLobby, 30f, "the host stands in the lobby");
             yield return Until(() => Players == 2, 90f, "the host sees 2 players");
             if (failed) yield break;
+            yield return QuartersOpen(2);
             yield return Duel(0, 1);
             if (failed) yield break;
 
+            // The host waits in the second quarter: it must not close around somebody.
+            GameServices.LocalBody.Teleport(new Vector3(25.5f, 4.4f, -4f), 90f);
             yield return Until(() => Players == 1, 60f, "the client left and the host sees 1 player");
             if (failed) yield break;
+            yield return Wait(1.5f);
+            Check(Rooms && Rooms.Open == 2, "the quarter the host stands in stays open");
+            yield return Snap("host_3_quarter");
+            GameServices.LocalBody.Teleport(Place(0), -90f);
+            yield return QuartersOpen(1);
             int before = errors;
             yield return Wait(3f);
             Check(Players == 1 && InLobby() && errors == before, "the host keeps running alone, players " + Players);
 
             yield return Until(() => Players == 2, 60f, "the client is back and the host sees 2 players");
             if (failed) yield break;
+            yield return QuartersOpen(2);
             yield return Wait(2f);
             Check(Flat(OtherPosition(), Place(1)) < Near, "the returning client stands on lobby place 1, seen at " + Text(OtherPosition()));
             yield return Shoot("host_2_rejoined");
@@ -352,9 +410,10 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             yield return Until(() => InLobby() && Players == 2, 30f, "the client stands in the lobby and sees 2 players");
             if (failed) yield break;
+            yield return QuartersOpen(2);
             yield return Duel(1, 0);
             if (failed) yield break;
-            // The host takes its own screenshot of this player first.
+            // The host takes its own screenshot of this player first and walks up to the crew quarters.
             yield return Wait(3f);
 
             Step("the client leaves");
@@ -362,7 +421,8 @@ namespace MineYourBusiness.Core
             yield return Until(InMenu, 15f, "the client is back in the menu after leaving");
             Check(Players == 0, "no players are registered in the menu, players " + Players);
             Check(string.IsNullOrEmpty(connection.Message), "leaving on purpose shows no error, message \"" + connection.Message + "\"");
-            yield return Wait(4f);
+            // Long enough for the host to check that it goes on alone.
+            yield return Wait(10f);
 
             yield return Join("second join");
             if (failed) yield break;
@@ -630,7 +690,7 @@ namespace MineYourBusiness.Core
         // A player clicks into the window before the game takes the mouse. Needed again whenever the window lost focus.
         private IEnumerator Grab()
         {
-            if (Cursor.lockState == CursorLockMode.Locked) yield break;
+            if (Player.PlayerLook.Unattended || Cursor.lockState == CursorLockMode.Locked) yield break;
             InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer }.WithButton(MouseButton.Left));
             yield return null;
             yield return null;
@@ -1157,7 +1217,8 @@ namespace MineYourBusiness.Core
         {
             if (shots == null) yield break;
             Directory.CreateDirectory(shots);
-            ScreenCapture.CaptureScreenshot(Path.Combine(shots, name + ".png"));
+            if (Application.isBatchMode) Render(Path.Combine(shots, name + ".png"));
+            else ScreenCapture.CaptureScreenshot(Path.Combine(shots, name + ".png"));
             yield return Wait(.4f);
             Step("screenshot " + name);
         }
@@ -1180,7 +1241,7 @@ namespace MineYourBusiness.Core
             string file = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Logs/CaveTest/net_" + selfTest + ".txt");
             if (File.Exists(file)) File.Delete(file);
             world.SendMessage("SelfTest", selfTest, SendMessageOptions.RequireReceiver);
-            yield return Until(() => Shared(file).Contains("END errors"), selfTest == "ores" || selfTest == "pits" ? 7200f : 90f, "the world finished its self-test \"" + selfTest + "\"");
+            yield return Until(() => Shared(file).Contains("END errors"), selfTest == "ores" || selfTest == "pits" || selfTest == "routes" ? 7200f : 90f, "the world finished its self-test \"" + selfTest + "\"");
             string text = Shared(file);
             Check(text.Contains("END errors 0"), "the world's self-test \"" + selfTest + "\" ended with no errors");
             foreach (string line in text.Split('\n'))
@@ -1298,7 +1359,7 @@ namespace MineYourBusiness.Core
 
         private void OnLog(string message, string stack, LogType type)
         {
-            if (dayRun) DayLog(message);
+            if (dayRun || voyageRun) DayLog(message);
             if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
             if (expected != null && message.Contains(expected))
             {

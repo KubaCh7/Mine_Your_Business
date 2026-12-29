@@ -63,6 +63,7 @@ namespace MineYourBusiness.Core
             yield return Until(() => InLobby() && Players == 2 && Day != null && Line != null, 90f, "the host sees 2 players and the day manager");
             if (failed) yield break;
             Check(!Colony && MonstersAlive() == 0, "spiders: nothing lives in the lobby");
+            Lairs.AtOnce = true;    // this test is about the pits themselves, not about when they open
 
             // ---------- day 1 ----------
             yield return MonsterTrip(1);
@@ -148,7 +149,7 @@ namespace MineYourBusiness.Core
             yield return Wait(.4f);
             Check(!Colony && !victim.Grabbed && Other().IsAlive, "gone: the colony was taken away and let the client go, alive");
             yield return Until(() => Marked("client", "freed"), 15f, "gone: the client looked at itself");
-            typeof(CaveMonster).GetMethod("Put", Inside).Invoke(lairs, null);
+            typeof(CaveMonster).GetMethod("Put", Inside).Invoke(lairs, new object[] { true });
             yield return NewColony(3);
             if (failed) yield break;
 
@@ -305,9 +306,30 @@ namespace MineYourBusiness.Core
         // The window shows something.
         private IEnumerator NotDark(string what)
         {
+            if (Application.isBatchMode)
+            {
+                Step("not checked without a window: " + what);
+                yield break;
+            }
             yield return new WaitForEndOfFrame();
             float light = Brightest();
+            if (light <= .06f)
+            {
+                var eye = Camera.main ? Camera.main.transform : null;
+                Step("dark: camera " + (eye ? Text(eye.position) + " under " + (eye.parent ? eye.parent.name : "nothing") : "none") + ", others at " + (Other() != null ? Text(Other().Body.position) : "-") + ", touching " +
+                     (eye ? string.Join(", ", Physics.OverlapSphere(eye.position, .2f).Select(c => c.name)) : ""));
+                PitPicture("dark");
+            }
             Check(light > .06f, what + " (brightest point " + light.ToString("0.00", Plain) + ")");
+        }
+
+        // A picture in the middle of something, without the wait of Snap.
+        private void PitPicture(string name)
+        {
+            System.IO.Directory.CreateDirectory(shots);
+            string file = System.IO.Path.Combine(shots, name + ".png");
+            if (Application.isBatchMode) Render(file);
+            else ScreenCapture.CaptureScreenshot(file);
         }
 
         // The brightest of some points of the picture, away from the boxes at its edges.
@@ -452,9 +474,10 @@ namespace MineYourBusiness.Core
                 if (!shot && age > rules.pullSeconds * .62f)
                 {
                     shot = true;
-                    if (shots != null) ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(shots, "spiders_02_pull_" + mode + ".png"));
+                    if (shots != null) PitPicture("spiders_02_pull_" + mode);
                 }
-                if (!dark && age > rules.pullSeconds + rules.darknessSeconds * .5f)
+                // The dark lies over the whole window, a camera alone does not see it, so this needs a window.
+                if (!dark && !Application.isBatchMode && age > rules.pullSeconds + rules.darknessSeconds * .5f)
                 {
                     dark = true;
                     yield return new WaitForEndOfFrame();
@@ -466,9 +489,12 @@ namespace MineYourBusiness.Core
             float took = Time.realtimeSinceStartup - began;
             Check(!Me.Grabbed && Mathf.Abs(took - whole) < .7f, "pit: let go after " + took.ToString("0.0", Plain) + " s (settings " + whole.ToString("0.0", Plain) + ")");
             Check(deepest > 1.5f, "pit: this player was " + deepest.ToString("0.0", Plain) + " m under the floor");
+            yield return Until(() => Me.Tumbling, 1f, "pit: it is thrown out as a ragdoll");
+            yield return Until(() => !Me.Tumbling, 14f, "pit: it gets up again");
+            if (failed) yield break;
             yield return Wait(.6f);
             float off = Vector3.Distance(Self.position, from);
-            Check(off < .25f, "pit: it stands where it was taken from, " + off.ToString("0.00", Plain) + " m off");
+            Check(off < 3.5f && Mathf.Abs(Self.position.y - from.y) < 1.2f, "pit: it stands near the place it was taken from, " + off.ToString("0.00", Plain) + " m off");
             Write("BACK " + mode + " " + Numbers(Self.position) + " " + Fangs(MyId));
             Check(Self.GetComponent<CharacterController>().enabled && !Me.Busy && !GameServices.LocalBody.InputLocked && Self.GetComponentsInChildren<Camera>().Count(c => c.enabled && c == GameServices.LocalBody.Eyes) == 1,
                 "pit: the body, the controls and the eyes work again");
@@ -502,7 +528,7 @@ namespace MineYourBusiness.Core
         private static string Slots(PlayerCarry carry)
         {
             string line = "slot " + (carry.ActiveSlot + 1) + ":";
-            for (int i = 0; i < PlayerCarry.SlotCount; i++) line += carry.InSlot(i, out var item) ? " pickaxe" : item ? " " + item.NetworkObjectId : " -";
+            for (int i = 0; i < PlayerCarry.SlotCount; i++) line += carry.IsBuiltIn(i) ? " pickaxe" : carry.InSlot(i) is { } item ? " " + item.NetworkObject.NetworkObjectId : " -";
             return line;
         }
 
@@ -523,12 +549,12 @@ namespace MineYourBusiness.Core
                 if (!shot && Time.realtimeSinceStartup - began > 1.5f)
                 {
                     shot = true;
-                    if (shots != null) ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(shots, "spiders_03_watched_" + role + ".png"));
+                    if (shots != null) PitPicture("spiders_03_watched_" + role);
                 }
                 yield return null;
             }
             Check(deepest > 1.5f, "watch: here too the " + role + " went " + deepest.ToString("0.0", Plain) + " m under");
-            yield return Until(() => Read(role, "BACK " + role) != null, 10f, "watch: the " + role + " says where it stands");
+            yield return Until(() => Read(role, "BACK " + role) != null, 20f, "watch: the " + role + " says where it stands");
             if (failed) yield break;
             string[] part = Read(role, "BACK " + role).Split(' ');
             var there = Parse(part[0] + " " + part[1] + " " + part[2]);
@@ -598,14 +624,14 @@ namespace MineYourBusiness.Core
         // Pulls one fang out of the own arm by holding the key.
         private IEnumerator PullOwn()
         {
-            Film("Look down at your arm and hold T");
+            Film("Look down at your arm and hold X");
             yield return OwnArm(0);
             int slot = Enumerable.Range(0, 5).First(i => Colony.Wounds(MyId).At(i) > 0), had = Fangs(MyId);
             GameServices.LocalBody.LookAt(Self.eulerAngles.y, FangView.Angle(slot));
             yield return Wait(.5f);
             var rules = Resources.Load<CaveEncounterSettings>("CaveEncounterSettings");
-            var key = CaveTest.Binds.Of(Key.T);
-            Pressed(CaveTest.Binds.Name(Key.T));
+            var key = CaveTest.Binds.Of(Key.X);
+            Pressed(CaveTest.Binds.Name(Key.X));
             // Let go too early: nothing happens.
             Buttons(false, false, key);
             yield return Wait(rules.selfSeconds * .5f);
@@ -616,7 +642,7 @@ namespace MineYourBusiness.Core
             Check(Fangs(MyId) == had, "care: letting go too early leaves the fang in");
             float began = Time.realtimeSinceStartup;
             Buttons(false, false, key);
-            yield return Until(() => Fangs(MyId) < had, rules.selfSeconds + 2f, "care: holding " + CaveTest.Binds.Name(Key.T) + " pulled a fang out");
+            yield return Until(() => Fangs(MyId) < had, rules.selfSeconds + 2f, "care: holding " + CaveTest.Binds.Name(Key.X) + " pulled a fang out");
             float took = Time.realtimeSinceStartup - began;
             Buttons(false);
             Check(Fangs(MyId) == had - 1 && took > rules.selfSeconds - .15f, "care: one fang less after " + took.ToString("0.0", Plain) + " s (" + had + " to " + Fangs(MyId) + ")");
@@ -641,9 +667,9 @@ namespace MineYourBusiness.Core
             }
             Check(Colony.Focused >= 0, "care: a fang is aimed at (" + Colony.Focused + ", wanted " + slot + ")");
             yield return Snap("spiders_06_help_" + mode);
-            Pressed(CaveTest.Binds.Name(Key.T));
+            Pressed(CaveTest.Binds.Name(Key.X));
             float began = Time.realtimeSinceStartup;
-            Buttons(false, false, CaveTest.Binds.Of(Key.T));
+            Buttons(false, false, CaveTest.Binds.Of(Key.X));
             yield return Until(() => Fangs(id) < had, rules.helpSeconds + 3f, "care: " + what);
             Buttons(false);
             Check(Fangs(id) == had - 1, "care: one fang less in the other player after " + (Time.realtimeSinceStartup - began).ToString("0.0", Plain) + " s (" + had + " to " + Fangs(id) + ")");

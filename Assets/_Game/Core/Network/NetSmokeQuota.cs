@@ -48,6 +48,9 @@ namespace MineYourBusiness.Core
             Mark("bill" + step);
         }
 
+        // The quota is tested with round sums, whatever an ore costs a kilogram.
+        private static float Weighing(int type, int value) => value / OreCatalog.Main.Get(type).pricePerKg;
+
         private NetworkObject PutOre(int type, float kg, Vector3 at)
         {
             var ore = Instantiate(OrePrefab(), at, Quaternion.identity).GetComponent<OreItem>();
@@ -62,13 +65,22 @@ namespace MineYourBusiness.Core
             LookAt(Room + lookAt);
         }
 
-        // The board from the side it faces, a little left of the middle, so the pickaxe does not stand in front of it.
+        // The board hangs above the balcony of the bar. This is the floor in front of it, and the middle of its screen.
+        private static Vector3 BoardFloor(Vector3 board, float yaw, float away, float aside = 0f)
+        {
+            var spot = board + Quaternion.Euler(0f, yaw, 0f) * new Vector3(aside, 0f, -away);
+            spot.y = 0f;
+            return spot;
+        }
+
+        private static Vector3 BoardMiddle(Vector3 board) => board + Vector3.up * 2.9f;
+
+        // The board from the side it faces, next to the tree in front of it.
         private IEnumerator LookAtBoard(string picture)
         {
             GameServices.World.GetLobbyPlace(LobbyPlaces.QuotaBoard, out var board, out float yaw);
-            var turn = Quaternion.Euler(0f, yaw, 0f);
-            Stand(board + turn * new Vector3(0f, 0f, -7f), board);
-            LookAt(board + turn * new Vector3(1.3f, 3.6f, 0f));
+            Stand(BoardFloor(board, yaw, 11f, -3f), board);
+            LookAt(BoardMiddle(board));
             yield return Wait(.6f);
             yield return Snap(picture);
         }
@@ -118,11 +130,11 @@ namespace MineYourBusiness.Core
             caption = "The quota board";
             yield return SameBill("at the start", "target 1000 earned 0 stash 0 days 3 open False paid False change 0");
             yield return LookAtBoard("board_empty");
-            var gold = PutOre(GoldType, 10f, OreOnSquare);
+            var gold = PutOre(GoldType, Weighing(GoldType, 600), OreOnSquare);
             yield return Wait(1.5f);
             yield return LookAtBoard("board_part");
-            var gem = PutOre(DiamondType, 1830f / 620f, OreOnSquare + Vector3.right * 1.2f);
-            var early = PutOre(GoldType, 5f, GameServices.World.Intake + Vector3.up * .5f);
+            var gem = PutOre(DiamondType, Weighing(DiamondType, 1830), OreOnSquare + Vector3.right * 1.2f);
+            var early = PutOre(GoldType, Weighing(GoldType, 300), GameServices.World.Intake + Vector3.up * .5f);
             yield return Wait(1.5f);
             Check(early && early.IsSpawned && early.transform.position.y > LiftBottom + .9f, "quota: the lid of the closed intake holds an ore");
             yield return SameBill("with ore in the lobby", "target 1000 earned 0 stash 2730 days 3 open False paid False change 0");
@@ -132,7 +144,7 @@ namespace MineYourBusiness.Core
             foreach (var (from, name) in new[] { (new Vector3(-34f, 0f, 1.5f), "board_from_train"), (new Vector3(1f, 0f, 12f), "board_from_shop") })
             {
                 Stand(from, board);
-                LookAt(board + Vector3.up * 3.6f);
+                LookAt(BoardMiddle(board));
                 yield return Wait(.6f);
                 yield return Snap(name);
             }
@@ -204,9 +216,11 @@ namespace MineYourBusiness.Core
             GameServices.LocalBody.Teleport(Room + new Vector3(2.2f, .1f, 2.2f), 0f);
             yield return Wait(.6f);
             var riding = Cash.Where(c => GameServices.World.OnLift(c.transform.position)).ToList();
+            Step("cash: before the ride " + string.Join(", ", riding.Select(c => c.Amount + " at " + c.transform.position.ToString("0.00"))));
             GameServices.Lift.Send(0f);
             yield return Until(() => Mathf.Abs(GameServices.World.LiftLevel) < .02f, 40f, "cash: the lift is on the square");
             yield return Wait(1.5f);
+            Step("cash: after the ride " + string.Join(", ", riding.Select(c => c ? c.Amount + " at " + c.transform.position.ToString("0.00") + (c.GetComponent<Rigidbody>().isKinematic ? " pinned" : "") : "gone")));
             Check(riding.Count > 0 && riding.All(c => c && c.transform.position.y > -.3f && GameServices.World.OnLift(c.transform.position)), "cash: " + riding.Count + " stack(s) rode up with it");
             yield return LookAtBoard("board_paid");
             caption = "";
@@ -225,7 +239,7 @@ namespace MineYourBusiness.Core
                     yield return SameBill("after trip 1 of the second quota", "target 2000 earned 0 stash 0 days 2 open False paid False change 0");
                 }
             }
-            PutOre(GoldType, 10f, OreOnSquare);
+            PutOre(GoldType, Weighing(GoldType, 600), OreOnSquare);
             yield return SameBill("the second quota is due", "target 2000 earned 0 stash 600 days 0 open True paid False change 0");
             Line.Order(0);
             yield return Wait(1f);

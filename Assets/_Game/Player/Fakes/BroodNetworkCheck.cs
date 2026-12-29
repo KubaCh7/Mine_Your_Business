@@ -71,7 +71,7 @@ namespace MineYourBusiness.Player.Fakes
                 {
                     if (colony.Wounds(0).At(slot) == 0) continue;
                     aiming = true;
-                    InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.T));
+                    InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.X));
                     float started = Time.time;
                     while (colony.Wounds(0).At(slot) != 0 && Time.time-started < 2) yield return null;
                     Debug.Log($"BROOD helper slot={slot} seconds={Time.time-started:F2} remaining={colony.Wounds(0).Count}");

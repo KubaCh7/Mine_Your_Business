@@ -107,6 +107,73 @@ namespace MineYourBusiness.Core
             return metres > .3f;
         }
 
+        // The cave is a shell that only shows its inside. Whoever has the back of it nearest stands outside, in the rock.
+        private bool InRock(Vector3 at)
+        {
+            bool rock = false;
+            float closest = float.MaxValue;
+            bool was = Physics.queriesHitBackfaces;
+            foreach (var way in new[] { Vector3.up, Vector3.down, Vector3.left, Vector3.right, Vector3.forward, Vector3.back })
+            {
+                Physics.queriesHitBackfaces = false;
+                float front = FirstFace(at, way);
+                Physics.queriesHitBackfaces = true;
+                float any = FirstFace(at, way);
+                if (any < 0f || any >= closest) continue;
+                closest = any;
+                rock = front < 0f || any < front - .02f;
+            }
+            Physics.queriesHitBackfaces = was;
+            return rock;
+        }
+
+        private readonly RaycastHit[] faces = new RaycastHit[96];
+
+        private float FirstFace(Vector3 at, Vector3 way)
+        {
+            int count = Physics.RaycastNonAlloc(at, way, faces, 60f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float nearest = -1f;
+            for (int i = 0; i < count; i++)
+                if (!(faces[i].collider is CharacterController) && !faces[i].collider.attachedRigidbody && (nearest < 0f || faces[i].distance < nearest))
+                    nearest = faces[i].distance;
+            return nearest;
+        }
+
+        // Follows the monster through the whole shift: it may never get through the rock.
+        private IEnumerator OutOfRock(NetworkObject monster, int day)
+        {
+            var spots = GameServices.World.CaveSpots;
+            // Does the check notice rock at all: a metre above a cave spot is air, a metre below it is not.
+            int air = 0, below = 0, tried = Mathf.Min(20, spots.Count);
+            for (int i = 0; i < tried; i++)
+            {
+                var spot = spots[i * spots.Count / tried].Position;
+                if (!InRock(spot + Vector3.up)) air++;
+                if (InRock(spot + Vector3.down)) below++;
+            }
+            Check(tried > 0 && air >= tried * .9f && below >= tried * .7f, "day " + day + ": the check tells air (" + air + ") from rock (" + below + ") at " + tried + " spots");
+            float farthest = 0f, rock = 0f, seconds = 0f;
+            int told = 0;
+            Vector3 worst = default;
+            while (monster)
+            {
+                var at = monster.transform.position;
+                float near = float.MaxValue;
+                foreach (var spot in spots) near = Mathf.Min(near, Vector3.Distance(spot.Position, at));
+                if (near < 1000f && near > farthest) { farthest = near; worst = at; }
+                seconds += .25f;
+                if (InRock(at))
+                {
+                    rock += .25f;
+                    if (told++ < 6) Step("  day " + day + ": the monster is in the rock at " + Text(at) + ", mood " + Mood(monster) + ", " + near.ToString("0.0", Plain) + " m from a cave spot");
+                }
+                yield return Wait(.25f);
+            }
+            Step("measure monster day " + day + ": watched for " + seconds.ToString("0", Plain) + " s, " + rock.ToString("0.0", Plain) +
+                 " s in the rock, at most " + farthest.ToString("0.0", Plain) + " m from the nearest cave spot, at " + Text(worst));
+            Check(seconds > 5f && rock < .5f, "day " + day + ": the monster never got into the rock");
+        }
+
         // ---------- the host ----------
 
         private IEnumerator MonsterHost()
@@ -134,6 +201,7 @@ namespace MineYourBusiness.Core
             Check(lairs && lairs.Prefab, "the day manager carries the monster's prefab");
             Check(lairs && !lairs.Current && MonstersAlive() == 0, "there is no monster in the lobby");
             if (!lairs) yield break;
+            lairs.AtOnce = true;    // this test is about the monster itself, not about when it comes
 
             // ---------- day 1 ----------
             yield return MonsterTrip(1);
@@ -143,6 +211,7 @@ namespace MineYourBusiness.Core
             var first = lairs.Lair;
             Lair(1, monster);
             if (!monster) yield break;
+            StartCoroutine(OutOfRock(monster, 1));
             yield return Still(monster);
             Mark("roaming");
             yield return Frames(5f, "monster day 1 on the host, the monster roams");
@@ -192,7 +261,7 @@ namespace MineYourBusiness.Core
         // The host orders the train and sits down in it, both ride to the cave, the shift begins.
         private IEnumerator MonsterTrip(int day)
         {
-            Line.Order(0);
+            Line.Order(CaveWanted);
             yield return Until(() => Stage(TrainStage.Boarding, true), Line.WaitSeconds + 8f, "day " + day + ": the train stands at the platform with open doors");
             if (failed) yield break;
             yield return Wait(1f);
@@ -715,7 +784,8 @@ namespace MineYourBusiness.Core
             if (!test) yield break;
             Check(!SelfAlive, "bait: the monster caught the client");
             if (SelfAlive) yield break;
-            yield return Wait(3f);
+            // The eyes stay in the falling body for 3.1 s, until they close.
+            yield return Wait(4.5f);
             var other = Other();
             var eyes = body.Eyes;
             float watching = eyes && other != null ? Vector3.Distance(eyes.transform.position, other.Body.position) : -1f;
@@ -812,6 +882,7 @@ namespace MineYourBusiness.Core
             if (menu) menu.SampleAddress = SampleAddress;
             var world = GameServices.World;
             var lairs = Lairs;
+            if (lairs) lairs.AtOnce = true;
             var taken = new List<Vector3>();
             yield return Wait(1.5f);
 

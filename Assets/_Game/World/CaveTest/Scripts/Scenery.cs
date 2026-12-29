@@ -9,7 +9,8 @@ namespace CaveTest
     public partial class World
     {
         /// Most w swiecie gry. Moze sie zawalic (wydarzenie) i mozna go naprawic.
-        public class Span { public Tunnel t; public GameObject deck; public bool down; public List<Vector3> boards = new List<Vector3>(); public List<GameObject> extra = new List<GameObject>(); public List<Lamp> bulbs = new List<Lamp>(); }
+        public class Span { public Tunnel t; public GameObject deck; /// Przesla z modeli jaskin (puste = most z jednej siatki)
+            public readonly List<GameObject> parts = new List<GameObject>(); public bool down; public List<Vector3> boards = new List<Vector3>(); public List<GameObject> extra = new List<GameObject>(); public List<Lamp> bulbs = new List<Lamp>(); }
         public readonly List<Span> spans = new List<Span>(); bool Fung { get { return T == CaveType.FungalHollow; } } bool Wet { get { return T == CaveType.FloodedShaft; } } bool Rust { get { return T == CaveType.RustyVein; } }
 
         void Furnish()
@@ -137,7 +138,9 @@ namespace CaveTest
         /// Plytka rzeka na dnie
         void Pool(Zone z)
         {
-            var g = new GameObject("Rzeka"); g.transform.SetParent(transform, false); g.transform.position = new Vector3(z.pos.x, z.floor - 1.1f, z.pos.z); var v = new List<Vector3>(); var n = new List<Vector3>(); var t = new List<int>(); const int K = 24; float h = z.a * 1.25f; for (int j = 0; j <= K; j++) for (int i = 0; i <= K; i++) { v.Add(new Vector3((i / (float)K * 2 - 1) * h, 0, (j / (float)K * 2 - 1) * h)); n.Add(Vector3.up); if (i == K || j == K) continue; int a = i + j * (K + 1); t.AddRange(new[] { a, a + K + 1, a + K + 2, a, a + K + 2, a + 1 }); }
+            var g = new GameObject("Rzeka"); g.transform.SetParent(transform, false); g.transform.position = new Vector3(z.pos.x, Cave.River(z), z.pos.z); var v = new List<Vector3>(); var n = new List<Vector3>(); var t = new List<int>(); int K; float h; var wet = cave.Stream(z, out h, out K); var at = new Dictionary<int, int>();
+            System.Func<int, int, int> P_ = (i, j) => { int o, k = i + j * (K + 1); if (!at.TryGetValue(k, out o)) { at[k] = o = v.Count; v.Add(new Vector3((i / (float)K * 2 - 1) * h, 0, (j / (float)K * 2 - 1) * h)); n.Add(Vector3.up); } return o; };
+            for (int j = 0; j < K; j++) for (int i = 0; i < K; i++) if (wet[i, j] || wet[i + 1, j] || wet[i, j + 1] || wet[i + 1, j + 1]) { int a = P_(i, j), b = P_(i + 1, j), c = P_(i, j + 1), d = P_(i + 1, j + 1); t.AddRange(new[] { a, c, d, a, d, b }); }
             g.AddComponent<MeshFilter>().sharedMesh = Props.Build("rzeka", v, n, null, t.ToArray()); var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = Water_(); r.shadowCastingMode = ShadowCastingMode.Off;
         }
         Material wm; Material Water_() { if (!wm) { wm = Props.New("Water", Props.water); var d = cave.spec.river; wm.SetColor("_Deep", new Color(d.r * .10f, d.g * .10f, d.b * .10f)); wm.SetColor("_Shallow", new Color(d.r * .42f, d.g * .42f, d.b * .42f)); } return wm; }
@@ -156,7 +159,7 @@ namespace CaveTest
                 System.Func<int, int, Vector3> at = (r, c) => { float f = r / (float)R, y = f < .25f ? f * f * 1.2f : .075f + (f - .25f) * 1.2333f, x = (c / (float)C - .5f) * w * (1 + .25f * f); return a - n * .8f + n * Mathf.Min(2.7f, 1 + r * .85f) + side * x + n * bend[c] * (1 + f) + Vector3.up * (.4f - y * (H + .6f)); };
                 for (int r = 0; r < R; r++) for (int c = 0; c < C; c++) { int o = v.Count; v.Add(at(r, c)); v.Add(at(r, c + 1)); v.Add(at(r + 1, c)); v.Add(at(r + 1, c + 1)); var q = Vector3.Cross(v[o + 1] - v[o], v[o + 2] - v[o]).normalized; if (Vector3.Dot(q, n) < 0) q = -q; for (int i = 0; i < 4; i++) { no.Add(q); u.Add(new Vector2((c + (i & 1)) / (float)C, v[o].y > a.y + .3f && i < 2 ? 0 : a.y + .4f - v[o + i].y)); } ix.AddRange(new[] { o, o + 1, o + 2, o + 1, o + 3, o + 2 }); }
                 var g2 = new GameObject("Wodospad"); g2.transform.SetParent(transform, false); g2.AddComponent<MeshFilter>().sharedMesh = Props.Build("wodospad", v, no, u, ix.ToArray()); var mr = g2.AddComponent<MeshRenderer>(); if (!fm) { fm = Props.New("Fall", null); fm.SetColor("_Color", cave.spec.river); fm.SetFloat("_Self", Fung ? .30f : Rust ? .10f : .06f); } mr.sharedMaterial = fm; mr.shadowCastingMode = ShadowCastingMode.Off;
-                var hit = new Vector3(p.x, low, p.z); splash.Add(new Vector4(hit.x, hit.y, hit.z, w)); Shine(hit + n * 2 + Vector3.up * 2.4f, "river", 1.5f, null).haze = 4; Shine(a + n * 2.5f + Vector3.down * H * .35f, "river", .7f, null); for (int i = 0; i < 6; i++) { var b = hit + Dir(i * 1.05f) * (w * .5f + Rf(.3f, 1.4f)); if (cave.Ground(b + Vector3.up * 3, out g)) Drop("boulder" + cave.Ri(0, 5), g, Rf(0, 360), Rf(.6f, 1.5f), -.5f); } Take(hit, w * .6f + 1);
+                var hit = new Vector3(p.x, low, p.z); splash.Add(new Vector4(hit.x, hit.y, hit.z, w)); Shine(hit + n * 2 + Vector3.up * 2.4f, "river", 1.5f, null).haze = 4; Shine(a + n * 2.5f + Vector3.down * H * .35f, "river", .7f, null); for (int i = 0; i < 6; i++) { var b = hit + Dir(i * 1.05f) * (w * .5f + Rf(.3f, 1.4f)); if (!cave.Ground(b + Vector3.up * 3, out g)) continue; if (plan != null) CaveModels.Put("cv_boulder_" + (char)('a' + cave.Ri(0, 5)), g + Vector3.down * .1f, Rf(0, 360), deco); else Drop("boulder" + cave.Ri(0, 5), g, Rf(0, 360), Rf(.6f, 1.5f), -.5f); } Take(hit, w * .6f + 1);
             }
         }
         /// Snop swiatla z dziury w stropie

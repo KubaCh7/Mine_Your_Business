@@ -9,6 +9,8 @@ namespace CaveTest
     {
         /// down = gracz lezy po upadku, test = sterowanie przejal test; w obu przypadkach klawisze i mysz nie dzialaja
         public static bool down, test;
+        /// Only for the automatic tests: runs without a key
+        public static bool fast;
         /// Otwarte jest menu glowne albo menu pod Esc: gra nie dostaje klawiszy ani myszy, swiat dziala dalej
         public static bool shut; static bool Off { get { return down || test || shut; } }
         /// Klawisze pianina: dolny rzad od Z i gorny od Q, razem dwie oktawy i jeden dzwiek
@@ -28,10 +30,10 @@ namespace CaveTest
         public static Vector2 LieMove { get { return new Vector2((W(Key.D) ? 1 : 0) - (W(Key.A) ? 1 : 0), (W(Key.W) ? 1 : 0) - (W(Key.S) ? 1 : 0)); } }
         public static Vector2 LieLook { get { return test || shut || Mouse.current == null || Cursor.lockState != CursorLockMode.Locked ? Vector2.zero : Tune(Mouse.current.delta.ReadValue() * .09f); } }
         public static bool LieJump { get { return W(Key.Space); } }
-        public static bool Run { get { return H(Key.LeftShift); } }
+        public static bool Run { get { return fast || H(Key.LeftShift); } }
         public static bool Jump { get { return H(Key.Space); } }
         public static bool Use { get { return D(Key.E); } }
-        public static bool Lamp { get { return D(Key.F); } }
+        public static bool Lamp { get { return D(Key.T); } }
         public static bool Map { get { return D(Key.M); } }
         public static bool Floor { get { return D(Key.Q); } }
         public static bool New { get { return D(Key.R); } }
@@ -59,10 +61,10 @@ namespace CaveTest
         public static Vector2 LieMove { get { return Move; } }
         public static Vector2 LieLook { get { return Cursor.lockState != CursorLockMode.Locked ? Vector2.zero : Look; } }
         public static bool LieJump { get { return Jump; } }
-        public static bool Run { get { return Input.GetKey(KeyCode.LeftShift); } }
+        public static bool Run { get { return fast || Input.GetKey(KeyCode.LeftShift); } }
         public static bool Jump { get { return Input.GetKey(KeyCode.Space); } }
         public static bool Use { get { return Input.GetKeyDown(KeyCode.E); } }
-        public static bool Lamp { get { return Input.GetKeyDown(KeyCode.F); } }
+        public static bool Lamp { get { return Input.GetKeyDown(KeyCode.T); } }
         public static bool Map { get { return Input.GetKeyDown(KeyCode.M); } }
         public static bool Floor { get { return Input.GetKeyDown(KeyCode.Q); } }
         public static bool New { get { return Input.GetKeyDown(KeyCode.R); } }

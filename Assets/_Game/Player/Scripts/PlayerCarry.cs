@@ -1,4 +1,4 @@
-using MineYourBusiness.Core;
+using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -11,55 +11,96 @@ namespace MineYourBusiness.Player
         private readonly RaycastHit[] obstacles = new RaycastHit[8];
         internal static readonly Quaternion GripRotation = Quaternion.Euler(12, -22, 4);
         internal Vector3 ViewGrip { get; set; }
-        public OreItem Held { get; private set; }
-        public bool Holding => Held != null;
-        internal NoiseLure Lure { get; set; }
-        internal bool HasDrink => Lure && Lure.IsDrink;
-        // The cart this player pushes. Both hands are on its handle.
-        internal Cart Cart { get; set; }
-        internal bool Occupied => Holding || Lure || Cart;
+        // Everything this player carries, on every machine: one thing in each hand and the tools in the slots.
+        private readonly List<IHandItem> carried = new();
+        internal IHandItem Right { get; private set; }
+        internal IHandItem Left { get; private set; }
 
-        // Three tool slots, owned by the host: nothing, the pickaxe, or the network id of a thing this player carries.
-        // The tool of the active slot is in the hand by itself. Everything else is only held while the button is down.
+        // What the right hand holds. Carrying, handing over, drinking and digging are its work.
+        public OreItem Held => Right as OreItem;
+        public bool Holding => Held;
+        internal NoiseLure Lure => Right as NoiseLure;
+        internal LooseItem Prop => Right as LooseItem;
+        internal bool HasDrink => Lure && Lure.IsDrink;
+        // The cart this player pushes. Both hands are on its handle and whatever is in the slots stays there.
+        private Cart cart;
+        internal Cart Cart
+        {
+            get => cart;
+            set
+            {
+                if (cart == value) return;
+                cart = value;
+                Sort();
+            }
+        }
+        internal bool Occupied => Cart || Right != null && !PickaxeOut;
+
+        // Three tool slots, owned by the host: nothing, or the network id of a thing this player carries.
+        // The tool of the active slot is in the right hand by itself. Everything else is only held while the button is
+        // down, or stays in the left hand once F has put it there.
         internal const int SlotCount = 3;
-        private const ulong NoTool = 0, PickaxeTool = ulong.MaxValue;
-        private readonly NetworkVariable<ulong> slot1 = new(PickaxeTool), slot2 = new(NoTool), slot3 = new(NoTool);
+        private const ulong NoTool = 0, BuiltInTool = ulong.MaxValue;
+        private readonly NetworkVariable<ulong> slot1 = new(NoTool), slot2 = new(NoTool), slot3 = new(NoTool), leftId = new(NoTool);
         private readonly NetworkVariable<byte> active = new();
         private NetworkVariable<ulong> Slot(int i) => i == 0 ? slot1 : i == 1 ? slot2 : slot3;
+
+        // For tests and for the test scenes without a lobby: every new player has a pickaxe in slot 1 that is no thing
+        // of its own and cannot be thrown away. The game itself never does this.
+        internal static bool? BuiltInPickaxe { get; set; }
+
         internal int ActiveSlot => active.Value;
-        internal bool PickaxeSelected => Slot(active.Value).Value == PickaxeTool;
-        internal bool PickaxeOut => !Occupied && PickaxeSelected;
-        internal bool Loose => Holding || Cart || (Lure && SlotOf(Lure) < 0);
-        internal bool HasPickaxe => slot1.Value == PickaxeTool || slot2.Value == PickaxeTool || slot3.Value == PickaxeTool;
+        internal bool IsBuiltIn(int i) => Slot(i).Value == BuiltInTool;
+        internal bool PickaxeSelected => IsBuiltIn(active.Value) || InSlot(active.Value) is LooseItem { IsPickaxe: true };
+        // The pickaxe of the active slot is in the hand, ready to dig.
+        internal bool PickaxeOut => !Cart && (Right == null ? IsBuiltIn(active.Value) : Prop && Prop.IsPickaxe && SlotOf(Right) >= 0);
+        // It is put away while the hands hold a rope or the cart, or swim.
+        internal bool ToolShown => PickaxeOut && !(holder ? holder : holder = GetComponent<PlayerMovement>()).HandsHeld;
+        private PlayerMovement holder;
+        internal bool HasPickaxe
+        {
+            get
+            {
+                for (int i = 0; i < SlotCount; i++)
+                    if (IsBuiltIn(i) || InSlot(i) is LooseItem { IsPickaxe: true }) return true;
+                return false;
+            }
+        }
+        internal bool Loose => Cart || Right != null && SlotOf(Right) < 0;
         internal bool HasFreeSlot => slot1.Value == NoTool || slot2.Value == NoTool || slot3.Value == NoTool;
 
-        internal int SlotOf(NoiseLure item)
+        internal int SlotOf(IHandItem item)
         {
+            ulong id = item.NetworkObject.NetworkObjectId;
             for (int i = 0; i < SlotCount; i++)
-                if (Slot(i).Value == item.NetworkObjectId) return i;
+                if (Slot(i).Value == id) return i;
             return -1;
         }
 
-        // What a slot holds: true for the pickaxe, a thing, or neither.
-        internal bool InSlot(int i, out NoiseLure item)
+        internal IHandItem InSlot(int i) => Find(Slot(i).Value);
+
+        internal IHandItem Find(ulong id)
         {
-            item = null;
-            ulong id = Slot(i).Value;
-            if (id == PickaxeTool) return true;
-            if (id != NoTool && NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(id, out var thing)) thing.TryGetComponent(out item);
-            return false;
+            foreach (var item in carried)
+                if (item.NetworkObject.NetworkObjectId == id) return item;
+            return null;
         }
+
+        // Kilograms in both hands. The tools in the slots weigh nothing.
+        internal float LoadKg => KgOf(Right) + KgOf(Left);
+        private float KgOf(IHandItem item) => item is LooseItem prop ? prop.IsPickaxe ? 0f : prop.Kg : item is OreItem ore ? ore.WeightKg : 0f;
 
         // Host: a number key. With a tool held in the hand it goes into that slot, otherwise the slot is drawn.
         internal void ServerSlot(int i)
         {
-            if (!IsServer || i < 0 || i >= SlotCount || Holding || Cart || (Lure && Lure.Recalling)) return;
+            if (!IsServer || i < 0 || i >= SlotCount || Cart || (Lure && Lure.Recalling)) return;
             if (!Loose)
             {
                 active.Value = (byte)i;
                 return;
             }
-            if (!Lure.IsPaid || Lure.IsBandage) return;
+            // One pickaxe is enough for everybody. A second one can only be held, thrown or given to somebody.
+            if (!Right.IsTool || Right is LooseItem { IsPickaxe: true } && HasPickaxe) return;
             if (Slot(i).Value != NoTool)
             {
                 // The tool that was there moves over. Nothing is thrown away when all three are full.
@@ -67,89 +108,113 @@ namespace MineYourBusiness.Player
                 if (free < 0) return;
                 Slot(free).Value = Slot(i).Value;
             }
-            Slot(i).Value = Lure.NetworkObjectId;
+            Slot(i).Value = Right.NetworkObject.NetworkObjectId;
             active.Value = (byte)i;
         }
 
-        // Host: that thing left this player.
-        internal void ServerForget(NoiseLure item)
-        {
-            int i = SlotOf(item);
-            if (IsSpawned && i >= 0) Slot(i).Value = NoTool;
-        }
+        // A barrel or a crate is held from both sides, unless F has filled the left hand before.
+        internal bool BothHands => Occupied && !Cart && !Heavy && Left == null && HandItems.Big(Right);
 
-        // Host: a tool from a slot is only out while its slot is active and the hand holds nothing else.
-        private void Update()
-        {
-            if (!IsSpawned || !IsServer) return;
-            bool full = Loose;
-            for (int i = 0; i < SlotCount; i++)
-                if (!InSlot(i, out var item) && item) item.ServerStow(full || i != active.Value);
-        }
+        // F puts what the right hand holds into the empty left one.
+        internal bool CanPass => Loose && !Cart && Left == null && Right.OneHanded;
 
-        // Host: a pickaxe bought or picked up goes straight into a free slot. One is enough for everybody.
-        internal bool ServerGivePickaxe()
+        internal void ServerPass(ulong expected)
         {
-            if (!IsServer || HasPickaxe) return false;
-            for (int i = 0; i < SlotCount; i++)
-                if (Slot(i).Value == NoTool)
-                {
-                    Slot(i).Value = PickaxeTool;
-                    return true;
-                }
-            return false;
+            if (IsServer && CanPass && Right.NetworkObject.NetworkObjectId == expected) leftId.Value = expected;
         }
-
-        // A new game: whoever lost the pickaxe in the last one gets a new one.
-        private void NewRun() => ServerGivePickaxe();
 
         public override void OnNetworkSpawn()
         {
+            foreach (var id in new[] { slot1, slot2, slot3, leftId }) id.OnValueChanged += Moved;
             active.OnValueChanged += Drawn;
-            if (IsServer) GameEvents.RunStarted += NewRun;
+            if (IsServer && (BuiltInPickaxe ?? Core.GameServices.World == null)) slot1.Value = BuiltInTool;
+            Sort();
         }
 
-        private void Drawn(byte before, byte now) => GetComponent<Pickaxe>().Stow();
+        private void Moved(ulong before, ulong now) => Sort();
+        private void Drawn(byte before, byte now)
+        {
+            Sort();
+            GetComponent<Pickaxe>().Stow();
+        }
+
+        // Which thing is in which hand follows from the slots, so every machine works it out by itself.
+        private void Sort()
+        {
+            IHandItem right = null, left = null, tool = null;
+            foreach (var item in carried)
+            {
+                int slot = SlotOf(item);
+                if (item.NetworkObject.NetworkObjectId == leftId.Value) left = item;
+                else if (slot < 0) right = item;
+                else if (slot == active.Value) tool = item;
+            }
+            right ??= tool;
+            if (Cart) right = null;
+            bool changed = right != Right;
+            Right = right;
+            Left = left;
+            // The pickaxe of a slot is drawn by the arms themselves.
+            foreach (var item in carried) item.ShowInHand(item == left || item == right && !PickaxeOut);
+            if (changed) GetComponent<Pickaxe>().Stow();
+        }
+
         internal float ThrowTime { get; set; } = float.NegativeInfinity;
+        internal bool ThrewLeft { get; set; }
         internal HeavyCrystal Heavy => Holding ? Held.Heavy : null;
         internal bool Dragging => Heavy && !Heavy.Paired;
         public Vector3 WorldGrip => transform.TransformPoint(0, 1.08f, GripDistance);
 
-        internal void Attach(OreItem item)
+        // The thing calls these on every machine when it gets this player as its carrier, and when it leaves it.
+        internal void Attach(IHandItem item)
         {
-            Held = item;
-            ViewGrip = new Vector3(0, -.336f, .864f);
-            GetComponent<Pickaxe>().Stow();
+            if (!carried.Contains(item)) carried.Add(item);
+            if (item is OreItem) ViewGrip = new Vector3(.24f, -.336f, .864f);
+            Sort();
         }
 
-        internal void Detach(OreItem item)
+        internal void Detach(IHandItem item)
         {
-            if (Held == item) Held = null;
+            if (!carried.Remove(item)) return;
+            if (IsSpawned && IsServer)
+            {
+                ulong id = item.NetworkObject.NetworkObjectId;
+                for (int i = 0; i < SlotCount; i++)
+                    if (Slot(i).Value == id) Slot(i).Value = NoTool;
+                if (leftId.Value == id) leftId.Value = NoTool;
+            }
+            Sort();
         }
 
         public override void OnNetworkDespawn()
         {
+            foreach (var id in new[] { slot1, slot2, slot3, leftId }) id.OnValueChanged -= Moved;
             active.OnValueChanged -= Drawn;
-            GameEvents.RunStarted -= NewRun;
             ServerReleaseCargo(true);
-            Held = null;
-            Cart = null;
-            Lure = null;
+            carried.Clear();
+            cart = null;
+            Right = Left = null;
         }
 
         // all: the slots are emptied too (death, leaving the game). Otherwise only the hands open.
         internal void ServerReleaseCargo(bool all = false)
         {
-            if (all && IsServer && !NetworkManager.ShutdownInProgress)
-                for (int i = 0; i < SlotCount; i++)
-                    if (!InSlot(i, out var item) && item && item != Lure) item.ReturnUnused(this);
-            if (Cart && Cart.IsServer && Cart.IsSpawned && !NetworkManager.ShutdownInProgress) Cart.ServerLetGo();
-            if (Lure && Lure.IsServer && Lure.IsSpawned && !NetworkManager.ShutdownInProgress)
-                Lure.ReturnUnused(this);
-            if (Holding && Held.IsServer && Held.IsSpawned && !NetworkManager.ShutdownInProgress)
+            if (!IsServer || !NetworkManager || NetworkManager.ShutdownInProgress) return;
+            if (Cart && Cart.IsSpawned) Cart.ServerLetGo();
+            int nth = 0;
+            foreach (var item in carried.ToArray())
             {
-                if (Heavy) Heavy.Leave(this, false);
-                else Held.ServerRelease(ReleasePoint(WorldGrip, 1.08f), transform.rotation, hover: false);
+                if (!item.NetworkObject.IsSpawned || !all && SlotOf(item) >= 0) continue;
+                // Several things at once must not start inside one another.
+                var at = ReleasePoint(WorldGrip + transform.right * (item == Left ? -.3f : 0f) + Vector3.up * (.22f * nth++), 1.08f);
+                switch (item)
+                {
+                    case NoiseLure lure: lure.ReturnUnused(this); break;
+                    case LooseItem { IsPaid: false } unpaid: unpaid.ServerPutBack(); break;
+                    case LooseItem prop: prop.ServerRelease(at, transform.rotation, Vector3.zero); break;
+                    case OreItem ore when ore.Heavy: ore.Heavy.Leave(this, false); break;
+                    case OreItem ore: ore.ServerRelease(at, transform.rotation, hover: false); break;
+                }
             }
         }
 
@@ -180,35 +245,35 @@ namespace MineYourBusiness.Player
             else Lure.SetDown(this, ReleasePoint(WorldGrip, 1.08f));
         }
 
-        // power 0-1 is how long the throw was wound up. Heavy things fly slower.
-        internal void ServerThrow(Transform eyes, Vector3 aim, float power)
+        // power 0-1 is how long the throw was wound up. Heavy things fly slower. The thing is in one of the two hands.
+        internal void ServerThrow(IHandItem item, Transform eyes, Vector3 aim, float power)
         {
-            if (!IsServer || Heavy) return;
+            if (!IsServer || item == null || item != Right && item != Left) return;
             power = Mathf.Clamp01(power);
             var way = Quaternion.LookRotation(aim);
-            if (Holding)
+            float height = Mathf.Min(eyes.localPosition.y, 1.5f);
+            var side = way * Vector3.right * (item == Left ? -.22f : .12f);
+            float Speed(float kg) => Mathf.Lerp(MinThrow, MaxThrow, power) / Mathf.Sqrt(1f + kg / ThrowKg);
+            switch (item)
             {
-                float speed = Mathf.Lerp(MinThrow, MaxThrow, power) / Mathf.Sqrt(1f + Held.WeightKg / ThrowKg);
-                var item = Held;
-                item.ServerRelease(ReleasePoint(eyes.position + aim * .75f, Mathf.Min(eyes.localPosition.y, 1.5f)), way * GripRotation, false);
-                item.Throw(aim * speed + Vector3.up * (speed * .12f));
+                case OreItem ore when !ore.Heavy:
+                {
+                    float speed = Speed(ore.WeightKg);
+                    ore.ServerRelease(ReleasePoint(eyes.position + side + aim * .75f, height), way * GripRotation, false);
+                    ore.Throw(aim * speed + Vector3.up * (speed * .12f));
+                    break;
+                }
+                case LooseItem prop:
+                {
+                    float speed = Speed(prop.Kg), radius = Mathf.Clamp(prop.Size.magnitude * .3f, .08f, OreRadius);
+                    var point = ReleasePoint(eyes.position + side + aim * .75f, height, radius);
+                    prop.ServerRelease(point, prop.IsPickaxe ? way : way * GripRotation, aim * speed + Vector3.up * (speed * .12f));
+                    break;
+                }
+                case NoiseLure lure:
+                    lure.Throw(this, eyes.position, ReleasePoint(eyes.position + side + aim * .7f, height, .16f), aim, power);
+                    break;
             }
-            else if (Lure) Lure.Throw(this, eyes.position, ReleasePoint(eyes.position + aim * .7f, Mathf.Min(eyes.localPosition.y, 1.5f), .16f), aim, power);
-            else if (PickaxeOut) ThrowPickaxe(eyes, aim, power);
-        }
-
-        // The pickaxe is only a mark in a slot. Thrown away it becomes a thing that lies there for anybody.
-        private void ThrowPickaxe(Transform eyes, Vector3 aim, float power)
-        {
-            var prefab = NoiseLure.PrefabOf(NetworkManager);
-            if (!prefab) return;
-            Slot(active.Value).Value = NoTool;
-            var point = ReleasePoint(eyes.position + aim * .75f, Mathf.Min(eyes.localPosition.y, 1.5f), .2f);
-            var turn = Quaternion.LookRotation(aim) * Quaternion.Euler(-70f, 0f, 0f);
-            var item = Instantiate(prefab, point, turn);
-            item.ServerSetup(NoiseLure.IdOf(NoiseLure.Kind.Pickaxe), true);
-            item.NetworkObject.Spawn(true);
-            item.ServerToss(OwnerClientId, point, turn, aim * Mathf.Lerp(MinThrow, MaxThrow * .8f, power) + Vector3.up);
         }
 
         private const float MinThrow = 3f, MaxThrow = 13f, ThrowKg = 9f;
@@ -225,7 +290,7 @@ namespace MineYourBusiness.Player
 
         internal void ServerDrop(Transform eyes, Quaternion view, Vector3 grip)
         {
-            if (!IsServer || !Holding) return;
+            if (!IsServer || Lure || Cart || !Loose) return;
             if (Heavy)
             {
                 Heavy.Leave(this, true);
@@ -234,12 +299,13 @@ namespace MineYourBusiness.Player
             // Keep the release within arm's reach. The host owns the position and wall sweep.
             if (!Mathf.Approximately(Quaternion.Dot(view, view), 1f)
                 || !((view * Vector3.forward).z >= 0f)
-                || !(Mathf.Abs(grip.x) <= .08f && grip.y >= -.8f && grip.y <= -.22f
-                    && Mathf.Abs(grip.z - .864f) < .01f)) return;
+                || !(Mathf.Abs(grip.x) <= .8f && grip.y >= -1.1f && grip.y <= .2f && grip.z >= .5f && grip.z <= 1.5f)) return;
             var rotation = transform.rotation * view;
             var target = eyes.position + rotation * grip;
-            var point = ReleasePoint(target, Mathf.Min(eyes.localPosition.y, 1.5f));
-            Held.ServerRelease(point, rotation * GripRotation, hover: false);
+            float height = Mathf.Min(eyes.localPosition.y, 1.5f);
+            if (Prop) Prop.ServerRelease(ReleasePoint(target, height, Mathf.Clamp(Prop.Size.magnitude * .3f, .08f, OreRadius)),
+                rotation * GripRotation, Vector3.zero);
+            else Held.ServerRelease(ReleasePoint(target, height), rotation * GripRotation, hover: false);
         }
     }
 }

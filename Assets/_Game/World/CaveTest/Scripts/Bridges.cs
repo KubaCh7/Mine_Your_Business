@@ -9,7 +9,7 @@ namespace CaveTest
     {
         Cave.Bag<string> spanKind; static readonly string[] Wood = { "plank1", "plank1", "plank2", "plank3" };
         /// Zerwana kladka: brakuje srodka (ok. 7,8 m), zostaja dwa kikuty
-        static bool Torn(Tunnel t, float k) { return t.bar == Bar.Gap && Mathf.Abs(k - .5f) * Flat2(t.p0, t.p1) < 3.9f; }
+        bool Torn(Tunnel t, float k) { return t.bar == Bar.Gap && Mathf.Abs(k - .5f) * Flat2(t.p0, t.p1) < (plan != null ? CavePlan.Hole : 3.9f); }
         void Bridge(Tunnel t)
         {
             if (Rust) { Catwalk(t); return; }

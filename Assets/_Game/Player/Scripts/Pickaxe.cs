@@ -16,7 +16,7 @@ namespace MineYourBusiness.Player
         private float jolt, ringAge = 1f, ringForce;
         private bool solid;
         private int lastPose = -10;
-        public enum ContactKind : byte { Miss, Blocked, Ore, Break }
+        public enum ContactKind : byte { Miss, Blocked, Ore, Break, Stone }   // Stone = a piece of bare cave wall
         public static event System.Action<ContactKind, Vector3> SurfaceHit;
         private ContactKind contact;
         private bool held, repeating;
@@ -29,7 +29,7 @@ namespace MineYourBusiness.Player
         private MinerStride stride;
 
         private PlayerHealth health;
-        private DrinkGlass mug;
+        private DrinkGlass mug, leftMug;
         private float swingDuration, serverDuration;
         private float SwingDuration => settings.swingSeconds / ((1f + .35f * health.BeerStrength) * health.Dexterity);
 
@@ -62,7 +62,8 @@ namespace MineYourBusiness.Player
         public override void OnNetworkDespawn()
         {
             mug?.Dispose();
-            mug = null;
+            leftMug?.Dispose();
+            mug = leftMug = null;
             aiming = pending = held = repeating = false;
             gripAmount = 0f;
             phase = 1f;
@@ -78,7 +79,7 @@ namespace MineYourBusiness.Player
                 return;
             }
             aiming = active && Trace(eyes.position, eyes.forward, out var aim)
-                     && aim.collider.GetComponentInParent<OreDeposit>();
+                     && DepositAt(aim);
             if (!active) struck = true;
             // Require a fresh press after focus or cursor capture, even if LMB is still down.
             held = active && down && (held || pressed);
@@ -154,19 +155,34 @@ namespace MineYourBusiness.Player
                 Vector3.Dot(transform.forward, direction) < 0f) return;
             // Remote eyes are inactive. Derive the ray origin from the server's copy of the player.
             if (!Trace(eyes.position, direction, out var hit)) return;
-            var deposit = hit.collider.GetComponentInParent<OreDeposit>();
+            var deposit = DepositAt(hit);
             var kind = ContactKind.Blocked;
             if (deposit)
             {
                 if (deposit.Depleted) return;
                 kind = deposit.ServerHit(hit.point, direction, deposit.IsCore(hit.collider)) ? ContactKind.Break : ContactKind.Ore;
             }
+            else if (settings.digWalls && !DigOff && GameServices.Digger != null && GameServices.Digger.ServerDig(hit.point, hit.normal, settings.dentRadius, settings.dentDepth))
+                kind = ContactKind.Stone;
             GameEvents.RaiseNoiseMade(new NoiseInfo
             {
                 Kind = NoiseKind.Mining, Position = hit.point, Radius = settings.noiseRadius * health.NoiseMultiplier,
                 SourceClientId = OwnerClientId
             });
-            ImpactRpc(hit.point, hit.normal, kind);
+            // Rock that stands out of the wall or a dent in it: the splinters fly from what the players see.
+            var place = hit.point;
+            if (kind != ContactKind.Blocked && hit.normal.y < .75f && !hit.rigidbody && GameServices.World != null)
+                place = GameServices.World.WallFace(place, hit.normal);
+            ImpactRpc(place, hit.normal, kind);
+        }
+
+        private static readonly bool DigOff = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nodig") >= 0;
+
+        // An ore in a cave wall has no stone of its own: a blow at the wall right beside it counts for it.
+        private static OreDeposit DepositAt(RaycastHit hit)
+        {
+            var deposit = hit.collider.GetComponentInParent<OreDeposit>();
+            return deposit || hit.rigidbody ? deposit : OreDeposit.Near(hit.point);
         }
 
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
@@ -176,9 +192,10 @@ namespace MineYourBusiness.Player
             if (IsOwner) jolt = kind == ContactKind.Break ? 1.5f : 1f;
             SurfaceHit?.Invoke(kind, point);
             if (kind == ContactKind.Blocked) return;
+            if (kind == ContactKind.Stone) OreRubble.Wall(point, normal);
             if (IsOwner) GetComponent<PlayerLook>().OnPickaxeImpact();
             chips.transform.SetPositionAndRotation(point + normal * .025f, Quaternion.LookRotation(normal));
-            // Small sparks of steel on stone. The stone itself flies out of OreDeposit.
+            // Small sparks of steel on stone. The stone itself flies out of OreDeposit and OreRubble.
             for (int i = kind == ContactKind.Break ? 26 : 16; i > 0; i--)
                 chips.Emit(new ParticleSystem.EmitParams { startSize = Random.Range(.010f, .022f) }, 1);
             LocalSounds.Play(SoundId.PickaxeHit, point);
@@ -224,7 +241,7 @@ namespace MineYourBusiness.Player
             }
             else miner.localRotation = Quaternion.identity;
             bool drinking = health.Drinking;
-            bool showTool = carry.PickaxeOut && !drinking && !health.Busy;
+            bool showTool = carry.ToolShown && !drinking && !health.Busy;
             if (worldTool.gameObject.activeSelf != showTool)
                 worldTool.gameObject.SetActive(showTool);
             if (drinking || carry.HasDrink)
@@ -240,20 +257,18 @@ namespace MineYourBusiness.Player
                 mug.InHand(carry.Lure, drinking);
                 float gesture = carry.HasDrink ? carry.Lure.SnapGesture : 0;
                 float flick = carry.HasDrink ? carry.Lure.Flick : 0;
-                SetLeftArm(Vector3.Lerp(new Vector3(-.34f, .74f, .12f),
+                if (!LeftHolds(swing)) SetLeftArm(Vector3.Lerp(new Vector3(-.34f, .74f, .12f),
                     new Vector3(-.2f - .13f * flick, 1.4f + .17f * flick, .51f), gesture));
                 return;
             }
             mug?.Hide();
-            if (carry.Lure)
+            if (carry.Heavy)
             {
-                shoulder.localRotation = Quaternion.Euler(-62 + swing * 2, 0, -7);
-                mug?.InHand(carry.Lure, drinking);
-                float gesture = carry.HasDrink ? carry.Lure.SnapGesture : 0;
-                float flick = carry.HasDrink ? carry.Lure.Flick : 0;
-                SetLeftArm(Vector3.Lerp(new Vector3(-.34f, .74f, .12f),
-                    new Vector3(-.2f - .13f * flick, 1.4f + .17f * flick, .51f), gesture));
-                carry.Lure.Visual.SetPositionAndRotation(shoulder.parent.TransformPoint(.25f, 1.12f, .56f), transform.rotation);
+                var reach = shoulder.parent.InverseTransformPoint(carry.Held.transform.position);
+                shoulder.localRotation = Quaternion.FromToRotation(Vector3.down,
+                    reach - new Vector3(.10f, 1.31f, 0));
+                var joint = new Vector3(-.335f, 1.31f, 0);
+                SetLeftArm(joint + Vector3.ClampMagnitude(reach - Vector3.right * .25f - joint, .74f));
                 return;
             }
             if (carry.Cart)
@@ -264,30 +279,34 @@ namespace MineYourBusiness.Player
                 SetLeftArm(root + Vector3.ClampMagnitude(shoulder.parent.InverseTransformPoint(carry.Cart.Grip(-1f)) - root, .74f));
                 return;
             }
-            if (carry.Holding)
+            if (carry.BothHands)
             {
-                if (carry.Heavy)
-                {
-                    var reach = shoulder.parent.InverseTransformPoint(carry.Held.transform.position);
-                    shoulder.localRotation = Quaternion.FromToRotation(Vector3.down,
-                        reach - new Vector3(.10f, 1.31f, 0));
-                    var joint = new Vector3(-.335f, 1.31f, 0);
-                    SetLeftArm(joint + Vector3.ClampMagnitude(reach - Vector3.right * .25f - joint, .74f));
-                    return;
-                }
-                shoulder.localRotation = Quaternion.Euler(-68 + swing * 2, 0, -9);
-                var gripPoint = new Vector3(0, 1.08f + .012f * swing, .52f);
-                SetLeftArm(gripPoint + new Vector3(-.235f, .01f, 0));
-                var ore = carry.Held.Visual;
-                ore.SetPositionAndRotation(shoulder.parent.TransformPoint(gripPoint), transform.rotation);
-                ore.localScale = Vector3.one;
+                // Low and close in front of the body, a hand on each side.
+                var item = carry.Right;
+                var half = item.Size * .5f;
+                var middle = new Vector3(0f, Mathf.Min(1.05f, 1.30f - half.y) + .012f * swing, .32f + Mathf.Max(half.x, half.z));
+                item.Visual.SetPositionAndRotation(shoulder.parent.TransformPoint(middle - item.Middle), shoulder.parent.rotation);
+                item.Visual.localScale = Vector3.one;
+                var grasp = middle + new Vector3(half.x, half.y * .2f, -half.z * .4f);
+                RightPalm = shoulder.parent.TransformPoint(grasp);
+                shoulder.localRotation = Quaternion.FromToRotation(Vector3.down, grasp - shoulder.localPosition);
+                SetLeftArm(new Vector3(-grasp.x, grasp.y, grasp.z));
+                return;
+            }
+            if (carry.Occupied)
+            {
+                // One thing in one hand. PlayerMiner moves it into the palm of the miner everybody sees.
+                var hand = Hold(0, carry.Right, swing);
+                RightPalm = shoulder.parent.TransformPoint(hand);
+                shoulder.localRotation = Quaternion.FromToRotation(Vector3.down, hand - shoulder.localPosition);
+                if (!LeftHolds(swing)) SetLeftArm(HangingLeft(swing));
                 return;
             }
             if (!carry.PickaxeOut)
             {
                 // Empty hands: both arms hang and swing with the steps.
                 shoulder.localRotation = Quaternion.Euler(18 * swing, 0, -4);
-                SetLeftArm(new Vector3(-.335f, .71f + .035f * Mathf.Abs(swing), .19f * swing));
+                if (!LeftHolds(swing)) SetLeftArm(HangingLeft(swing));
                 return;
             }
             if (!IsOwner)
@@ -310,10 +329,73 @@ namespace MineYourBusiness.Player
             // Only the right hand works. The left arm hangs and counters the blow.
             var palm = new Vector3(-.335f, .71f + .035f * Mathf.Abs(swing) + .05f * raise * (1f - strike),
                 .19f * swing + grip * (.16f * raise * (1f - strike) - .13f * strike * (1f - recover)));
-            SetLeftArm(palm);
+            if (!LeftHolds(swing)) SetLeftArm(palm);
         }
 
-        internal void HideGlass() => mug?.Hide();
+        private static Vector3 HangingLeft(float swing) => new(-.335f, .71f + .035f * Mathf.Abs(swing), .19f * swing);
+
+        // The left hand holds what F has put there, whatever the right one does.
+        private bool LeftHolds(float swing)
+        {
+            var item = carry.Left;
+            if (item is not NoiseLure { IsDrink: true } glass)
+            {
+                leftMug?.Hide();
+                if (item == null) return false;
+                SetLeftArm(Hold(1, item, swing));
+                return true;
+            }
+            if (leftMug == null || leftMug.Kind != glass.ItemKind || leftMug.Mix != glass.Mix)
+            {
+                leftMug?.Dispose();
+                leftMug = new DrinkGlass(shoulder.parent, shoulder.GetComponentInChildren<Renderer>(true), glass.ItemKind, glass.Mix);
+            }
+            leftMug.Stand(new Vector3(-.23f, 1.12f + .012f * swing, .46f), Quaternion.Euler(-4f, 172f, 0f), out var palm, out _);
+            leftMug.InHand(glass, false);
+            SetLeftArm(palm);
+            return true;
+        }
+
+        // Where the right palm belongs on a carried thing, in the world. The block arm has one length and only points there.
+        internal Vector3 RightPalm { get; private set; }
+
+        // Puts a thing in front of one shoulder and returns where the palm goes, in the space of the block figure.
+        private Vector3 Hold(int hand, IHandItem item, float swing)
+        {
+            float sign = hand == 0 ? 1f : -1f;
+            var figure = shoulder.parent;
+            var turn = item is LooseItem { IsPickaxe: true } ? Quaternion.Euler(16f, -20f * sign, -20f * sign) : Quaternion.Euler(6f, -12f * sign, 0f);
+            var size = item.Size;
+            Vector3 palm, middle;
+            if (item is LooseItem { IsPickaxe: true })
+            {
+                palm = new Vector3(.33f * sign, 1.04f + .012f * swing, .48f);
+                middle = palm + turn * (item.Middle + Vector3.up * .08f);
+            }
+            else if (HandItems.InFist(item))
+            {
+                palm = new Vector3(.27f * sign, 1.10f + .012f * swing, .50f);
+                middle = palm + turn * Vector3.up * HandItems.FistDrop(size.y);
+            }
+            else
+            {
+                // A big thing is held further out and lower, so it is not inside the chest and not in the face.
+                float wide = Mathf.Max(size.x, size.z) * .5f;
+                middle = new Vector3(sign * (.24f + .35f * Mathf.Max(0f, wide - .12f)), 1.13f + .012f * swing - .30f * Mathf.Max(0f, size.y * .5f - .15f),
+                    .50f + .85f * Mathf.Max(0f, wide - .14f));
+                var side = HandItems.PalmSide(hand);
+                palm = middle + side * HandItems.Surface(item, turn, side);
+            }
+            item.Visual.SetPositionAndRotation(figure.TransformPoint(middle - turn * item.Middle), figure.rotation * turn);
+            item.Visual.localScale = Vector3.one;
+            return palm;
+        }
+
+        internal void HideGlass()
+        {
+            mug?.Hide();
+            leftMug?.Hide();
+        }
 
         private void SetLeftArm(Vector3 palm)
         {
@@ -360,41 +442,43 @@ namespace MineYourBusiness.Player
             float extended = arm * (1f - settle);
             float arc = 4f * arm * (1f - arm);
 
-            // The elbow lifts beside the head, then drives forward behind the blow.
-            rightElbow += new Vector3(.07f, .16f, -.12f) * Mathf.Max(raised, next)
-                        + new Vector3(-.09f, .13f, .10f) * extended;
+            // The whole arm works: the elbow stays under the raised fist, then comes up behind the blow.
+            rightElbow += new Vector3(-.13f, -.06f, .12f) * Mathf.Max(raised, next)
+                        + new Vector3(-.07f, .25f, -.04f) * extended;
+            // Between the blows the forearm comes from below and lines up with the fist, so the wrist stays straight.
+            rightElbow += new Vector3(-.15f, -.105f, -.06f) * (1f - Mathf.Clamp01(Mathf.Max(raised, next) + extended));
             // The free hand comes forward for balance and is pulled back by the blow.
             support.localPosition += new Vector3(.03f, .035f, .05f) * raised + new Vector3(-.035f, -.05f, -.10f) * extended;
             support.localRotation *= Quaternion.Euler(8f * raised - 14f * extended, 0, 0);
 
             var palmOffset = new Vector3(0, -.012f, .056f);
-            var rest = hand.localPosition + new Vector3(-.014f, -.014f, .061f);
-            var ready = new Vector3(-5f, -36f, 7f) + .55f * new Vector3(
+            var rest = hand.localPosition + new Vector3(-.056f, .027f, .06f);
+            var ready = new Vector3(-14f, -26f, -3f) + .55f * new Vector3(
                 Mathf.DeltaAngle(-5f, hand.localEulerAngles.x), Mathf.DeltaAngle(-22f, hand.localEulerAngles.y),
                 Mathf.DeltaAngle(-17f, hand.localEulerAngles.z));
-            var raisedAngle = new Vector3(-42f, -20f, -12f);
-            var contactAngle = new Vector3(31f, -13f, 13f);
-            var carryAngle = Vector3.Lerp(ready, new Vector3(-7f, -24f, 8f), grasp);
+            // The head goes back over the right shoulder and comes down across the view.
+            var raisedAngle = new Vector3(-64f, -14f, -16f);
+            var contactAngle = new Vector3(38f, -12f, 26f);
+            var carryAngle = Vector3.Lerp(ready, new Vector3(-14f, -24f, -3f), grasp);
             var angle = Vector3.Lerp(carryAngle, raisedAngle, load);
             angle += new Vector3(8f, 2f, 3f) * dip;
             angle = Vector3.Lerp(angle, contactAngle, whip);
             angle += new Vector3(34f, 8f, 10f) * follow + new Vector3(-30f, 15f, -12f) * deflect;
-            angle = Vector3.Lerp(angle, Vector3.Lerp(carryAngle, raisedAngle, next), settle) + new Vector3(-17f, 6f, -5f) * pry;
+            angle = Vector3.Lerp(angle, Vector3.Lerp(carryAngle, raisedAngle, next), settle) + new Vector3(-10f, 3f, -3f) * pry;
 
-            var idlePivot = rest + Quaternion.Euler(ready) * Quaternion.Euler(0, 0, -90) * palmOffset;
-            var basePivot = Vector3.Lerp(idlePivot, new Vector3(.215f, -.165f, .57f), grasp);
-            var raisedPivot = new Vector3(.25f, -.085f, .57f);
+            var basePivot = Vector3.Lerp(rest, new Vector3(.26f, -.17f, .56f), grasp);
+            var raisedPivot = new Vector3(.31f, .02f, .45f);
             var impact = Vector3.forward * .97f - Quaternion.Euler(contactAngle) * new Vector3(0, .265f, .315f);
             var pivot = Vector3.Lerp(basePivot, raisedPivot, load);
             pivot += new Vector3(-.01f, -.03f, .03f) * dip;
-            pivot = Vector3.Lerp(pivot, impact, arm) + new Vector3(.03f, .045f, .05f) * arc;
+            pivot = Vector3.Lerp(pivot, impact, arm) + new Vector3(.02f, .10f, .05f) * arc;
             pivot += new Vector3(-.10f, -.19f, .03f) * follow + new Vector3(.07f, .08f, -.10f) * deflect;
-            pivot = Vector3.Lerp(pivot, Vector3.Lerp(basePivot, raisedPivot, next), settle) + new Vector3(.03f, .04f, -.09f) * pry;
+            pivot = Vector3.Lerp(pivot, Vector3.Lerp(basePivot, raisedPivot, next), settle) + new Vector3(.02f, .02f, -.08f) * pry;
 
             // Loose on the way up, very stiff in the blow, springy on the way back.
             bool blow = phase >= Blow && phase < (miss ? .52f : Free);
             float frequency = blow ? 24f : phase >= 1f ? 6f : phase < Blow ? 9f : 6f;
-            float damping = blow ? .9f : phase >= 1f ? .75f : phase < Blow ? .8f : .58f;
+            float damping = blow ? .9f : phase >= 1f ? .75f : phase < Blow ? .8f : .85f;
             if (Time.frameCount - lastPose > 2)
             {
                 pivotSpring.Reset(pivot);
@@ -420,9 +504,8 @@ namespace MineYourBusiness.Player
             var rotation = Quaternion.Euler(angle);
 
             var shaft = rotation * Vector3.up;
-            var lower = pivot - shaft * (.118f * grasp);
-            var restingHand = rotation * Quaternion.Euler(0, 0, -90);
-            hand.localRotation = Quaternion.Slerp(restingHand, GripRotation(lower, rightElbow, -shaft), grasp);
+            var lower = pivot - shaft * Mathf.Lerp(.075f, .118f, grasp);
+            hand.localRotation = GripRotation(lower, rightElbow, -shaft);
             hand.localPosition = lower - hand.localRotation * palmOffset;
             var inverse = Quaternion.Inverse(hand.localRotation);
             tool.localRotation = inverse * rotation;

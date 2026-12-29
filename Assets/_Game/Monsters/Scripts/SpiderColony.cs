@@ -32,6 +32,7 @@ namespace MineYourBusiness.Monsters
         private float Release => rules.pullSeconds + rules.darknessSeconds + rules.ejectSeconds;
         private double retry;
         private int desired;
+        private float every;    // seconds between two pits opening for the first time, 0 = all at once
         private readonly Dictionary<ulong, double> immune = new();
         private readonly List<BroodView> views = new();
         public Shader broodShader;
@@ -47,8 +48,9 @@ namespace MineYourBusiness.Monsters
 
         public void SetCave(CaveTest.World cave) => world = cave;
 
-        bool ICaveColony.ServerEnter(IWorldService service)
+        bool ICaveColony.ServerEnter(IWorldService service, float step)
         {
+            every = step;
             SetCave(service is CaveTest.NetWorld net ? net.Cave : null);
             return world;
         }
@@ -70,7 +72,13 @@ namespace MineYourBusiness.Monsters
         {
             retry = Now + 1;
             while (pits.Count < desired && Site(out var point))
+            {
                 pits.Add(new Pit { Point = point });
+                if (every <= 0f) continue;
+                // the danger grows: one more pit at a time
+                retry = Now + every;
+                return;
+            }
         }
 
         private bool Site(out Vector3 point)
@@ -209,11 +217,17 @@ namespace MineYourBusiness.Monsters
         private void Free(Pit pit, bool bite)
         {
             var player = Find(pit.Victim);
+            // Out of the hole and over the ground, away from it.
+            var toss = Vector3.ProjectOnPlane(pit.From - pit.Point, Vector3.up).normalized * 2.6f + Vector3.up * .8f;
             if (player is PlayerHealth hp && hp.HeldBy(NetworkObjectId))
             {
                 if (NetworkManager.ShutdownInProgress) return;
-                hp.ReleaseGrip(NetworkObjectId);
-                hp.ServerTeleport(pit.From, hp.transform.rotation);
+                if (bite) hp.ServerSpit(NetworkObjectId, toss);
+                else
+                {
+                    hp.ReleaseGrip(NetworkObjectId);
+                    hp.ServerTeleport(pit.From, hp.transform.rotation);
+                }
             }
             else if (player is CaveEncounter cave && cave.InCave)
             {
@@ -223,6 +237,7 @@ namespace MineYourBusiness.Monsters
                 p.Carry(pit.From, 0);
                 p.cam.transform.rotation = startView;
                 p.shake = .65f;
+                if (bite) p.game.Hit(toss, 0, false, null);
             }
             else return;
             if (!bite) return;

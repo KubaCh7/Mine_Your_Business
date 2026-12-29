@@ -7,7 +7,7 @@ namespace MineYourBusiness.Player
 {
     // Carrying, support and impacts. Type, weight, value and damage are in OreGem.cs.
     [RequireComponent(typeof(NetworkObject), typeof(Rigidbody), typeof(NetworkTransform))]
-    public sealed partial class OreItem : NetworkBehaviour, ICargo, IInteractable
+    public sealed partial class OreItem : NetworkBehaviour, ICargo, IInteractable, IHandItem
     {
         private const ulong Free = ulong.MaxValue;
         [SerializeField] private MeshRenderer model;
@@ -35,6 +35,15 @@ namespace MineYourBusiness.Player
         internal Transform Visual => model.transform;
         internal HeavyCrystal Heavy { get; private set; }
         internal PlayerCarry Carrier => carrier;
+
+        // IHandItem
+        Transform IHandItem.Visual => Visual;
+        string IHandItem.ShortName => amount.Value > 0 ? "CASH" : "ORE";
+        bool IHandItem.IsTool => false;
+        bool IHandItem.OneHanded => !Heavy;
+        Vector3 IHandItem.Size => look ? look.bounds.size : Vector3.one * (OreCatalog.RadiusOf(WeightKg) * 2f);
+        Vector3 IHandItem.Middle => look ? look.bounds.center : Vector3.zero;
+        void IHandItem.ShowInHand(bool on) { }
 
         private void Awake()
         {
@@ -194,7 +203,7 @@ namespace MineYourBusiness.Player
             if (!IsServer || !IsSpawned ||
                 !NetworkManager.ConnectedClients.TryGetValue(clientId, out var client) ||
                 !client.PlayerObject || !client.PlayerObject.TryGetComponent<PlayerCarry>(out var player)
-                || player.Loose) return;
+                || player.Loose || Heavy && player.Left != null) return;
 
             if (Heavy && IsCarried)
             {

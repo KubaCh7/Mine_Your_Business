@@ -75,7 +75,7 @@ namespace MineYourBusiness.Player.Fakes
             Check(Resources.Load<OreCatalog>("OreCatalog"), "catalog asset exists");
             Check(catalog.types.Length == 25, "25 ores, got " + catalog.types.Length);
             var random = new System.Random(7);
-            foreach (float multiplier in new[] { 1.5f, 1.8f, 2.2f })
+            foreach (float multiplier in new[] { 1f, 1.8f, 2.2f })
             {
                 var seen = new int[5];
                 double sum = 0;

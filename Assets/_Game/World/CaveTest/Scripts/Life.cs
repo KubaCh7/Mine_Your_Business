@@ -28,7 +28,7 @@ namespace CaveTest
             var a = tag.Split(':'); var t = g.transform; var q = t.localRotation; var p = t.localPosition; var s = t.localScale; float h = p.x * 1.7f + p.z * 2.3f;
             switch (a[0])
             {
-                case "loose": loose.Add(Loose.Make(g, tag, this)); break;
+                case "loose": { var l = Loose.Make(g, tag, this); l.place = Loose.InLobby; l.index = loose.Count; loose.Add(l); break; }
                 case "crt": lobby.screens.Tag(g, a); break;
                 // "swing", "sway", "tilt", "lift", "claw", "trolley", "barrier" i "drone" sa w modelu, ale celowo stoja: pod ziemia nie wieje, a pustych maszyn nikt nie obsluguje
                 // obrot: f = wokol osi patrzacej na plac, y = wokol pionu
@@ -135,7 +135,7 @@ namespace CaveTest
         void Kicks()
         {
             if (player.locked || player.fly) return; var p = player.transform.position; var v = player.Want; int n = Physics.OverlapCapsuleNonAlloc(p + Vector3.up * .22f, p + Vector3.up * 1.45f, .40f, near, 1 << Loose.Small);
-            for (int i = 0; i < n; i++) { var r = near[i].attachedRigidbody; if (!r) continue; var l = r.GetComponent<Loose>(); if (!l || !l.light || l.held || l.Gone) continue; var d = r.worldCenterOfMass - p; d.y = 0; if (d.sqrMagnitude < 1e-4f) d = player.transform.forward; l.Kick(d.normalized * Mathf.Max(1.1f, v.magnitude * .85f) + Vector3.up * .7f); }
+            for (int i = 0; i < n; i++) { var r = near[i].attachedRigidbody; if (!r) continue; var d = r.worldCenterOfMass - p; d.y = 0; if (d.sqrMagnitude < 1e-4f) d = player.transform.forward; var kick = d.normalized * Mathf.Max(1.1f, v.magnitude * .85f) + Vector3.up * .7f; if (Loose.Push != null && Loose.Push(r, kick)) continue; var l = r.GetComponent<Loose>(); if (!l || !l.light || l.held || l.Gone) continue; l.Kick(kick); }
         }
         void Carry(float dt)
         {
@@ -148,7 +148,7 @@ namespace CaveTest
         {
             act = null; if (hand) { act = () => Drop(Vector3.zero); return "[E] Put down   [LMB] Throw"; }
             if (lobby.screens.Near()) { act = lobby.screens.Dress; return "[E] Change your look"; }
-            var c = player.cam.transform; RaycastHit h; if (Physics.SphereCast(c.position, .10f, c.forward, out h, 2.5f)) { var l = h.rigidbody ? h.rigidbody.GetComponent<Loose>() : null; if (l && !l.Gone && l.rb.mass < 21 && !player.HandsFull) { act = () => { hand = l; l.Hold(true); }; return "[E] Pick up " + l.nice; } }
+            var c = player.cam.transform; RaycastHit h; if (!player.game.Net && Physics.SphereCast(c.position, .10f, c.forward, out h, 2.5f)) { var l = h.rigidbody ? h.rigidbody.GetComponent<Loose>() : null; if (l && !l.Gone && l.rb.mass < 21 && !player.HandsFull) { act = () => { hand = l; l.Hold(true); }; return "[E] Pick up " + l.nice; } }
             foreach (var s in slots.Values) if (s.box && (s.box.position + s.box.forward * -.7f + Vector3.up * .9f - player.transform.position - Vector3.up * .9f).sqrMagnitude < 1.1f && Vector3.Dot(c.forward, s.box.position + Vector3.up * 1.2f - c.position) > .2f && Time.time - s.start > 4.4f) { var x = s; act = () => { Spin(x, Time.time); }; return "[E] Spin"; }
             return null;
         }

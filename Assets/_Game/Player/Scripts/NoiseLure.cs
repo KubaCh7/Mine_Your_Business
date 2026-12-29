@@ -58,15 +58,14 @@ namespace MineYourBusiness.Player
     }
 
     [RequireComponent(typeof(NetworkObject), typeof(NetworkTransform), typeof(SphereCollider))]
-    public sealed class NoiseLure : NetworkBehaviour, IInteractable, IGoods
+    public sealed class NoiseLure : NetworkBehaviour, IInteractable, IGoods, IHandItem
     {
         private const ulong Ready = ulong.MaxValue, Flying = Ready - 1, Spent = Ready - 2, Falling = Ready - 3;
         [SerializeField] private MiningSettings settings;
         [SerializeField] private Transform model;
         [SerializeField] private ParticleSystem shards;
-        [SerializeField] private GameObject pickaxeModel;
         // Small pickups share one registered prefab and the same server-owned holder state.
-        internal enum Kind : byte { Lure, Beer, Vodka, Mystery, Whisky, Bandage, Pickaxe }
+        internal enum Kind : byte { Lure, Beer, Vodka, Mystery, Whisky, Bandage }
         private readonly NetworkVariable<Kind> kind = new();
         private readonly NetworkVariable<int> mix = new();
         private int spawnMix;
@@ -97,30 +96,9 @@ namespace MineYourBusiness.Player
 
         private DrinkGlass tableGlass;
         internal bool IsBandage => kind.Value == Kind.Bandage;
-        internal bool IsPickaxe => kind.Value == Kind.Pickaxe;
-        internal bool IsDrink => kind.Value != Kind.Lure && !IsBandage && !IsPickaxe;
+        internal bool IsDrink => kind.Value != Kind.Lure && !IsBandage;
         private Material gauze, ribbon, core;
         private Transform roll;
-
-        // Its head is down and the handle up, the middle of it in the middle of this thing. The hook on the wall of the
-        // shop is turned upside down, so there it hangs with the head up. Everywhere else it lies: see ServerPlace.
-        private void BuildPickaxe()
-        {
-            roll = new GameObject("Pickaxe").transform;
-            roll.SetParent(transform, false);
-            if (!pickaxeModel) return;
-            var tool = Instantiate(pickaxeModel, roll).transform;
-            tool.localPosition = new Vector3(0f, .083f, .053f);
-            tool.localRotation = Quaternion.Euler(180f, 0f, 0f);
-        }
-
-        // The registered prefab of all these things, for code that makes a new one.
-        internal static NoiseLure PrefabOf(NetworkManager manager)
-        {
-            foreach (var entry in manager.NetworkConfig.Prefabs.Prefabs)
-                if (entry.Prefab && entry.Prefab.TryGetComponent<NoiseLure>(out var found)) return found;
-            return null;
-        }
 
         private void BuildRoll()
         {
@@ -149,7 +127,7 @@ namespace MineYourBusiness.Player
         internal Kind ItemKind => kind.Value;
         internal string ShortName => Empty ? "GLASS" : ItemKind switch
         {
-            Kind.Beer => "BEER", Kind.Vodka => "VODKA", Kind.Whisky => "WHISKY", Kind.Mystery => "???", Kind.Bandage => "BANDAGE", Kind.Pickaxe => "PICKAXE", _ => "RATTLE"
+            Kind.Beer => "BEER", Kind.Vodka => "VODKA", Kind.Whisky => "WHISKY", Kind.Mystery => "???", Kind.Bandage => "BANDAGE", _ => "RATTLE"
         };
         internal bool IsShot => kind.Value == Kind.Vodka;
         internal void Configure(Kind value, int recipe = 0)
@@ -175,14 +153,10 @@ namespace MineYourBusiness.Player
         public bool IsUsedUp => Empty || state.Value == Flying || state.Value == Spent;
         public ulong LastCarrierId => lastHolder;
 
-        // A pickaxe on its side, the head towards the one who stands in front of that place.
-        private const float FlatHeight = .065f;
-        private static readonly Quaternion Lying = Quaternion.LookRotation(Vector3.right, Vector3.forward);
-
         private float RestHeight => ItemKind switch
         {
             Kind.Beer => .125f, Kind.Vodka => .063f, Kind.Whisky => .081f,
-            Kind.Mystery => .096f, Kind.Bandage => .09f, Kind.Pickaxe => .347f, _ => .138f
+            Kind.Mystery => .096f, Kind.Bandage => .09f, _ => .138f
         };
 
         public void ServerSetup(int itemId, bool isPaid)
@@ -203,8 +177,7 @@ namespace MineYourBusiness.Player
                 shelf = surface;
                 shelfRotation = rotation;
             }
-            if (IsPickaxe && (rotation * Vector3.up).y > .5f) Rest(surface, rotation * Lying, FlatHeight);
-            else Rest(surface, rotation, RestHeight);
+            Rest(surface, rotation, RestHeight);
             stored = true;
         }
 
@@ -269,23 +242,16 @@ namespace MineYourBusiness.Player
                 shape.radius = .12f;
                 BuildRoll();
             }
-            if (IsPickaxe)
-            {
-                shape.radius = .2f;
-                BuildPickaxe();
-            }
             if (IsShot) shape.radius = .067f;
             if (Mix != 0 || ItemKind == Kind.Whisky) shape.radius = .092f;
             home = transform.position;
             state.OnValueChanged += Changed;
-            stowed.OnValueChanged += Tucked;
             Changed(Ready, state.Value);
         }
 
         public override void OnNetworkDespawn()
         {
             state.OnValueChanged -= Changed;
-            stowed.OnValueChanged -= Tucked;
             if (gauze) Destroy(gauze);
             if (ribbon) Destroy(ribbon);
             if (core) Destroy(core);
@@ -296,33 +262,26 @@ namespace MineYourBusiness.Player
 
         private void Detach()
         {
-            if (holder && holder.Lure == this) holder.Lure = null;
-            if (holder && IsServer) holder.ServerForget(this);
+            if (holder) holder.Detach(this);
             holder = null;
         }
 
-        // Carried in a tool slot, but not in the hand right now. Nobody sees it then.
-        private readonly NetworkVariable<bool> stowed = new();
-        private bool Away => stowed.Value && state.Value < Falling;
+        // Carried, and in one of the hands. In a tool slot that is not drawn nobody sees it.
+        private bool inHand;
+        private bool Away => !inHand && state.Value < Falling;
 
-        internal void ServerStow(bool away)
+        // IHandItem
+        Transform IHandItem.Visual => Visual;
+        string IHandItem.ShortName => ShortName;
+        bool IHandItem.IsTool => IsPaid && !IsBandage;
+        bool IHandItem.OneHanded => IsPaid && !Recalling;
+        Vector3 IHandItem.Size => tableGlass != null ? tableGlass.Hull : IsBandage ? new Vector3(.17f, .19f, .17f) : new Vector3(.2f, .27f, .2f);
+        Vector3 IHandItem.Middle => Vector3.zero;
+        void IHandItem.ShowInHand(bool on)
         {
-            if (IsServer && state.Value < Falling && stowed.Value != away) stowed.Value = away;
-        }
-
-        private void Tucked(bool before, bool now)
-        {
-            if (state.Value >= Falling || !holder) return;
-            if (now && holder.Lure == this) holder.Lure = null;
-            // The tool it replaces may be put away a moment later, so it does not wait for an empty hand.
-            else if (!now) TakeInHand();
+            if (inHand == on) return;
+            inHand = on;
             ShowModel();
-        }
-
-        private void TakeInHand()
-        {
-            holder.Lure = this;
-            holder.GetComponent<Pickaxe>().Stow();
         }
 
         private void ShowModel()
@@ -335,7 +294,7 @@ namespace MineYourBusiness.Player
         {
             if (next == Flying && holder) holder.ThrowTime = Time.time;
             Detach();
-            if (IsServer) stowed.Value = false;
+            inHand = false;
             shape.enabled = next == Ready;
             model.localScale = Vector3.one;
             model.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
@@ -353,8 +312,7 @@ namespace MineYourBusiness.Player
         {
             if (state.Value >= Falling || holder ||
                 !NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(state.Value, out var owner)) return;
-            if (!owner.TryGetComponent(out holder)) return;
-            if (!Away) TakeInHand();
+            if (owner.TryGetComponent(out holder)) holder.Attach(this);
         }
 
         public void ServerInteract(ulong clientId)
@@ -368,11 +326,6 @@ namespace MineYourBusiness.Player
             if (IsBandage && IsPaid)
             {
                 if (carry.GetComponent<PlayerHealth>().StoreBandage()) NetworkObject.Despawn();
-                return;
-            }
-            if (IsPickaxe && IsPaid)
-            {
-                if (carry.ServerGivePickaxe()) NetworkObject.Despawn();
                 return;
             }
             if (glassBody)
@@ -429,14 +382,6 @@ namespace MineYourBusiness.Player
             LetFall(player.OwnerClientId, point, rotation, speed);
         }
 
-        // Host, right after the spawn: a pickaxe somebody threw away.
-        internal void ServerToss(ulong clientId, Vector3 point, Quaternion rotation, Vector3 speed)
-        {
-            if (!IsServer || !IsSpawned) return;
-            lastHolder = clientId;
-            LetFall(clientId, point, rotation, speed);
-        }
-
         private void LetFall(ulong clientId, Vector3 point, Quaternion rotation, Vector3 speed)
         {
             if (!glassBody)
@@ -444,9 +389,9 @@ namespace MineYourBusiness.Player
                 // The prefab's trigger remains the forgiving pickup target. Only the server
                 // adds a physical hull, shaped for the base and sides of this particular glass.
                 solid = gameObject.AddComponent<BoxCollider>();
-                solid.size = IsPickaxe ? new Vector3(.07f, .69f, .52f) : tableGlass.Hull;
+                solid.size = tableGlass.Hull;
                 glassBody = gameObject.AddComponent<Rigidbody>();
-                glassBody.mass = IsPickaxe ? 3f : .34f;
+                glassBody.mass = .34f;
                 glassBody.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
             }
             thrower = clientId;
@@ -541,8 +486,7 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
         private void GlassCueRpc(Vector3 point, bool snap, bool chip)
         {
-            if (IsPickaxe) LocalSounds.Play(SoundId.PickaxeHit, point);
-            else GlassSounds.Play(point, snap, chip);
+            GlassSounds.Play(point, snap, chip);
         }
 
         internal void Drink(PlayerCarry player)

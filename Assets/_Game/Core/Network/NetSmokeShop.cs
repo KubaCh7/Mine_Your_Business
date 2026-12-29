@@ -21,7 +21,7 @@ namespace MineYourBusiness.Core
     public sealed partial class NetSmoke
     {
         private const BindingFlags Inside = BindingFlags.Instance | BindingFlags.NonPublic;
-        private const int Beer = 2, Vodka = 3, Unknown = 4, Whisky = 5, Rattle = 1, Bandage = 6, NewPickaxe = 7, ShelfGoods = 13;
+        private const int Beer = 2, Vodka = 3, Unknown = 4, Whisky = 5, Rattle = 1, Bandage = 6, ShelfGoods = 12;
         private const string ThiefLine = "Hey! Pay first!", NextLine = "Anything else?", ThanksLine = "Thanks. No refunds.", PoorLine = "That's $90.",
             MoreLine = "$40 more.", BackLine = "Here is your money.", CartLine = "Your cart is outside.";
 
@@ -33,6 +33,10 @@ namespace MineYourBusiness.Core
         private static NoiseLure InHand => Hands(Self) ? Hands(Self).Lure : null;
         private static List<NoiseLure> AllGoods => FindObjectsByType<NoiseLure>(FindObjectsSortMode.None)
             .Where(g => g.IsSpawned).OrderBy(g => g.NetworkObjectId).ToList();
+        // The pickaxes are things of the world, wherever they are: on the lift, on the hook of the shop, on its counter.
+        private static List<LooseItem> AllPickaxes => FindObjectsByType<LooseItem>(FindObjectsSortMode.None)
+            .Where(p => p.IsSpawned && p.IsPickaxe).OrderBy(p => p.NetworkObjectId).ToList();
+        private static LooseItem ShopPickaxe(bool paid) => AllPickaxes.FirstOrDefault(p => p.IsPaid == paid && p.IsStored);
         private static T Part<T>(object of, string field) => (T)of.GetType().GetField(field, Inside).GetValue(of);
         // The signs of the shop are painted, so the test reads the letters off the picture that hangs in the world.
         private static string Till
@@ -139,6 +143,7 @@ namespace MineYourBusiness.Core
             var things = new List<NetworkObject> { TheShop.NetworkObject, TheRack.NetworkObject };
             foreach (var goods in AllGoods)
                 if (!goods.IsCarried && !(TrainFloor && GameServices.World.InTrain(goods.transform.position))) things.Add(goods.NetworkObject);
+            if (ShopPickaxe(false) is { } hung && hung) things.Add(hung.NetworkObject);
             return things;
         }
 
@@ -165,7 +170,8 @@ namespace MineYourBusiness.Core
             if (till != null) Check(sum == till, "shop " + point + ": the till says \"" + sum + "\"");
             if (bubble != null) Check(says.StartsWith(bubble), "shop " + point + ": the cashier says \"" + says + "\"");
             string mine = Picture(sum, says);
-            var places = AllGoods.Where(g => !g.IsCarried).Select(g => g.NetworkObjectId + " " + Numbers(g.transform.position)).ToList();
+            var places = AllGoods.Where(g => !g.IsCarried).Select(g => g.NetworkObjectId + " " + Numbers(g.transform.position))
+                .Concat(AllPickaxes.Where(p => !p.IsCarried).Select(p => p.NetworkObjectId + " " + Numbers(p.transform.position))).ToList();
             if (Host)
             {
                 Write("PLACES " + point.Replace(' ', '_') + " " + string.Join(";", places));
@@ -191,8 +197,10 @@ namespace MineYourBusiness.Core
             {
                 int gap = line.IndexOf(' ');
                 if (gap < 0) continue;
-                var goods = AllGoods.FirstOrDefault(g => g.NetworkObjectId.ToString() == line.Substring(0, gap));
-                if (goods && !goods.IsCarried) worst = Mathf.Max(worst, Vector3.Distance(goods.transform.position, Parse(line.Substring(gap + 1))));
+                string id = line.Substring(0, gap);
+                var goods = AllGoods.FirstOrDefault(g => g.NetworkObjectId.ToString() == id && !g.IsCarried)?.transform ??
+                            AllPickaxes.FirstOrDefault(p => p.NetworkObjectId.ToString() == id && !p.IsCarried)?.transform;
+                if (goods) worst = Mathf.Max(worst, Vector3.Distance(goods.position, Parse(line.Substring(gap + 1))));
             }
             Check(worst < .05f, "shop " + point + ": every one lies where the host has it (largest gap " + worst.ToString("0.000", Plain) + " m)");
         }
@@ -200,7 +208,8 @@ namespace MineYourBusiness.Core
         private static string Picture(string till, string bubble) => till + " | " + bubble + " | " +
             "tags " + string.Join(" ", Part<PixelPlate[]>(TheShop, "priceTags").Select(Print)) + " till " + Print(Part<PixelPlate>(TheShop, "register")) +
             (bubble == "-" ? "" : " bubble " + Print(Part<PixelPlate>(TheShop, "speech"))) + " | " +
-            string.Join(";", AllGoods.Select(g => g.NetworkObjectId + " " + g.ItemId + " " + g.IsPaid + " " + g.IsCarried));
+            string.Join(";", AllGoods.Select(g => g.NetworkObjectId + " " + g.ItemId + " " + g.IsPaid + " " + g.IsCarried)) + " | " +
+            string.Join(";", AllPickaxes.Select(p => p.NetworkObjectId + " " + p.IsPaid + " " + p.IsStored + " " + p.IsCarried));
 
         // Host: a shelf spot is empty and gets a new bottle within a second.
         private static bool Restocking()
@@ -561,28 +570,37 @@ namespace MineYourBusiness.Core
             yield return View("cart paid", "Total $0 / Paid in $0", CartLine);
         }
 
-        // The host loses its pickaxe and buys a new one, which hangs on the wall.
+        // The host buys the pickaxe that hangs on the wall, puts it into its slot and throws it away again.
         private IEnumerator BuyPickaxe()
         {
             var carry = Hands(Self);
-            Check(carry.PickaxeOut, "pickaxe: the host starts with one in the hand");
-            carry.ServerThrow(GameServices.LocalBody.Eyes.transform, Self.forward, .5f);
-            yield return Wait(.3f);
-            var lost = AllGoods.FirstOrDefault(g => g.ItemId == NewPickaxe && g.IsPaid);
-            Check(lost && !carry.HasPickaxe && !carry.PickaxeOut, "pickaxe: thrown away it is a thing and the slot is empty");
-            yield return Until(() => lost && lost.Available, 6f, "pickaxe: it lies on the floor");
-            if (lost) lost.ServerRemove();
-            var hung = OnShelf(NewPickaxe);
-            yield return Take(hung, TheShop.transform, "Take pickaxe");
-            yield return Hand("$150");
+            int before = AllPickaxes.Count;
+            Check(!carry.HasPickaxe && !carry.PickaxeOut, "pickaxe: the slots of the host start empty");
+            var hung = ShopPickaxe(false);
+            Check(hung, "pickaxe: one hangs on the wall");
+            if (!hung) yield break;
+            yield return AimAt(hung.GetComponent<Rigidbody>().worldCenterOfMass, TheShop.transform);
+            string says = Press(true);
+            Check(says == "Take pickaxe", "pickaxe: on the wall the hint says \"" + says + "\"");
+            yield return Until(() => carry.Prop == hung && carry.Loose, 3f, "pickaxe: the host holds it");
+            carry.ServerSlot(0);
+            carry.ServerPass(hung.NetworkObjectId);
+            yield return Wait(.2f);
+            Check(!carry.HasPickaxe && carry.Left == null && carry.Prop == hung, "pickaxe: unpaid it goes neither into a slot nor into the left hand");
+            yield return AimAt(Cashier, TheShop.transform);
+            says = Press(true);
+            Check(says == "Put on the counter", "pickaxe: at the counter the hint says \"" + says + "\"");
+            yield return Until(() => !hung.IsCarried && Till.StartsWith("Total $150 "), 3f, "pickaxe: it lies on the counter, the till says $150");
             Fund(150);
             yield return Until(() => hung.IsPaid, 3f, "pickaxe: paid with $150");
             yield return View("pickaxe paid", "Total $0 / Paid in $0", ThanksLine);
-            yield return AimAt(hung.transform.position, TheShop.transform);
-            string says = Press(true);
+            yield return AimAt(hung.GetComponent<Rigidbody>().worldCenterOfMass, TheShop.transform);
+            says = Press(true);
             Check(says == "Take pickaxe", "pickaxe: on the counter the hint says \"" + says + "\"");
-            yield return Until(() => carry.HasPickaxe && !hung, 3f, "pickaxe: it is in the slot again");
-            yield return Until(() => AllGoods.Count(g => !g.IsPaid) == ShelfGoods, 8f, "pickaxe: the next one hangs on the wall");
+            yield return Until(() => carry.Prop == hung, 3f, "pickaxe: the host holds the paid one");
+            carry.ServerSlot(0);
+            yield return Until(() => carry.HasPickaxe && carry.PickaxeOut, 3f, "pickaxe: it is in slot 1 and out");
+            yield return Until(() => ShopPickaxe(false) && AllPickaxes.Count == before + 1, 8f, "pickaxe: the next one hangs on the wall");
         }
 
         // ---------- the client ----------
@@ -706,7 +724,8 @@ namespace MineYourBusiness.Core
             yield return Look("shop_front", new Vector3(0f, 0f, -4.2f), new Vector3(0f, 1.3f, 1f));
             yield return Look("shop_small_cart", new Vector3(-2.3f, 0f, -.4f), new Vector3(-2.3f, .6f, 1.2f));
             yield return Look("shop_pickaxe_wall", new Vector3(.33f, 0f, -.4f), new Vector3(.33f, 1.1f, 1.5f));
-            TheShop.ServerHandover(OnShelf(NewPickaxe));
+            var pickaxe = ShopPickaxe(false);
+            TheShop.ServerHandover(pickaxe);
             Fund(500);
             yield return Until(() => CashText == "350 200", 3f, "photo: the pickaxe is paid, the change is $350");
             TheShop.GetComponentInChildren<CartOffer>().ServerInteract(0);
@@ -716,8 +735,7 @@ namespace MineYourBusiness.Core
                 yield return Until(() => paid > 1370 ? CashText == "350 200 130" : TheShop.PaidIn == paid, 3f, "photo: $" + paid + " for the cart");
             }
             yield return Look("shop_counter", new Vector3(1.9f, 0f, -1f), new Vector3(2f, 1.15f, .1f));
-            var pickaxe = OnCounter(NewPickaxe, true);
-            Check(pickaxe, "photo: the paid pickaxe lies on the counter");
+            Check(pickaxe && pickaxe.IsPaid && pickaxe.IsStored, "photo: the paid pickaxe lies on the counter");
             if (pickaxe)
             {
                 TheRack.ServerHandover(0, pickaxe);
@@ -738,7 +756,7 @@ namespace MineYourBusiness.Core
 
         private IEnumerator ShopOpens()
         {
-            yield return Until(() => TheShop && TheRack && AllGoods.Count == ShelfGoods && CashText == "200", 10f, "shop: the shop, the rack, 13 goods and the first $200 have arrived");
+            yield return Until(() => TheShop && TheRack && AllGoods.Count == ShelfGoods && ShopPickaxe(false) && CashText == "200", 10f, "shop: the shop, the rack, 12 goods, a pickaxe and the first $200 have arrived");
             if (failed) yield break;
             var world = GameServices.World;
             world.GetLobbyPlace(LobbyPlaces.Shop, out var shopAt, out float yaw);
@@ -759,7 +777,7 @@ namespace MineYourBusiness.Core
             }
             Check(blocked == 0, "shop: customers have free floor in front of the whole shop (" + blocked + " of 9 places blocked)");
             Check(!RackGoods.Any(), "shop: the rack is empty");
-            CheckBack("open", ShelfGoods);
+            CheckBack("open", ShelfGoods + 1);
             var offers = new (string name, int price)[] { ("Beer", 40), ("Vodka", 60), ("Whisky", 90), ("???", 50), ("Rattle", 75), ("Bandage", 100) };
             // Twelve on the shelves, then the pickaxe and the cart.
             offers = offers.Concat(offers).Append(("Pickaxe", 150)).Append(("Cart", 1370)).ToArray();
@@ -784,10 +802,10 @@ namespace MineYourBusiness.Core
             yield return Until(() => Stage(TrainStage.Waiting, false) && Day.Phase == DayPhase.Settlement && InLobby() && !GameServices.World.CaveReady, 90f, "home: settlement in the lobby");
             if (failed) yield break;
             yield return Wait(2f);
-            CheckBack("home", ShelfGoods + 4);
+            CheckBack("home", ShelfGoods + 5);
             var kinds = RackGoods.Select(g => g.ItemId).OrderBy(k => k).ToList();
             Check(kinds.SequenceEqual(new[] { Beer, Beer, Vodka, Bandage }), "home: the rack holds two beers, a vodka and a bandage, each once (" + string.Join(" ", kinds) + ")");
-            Check(AllGoods.Count(g => !g.IsPaid) == ShelfGoods && OnCounter(Whisky, false) && !InHand, "home: thirteen unpaid goods, one of them the whisky on the counter");
+            Check(AllGoods.Count(g => !g.IsPaid) == ShelfGoods && ShopPickaxe(false) && OnCounter(Whisky, false) && !InHand, "home: twelve unpaid goods and a pickaxe, one of them the whisky on the counter");
             float closest = float.MaxValue;
             var spots = RackGoods.Select(g => g.transform.position).ToList();
             for (int i = 0; i < spots.Count; i++)

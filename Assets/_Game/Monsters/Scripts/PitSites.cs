@@ -13,7 +13,8 @@ namespace MineYourBusiness.Monsters
         private const int Around = 20;          // places looked at round a pit, to see whether a miner gets past it
         private const float Body = .36f;        // radius of a miner
         private const float HighestStep = .6f;  // metres up or down between two of those places
-        private const float FromRail = 6f, FromCarts = 2.6f;
+        private const float FromRail = 6f, FromCarts = 2.6f, FromWall = 1.8f;
+        private const float Away = 9f, Sight = 30f;  // metres: no pit opens nearer to a player, nor in view up to this far
         private readonly float around;
         private const int Layers = Physics.DefaultRaycastLayers;
         private const QueryTriggerInteraction Ignore = QueryTriggerInteraction.Ignore;
@@ -49,9 +50,13 @@ namespace MineYourBusiness.Monsters
         {
             var rocks = new List<Vector3>();
             foreach (var deposit in Object.FindObjectsByType<OreDeposit>(FindObjectsSortMode.None))
-                if (!deposit.Depleted) rocks.Add(deposit.transform.position);
+                if (!deposit.Depleted) rocks.Add(Before(deposit.transform.position, deposit.transform.up));
             return rocks;
         }
+
+        // An ore can sit in a wall. Then a pit is looked for round a place on the open side of it, not inside the rock.
+        internal static Vector3 Before(Vector3 ore, Vector3 normal) =>
+            normal.y < .7f ? ore + Vector3.ProjectOnPlane(normal, Vector3.up).normalized * FromWall : ore;
 
         internal bool Choose(List<Vector3> occupied, List<Vector3> rocks, out Vector3 site)
         {
@@ -101,7 +106,13 @@ namespace MineYourBusiness.Monsters
             if (world && !Allowed(point)) return false;
             if (!world && (point.z < -4 || Mathf.Abs(point.y) > .3f)) return false;
             foreach (var player in PlayerRegistry.All)
-                if (player.Body && Vector3.Distance(player.Body.position, point) < 4) return false;
+            {
+                if (!player.Body || !player.IsAlive) continue;
+                float apart = Vector3.Distance(player.Body.position, point);
+                if (apart < (world ? Away : 4f)) return false;
+                // it opens while players walk about, so never before their eyes
+                if (world && apart < Sight && !Physics.Linecast(player.Body.position + Vector3.up * 1.6f, point + Vector3.up * .3f, Layers, Ignore)) return false;
+            }
             foreach (var pit in occupied)
                 if (Vector3.Distance(pit, point) < (world ? 8 : 3.8f)) return false;
             if (Physics.CheckCapsule(point + Vector3.up * 1.12f, point + Vector3.up * 1.4f, .94f, Layers, Ignore))

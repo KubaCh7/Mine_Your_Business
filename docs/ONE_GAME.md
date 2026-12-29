@@ -4,7 +4,7 @@ Tu jest wszystko, co zrobiliśmy do tej pory, w jednej grze. Ten branch jest do 
 
 ## Co tu jest
 
-- Lobby, pociąg, winda i jaskinia Rusty Vein dla 2 do 4 graczy.
+- Lobby, pociąg, winda i trzy jaskinie (Rusty Vein, Fungal Hollow, Flooded Shaft) dla 2 do 4 graczy.
 - Dzień pracy: zamówienie pociągu, zmiana 10 minut, powrót do lobby.
 - Menu główne z Januszem w jadącym pociągu, ustawienia, pauza i intro (mieszkanie, list, umowa, winda).
 - Nowe lobby Gabulozy: pociąg z nowymi wagonami, pociąg towarowy, bilard, pianino, garderoba, lustra, pył.
@@ -13,7 +13,7 @@ Tu jest wszystko, co zrobiliśmy do tej pory, w jednej grze. Ten branch jest do 
 - Jedno spotkanie na wyprawę, losowane: Vesper albo pająki. Vesper słyszy kroki i kopanie, poluje i skacze.
 - Pająki siedzą w norach, najczęściej przy rudach. Nora wciąga gracza, wypluwa go i zostawia kły z jadem.
 - Sklep z kasjerem i regał na rzeczy ekipy w lobby.
-- Rudy w jaskini. Stoją w głazach, razem za najwyżej $2000 na każdej mapie, droższe raczej głębiej. Kilka uderzeń i ruda wypada, a nad nią widać nazwę, wagę i cenę. Póki siedzi w skale, widać tylko nazwę i rzadkość.
+- Rudy w jaskini. Siedzą w ścianach, razem za najwyżej $2000 na każdej mapie, droższe raczej głębiej. Kilka uderzeń i ruda wypada, a nad nią widać nazwę, wagę i cenę. Póki siedzi w skale, widać tylko nazwę i rzadkość.
 - Nowy zamach kilofem.
 - Trzymanie rzeczy prawym przyciskiem, rzut na Q i trzy sloty na narzędzia.
 - Kłota: ekran na placu, szuflada u szefa i gotówka z rury nad windą.
@@ -42,7 +42,7 @@ Otwórz scenę `Assets/_Game/Scenes/Main` i wciśnij Play.
 - **Dwóch graczy na jednym komputerze:** w Unity kliknij menu Mine Your Business > Build test player (Windows). Gra trafi do folderu `MYB_builds/test` obok repo. Uruchom tam dwa razy `start-okno.cmd`. W jednym oknie wybierz HOST GAME, w drugim JOIN GAME z adresem `127.0.0.1`.
 - **Krótka zmiana:** `start-okno-krotka-zmiana.cmd` daje hostowi zmianę 3 minut zamiast 10.
 
-Ważne klawisze: prawy przycisk myszy (trzymaj) trzyma rzecz w ręce, puszczenie ją upuszcza, lewy przycisk kopie i pije, Q (przytrzymaj) rzuca, także kilofem, 1/2/3 sloty na narzędzia, E dźwignie, lada i kasjer, B bandaże, T wyjmowanie kłów, F lampa, M mapa w jaskini, Ctrl kucanie, Esc menu. Klawisze i czułość myszy zmienisz w SETTINGS.
+Ważne klawisze: prawy przycisk myszy (trzymaj) trzyma rzecz w ręce, puszczenie ją upuszcza, lewy przycisk kopie i pije, Q (przytrzymaj) rzuca, także kilofem, 1/2/3 sloty na narzędzia, F przekłada rzecz do lewej ręki, F + Q rzuca z lewej, E dźwignie, lada i kasjer, B bandaże, X wyjmowanie kłów, T lampa, M mapa w jaskini, Ctrl kucanie, Esc menu. Klawisze i czułość myszy zmienisz w SETTINGS.
 
 ## Sklep
 
@@ -51,7 +51,7 @@ Ważne klawisze: prawy przycisk myszy (trzymaj) trzyma rzecz w ręce, puszczenie
 3. Bez płacenia nie da się tego użyć. Gdy odejdziesz za daleko, towar wraca na półkę.
 4. Po powrocie z jaskini i po śmierci kupione rzeczy leżą na regale.
 
-Na start na ladzie leży $200. Za mało pieniędzy: E u kasjera oddaje wpłatę. Kilof kosztuje $150.
+Na start na ladzie leży $200. Za mało pieniędzy: E u kasjera oddaje wpłatę. Cztery kilofy leżą na windzie, każdy następny kosztuje $150.
 
 Wózek ($1370) zamawiasz małym wózkiem na dolnej półce (E), po zapłacie stoi przed sklepem. Trzymaj prawy przycisk na uchwycie, żeby go pchać, i puść rudę nad wózkiem, żeby ją włożyć (mieści 6). Zostawiony w jaskini przepada. Przed oddaniem rud szefowi wyjmij je z wózka.
 
@@ -66,8 +66,8 @@ Wózek ($1370) zamawiasz małym wózkiem na dolnej półce (E), po zapłacie sto
 
 1. Omijaj dziury w ziemi. Kto podejdzie za blisko, tego łapy wciągną do środka.
 2. Po chwili wracasz na to samo miejsce, ale w ciele zostają kły. Każdy zabiera zdrowie co 4 sekundy.
-3. Spójrz w dół na lewą rękę, wyceluj w kieł i przytrzymaj T.
-4. Kolega wyjmie Ci kieł szybciej: niech podejdzie, wyceluje w niego i przytrzyma T.
+3. Spójrz w dół na lewą rękę, wyceluj w kieł i przytrzymaj X.
+4. Kolega wyjmie Ci kieł szybciej: niech podejdzie, wyceluje w niego i przytrzyma X.
 5. Jad kończy się, gdy pociąg odjedzie z jaskini.
 
 ## Kłota

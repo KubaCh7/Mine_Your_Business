@@ -13,7 +13,7 @@ namespace CaveTest
     /// "screens": the wardrobe screen and the lift screen, opened and closed. "lift": one ride down on the platform.
     /// "ladder": in a cave, up and down the first ladder with [E].
     /// "places": the floor kept in the lobby for the shop and the storage rack is free; saves net_places.png, the lobby seen from above.
-    /// "ores": the ores of many caves, see NetTestOres.cs. "pits": the spider pits of many caves, see NetTestPits.cs.
+    /// "ores": the ores of many caves, see NetTestOres.cs. "pits": the spider pits of many caves, see NetTestPits.cs. "routes": the ways of the monster, see NetTestRoutes.cs.
     /// Log: Logs/CaveTest/net_screens.txt or net_lift.txt, last line "END errors n". A failed check is also a Debug.LogError.
     public partial class NetTest : MonoBehaviour
     {
@@ -22,7 +22,7 @@ namespace CaveTest
         public static void Run(Game game, ILocalBody b, string what)
         {
             var t = game.gameObject.AddComponent<NetTest>(); t.g = game; t.body = b; Directory.CreateDirectory(AutoTest.Dir);
-            t.log = new StreamWriter(Path.Combine(AutoTest.Dir, "net_" + what + ".txt"), false) { AutoFlush = true }; t.W("START " + what); t.StartCoroutine(what == "lift" ? t.Ride() : what == "places" ? t.Places() : what == "ladder" ? t.Ladder() : what == "ores" ? t.Ores() : what == "pits" ? t.Pits() : t.Screens());
+            t.log = new StreamWriter(Path.Combine(AutoTest.Dir, "net_" + what + ".txt"), false) { AutoFlush = true }; t.W("START " + what); t.StartCoroutine(what == "lift" ? t.Ride() : what == "places" ? t.Places() : what == "ladder" ? t.Ladder() : what == "ores" ? t.Ores() : what == "pits" ? t.Pits() : what == "routes" ? t.Routes() : t.Screens());
         }
         void OnDestroy() { if (log != null) { log.Close(); log = null; } }
         void W(string s) { if (log != null) log.WriteLine(Time.realtimeSinceStartup.ToString("0.0", CultureInfo.InvariantCulture) + " " + s); }
@@ -102,6 +102,7 @@ namespace CaveTest
             // every place a thing of that size could stand, as a faint dot, for whoever has to move a place later
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-placesearch") >= 0) foreach (string name in Lobby.Places)
                 {
+                    if (name == MineYourBusiness.Core.LobbyPlaces.QuotaBoard) continue;
                     Vector3 p0, size; float yaw0, front, floor; Lobby.Place(name, out p0, out yaw0, out size, out front); int found = 0;
                     for (int turn = 0; turn < 9; turn++) for (float x = -48; x <= 30; x += .5f) for (float z = -30; z <= 30; z += .5f)
                             {
@@ -112,6 +113,7 @@ namespace CaveTest
                 }
             foreach (string name in Lobby.Places)
             {
+                if (name == MineYourBusiness.Core.LobbyPlaces.QuotaBoard) continue; // hangs on the houses
                 Vector3 p, size; float yaw, front, floor; Lobby.Place(name, out p, out yaw, out size, out front); string why; bool fits = Fits(p, yaw, size, front, out floor, true, out why); if (!fits) W("in the way:" + why);
                 Ok(fits, "the place kept for " + name + " at (" + N(p.x) + ", " + N(p.y) + ", " + N(p.z) + ") facing " + yaw.ToString("0") + " is flat and free, with " + N(front) + " m of free floor in front"); Ok(Mathf.Abs(floor - p.y) < .06f, "its height is the floor's: " + N(p.y) + " against " + N(floor));
                 bool away = p.x * p.x + p.z * p.z > 49 && Vector3.Distance(p, Lobby.Spawn) > 4 && Vector3.Distance(p, Lobby.Desk) > 5; Ok(away, "it keeps clear of the lift, the lobby places of the players and the train terminal");

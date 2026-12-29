@@ -18,9 +18,10 @@ namespace CaveTest
 
         public static World Create(Game g, Cave c)
         {
-            Props.Load(); Models(); Look.Dirt(1); Dye(c.spec); var o = new GameObject("Cave " + c.spec.type + " #" + c.seed); var w = o.AddComponent<World>(); w.game = g; w.cave = c; w.look.Apply(c.spec); Look.Water(-999); Props.stone = Props.Rock(c.spec, true); w.skin = Props.Rock(c.spec, false);
-            w.shell = new GameObject("Skala").transform; w.shell.SetParent(o.transform, false); w.deco = new GameObject("Dekoracje").transform; w.deco.SetParent(o.transform, false); for (int i = 0; i < c.chunks.Length; i++) w.Piece(i);
-            w.WaterLevel(); w.Station(); w.Landmark(); w.Hurdles(); w.Machines(); w.Furnish(); w.Hideouts(); w.Extras(); w.Pebbles(); w.wires.Flush(w.deco); w.Junk();
+            Props.Load(); Models(); CavePlan plan = CavePlan.Of(c, SizeOf); Look.Dirt(plan != null ? 0 : 1); Dye(c.spec); CaveModels.Dye(c.spec); var o = new GameObject("Cave " + c.spec.type + " #" + c.seed); var w = o.AddComponent<World>(); w.game = g; w.cave = c; w.plan = plan; w.look.dim = .55f; w.look.Apply(c.spec); Look.Water(-999); Props.stone = Props.Rock(c.spec, true); w.skin = Props.Rock(c.spec, false);
+            w.shell = new GameObject("Skala").transform; w.shell.SetParent(o.transform, false); w.deco = new GameObject("Dekoracje").transform; w.deco.SetParent(o.transform, false); for (int i = 0; i < c.chunks.Length; i++) w.Piece(i); if (plan != null) w.Crust();
+            CaveRig.Open(o.transform, c.seed);
+            if (plan != null) w.Planned(); else { w.WaterLevel(); w.Station(); w.Landmark(); w.Hurdles(); w.Machines(); w.Furnish(); w.Hideouts(); w.Extras(); w.Pebbles(); w.wires.Flush(w.deco); w.Junk(); }
             w.events = o.AddComponent<EventRunner>(); w.events.Init(w); w.look.Tick(w.spawn, true); return w;
         }
         /// Krysztaly dostaja kolory tej jaskini
@@ -30,9 +31,18 @@ namespace CaveTest
         {
             GameObject g; pieces.TryGetValue(i, out g); var c = cave.chunks[i]; if (c == null || c.t.Count == 0) { if (g) g.SetActive(false); return; }
             if (!g) { g = new GameObject("Kawalek " + i); g.transform.SetParent(shell, false); g.AddComponent<MeshFilter>(); g.AddComponent<MeshRenderer>().sharedMaterial = skin; g.AddComponent<MeshCollider>(); pieces[i] = g; }
-            g.SetActive(true); var old = g.GetComponent<MeshFilter>().sharedMesh; var m = Props.Build("skala", c.v, c.n, null, c.t.ToArray()); m.SetUVs(0, c.uv); m.SetColors(c.look); g.GetComponent<MeshFilter>().sharedMesh = m; g.GetComponent<MeshCollider>().sharedMesh = m; if (old) Destroy(old);
+            g.SetActive(true); var old = g.GetComponent<MeshFilter>().sharedMesh; var m = Props.Build("skala", c.v, c.n, null, c.t.ToArray()); m.SetUVs(0, c.uv); m.SetColors(c.look); g.GetComponent<MeshFilter>().sharedMesh = m; g.GetComponent<MeshCollider>().sharedMesh = m; Mend(g.GetComponent<MeshFilter>()); if (old) Destroy(old);
         }
-        void OnDestroy() { Look.Dirt(0); Look.Weak(null, Vector3.zero); foreach (var g in pieces.Values) if (g) { var m = g.GetComponent<MeshFilter>(); if (m && m.sharedMesh) Destroy(m.sharedMesh); } }
+        /// The broken surface of the walls: only for the eye, without collisions (see CaveCrust). It throws no shadow, the rock behind it does
+        void Crust()
+        {
+            var all = cave.Crust(plan.Bare); for (int i = 0; i < all.Length; i++)
+            {
+                var c = all[i]; GameObject on; if (c == null || c.t.Count == 0 || !pieces.TryGetValue(i, out on)) continue; var g = new GameObject("Crust"); g.transform.SetParent(on.transform, false); var m = Props.Build("crust", c.v, c.n, null, c.t.ToArray()); m.SetUVs(0, c.uv); m.SetColors(c.look);
+                g.AddComponent<MeshFilter>().sharedMesh = m; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = skin; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; merged.Add(m);
+            }
+        }
+        void OnDestroy() { foreach (var x in merged) if (x) Destroy(x); Look.Dirt(0); Look.Weak(null, Vector3.zero); foreach (var g in pieces.Values) if (g) { var m = g.GetComponent<MeshFilter>(); if (m && m.sharedMesh) Destroy(m.sharedMesh); } }
 
         // ---------- pomocnicze ----------
         public static Color Hex(string h) { return new Color(System.Convert.ToInt32(h.Substring(0, 2), 16) / 255f, System.Convert.ToInt32(h.Substring(2, 2), 16) / 255f, System.Convert.ToInt32(h.Substring(4, 2), 16) / 255f); }
@@ -107,8 +117,16 @@ namespace CaveTest
         /// Kto spadnie w otchlan, tego ekipa wyciaga na ostatnia bezpieczna wyspe
         void Falling(Player pl, Vector3 p)
         {
-            if (!game.Alive) return; if (pl.Grounded && Time.time > safeT) { safeT = Time.time + .5f; if (cave.RoomAt(p) != null && p.y > water - .6f) safe = p; bool brink = false; foreach (var s in swings) if (Flat2(p, s.a) < 3 || Flat2(p, s.b) < 3) brink = true; foreach (var s in brinks) if (Flat2(p, s) < 2.4f) brink = true; if (brink && p.y > water - .6f) safe = p; } if (pl.locked || pl.fly) return; wetT = pl.swimming ? wetT + Time.deltaTime : 0; bool lost = p.y < cave.Lowest - 6; foreach (var q in pits) if ((p.y < q.y - 9 || pl.swimming && wetT > 3 && p.y < q.y - 1) && Flat2(p, new Vector3(q.x, 0, q.z)) < q.w) lost = true; if (pl.swimming && wetT < 20 && !lost) return; foreach (var z in cave.zones) if ((!z.exit && p.y < z.floor + 7 || pl.swimming && !z.exit) && z.Q(p.x, p.z) < 1.15f) lost = true;
-            if (!lost) return; if (safe == Vector3.zero) safe = spawn; float h = pl.health; pl.Teleport(safe + Vector3.up * .3f, spawnYaw); pl.health = Mathf.Max(10, h - 30); pl.Wound(Game.Bruise); game.Note("You fell into the abyss. The crew pulled you back up.", 4);
+            if (!game.Alive) return; if (pl.Grounded && Time.time > safeT) { safeT = Time.time + .5f; if (cave.RoomAt(p) != null && p.y > water - .6f) safe = p; bool brink = false; foreach (var s in swings) if (Flat2(p, s.a) < 3 || Flat2(p, s.b) < 3) brink = true; foreach (var s in brinks) if (Flat2(p, s) < 2.4f) brink = true; if (brink && p.y > water - .6f) safe = p; } if (pl.locked || pl.fly) return; wetT = pl.swimming ? wetT + Time.deltaTime : 0; bool lost = p.y < cave.Lowest - 6; foreach (var q in pits) if ((p.y < q.y - 9 || pl.swimming && wetT > 3 && p.y < q.y - 1) && Flat2(p, new Vector3(q.x, 0, q.z)) < q.w) lost = true; if (plan == null && pl.swimming && wetT < 20 && !lost) return; foreach (var z in cave.zones) if ((!z.exit && p.y < z.floor + 7 || pl.swimming && !z.exit) && z.Q(p.x, p.z) < 1.15f) lost = true;
+            // new caves: water is there to swim in, only a fall into the dry depth of a chasm costs something
+            if (plan != null) lost = pl.swimming ? p.y < cave.Lowest - 6 || Fallen(p) : Abyss(p);
+            if (lost) Rescue(pl);
+        }
+        /// The dry depth of a chasm, or under the cave: also for a body that tumbles
+        public bool Abyss(Vector3 p) { if (p.y < cave.Lowest - 6 || Fallen(p)) return true; if (p.y > water) foreach (var z in cave.zones) if (!z.exit && p.y < z.floor + 7 && z.Q(p.x, p.z) < 1.15f) return true; return false; }
+        public void Rescue(Player pl)
+        {
+            if (safe == Vector3.zero) safe = spawn; float h = pl.health; pl.Teleport(safe + Vector3.up * .3f, spawnYaw); pl.health = Mathf.Max(10, h - 30); pl.Wound(Game.Bruise); game.Note("You fell into the abyss. The crew pulled you back up.", 4);
         }
         void Dust(Vector3 c, int n) { var e = new ParticleSystem.EmitParams(); for (int i = 0; i < n; i++) { e.position = c + Random.insideUnitSphere * .16f; e.velocity = Vector3.down * Random.Range(.05f, .9f) + Random.insideUnitSphere * .12f; e.startSize = Random.Range(.018f, .06f); e.startLifetime = 1.5f; e.startColor = new Color(.78f, .68f, .54f, .75f); drips.Emit(e, 1); } }
         /// Ze stropu kapie woda albo sypie sie piach

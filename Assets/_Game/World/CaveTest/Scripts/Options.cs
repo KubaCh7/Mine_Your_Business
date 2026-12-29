@@ -48,15 +48,17 @@ namespace CaveTest
             Shake = Get("shake", Shake); Hints = Get("hints", Hints); Grain = Get("grain", Grain); Quiet = Get("quiet", Quiet); Invert = Get("invert", Invert);
             Binds.Load(); Apply();
         }
-        public static void End() { Save(); AudioListener.volume = 1; post = null; cam = null; Live = false; }
+        public static void End() { Save(); AudioListener.volume = Silent ? 0 : 1; post = null; cam = null; Live = false; }
 
         public static void Apply()
         {
             if (!cam || !post) return; cam.fieldOfView = Fov;
             ColorAdjustments ca; if (post.TryGet(out ca)) ca.postExposure.Override(exposure + Bright); FilmGrain fg; if (post.TryGet(out fg)) fg.active = Grain; Hear();
         }
+        /// Test runs make no sound at all
+        public static bool Silent;
         /// Co klatke, bo zalezy tez od tego, czy okno gry jest na wierzchu
-        public static void Hear() { AudioListener.volume = Quiet && !Application.isFocused ? 0 : Master; }
+        public static void Hear() { AudioListener.volume = Silent || Quiet && !Application.isFocused ? 0 : Master; }
         public static void Save()
         {
             Put("fov", Fov); Put("bright", Bright); Put("master", Master); Put("effects", Effects); Put("music", Music); Put("sense", Sense); Put("shake", Shake); Put("hints", Hints); Put("grain", Grain); Put("quiet", Quiet); Put("invert", Invert);
@@ -77,10 +79,10 @@ namespace CaveTest
         public static readonly KeyValuePair<Key, string>[] List =
         {
             Row(Key.W, "MOVE FORWARD"), Row(Key.S, "MOVE BACK"), Row(Key.A, "MOVE LEFT"), Row(Key.D, "MOVE RIGHT"), Row(Key.LeftShift, "RUN"), Row(Key.Space, "JUMP"),
-            Row(Key.E, "USE, PICK UP"), Row(Key.F, "HELMET LAMP"), Row(Key.G, "DYNAMITE"), Row(Key.M, "MAP"), Row(Key.Q, "MAP FLOOR")
+            Row(Key.E, "USE, PICK UP"), Row(Key.T, "HELMET LAMP"), Row(Key.G, "DYNAMITE"), Row(Key.M, "MAP"), Row(Key.Q, "MAP FLOOR")
         };
         /// To samo w grze sieciowej: nie ma tam dynamitu, a jest kucanie, karta zdrowia i wyciaganie klow pajaka; rzeczy trzyma prawy przycisk, a Q rzuca (na mapie dalej zmienia pietro)
-        public static readonly KeyValuePair<Key, string>[] Net = List.Where(b => b.Key != Key.G).Select(b => b.Key == Key.E ? Row(Key.E, "USE") : b.Key == Key.Q ? Row(Key.Q, "THROW, FLOOR") : b).Concat(new[] { Row(Key.LeftCtrl, "CROUCH"), Row(Key.B, "CHECK WOUNDS"), Row(Key.T, "PULL OUT FANG"), Row(Key.Digit1, "TOOL SLOT 1"), Row(Key.Digit2, "TOOL SLOT 2"), Row(Key.Digit3, "TOOL SLOT 3") }).ToArray();
+        public static readonly KeyValuePair<Key, string>[] Net = List.Where(b => b.Key != Key.G).Select(b => b.Key == Key.E ? Row(Key.E, "USE") : b.Key == Key.Q ? Row(Key.Q, "THROW, FLOOR") : b).Concat(new[] { Row(Key.LeftCtrl, "CROUCH"), Row(Key.B, "CHECK WOUNDS"), Row(Key.F, "LEFT HAND"), Row(Key.X, "PULL OUT FANG"), Row(Key.Digit1, "TOOL SLOT 1"), Row(Key.Digit2, "TOOL SLOT 2"), Row(Key.Digit3, "TOOL SLOT 3") }).ToArray();
         /// Rosnie po kazdej zmianie klawiszy, zeby napisy wiedzialy, kiedy sie odswiezyc
         public static int Stamp { get; private set; }
         static KeyValuePair<Key, string> Row(Key k, string n) { return new KeyValuePair<Key, string>(k, n); }
