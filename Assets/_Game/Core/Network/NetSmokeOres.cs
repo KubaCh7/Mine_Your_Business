@@ -299,7 +299,7 @@ namespace MineYourBusiness.Core
             }
             float deep = Vector3.Dot(face - world.WallFace(spot.Position, spot.Normal), spot.Normal);
             int now = world.WallDents;
-            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-nodig") >= 0)
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nodig") >= 0)
             {
                 Check(now == before && Mathf.Abs(deep) < .01f, "with digging switched off a bare wall stays as it is (" + (now - before) + " new dents)");
                 Write("DENTS " + now);
