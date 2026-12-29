@@ -96,7 +96,7 @@ namespace CaveTest
                 // a few small ones, then the slabs, then everything else on top
                 bool slab = i > 5 && i < 13; float size = i <= 5 ? R(rnd, .3f, .5f) : slab ? R(rnd, 1.25f, 1.7f) : R(rnd, .6f, 1.1f), pile = Mathf.Max(0, (i - 5f) / (N - 5f)); to[i] = at + sd * (R(rnd, -1, 1) * half) + dir * R(rnd, -2, 2) * (1 - pile * .45f) + Vector3.up * (pile * high * .92f - .1f);
                 from[i] = new Vector3(to[i].x, Mathf.Max(roof, to[i].y + .4f), to[i].z); go[i] = i <= 5 ? i * .09f : slab ? .5f + (i - 6) * .13f : 1.2f + (i - 13) * .05f; spin[i] = new Vector3(R(rnd, -240, 240), R(rnd, -240, 240), R(rnd, -240, 240)); rest[i] = Quaternion.Euler(R(rnd, 0, 360), R(rnd, 0, 360), R(rnd, 0, 360));
-                var g = Props.Put("boulder" + rnd.Next(0, 4), stale ? to[i] : from[i], rest[i], Vector3.one * size, fx); g.SetActive(stale); stone[i] = g.transform; Darken(g); if (stale) { Props.Solid(g, true); down[i] = true; }
+                var g = Props.Put("boulder" + rnd.Next(0, 4), stale ? to[i] : from[i], rest[i], Vector3.one * size, fx); g.SetActive(stale); stone[i] = g.transform; Darken(g); if (stale) { Props.Solid(g, true); down[i] = true; } else if (i % 8 == 7) yield return null;
             }
             if (!stale)
             {
