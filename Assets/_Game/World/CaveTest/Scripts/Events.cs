@@ -39,7 +39,7 @@ namespace CaveTest
         {
             float past; if (net != null) { var d = MineYourBusiness.Core.GameServices.Day; if (!net.Host || d == null || d.Phase != MineYourBusiness.Core.DayPhase.Expedition || d.SecondsLeft <= 0) return; if (shift <= 0) shift = d.SecondsLeft; past = shift - d.SecondsLeft; } else { shift = 600; past = Time.time - born; }
             if (beats == null) beats = HazardClock.Beats(w.cave.seed, shift); if (beat >= beats.Count || past < beats[beat] || Time.time < next) return;
-            double start = HazardNet.Now + Lead; float share = past / shift; var crew = Crew(); if (crew.Count > 0) Give(beat == 0 ? picker.Arrival(start) : picker.Next(share, shift - past, crew, w.track, start)); beat++;
+            picker.parked = Parked(); double start = HazardNet.Now + Lead; float share = past / shift; var crew = Crew(); if (crew.Count > 0) Give(beat == 0 ? picker.Arrival(start) : picker.Next(share, shift - past, crew, w.track, start)); beat++;
         }
         /// Head start of an order, so that every machine has it before it begins
         const double Lead = .5;
@@ -48,8 +48,10 @@ namespace CaveTest
             var l = new List<Vector3>(); if (net == null) { l.Add(P); return l; } foreach (var p in MineYourBusiness.Core.PlayerRegistry.All) if (p.IsAlive && p.Body) l.Add(p.Body.position); return l;
         }
         void Give(HazardOrder o) { Debug.Log("Cave events: " + o.kind + " at place " + o.site); if (net != null) net.Send(o); else Play(o); }
+        /// Where on the rails the crew's own cart stands
+        public int Parked() { int at = -1; if (!w.cart) return at; float near = 25; var p = w.cart.transform.position; for (int i = 0; i < w.track.Count; i++) { float d = (w.track[i] - p).sqrMagnitude; if (d < near) { near = d; at = i; } } return at; }
         /// For tests: that event now, at the best place near the player. Host or solo
-        public void Force(HazardKind k) { if (net == null || net.Host) Give(picker.Force(k, P, w.track, HazardNet.Now + (net == null ? 0 : Lead))); }
+        public void Force(HazardKind k) { picker.parked = Parked(); if (net == null || net.Host) Give(picker.Force(k, P, w.track, HazardNet.Now + (net == null ? 0 : Lead))); }
         /// Najwyzszy poziom wody: hale da sie jeszcze przejsc w brod albo przeplynac
         float Top { get { return Mathf.Min(w.cave.waterline + 2.3f, w.cave.station.pos.y - 1.2f); } }
         /// Klawisze 1, 2, 3 w grze solo i test automatyczny
