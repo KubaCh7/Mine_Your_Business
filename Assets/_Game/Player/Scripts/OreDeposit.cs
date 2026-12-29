@@ -187,7 +187,7 @@ namespace MineYourBusiness.Player
                 // On the rock as it is there, which is never quite flat.
                 var foot = Place(at);
                 if (world != null && world.CaveReady) foot = world.WallFace(foot, transform.up);
-                crumb.transform.position = foot + transform.up * (at.w * .15f);
+                crumb.transform.position = foot - transform.up * (at.w * .15f);
                 crumb.transform.localRotation = Quaternion.Euler(i * 23f % 40f - 20f, i * 131f, i * 17f % 40f - 20f);
                 crumbs.Add(crumb);
             }
@@ -268,7 +268,7 @@ namespace MineYourBusiness.Player
             // OnListChanged runs on the host at once, so the rock is already up to date on the next line.
             bites.Add(released.Value ? new Vector4(spot.x, spot.y, spot.z, radius) : boulder.Aim(spot, onOre, radius));
             Dent(bites[bites.Count - 1], settings.dentRadius * .8f, settings.dentDepth * .8f);
-            if (released.Value || boulder.Grip > settings.releaseAt) return false;
+            if (released.Value || boulder.Grip > settings.releaseAt + (wall ? .15f : 0f)) return false;
 
             var origin = GemPoint;
             var way = GemWay;

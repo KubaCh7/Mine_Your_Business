@@ -72,16 +72,19 @@ namespace MineYourBusiness.Player
             GemWay = new Vector3(Mathf.Sin(side) * Mathf.Cos(lift), Mathf.Sin(lift), Mathf.Cos(side) * Mathf.Cos(lift));
             float depth = 0f;
             while (depth < Radius * 1.2f && Shape(Center + GemWay * depth) > 0f) depth += .01f;
-            // In a wall a bit less than half of the ore is in the stone, or it could not fall out.
-            Gem = wall ? Vector3.up * (gemRadius * .12f) : Center + GemWay * (depth - gemRadius * .12f);
+            // In a wall more than half of the ore is in the stone, so it looks grown in and not stuck on.
+            Gem = wall ? Vector3.down * (gemRadius * .2f) : Center + GemWay * (depth - gemRadius * .12f);
             if (wall)
             {
-                Crumbs = new Vector4[random.Next(4, 8)];
-                float seam = OreShapes.Range(random, 0f, 3.14f);   // they lie along a seam through the ore
+                // Small ones round it: more along a seam than across, close ones bigger, never in a row.
+                Crumbs = new Vector4[random.Next(5, 10)];
+                float seam = OreShapes.Range(random, 0f, 3.14f), first = OreShapes.Range(random, 0f, 6.28f);
                 for (int i = 0; i < Crumbs.Length; i++)
                 {
-                    float along = (i % 2 == 0 ? 1f : -1f) * (gemRadius + .07f + .10f * i * OreShapes.Range(random, .8f, 1.1f)), off = OreShapes.Range(random, -.09f, .09f);
-                    Crumbs[i] = new Vector4(Mathf.Cos(seam) * along - Mathf.Sin(seam) * off, 0f, Mathf.Sin(seam) * along + Mathf.Cos(seam) * off, OreShapes.Range(random, .045f, .09f));
+                    float a = first + i * 2.39996f + OreShapes.Range(random, -.5f, .5f), far = OreShapes.Range(random, .02f, .34f);
+                    float along = Mathf.Cos(a) * (gemRadius + far * 1.3f), across = Mathf.Sin(a) * (gemRadius * .95f + far * .6f);
+                    Crumbs[i] = new Vector4(Mathf.Cos(seam) * along - Mathf.Sin(seam) * across, 0f, Mathf.Sin(seam) * along + Mathf.Cos(seam) * across,
+                        Mathf.Lerp(.12f, .045f, far / .34f) * OreShapes.Range(random, .8f, 1.15f));
                 }
             }
             firstProbes = Mathf.Max(1, StoneProbes());

@@ -152,9 +152,12 @@ namespace MineYourBusiness.Core
             {
                 // From where a player would stand the rock has to be the first thing a pickaxe meets.
                 var from = places[i].Stand + eye;
-                var to = places[i].Spot.Position + (places[i].Spot.Normal.y < .7f ? places[i].Spot.Normal * .2f : Vector3.up * .5f);
-                if (Physics.Raycast(from, to - from, out var hit, 3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
-                    hit.collider.GetComponentInParent<IOreDeposit>() != null && hit.distance < 2.25f) shown++;
+                var rock = rocks.OrderBy(r => Vector3.Distance(((Component)r).transform.position, places[i].Spot.Position)).First();
+                var core = ((Component)rock).transform.Find("Ore core");
+                var to = core ? core.position : places[i].Spot.Position + Vector3.up * .5f;
+                // In a wall the pickaxe may also land on the stone right beside the ore, it breaks all the same.
+                if (Physics.Raycast(from, to - from, out var hit, 3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && hit.distance < 2.25f &&
+                    (hit.collider.GetComponentInParent<IOreDeposit>() != null || Player.OreDeposit.Near(hit.point) == (Component)rock)) shown++;
                 else Step("  rock " + i + " at " + Text(to) + " is not in reach from " + Text(from));
             }
             Check(shown == places.Count, "day " + day + ": every rock is in reach of a pickaxe from its free side (" + shown + " of " + places.Count + ")");
