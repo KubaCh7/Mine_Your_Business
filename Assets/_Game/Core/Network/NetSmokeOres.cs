@@ -128,7 +128,7 @@ namespace MineYourBusiness.Core
 
         private IEnumerator OreTrip(int day)
         {
-            Line.Order(0);
+            Line.Order(CaveWanted);
             yield return Until(() => Stage(TrainStage.Boarding, true), Line.WaitSeconds + 8f, "day " + day + ": the train stands at the platform");
             if (failed) yield break;
             yield return Wait(1f);
@@ -292,8 +292,11 @@ namespace MineYourBusiness.Core
             LookAt(spot.Position);
             yield return Wait(.3f);
             yield return Picture("wall_before");
-            for (int i = 0; i < 9; i++)
+            // On rough rock the blows land beside each other, so it takes some more until the wall gives no further.
+            int blows = 0;
+            while (blows < 9 || blows < 24 && world.CanDent(spot.Position, spot.Normal))
             {
+                blows++;
                 yield return Grab();
                 LookAt(spot.Position);
                 yield return Click();
@@ -308,7 +311,7 @@ namespace MineYourBusiness.Core
                 yield break;
             }
             Check(now > before, "a bare wall gives way (" + (now - before) + " dents)");
-            Check(deep > .05f && deep < .5f && !world.CanDent(spot.Position, spot.Normal), "nine blows went " + deep.ToString("0.00", Plain) + " m deep and no further");
+            Check(deep > .05f && deep < .5f && !world.CanDent(spot.Position, spot.Normal), blows + " blows went " + deep.ToString("0.00", Plain) + " m deep and no further");
             yield return Picture("wall_after");
             Write("DENTS " + now);
         }

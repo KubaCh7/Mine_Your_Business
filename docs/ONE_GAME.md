@@ -4,7 +4,7 @@ Tu jest wszystko, co zrobiliśmy do tej pory, w jednej grze. Ten branch jest do 
 
 ## Co tu jest
 
-- Lobby, pociąg, winda i jaskinia Rusty Vein dla 2 do 4 graczy.
+- Lobby, pociąg, winda i trzy jaskinie (Rusty Vein, Fungal Hollow, Flooded Shaft) dla 2 do 4 graczy.
 - Dzień pracy: zamówienie pociągu, zmiana 10 minut, powrót do lobby.
 - Menu główne z Januszem w jadącym pociągu, ustawienia, pauza i intro (mieszkanie, list, umowa, winda).
 - Nowe lobby Gabulozy: pociąg z nowymi wagonami, pociąg towarowy, bilard, pianino, garderoba, lustra, pył.
