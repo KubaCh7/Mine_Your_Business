@@ -23,7 +23,7 @@ namespace CaveTest
         public Lobby lobby; public Train train; public FreightTrain freight; public float fade; CaveType loadType; bool loadHome; string note = ""; float noteT; Bloom bloom; ColorAdjustments ca; Vignette vig; MapView view; Color tint = Color.white; Font font, big;
         public float WaterY { get { return world ? world.water : -999; } }
         /// Woda w tym miejscu: osobne zbiorniki z CaveRig, a poza nimi wspolne lustro jaskini
-        public float WaterAt(Vector3 p) { return world ? CaveRig.WaterAt(p, world.water) : -999; }
+        public float WaterAt(Vector3 p) { return CaveRig.WaterAt(p, world ? world.water : -999); }
         /// Network mode (scene Main): the player is the networked body given by NetWorld, everything this game creates hangs under its own object, and home is the spawn place that body got from the host. Solo: net is null and home is Lobby.Spawn.
         MineYourBusiness.Core.ILocalBody net; Vector3 home = Lobby.Spawn; float homeYaw = -90; public bool Net { get { return net != null; } }
         /// Network mode: is the local player alive. The dead stay where they fell and watch the others, but their machine still travels with the crew.
@@ -136,6 +136,7 @@ namespace CaveTest
                 // network mode: the order goes to the host, and until its timetable has arrived on this machine the desk stays quiet
                 bool near = live && (p - Lobby.Desk).magnitude < 2.9f, ask = (train.stage == Train.Stage.Away || train.stage == Train.Stage.Open && !train.hasGoal) && (net == null || GameServices.Train != null); if (near && ask) { var bill = GameServices.Quota; hint = over ? "[E] Order a train  (STARTS A NEW GAME)" : bill != null && bill.Open ? "[E] Order a train  (QUOTA NOT PAID: GAME OVER)" : "[E] Order a train"; act = () => { menu = true; }; if (menu) hint = null; } else { menu = false; if (near) hint = train.Status; }
                 if (act == null && !menu && !lobby.screens.dress && !train.Aboard && !(lobby.lift && lobby.lift.Busy) && !(lobby.parlor && lobby.parlor.Busy)) { string x = lobby.lift ? lobby.lift.Hint(out act) : null; if (x == null && lobby.parlor && !lobby.life.hand) x = lobby.parlor.Hint(out act); if (x == null && lobby.lift) x = lobby.lift.room.Hint(out act); if (x == null) x = lobby.life.Hint(out act); if (x != null) hint = x; }
+                if (act == null && !menu) { System.Action rig; string y = CaveRig.Hint(p, out rig); if (y != null) { hint = y; act = rig; } }
                 if (menu) { act = null; hint = null; int k = lobby.screens.Keys(); if (k >= 0 && train.CanOrder((CaveType)k)) { menu = false; train.Order((CaveType)k); } }
                 if (act == null && !menu && train.Aboard) { string y = train.Hint(p, out act) ?? lobby.life.Hint(out act); if (y != null) hint = y; }
             }

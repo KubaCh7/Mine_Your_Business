@@ -42,6 +42,9 @@ namespace MineYourBusiness.Player
         internal bool PickaxeSelected => IsBuiltIn(active.Value) || InSlot(active.Value) is LooseItem { IsPickaxe: true };
         // The pickaxe of the active slot is in the hand, ready to dig.
         internal bool PickaxeOut => Right == null ? IsBuiltIn(active.Value) : Prop && Prop.IsPickaxe && SlotOf(Right) >= 0;
+        // It is put away while the hands hold a rope or the cart, or swim.
+        internal bool ToolShown => PickaxeOut && !(holder ? holder : holder = GetComponent<PlayerMovement>()).HandsHeld;
+        private PlayerMovement holder;
         internal bool HasPickaxe
         {
             get

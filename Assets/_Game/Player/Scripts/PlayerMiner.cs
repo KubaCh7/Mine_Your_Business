@@ -15,7 +15,7 @@ namespace MineYourBusiness.Player
     // Sits on the player prefab (Mine Your Business > Build Main scene adds it).
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(50)]   // LateUpdate after the block figure and FirstPersonRig are posed
-    public sealed class PlayerMiner : NetworkBehaviour
+    public sealed partial class PlayerMiner : NetworkBehaviour
     {
         // Command line, for two windows on one computer, which share the saved look: -look 0 to 3.
         private const string LookArgument = "-look";
@@ -491,8 +491,8 @@ namespace MineYourBusiness.Player
         {
             bool lying = health.OnBack || health.Grabbed;
             var walk = miner.pose.walk;
-            walk.Tick(lying ? Vector3.zero : pace, !lying && !airborne, dt);
-            float speed = lying ? 0f : walk.On > .5f ? walk.Speed : new Vector2(velocity.x, velocity.z).magnitude;
+            walk.Tick(lying || Carried ? Vector3.zero : pace, !lying && !airborne && !Carried, dt);
+            float speed = lying || Carried ? 0f : walk.On > .5f ? walk.Speed : new Vector2(velocity.x, velocity.z).magnitude;
             if (speed <= .35f) miner.Play("Idle");
             else if (walk.On > .5f) miner.Stride(speed > RunFrom ? "Run" : "Walk");
             else miner.Play(speed > RunFrom ? "Run" : "Walk");
@@ -505,7 +505,7 @@ namespace MineYourBusiness.Player
         {
             var pose = miner.pose;
             float vertical = velocity.y;
-            bool up = Mathf.Abs(vertical) > 1.2f && !health.OnBack && !Physics.Raycast(transform.position + Vector3.up * .2f,
+            bool up = !Carried && Mathf.Abs(vertical) > 1.2f && !health.OnBack && !Physics.Raycast(transform.position + Vector3.up * .2f,
                 Vector3.down, .55f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             airTime = up ? airTime + dt : 0f;
             bool air = airTime > .06f;
@@ -530,7 +530,8 @@ namespace MineYourBusiness.Player
             pose.rise = Mathf.Lerp(pose.rise, rise, k);
             pose.fall = Mathf.Lerp(pose.fall, fall, k);
             pose.tuck = Mathf.Lerp(pose.tuck, air && !kicking ? 1f - rise - fall : 0f, k);
-            pose.phase += dt * (kicking ? 8f : Mathf.Lerp(7f, 15f, Mathf.Clamp01(-vertical / 16f)));
+            Hang(pose, k);
+            pose.phase += dt * (Holds == HoldKind.Swim ? 5f : kicking ? 8f : Mathf.Lerp(7f, 15f, Mathf.Clamp01(-vertical / 16f)));
 
             bool moving = new Vector2(velocity.x, velocity.z).sqrMagnitude > .2f;
             low = Mathf.MoveTowards(low, movement.Crouching && !kicking ? .95f : 0f, dt * 5f);
@@ -556,6 +557,7 @@ namespace MineYourBusiness.Player
             miner.transform.localRotation = stand;
             for (int i = 0; i < 2; i++)
                 miner.pose.ua[i].localScale = rig && (i == 0 ? rig.RightDown : rig.LeftDown) ? Vector3.one : Vector3.zero;
+            HoldOn(miner, dt, true);
         }
 
         // A miner somebody else plays. Pickaxe has just posed the block figure.
@@ -630,6 +632,7 @@ namespace MineYourBusiness.Player
                 else if (second != null) Carry(pose, 1, second, palm, pole, leftHold);
                 else MinerReach.Reach(pose, 1, palm, -right, false, pole, leftHold);
             }
+            HoldOn(target, dt, false);
         }
 
         // One hand under and behind a thing, or a fist around the handle of a pickaxe. The arms are short, so the thing

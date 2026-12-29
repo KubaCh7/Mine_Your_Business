@@ -20,6 +20,7 @@ namespace MineYourBusiness.Player
         }
 
         public Hold Holding => new(held.Value);
+        internal bool HandsHeld => held.Value != 0;
         public bool HeavyLoad => carry && (carry.Heavy || carry.BothHands);
         public float Air { get; set; } = 1f;
 
