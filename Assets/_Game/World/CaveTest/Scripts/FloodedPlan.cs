@@ -26,7 +26,7 @@ namespace CaveTest
                 switch (r.use) { case RoomUse.Quay: Quay(r); break; case RoomUse.Pump: Pumps(r); break; case RoomUse.Sump: Hoard(r); break; case RoomUse.Face: Cistern(r); break; case RoomUse.Isle: Skerry(r); break; }
             }
             foreach (var t in c.tunnels) Passage(t);
-            foreach (var z in c.zones) { Drains(z); Dripstone(z); Bed(z); }
+            Shores(); foreach (var z in c.zones) { Drains(z); Dripstone(z); Bed(z); }
             foreach (var r in c.rooms) if (r != c.station && !r.open) Rubble(r);
         }
 
@@ -78,14 +78,33 @@ namespace CaveTest
             Vector3 at, d = c.gateInto; if (!c.Ground(c.gateAt + Vector3.up * 1.5f, out at)) return; var side = Side(d); for (int e = -1; e <= 1; e += 2) for (float y = .6f; y < 3.8f; y += .6f) if (c.Sample(at + side * (e * 2.1f) + d * .75f + Vector3.up * y) > .05f) return;
             // the valve first: a gate nobody can open is worse than none
             int had = things.Count; var rooms = c.rooms.FindAll(r => r != c.station && r != c.vault && r != c.exit && !r.pocket); rooms.Sort((x, y) => (x == t.lever ? -1 : Dist2(x.pos, t.a.pos)).CompareTo(y == t.lever ? -1 : Dist2(y.pos, t.a.pos)));
-            foreach (var r in rooms)
+            // on level ground if there is any, so that neither its foot nor the rock round it sticks out
+            for (int pass = 0; pass < 2 && things.Count == had; pass++) foreach (var r in rooms)
             {
-                foreach (var w in Quiet(r)) if (Against("fs_valve", r.pos + Vector3.up * 1.3f, w, r.R * 2, .15f, .2f)) break;
-                for (int i = 0; i < 40 && things.Count == had; i++) Stand("fs_valve", r.At(Rf(0, 6.283f), Rf(.3f, .85f)), Rf(0, 360), 1, .4f, .4f); if (things.Count == had) continue; if (Vacant(things[had].p + things[had].q * Vector3.back * 1.15f, .6f)) { t.lever = r; break; } things.RemoveAt(had); lots.RemoveAt(lots.Count - 1);
+                foreach (var w in Quiet(r)) if (Against("fs_valve", r.pos + Vector3.up * 1.3f, w, r.R * 2, .15f, .2f)) { if (pass == 1 || Even(things[had], 1.2f)) break; Undo(); }
+                for (int i = 0; i < 40 && things.Count == had; i++) if (Stand("fs_valve", r.At(Rf(0, 6.283f), Rf(.3f, .85f)), Rf(0, 360), 1, .4f, .4f) && pass == 0 && !Even(things[had], 0)) Undo(); if (things.Count == had) continue; if (Vacant(things[had].p + things[had].q * Vector3.back * 1.15f, .6f)) { t.lever = r; break; } things.RemoveAt(had); lots.RemoveAt(lots.Count - 1);
             }
             if (things.Count == had) return;
             var v = things[had]; var gate = new FloodGate { t = t, valve = had, hand = v.p + v.q * Vector3.back * 1.15f }; Keep("valve of the gate", gate.hand, .6f, -.5f, 2.2f); Light(v.p + v.q * size("fs_valve").lamp + Vector3.up * .3f, "lantern", 1, had);
-            float yaw = Facing(-d); var turn = Quaternion.Euler(0, yaw, 0); var full = Vector3.one; var lot = Around("fs_gate", size("fs_gate"), at, yaw, full); lots.RemoveAll(o => (o.what == "obstacle" || o.what == "slope") && Dist2(new Vector3(o.x, 0, o.z), at) < 5 && Meet(o, lot)); lots.Add(lot); gate.frame = things.Count; Add("fs_gate", at, turn, full); gates.Add(gate);
+            float yaw = Facing(-d); var turn = Quaternion.Euler(0, yaw, 0); var full = Vector3.one; var lot = Around("fs_gate", size("fs_gate"), at, yaw, full); lots.RemoveAll(o => (o.what == "obstacle" || o.what == "slope") && Dist2(new Vector3(o.x, 0, o.z), at) < 5 && Meet(o, lot)); lots.Add(lot); var front = at - d * 1.8f; lots.Add(new Lot { what = "front of the gate", kept = true, x = front.x, z = front.z, a = 2.1f, b = 1.2f, c = lot.c, s = lot.s, y0 = at.y + 2.6f, y1 = at.y + 5.6f }); gate.frame = things.Count; Add("fs_gate", at, turn, full); gates.Add(gate);
+        }
+        /// Is the ground level round a thing, a big step away on all sides? behind: how much of that is wall
+        bool Even(Placed t, float behind)
+        {
+            for (int i = 0; i < 16; i++) for (float far = .8f; far < 1.8f; far += .45f) { var p = Dir(i * .3927f) * far; if (behind > 0 && Vector3.Dot(p, t.q * Vector3.forward) > .1f) continue; Vector3 g; if (!c.Ground(t.p + p + Vector3.up * 1.2f, out g) || Mathf.Abs(g.y - t.p.y) > .24f) return false; } return true;
+        }
+        /// Glowing shells beside the slopes that lead out of the water: they show the shore in the dark, and the way out to whoever swims
+        void Shores()
+        {
+            var lit = new List<Vector3>(); foreach (var b in c.beaches)
+            {
+                for (int k = 1; k < b.Count; k++)
+                {
+                    if (b[k - 1].y < c.waterline || b[k].y > c.waterline) continue; var at = Vector3.Lerp(b[k - 1], b[k], Mathf.InverseLerp(b[k - 1].y, b[k].y, c.waterline)); if (lit.Exists(o => Dist2(o, at) < 6)) break; var s = b[k] - b[k - 1]; s.y = 0; s = Side(s.normalized); float side = P(.5f) ? 1 : -1;
+                    var along = Side(s); for (int i = 0; i < 40; i++) { var p = at + s * ((i % 2 == 0 ? side : -side) * Rf(1.2f, 2.6f)) + along * Rf(-1.6f, 1.6f); if (!Stand(i < 26 ? "fs_shell_b" : "fs_shell_a", p, Rf(0, 360), .75f, 0, .7f)) continue; if (Mathf.Abs(things[things.Count - 1].p.y - c.waterline) > 1.1f || !Bare(.75f)) { Undo(); continue; } lit.Add(at); Light(things[things.Count - 1].p + Vector3.up * .5f, "deep", .35f, things.Count - 1); break; }
+                    break;
+                }
+            }
         }
         /// Water that breaks out of the wall of a hall: top edge, the way it looks, the surface below it, width in w
         public class Cascade { public Vector3 top, look, hit; public float width; }

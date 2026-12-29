@@ -380,11 +380,11 @@ namespace CaveTest
         public Vector3 gateAt, gateInto;
         void Portal(Tunnel t)
         {
-            int k = t.from + 1; for (int i = t.from + 1; i < t.to; i++) if (D2(t.pts[i], t.mid) < D2(t.pts[k], t.mid)) k = i; var at = gateAt = t.pts[k]; var d = To(t.pts[k - 1], t.pts[k + 1]); if (t.b.kind != RoomKind.Vault) d = -d; gateInto = d; var s = new Vector3(-d.z, 0, d.x); int x0, x1, y0, y1, z0, z1; Range(at - new Vector3(6, 3, 6), at + new Vector3(6, 8, 6), out x0, out x1, out y0, out y1, out z0, out z1);
+            int k = t.from + 1; for (int i = t.from + 1; i < t.to; i++) if (D2(t.pts[i], t.mid) < D2(t.pts[k], t.mid)) k = i; var at = gateAt = t.pts[k]; var d = To(t.pts[k - 1], t.pts[k + 1]); if (t.b.kind != RoomKind.Vault) d = -d; gateInto = d; var s = new Vector3(-d.z, 0, d.x); int x0, x1, y0, y1, z0, z1; Range(at - new Vector3(6, 3, 6), at + new Vector3(6, 9, 6), out x0, out x1, out y0, out y1, out z0, out z1);
             for (int z = z0; z <= z1; z++) for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++)
                     {
                         var q = new Vector3(org.x + x * S, org.y + y * S, org.z + z * S) - at; float u = Vector3.Dot(q, d), w = Mathf.Abs(Vector3.Dot(q, s)); int i = x + nx * (y + ny * z);
-                        if (u > -.1f && u < 2 && w < 5) f[i] = Mathf.Min(f[i], Mathf.Min(Mathf.Min(1.85f - w, 3.6f - q.y), q.y)); else if (u > -2.6f && u <= -.1f) f[i] = Mathf.Max(f[i], Mathf.Min(Mathf.Min(2.5f - w, 4.75f - q.y), Mathf.Min(q.y, u + 2.6f)));
+                        if (u > -.1f && u < 2 && w < 5) f[i] = Mathf.Min(f[i], Mathf.Min(Mathf.Min(1.85f - w, 3.6f - q.y), q.y)); else if (u > -4.4f && u <= -.1f) f[i] = Mathf.Max(f[i], Mathf.Min(Mathf.Min(2.7f - w, 5.8f + Mathf.Min(0, u + 2.4f) * .8f - q.y), Mathf.Min(q.y, u + 4.4f)));
                     }
         }
         void Column(Zone zone, Vector4 q)
