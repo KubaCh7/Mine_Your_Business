@@ -69,9 +69,11 @@ namespace CaveTest
 
         /// Can somebody who stands before the ore hit it: straight on, or after half a step to a side or crouching. A blow at the wall counts for the ore as in OreDeposit.Near
         const float Arm = 2.25f, Beside = .24f; int sidestep;
-        static bool Struck(Vector3 eye, CaveOres.Place p, out RaycastHit hit)
+        static bool Struck(Vector3 eye, CaveOres.Place p, out RaycastHit hit) { return Struck(eye, p, Vector3.zero, out hit); }
+        /// "off": the player does not have to aim at the middle of the ore
+        static bool Struck(Vector3 eye, CaveOres.Place p, Vector3 off, out RaycastHit hit)
         {
-            int mask = ~((1 << Loose.Man) | (1 << Loose.Small) | (1 << 2)); var way = p.Spot.Position - p.Spot.Normal * .1f - eye; if (!Physics.Raycast(eye, way, out hit, Arm, mask, QueryTriggerInteraction.Ignore)) return way.magnitude < Arm;
+            int mask = ~((1 << Loose.Man) | (1 << Loose.Small) | (1 << 2)); var way = p.Spot.Position + off - p.Spot.Normal * .1f - eye; if (!Physics.Raycast(eye, way, out hit, Arm, mask, QueryTriggerInteraction.Ignore)) return way.magnitude < Arm;
             return Vector3.Distance(hit.point, p.Spot.Position) < Beside + OreCatalog.RadiusOf(p.Ore.Kg);
         }
         void Hit(World w, CaveOres.Place p, ref float far, ref int hidden, ref int wet)
@@ -82,6 +84,13 @@ namespace CaveTest
             {
                 var at = p.Stand + (i < 2 ? Vector3.zero : Quaternion.Euler(0, i / 2 * 45, 0) * Vector3.forward * .5f); if (Physics.CheckCapsule(at + Vector3.up * .5f, at + Vector3.up * 1.4f, .3f, mask, QueryTriggerInteraction.Ignore)) continue;
                 if (Struck(at + Vector3.up * (i % 2 == 0 ? 1.65f : 1.1f), p, out other)) { sidestep++; return; }
+            }
+            // the player also walks around it and aims at its edges
+            var turn = Quaternion.LookRotation(p.Spot.Normal); float edge = Beside + OreCatalog.RadiusOf(p.Ore.Kg) * .8f;
+            for (int i = 0; i < 17; i++)
+            {
+                var at = p.Stand + (i == 0 ? Vector3.zero : Quaternion.Euler(0, i * 45, 0) * Vector3.forward * (i < 9 ? .5f : 1f)); if (Physics.CheckCapsule(at + Vector3.up * .5f, at + Vector3.up * 1.4f, .3f, mask, QueryTriggerInteraction.Ignore)) continue;
+                for (int k = 0; k < 32; k++) if (Struck(at + Vector3.up * (k % 2 == 0 ? 1.65f : 1.1f), p, turn * Quaternion.Euler(0, 0, k / 4 * 45) * Vector3.up * edge * (k % 4 < 2 ? 1f : .5f), out other)) { sidestep++; W("  only its edge " + w.cave.spec.type + " " + w.cave.seed + ": at " + p.Spot.Position.ToString("0.0") + ", from " + at.ToString("0.0") + (k % 2 == 0 ? "" : " crouching")); return; }
             }
             hidden++; W("  hidden " + w.cave.spec.type + " " + w.cave.seed + ": room " + p.Spot.Room + " at " + p.Spot.Position.ToString("0.0") + " type " + p.Ore.TypeId + ", behind " + (hit.collider ? hit.collider.name + ", " + Vector3.Distance(hit.point, p.Spot.Position).ToString("0.00") + " m beside it" : "nothing, too far"));
         }

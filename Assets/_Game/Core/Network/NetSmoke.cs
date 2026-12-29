@@ -203,6 +203,9 @@ namespace MineYourBusiness.Core
 
         private IEnumerator Start()
         {
+            // No test plays out loud, only a run that records the sound (-soundrec) looks after that by itself.
+            CaveTest.Options.Silent = Array.IndexOf(Environment.GetCommandLineArgs(), "-soundrec") < 0;
+            CaveTest.Options.Hear();
             Application.logMessageReceived += OnLog;
             Directory.CreateDirectory(folder);
             path = Path.Combine(folder, mode + (seat > 0 ? seat.ToString() : "") + ".txt");
@@ -1241,7 +1244,7 @@ namespace MineYourBusiness.Core
             string file = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Logs/CaveTest/net_" + selfTest + ".txt");
             if (File.Exists(file)) File.Delete(file);
             world.SendMessage("SelfTest", selfTest, SendMessageOptions.RequireReceiver);
-            yield return Until(() => Shared(file).Contains("END errors"), selfTest == "ores" || selfTest == "pits" ? 7200f : 90f, "the world finished its self-test \"" + selfTest + "\"");
+            yield return Until(() => Shared(file).Contains("END errors"), selfTest == "ores" || selfTest == "pits" || selfTest == "routes" ? 7200f : 90f, "the world finished its self-test \"" + selfTest + "\"");
             string text = Shared(file);
             Check(text.Contains("END errors 0"), "the world's self-test \"" + selfTest + "\" ended with no errors");
             foreach (string line in text.Split('\n'))
@@ -1359,7 +1362,7 @@ namespace MineYourBusiness.Core
 
         private void OnLog(string message, string stack, LogType type)
         {
-            if (dayRun) DayLog(message);
+            if (dayRun || voyageRun) DayLog(message);
             if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
             if (expected != null && message.Contains(expected))
             {

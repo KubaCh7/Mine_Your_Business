@@ -9,10 +9,9 @@ namespace MineYourBusiness.Core
 {
     // Two trips to one of the caves, ordered at the terminal of the platform the way players do it.
     //     -netsmoke host|client -voyage [-cave <0 to 2>] [-shift <seconds>]     (host with -nomonster)
-    // Trip 1: both build the same cave. The client runs out of air under water (in a cave that has water) and falls out
-    // under the map: both times it has to stand on dry ground again, alive and hurt. Then a danger of the cave kills it,
-    // and the train brings the crew home by its timetable. Trip 2: the client is alive again, the cave is another one,
-    // both die in it and the train still comes home.
+    // Trip 1: both build the same cave. The client falls out under the map and is brought back. Then it drowns (in a cave
+    // without deep water a danger kills it), and the train brings the crew home by its timetable. Trip 2: the client is
+    // alive again and the cave is another one. A danger kills the client, then the host dies too: the train still comes home.
     public sealed partial class NetSmoke
     {
         private bool voyageRun;
@@ -108,8 +107,8 @@ namespace MineYourBusiness.Core
                 }
                 else
                 {
-                    yield return Until(() => Marked("client", "again"), 40f, "trip 2: the client stands there too");
-                    foreach (var player in PlayerRegistry.All.ToArray()) player.ServerKill(DeathCause.Other);
+                    yield return Until(() => Marked("client", "again"), 60f, "trip 2: a danger killed the client");
+                    Self.GetComponent<PlayerHealth>().ServerKill(DeathCause.Other);
                 }
                 yield return Until(() => Stage(TrainStage.Waiting, false) && InLobby(), 120f, "trip " + trip + ": the train is home");
                 if (failed) yield break;
@@ -119,6 +118,18 @@ namespace MineYourBusiness.Core
             }
             yield return Until(() => Marked("client", "home"), 30f, "the client is home too");
             Step("the host quits now");
+        }
+
+        // What a cave-in, a gas blast or a falling rock does, until the player is dead.
+        private IEnumerator ByDanger(string label)
+        {
+            var game = FindAnyObjectByType<CaveTest.Game>();
+            for (int i = 0; i < 12 && SelfAlive; i++)
+            {
+                game.Hit(Vector3.up * 3f, 60, true, null);
+                yield return Wait(1.5f);
+            }
+            yield return Until(() => !SelfAlive, 6f, label + ": a danger of the cave killed it");
         }
 
         private IEnumerator VoyageClient()
@@ -133,45 +144,36 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             yield return Wait(3f);
 
-            // ---------- no air ----------
-            if (Deep(out var place))
-            {
-                float before = OwnHealth, began = Time.realtimeSinceStartup;
-                float top = GameServices.World.WaterAt(place);
-                Step("trip 1: under water at " + Text(place) + ", " + (top - place.y).ToString("0.0", Plain) + " m deep");
-                bool shot = false;
-                while (Time.realtimeSinceStartup - began < 60f && (began + 3f > Time.realtimeSinceStartup || Flat(Self.position, place) < 8f))
-                {
-                    // It floats up by itself, so it is held down.
-                    if (Self.position.y > place.y + .5f || Flat(Self.position, place) > 2f && Flat(Self.position, place) < 8f)
-                        GameServices.LocalBody.Teleport(place, Self.eulerAngles.y);
-                    if (!shot && Time.realtimeSinceStartup - began > 6f) { shot = true; yield return Snap("voyage_under_water"); }
-                    yield return null;
-                }
-                float lasted = Time.realtimeSinceStartup - began;
-                yield return Wait(1.5f);
-                Check(lasted < 59f && SelfAlive && Self.position.y > GameServices.World.WaterAt(Self.position) - 1.2f && Flat(Self.position, TheCave.spawn) < 3f,
-                    "trip 1: without air for " + lasted.ToString("0.0", Plain) + " s the crew put it back on the platform, " + Text(Self.position));
-                Check(OwnHealth < before, "trip 1: that hurt, health " + before.ToString("0", Plain) + " to " + OwnHealth.ToString("0", Plain));
-            }
-            else Check(cave != 2, "trip 1: this cave has no deep water");
-
             // ---------- out of the map ----------
             var fall = TheCave.spawn;
             fall.y = TheCave.cave.Lowest - 8f;
             GameServices.LocalBody.Teleport(fall, 0f);
             yield return Until(() => Self.position.y > fall.y + 4f, 8f, "trip 1: under the map it is brought back");
             yield return Wait(2f);
-            Check(SelfAlive && Self.position.y > TheCave.cave.Lowest - 2f, "trip 1: it stands in the cave again, " + Text(Self.position));
+            Check(SelfAlive && Self.position.y > TheCave.cave.Lowest - 2f && Flat(Self.position, TheCave.spawn) < 12f,
+                "trip 1: it stands in the cave again, " + Text(Self.position) + ", health " + OwnHealth.ToString("0", Plain));
 
-            // ---------- a danger kills it ----------
-            var game = FindAnyObjectByType<CaveTest.Game>();
-            for (int i = 0; i < 12 && SelfAlive; i++)
+            // ---------- no air ----------
+            if (Deep(out var place))
             {
-                game.Hit(Vector3.up * 3f, 60, true, null);
-                yield return Wait(1.5f);
+                float began = Time.realtimeSinceStartup;
+                Step("trip 1: under water at " + Text(place) + ", " + (GameServices.World.WaterAt(place) - place.y).ToString("0.0", Plain) + " m deep");
+                bool shot = false;
+                while (Time.realtimeSinceStartup - began < 60f && SelfAlive)
+                {
+                    // It floats up by itself, so it is held down.
+                    if (Self.position.y > place.y + .5f || Flat(Self.position, place) > 2f) GameServices.LocalBody.Teleport(place, Self.eulerAngles.y);
+                    if (!shot && Time.realtimeSinceStartup - began > 6f) { shot = true; yield return Snap("voyage_under_water"); }
+                    yield return null;
+                }
+                float lasted = Time.realtimeSinceStartup - began;
+                Check(!SelfAlive && lasted > 15f, "trip 1: it drowned after " + lasted.ToString("0.0", Plain) + " s without air");
             }
-            yield return Until(() => !SelfAlive, 6f, "trip 1: a danger of the cave killed it");
+            else
+            {
+                Check(cave != 2, "trip 1: this cave has no deep water");
+                yield return ByDanger("trip 1");
+            }
             if (failed) yield break;
             Mark("dead");
             yield return Until(() => Stage(TrainStage.Waiting, false) && InLobby() && !GameServices.World.CaveReady, Day.SecondsLeft + 120f,
@@ -186,8 +188,9 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             Check(Read(mode, "CHECKSUM 2") != first, "trip 2: the cave is another one");
             yield return Wait(2f);
+            yield return ByDanger("trip 2");
+            if (failed) yield break;
             Mark("again");
-            yield return Until(() => !SelfAlive, 20f, "trip 2: both die");
             yield return Until(() => Stage(TrainStage.Waiting, false) && InLobby() && !GameServices.World.CaveReady && SelfAlive, 120f, "trip 2: home and alive");
             Mark("home");
             yield return Wait(2f);
