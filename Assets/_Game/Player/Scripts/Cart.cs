@@ -31,7 +31,8 @@ namespace MineYourBusiness.Player
     {
         public const int Room = 6;
         private const ulong Free = ulong.MaxValue;
-        private const float Ahead = 1.42f, Closest = .8f;       // metres from the pusher to the middle of the cart
+        internal const float Ahead = 1.56f;                     // metres from the pusher to the middle of the cart
+        private const float Closest = .8f;
         private const float Axle = .28f, BoxHeight = .6f;       // of the wheels, and the middle of the box that must fit
         private const float FloorBelow = .5f, HeaviestKg = 60f;
         private const float RattleEvery = 1.1f, RattleRadius = 7f;
@@ -39,7 +40,7 @@ namespace MineYourBusiness.Player
         private static readonly RaycastHit[] Hits = new RaycastHit[24];
 
         [SerializeField] private OreItem itemPrefab;
-        [SerializeField] private Transform basin;               // the bottom of the basin
+        [SerializeField] private Transform basin;               // the raised floor in the basin
         [SerializeField] private Transform leftGrip, rightGrip;
 
         private readonly NetworkVariable<ulong> pusher = new(Free);
@@ -96,7 +97,7 @@ namespace MineYourBusiness.Player
 
         bool IOreInfo.HasInfo => IsSpawned && Count > 0;
         float IOreInfo.Condition => 1f;
-        Vector3 IOreInfo.LabelPoint => transform.position + Vector3.up * 1.05f;
+        Vector3 IOreInfo.LabelPoint => transform.position + Vector3.up * 1.15f;
 
         private void Awake()
         {
@@ -403,10 +404,10 @@ namespace MineYourBusiness.Player
                 var thing = new GameObject("Load");
                 thing.transform.SetParent(basin, false);
                 // Two rows of three. A big piece is drawn smaller and nearer to the middle, so nothing pokes through the slanted walls.
-                float fit = Mathf.Min(1f, (cash ? .15f : .2f) / size);
+                float fit = Mathf.Min(1f, (cash ? .16f : .2f) / size);
                 thing.transform.localScale = Vector3.one * fit;
                 float drawnSize = size * fit;
-                float across = cash ? .13f : Mathf.Min(.13f, .25f - .78f * drawnSize), along = cash ? .27f : Mathf.Min(.27f, .4f - .7f * drawnSize);
+                float across = cash ? .13f : Mathf.Min(.15f, .29f - .78f * drawnSize), along = cash ? .29f : Mathf.Min(.29f, .455f - .7f * drawnSize);
                 thing.transform.localPosition = new Vector3(i % 2 == 0 ? -across : across, cash ? .08f : drawnSize, (i / 2 - 1) * along);
                 thing.transform.localRotation = Quaternion.Euler(0f, cash ? 90f : load.Seed % 360, 0f);
                 thing.AddComponent<MeshFilter>().sharedMesh = mesh;

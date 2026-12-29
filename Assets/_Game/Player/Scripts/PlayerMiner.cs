@@ -560,7 +560,8 @@ namespace MineYourBusiness.Player
             if (sip > 0f && !health.OnBack) model.localPosition += new Vector3(0f, -.24f, -.13f) * sip;
 
             var across = body.rotation;
-            var swing = Quaternion.Euler(5f * struck - 4f * raised, 6f * raised - 6f * struck, 0f);
+            // Whoever pushes a cart leans into it. The arms would be too short otherwise.
+            var swing = Quaternion.Euler(5f * struck - 4f * raised + (carry.Cart ? 12f * leftHold : 0f), 6f * raised - 6f * struck, 0f);
             swing = across * swing * Quaternion.Inverse(across);
             pose.spine.rotation = swing * pose.spine.rotation;
             pose.chest.rotation = swing * pose.chest.rotation;

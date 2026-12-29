@@ -108,7 +108,8 @@ namespace MineYourBusiness.Core.EditorTools
             mouth.isTrigger = true;
             mouth.center = new Vector3(0, .86f, 0);
             mouth.size = new Vector3(.62f, .34f, 1f);
-            var handle = Child(root.transform, "Handle", new Vector3(0, 1f, -.82f));
+            // So high that the bar and the hands on it are in the picture of whoever pushes and looks straight ahead.
+            var handle = Child(root.transform, "Handle", new Vector3(0, 1.24f, -.78f));
             Set(handle.gameObject.AddComponent<CartHandle>(), "cart", cart);
             var reach = handle.gameObject.AddComponent<BoxCollider>();
             reach.center = new Vector3(0, -.08f, .08f);
@@ -117,11 +118,14 @@ namespace MineYourBusiness.Core.EditorTools
             foreach (float side in new[] { -.31f, .31f })
             {
                 // From the bar down to the rim of the basin.
-                var strut = Cube(handle, "Strut", new Vector3(side, -.12f, .12f), new Vector3(.035f, .035f, .36f), steel, false);
-                strut.localRotation = Quaternion.Euler(45, 0, 0);
+                var strut = Cube(handle, "Strut", new Vector3(side, -.185f, .08f), new Vector3(.035f, .035f, .44f), steel, false);
+                strut.localRotation = Quaternion.Euler(67, 0, 0);
             }
             Set(cart, "itemPrefab", Load<OreItem>(OrePath));
-            Set(cart, "basin", Child(root.transform, "Basin", new Vector3(0, .4f, 0)));
+            // A floor half way up, so the load is seen over the rim. Its edges end inside the slanted walls.
+            var basin = Child(root.transform, "Basin", new Vector3(0, .56f, 0));
+            Cube(basin, "Floor", new Vector3(0, -.015f, 0), new Vector3(.6f, .03f, .93f), dark, false);
+            Set(cart, "basin", basin);
             Set(cart, "leftGrip", Child(handle, "Left grip", new Vector3(-.24f, 0, 0)));
             Set(cart, "rightGrip", Child(handle, "Right grip", new Vector3(.24f, 0, 0)));
             return Save(root, "Cart").GetComponent<Cart>();

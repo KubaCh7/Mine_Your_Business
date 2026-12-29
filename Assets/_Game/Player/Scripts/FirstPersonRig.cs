@@ -338,13 +338,14 @@ namespace MineYourBusiness.Player
             AlignSleeve(right, new Vector3(.6f, -.39f, .12f));
         }
 
-        // A fist on the handle of the cart. The handle is below the picture, so the hands stay at its lower edge.
+        // A fist on the handle of the cart. When the handle is below the picture, the hands stay at its lower edge.
+        // The middle of the fist is 3 cm above the origin of the hand.
         private void PushCart(Transform hand, float sign, float rise, float stride, float land)
         {
             var grip = eyes.InverseTransformPoint(carry.Cart.Grip(sign));
-            grip *= .6f / Mathf.Max(.4f, grip.z);
+            grip *= .56f / Mathf.Max(.4f, grip.z);
             hand.localPosition = new Vector3(Mathf.Clamp(grip.x, -.36f, .36f),
-                Mathf.Clamp(grip.y, -.37f, .1f) + .006f * stride * Mathf.Sin(phase * 2f) - .2f * (1f - rise) - .04f * land, .55f);
+                Mathf.Clamp(grip.y - .03f, -.37f, .1f) + .006f * stride * Mathf.Sin(phase * 2f) - .2f * (1f - rise) - .04f * land, .55f);
             hand.localRotation = Quaternion.Euler(-12f, -sign * 12f, -sign * 20f);
         }
 

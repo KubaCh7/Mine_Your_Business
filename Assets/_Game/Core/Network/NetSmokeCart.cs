@@ -15,7 +15,6 @@ namespace MineYourBusiness.Core
     // home. On the second trip it stays in the cave, and at home it is gone together with what lay in it.
     public sealed partial class NetSmoke
     {
-        private const float CartAhead = 1.42f;
         private bool cartRun;
         private int cartSteps;
 
@@ -59,7 +58,7 @@ namespace MineYourBusiness.Core
             {
                 yield return end;
                 var cart = TheCart.transform;
-                off = Mathf.Max(off, Mathf.Abs(Flat(cart.position, pusher.position) - CartAhead));
+                off = Mathf.Max(off, Mathf.Abs(Flat(cart.position, pusher.position) - Cart.Ahead));
                 turned = Mathf.Max(turned, Mathf.Abs(Mathf.DeltaAngle(cart.eulerAngles.y, pusher.eulerAngles.y)));
                 way += Flat(cart.position, before);
                 before = cart.position;
@@ -123,6 +122,11 @@ namespace MineYourBusiness.Core
             LookAt(BasinOf(cart));
             yield return Wait(.4f);
             yield return Snap("cart_pushed");
+            var miner = Other().Body;
+            Stand(miner.position + miner.right * 1.9f + miner.forward * .8f, miner.position + miner.forward * .8f);
+            LookAt(miner.position + miner.forward * .8f + Vector3.up * 1.1f);
+            yield return Wait(.4f);
+            yield return Snap("cart_miner");
             yield return SameCart("pushed", "0/6");
             yield return Until(() => Marked("client", "parked"), 40f, "wall: the client is through");
 
@@ -201,6 +205,66 @@ namespace MineYourBusiness.Core
             Step("the host quits now");
         }
 
+        // ---------- pictures, one instance alone ----------
+
+        private IEnumerator CartPhotos()
+        {
+            Devices();
+            FindRange();
+            var side = Vector3.Cross(Vector3.up, throwWay);
+            var cart = Instantiate(Part<ShopSettings>(TheShop, "settings").cartPrefab, throwFrom + throwWay * 1.5f, Quaternion.LookRotation(throwWay));
+            cart.NetworkObject.Spawn(true);
+            Hands(Self).ServerSlot(1);
+            yield return Wait(.5f);
+            IEnumerator Load(int type, float kg, int dollars)
+            {
+                int before = cart.Count;
+                var at = BasinOf(cart) + Vector3.up * .7f;
+                if (dollars == 0) PutOre(type, kg, at);
+                else
+                {
+                    var stack = Instantiate(OrePrefab(), at, Quaternion.identity).GetComponent<OreItem>();
+                    stack.ServerSetupCash(dollars);
+                    stack.NetworkObject.Spawn(true);
+                }
+                yield return Until(() => cart.Count == before + 1, 4f, "photo: it lies in the cart");
+            }
+            // Two metres away, seen from the height of the eyes.
+            IEnumerator Look(string name, Vector3 way)
+            {
+                Stand(cart.transform.position + way * 2f, cart.transform.position);
+                yield return Wait(.3f);
+                LookTo(BasinOf(cart) + Vector3.up * .2f);
+                yield return Wait(.5f);
+                yield return Snap(name);
+            }
+            IEnumerator Push(string name)
+            {
+                yield return Grab();
+                yield return Seize(cart);
+                foreach (var (pitch, view) in new[] { (0f, "_level"), (25f, "_down") })
+                {
+                    GameServices.LocalBody.LookAt(Self.eulerAngles.y, pitch);
+                    yield return Wait(.4f);
+                    yield return Snap(name + view);
+                }
+                Drop();
+                yield return Until(() => !cart.IsCarried, 3f, "photo: the cart is let go");
+            }
+            yield return Push("photo_cart_empty");
+            yield return Load(GoldType, 10f, 0);
+            yield return Load(DiamondType, 2f, 0);
+            yield return Load(GoldType, 4f, 0);
+            yield return Look("photo_cart_three_side", side);
+            yield return Look("photo_cart_three_front", (throwWay + side * .5f).normalized);
+            yield return Load(1, 14f, 0);
+            yield return Load(0, 0f, 500);
+            yield return Load(0, 0f, 230);
+            yield return Look("photo_cart_full_side", side);
+            yield return Look("photo_cart_full_other_side", -side);
+            yield return Push("photo_cart_full");
+        }
+
         // ---------- the client ----------
 
         private IEnumerator CartClient()
@@ -220,6 +284,9 @@ namespace MineYourBusiness.Core
             yield return Seize(cart);
             if (failed) yield break;
             yield return Snap("cart_first_person");
+            GameServices.LocalBody.LookAt(Self.eulerAngles.y, 0f);
+            yield return Wait(.3f);
+            yield return Snap("cart_level_view");
             Mark("pushing");
             var from = Self.position;
             Walk(true);
