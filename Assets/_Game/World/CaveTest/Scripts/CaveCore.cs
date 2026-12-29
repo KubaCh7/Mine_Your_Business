@@ -138,7 +138,7 @@ namespace CaveTest
         public Cave(CaveType t, int seed, int attempt = 0)
         {
             spec = CaveSpec.Get(t); this.seed = seed; rnd = new System.Random(seed * 7919 + (int)t * 101 + 17 + attempt * 1000003);
-            spec.Skin(Ri(0, 4)); for (int i = 0; i < 60 && !whole; i++) whole = Layout(); if (!whole) return; Looks(); Extras(); Cuts(); Fill(); if (!Rusty) Secrets(); // dynamite does not work online yet, so Rusty Vein has no walls to blow up
+            spec.Skin(Ri(0, 4)); for (int i = 0; i < 60 && !whole; i++) whole = Layout(); if (!whole) return; Looks(); Extras(); Cuts(); Fill(); if (Flooded) Secrets(); // dynamite does not work online yet, so the new caves have no walls to blow up
         }
         public float Rf(float a, float b) { return a + (float)rnd.NextDouble() * (b - a); }
         public int Ri(int a, int b) { return rnd.Next(a, b); }
@@ -146,7 +146,7 @@ namespace CaveTest
 
         // ---------- pomocnicze ----------
         /// Najnizsze dno w calej jaskini
-        public float Lowest { get { float l = 1e9f; foreach (var z in zones) l = Mathf.Min(l, z.floor); return l; } }
+        public float Lowest { get { float l = 1e9f; foreach (var z in zones) l = Mathf.Min(l, z.floor); foreach (var r in rooms) l = Mathf.Min(l, r.pos.y); foreach (var s in shafts) l = Mathf.Min(l, s.floor.y); return l; } }
         static float D2(Vector3 a, Vector3 b) { float x = a.x - b.x, z = a.z - b.z; return Mathf.Sqrt(x * x + z * z); }
         static Vector3 To(Vector3 a, Vector3 b) { var d = b - a; d.y = 0; return d.normalized; }
         static float SegD(Vector3 p, Vector3 a, Vector3 b, out float t)

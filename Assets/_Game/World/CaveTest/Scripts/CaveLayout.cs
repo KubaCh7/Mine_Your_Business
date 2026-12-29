@@ -32,7 +32,9 @@ namespace CaveTest
 
         bool Layout()
         {
-            zones.Clear(); rooms.Clear(); tunnels.Clear(); hides.Clear(); lairs.Clear(); station = landmark = vault = exit = null; bool ok = Rusty ? Mine() : Fungal ? Burrow() : Lakes(); if (!ok) return false;
+            zones.Clear(); rooms.Clear(); tunnels.Clear(); hides.Clear(); lairs.Clear(); station = landmark = vault = exit = null;
+            if (Fungal) return Hollows();
+            bool ok = Rusty ? Mine() : Fungal ? Burrow() : Lakes(); if (!ok) return false;
             landmark.name = spec.hall; vault.name = spec.vaultName; Level(); Loops(ways); Bars(); if (!Rusty) Narrow(); Paths(); if (Rusty) { if (!PlaceShafts()) return false; LayTrack(); } Fittings(); if (Chance(.5f)) Crevices(); if (Rusty) WearFloors(); Depths(); return true;
         }
         Bag<Way> ways;
