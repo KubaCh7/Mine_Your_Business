@@ -181,7 +181,7 @@ namespace MineYourBusiness.Core
             }
         }
 
-        // Ores worth the pool of the cave together, give or take the tolerance.
+        // Ores worth the pool of the cave together: never more, and less by the tolerance at most.
         public static List<Ore> Roll(OreCatalog catalog, float multiplier, float tolerance, System.Random random)
         {
             var ores = new List<Ore>();
@@ -196,7 +196,7 @@ namespace MineYourBusiness.Core
                     ore = Of(catalog, typeId, kg);
                 }
                 else if (!Worth(catalog, left, random, out ore)) break;
-                if (ore.Value > left + slack)
+                if (ore.Value > left)
                 {
                     misses++;
                     continue;
@@ -225,7 +225,7 @@ namespace MineYourBusiness.Core
             }
         }
 
-        // An ore of about that value. The big two-person crystal has its own prefab and is left out, as in OreCatalog.Roll.
+        // An ore of about that value, never above it. The big two-person crystal has its own prefab and is left out, as in OreCatalog.Roll.
         private static bool Worth(OreCatalog catalog, float value, System.Random random, out Ore ore)
         {
             int found = 0;
@@ -233,7 +233,8 @@ namespace MineYourBusiness.Core
             for (int id = 1; id <= catalog.types.Length; id++)
             {
                 var type = catalog.Get(id);
-                float kg = Mathf.Round(value / Mathf.Max(.01f, type.pricePerKg) * 10f) / 10f;
+                // Rounded down: a cave never holds more than its pool.
+                float kg = Mathf.Floor(value / Mathf.Max(.01f, type.pricePerKg) * 10f) / 10f;
                 if (id == catalog.HeavyTypeId || kg < type.minKg || kg > type.maxKg || random.Next(++found) != 0) continue;
                 ore = Of(catalog, id, kg);
             }

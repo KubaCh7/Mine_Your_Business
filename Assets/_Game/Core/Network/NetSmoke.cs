@@ -149,6 +149,9 @@ namespace MineYourBusiness.Core
             smoke.cartRun = Array.IndexOf(args, "-cart") >= 0;
             smoke.leaveRun = Array.IndexOf(args, "-leave") >= 0;
             if (!smoke.quotaRun && !smoke.billRun && !smoke.cartRun && role != "manual") QuotaManager.Off = true;
+            // The sums in these runs were made for ore at five times the price: a few pieces pay a whole quota.
+            if (smoke.quotaRun || smoke.billRun)
+                for (int i = 0; i < OreCatalog.Main.types.Length; i++) OreCatalog.Main.types[i].pricePerKg *= 5f;
             if (int.TryParse(Arg(args, "-days"), out int days)) smoke.days = days;
             smoke.shots = Arg(args, "-shots");
             if (int.TryParse(Arg(args, "-fps"), out int fps) && fps > 0)
