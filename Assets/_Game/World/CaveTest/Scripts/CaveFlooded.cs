@@ -70,7 +70,8 @@ namespace CaveTest
 
         bool Basins()
         {
-            plan = Ri(0, 4); float h = Rf(0, 6.283f), s = Chance(.5f) ? 1 : -1; Pool great; var first = Basin(Vector3.zero, Rf(22, 26), Rf(.76f, .92f), Rf(0, 3.14f));
+            // the plan is drawn once and kept for a while, or the easy ones would win every time
+            if (planned % 40 == 0) plan = Ri(0, 4); planned++; float h = Rf(0, 6.283f), s = Chance(.5f) ? 1 : -1; Pool great; var first = Basin(Vector3.zero, Rf(22, 26), Rf(.76f, .92f), Rf(0, 3.14f));
             if (plan == 0)
             {
                 // Chain: one hall after the other, in an S or a hook
@@ -101,7 +102,7 @@ namespace CaveTest
             greatPool = great; for (int i = 0; i < pools.Count; i++) pools[i].rank = i / (pools.Count - 1f); if (plan == 2) great.rank = .6f;
             var bag = new Bag<Manner>(rnd, Manner.Causeway, Manner.Shore, Manner.Archipelago, Manner.Bridges); foreach (var p in pools) p.manner = bag.Next(); return true;
         }
-        Pool greatPool;
+        Pool greatPool; int planned;
 
         /// An island or a shelf in a hall. Null when something is in the way
         Room Isle(Pool p, Vector3 at, float r, RoomUse use, float gap = 4.5f)
