@@ -10,7 +10,7 @@ namespace MineYourBusiness.Player
     {
         internal const int RiseTaps = 9;
         internal const float EscapeWindow = 3.8f;
-        internal enum Finish : byte { Ceiling, Toss, Drag }
+        internal enum Finish : byte { Ceiling, Toss, Drag, Pit }
         private struct Fall : INetworkSerializeByMemcpy
         {
             public double Start;

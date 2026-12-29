@@ -132,6 +132,11 @@ namespace MineYourBusiness.Player
             eyes.rotation = Quaternion.Slerp(initialLook, gaze, PlayerHealth.Ease(.06f, .36f, age));
         }
 
+        internal void LookIntoPit(Vector3 from, Vector3 mouth, float progress)
+        {
+            view.transform.rotation = Monsters.SpiderColony.PitGaze(initialLook, from, mouth, progress);
+        }
+
         internal void LookUp(Vector3 mouth, float progress)
         {
             var direction = (mouth - view.transform.position).normalized;

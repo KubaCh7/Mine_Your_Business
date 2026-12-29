@@ -19,6 +19,10 @@ namespace MineYourBusiness.Player.Fakes
         private readonly AudioSource[] voices = new AudioSource[8];
         private SoundVariation strikes, blocks, breaks;
         private NetworkManager manager;
+        private GameObject colonyPrefab;
+        private bool spiders;
+        private GameObject skinwalker;
+        private bool hunt;
         private readonly FakeMiningTimer miningTimer = new();
         private ArenaPage page;
         private TermScreen menu;
@@ -83,18 +87,32 @@ namespace MineYourBusiness.Player.Fakes
         private void Start()
         {
             manager = GetComponent<NetworkManager>();
-            page = new ArenaPage { Host = () => Begin(true), Join = () => Begin(false), Cancel = () => manager.Shutdown() };
+            page = new ArenaPage
+            {
+                Host = () => Begin(true), Spiders = BeginSpiders, Hunt = BeginHunt, Join = () => Begin(false), Cancel = () => manager.Shutdown()
+            };
             menu = new TermScreen(page);
             gameObject.AddComponent<FakeMicrophone>();
             BuildMugTable();
             BuildAidCase();
             BuildJumpPlatforms();
+            var pools = Resources.Load<CaveEncounterSettings>("CaveEncounterSettings");
+            if (pools)
+                foreach (var prefab in pools.MonstersFor(CaveTest.CaveType.RustyVein))
+                    if (prefab.GetComponent<Monsters.SpiderColony>()) colonyPrefab = prefab;
+            if (colonyPrefab && !manager.NetworkConfig.Prefabs.Contains(colonyPrefab))
+                manager.AddNetworkPrefab(colonyPrefab);
+            skinwalker = Resources.Load<GameObject>("Skinwalker");
+            if (skinwalker && !manager.NetworkConfig.Prefabs.Contains(skinwalker)) manager.AddNetworkPrefab(skinwalker);
             foreach (var prefab in new[] { depositPrefab, orePrefab, heavyPrefab, monsterPrefab, lurePrefab })
                 if (!manager.NetworkConfig.Prefabs.Contains(prefab)) manager.AddNetworkPrefab(prefab);
             manager.OnServerStarted += SpawnTestObjects;
-            GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", 7777, "127.0.0.1");
+            var args = System.Environment.GetCommandLineArgs();
+            bool trial = System.Array.IndexOf(args, "-skinHost") >= 0 || System.Array.IndexOf(args, "-skinClient") >= 0;
+            GetComponent<UnityTransport>().SetConnectionData("127.0.0.1", (ushort)(trial ? 17846 : 7777), "127.0.0.1");
             manager.ConnectionApprovalCallback = Approve;
             manager.OnClientDisconnectCallback += Disconnected;
+            FakeSkinwalkerTrial.Attach(this);
         }
 
         private static readonly Vector3 TableTop = new(-1.4f, .9f, -5.72f);
@@ -256,8 +274,10 @@ namespace MineYourBusiness.Player.Fakes
             crystal.transform.position += Vector3.up * (.003f - bottom);
             Physics.SyncTransforms();
             crystal.GetComponent<NetworkObject>().Spawn(true);
-            var monster = Instantiate(monsterPrefab, new Vector3(.65f, 4.74f, -1.45f),
-                Quaternion.LookRotation(Vector3.back, Vector3.down));
+            var monster = hunt && skinwalker ? Instantiate(skinwalker, new Vector3(5, .15f, 4), Quaternion.identity) :
+                spiders && colonyPrefab ? Instantiate(colonyPrefab) :
+                Instantiate(monsterPrefab, new Vector3(.65f, 4.74f, -1.45f),
+                    Quaternion.LookRotation(Vector3.back, Vector3.down));
             monster.GetComponent<NetworkObject>().Spawn(true);
             for (int i = 0; i < 3; i++)
             {
@@ -321,7 +341,7 @@ namespace MineYourBusiness.Player.Fakes
             UpdateTestRespawn();
             bool playing = manager.IsListening && manager.LocalClient?.PlayerObject != null;
             if (previewCamera && previewCamera.enabled == playing) previewCamera.enabled = !playing;
-            // The start page takes W, S, E and the mouse; H and C below still start at once.
+            // The start page takes W, S, E and the mouse; H, P, F6 and C below still start at once.
             page.Waiting = !playing && (waiting || manager.IsListening);
             page.Error = error;
             menu.Open = !playing;
@@ -345,8 +365,27 @@ namespace MineYourBusiness.Player.Fakes
             waiting = false;
             var keyboard = Keyboard.current;
             if (keyboard == null) return;
-            if (keyboard.hKey.wasPressedThisFrame) Begin(true);
+            if (keyboard.f6Key.wasPressedThisFrame) BeginHunt();
+            else if (keyboard.hKey.wasPressedThisFrame) Begin(true);
+            else if (keyboard.pKey.wasPressedThisFrame && colonyPrefab) BeginSpiders();
             else if (keyboard.cKey.wasPressedThisFrame) Begin(false);
+        }
+
+        public void BeginSpiders()
+        {
+            if (!colonyPrefab) { error = "No spider colony in the monster pools."; return; }
+            spiders = true;
+            Begin(true);
+            spiders = false;
+        }
+
+        public void BeginHunt()
+        {
+            if (!skinwalker) { error = "No skinwalker prefab."; return; }
+            if (manager.IsListening) return;
+            hunt = true;
+            Begin(true);
+            hunt = false;
         }
 
         public void Begin(bool host)

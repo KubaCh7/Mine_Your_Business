@@ -36,7 +36,7 @@ namespace MineYourBusiness.Core
     //         address field of the menu). A person plays it, or a test with real operating system input.
     //         It runs until the window is closed.
     //     -netsmoke world -selftest <name> [-out <folder>]
-    //         One instance hosts alone and lets the world run one of its own self-tests: places, screens, lift or ores.
+    //         One instance hosts alone and lets the world run one of its own self-tests: places, screens, lift, ores or pits.
     //     -netsmoke host|client -day [-shift <seconds>] [-days 1]   and   -netsmoke probe -day
     //         Whole working days with the train: see NetSmokeDay.cs. With -bill the quota counts too: the host pays it
     //         after day 3, as a crew has to.
@@ -62,6 +62,10 @@ namespace MineYourBusiness.Core
     //         a day with the cart is played for the camera: see NetSmokeCartFilm.cs.
     //     -netsmoke host|client -leave
     //         The host quits while both stand in the cave: see NetSmokeLeave.cs.
+    //     -netsmoke host|client -day -spiders [-shift <seconds>]
+    //         Two working days in a cave with a spider colony: see NetSmokeSpiders.cs. The runs above meet the monster.
+    //     -netsmoke frames -seed <n> [-cave <0 to 2>] [-encounter vesper|spiders] [-nomonster]
+    //         One window rides alone into the cave of that seed and measures its frames: see NetSmokeFrames.cs.
     //     -runtimeprefab   with any of the runs above
     //         Takes Core's own network prefab off the list this build was made with and lets ConnectionManager
     //         register it again, the way it does on a machine whose list was made before that prefab existed.
@@ -138,7 +142,9 @@ namespace MineYourBusiness.Core
             smoke.oreRun = Array.IndexOf(args, "-ores") >= 0;
             smoke.handsRun = Array.IndexOf(args, "-hands") >= 0;
             smoke.quotaRun = Array.IndexOf(args, "-quota") >= 0;
-            if (!smoke.oreRun && role != "manual") CaveOres.Off = true;
+            smoke.spiderRun = Array.IndexOf(args, "-spiders") >= 0;
+            if (smoke.spiderRun) CaveMonster.Wanted = CaveMonster.Encounter.Spiders;
+            if (!smoke.oreRun && !smoke.spiderRun && role != "frames" && role != "manual") CaveOres.Off = true;
             smoke.billRun = Array.IndexOf(args, "-bill") >= 0;
             smoke.cartRun = Array.IndexOf(args, "-cart") >= 0;
             smoke.leaveRun = Array.IndexOf(args, "-leave") >= 0;
@@ -186,6 +192,7 @@ namespace MineYourBusiness.Core
                 }
                 else if (mode == "photo") yield return PhotoScript();
                 else if (mode == "probe") yield return ProbeScript();
+                else if (mode == "frames") yield return FramesScript();
                 else if (mode == "world") yield return WorldScript();
                 else if (modelRun && film == null) yield return Host ? ModelHost() : ModelClient();
                 else if (modelRun)
@@ -226,6 +233,13 @@ namespace MineYourBusiness.Core
                     Devices();
                     StartFilm();
                     yield return Host ? ShopFilmHost() : ShopFilmClient();
+                    recording = false;
+                }
+                else if (spiderRun)
+                {
+                    Devices();
+                    if (film != null) StartFilm();
+                    yield return Host ? SpiderHost() : SpiderClient();
                     recording = false;
                 }
                 else if (dayRun && oreRun) yield return Host ? OreHost() : OreClient();
@@ -1163,7 +1177,7 @@ namespace MineYourBusiness.Core
             string file = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Logs/CaveTest/net_" + selfTest + ".txt");
             if (File.Exists(file)) File.Delete(file);
             world.SendMessage("SelfTest", selfTest, SendMessageOptions.RequireReceiver);
-            yield return Until(() => Shared(file).Contains("END errors"), selfTest == "ores" ? 7200f : 90f, "the world finished its self-test \"" + selfTest + "\"");
+            yield return Until(() => Shared(file).Contains("END errors"), selfTest == "ores" || selfTest == "pits" ? 7200f : 90f, "the world finished its self-test \"" + selfTest + "\"");
             string text = Shared(file);
             Check(text.Contains("END errors 0"), "the world's self-test \"" + selfTest + "\" ended with no errors");
             foreach (string line in text.Split('\n'))

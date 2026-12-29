@@ -1,0 +1,101 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace MineYourBusiness.Core
+{
+    // Frames per second in a cave, one window and no recording:
+    //     -netsmoke frames -seed <n> [-cave <0 to 2>] [-encounter vesper|spiders] [-nomonster] [-fps 1000] [-out <folder>]
+    // The host rides alone into the cave of that seed, stands at the same places every time, turns once round at each
+    // and writes the frame times down. The last place is a few metres from the monster or from a pit.
+    // It uses nothing newer than the ores, so the same file measures an older version of the game too.
+    public sealed partial class NetSmoke
+    {
+        private const float TurnSeconds = 5f;
+        private const int Views = 5;
+
+        private IEnumerator FramesScript()
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            int seed = int.TryParse(Arg(args, "-seed"), out int s) ? s : 7, cave = int.TryParse(Arg(args, "-cave"), out int c) ? c : 0;
+            var hosting = connection.HostAsync();
+            yield return new WaitUntil(() => hosting.IsCompleted);
+            Check(hosting.Result, "the host started on port " + port);
+            if (!hosting.Result) yield break;
+            yield return Until(() => InLobby() && Day != null && Line != null, 30f, "the host stands in the lobby");
+            if (failed) yield break;
+            // The day manager draws the seed of the cave from this generator, right now.
+            UnityEngine.Random.InitState(seed);
+            Line.Order(cave);
+            yield return Until(() => Stage(TrainStage.Boarding, true), Line.WaitSeconds + 8f, "the train stands at the platform");
+            if (failed) yield break;
+            yield return Wait(1f);
+            Check(Seat(HostSeat), "the host stands in the first car");
+            yield return Until(() => Stage(TrainStage.Waiting, true) && Day.Phase == DayPhase.Expedition && GameServices.World.CaveReady, 150f, "the shift has begun");
+            if (failed) yield break;
+            Step("cave type " + Line.CaveType + " seed " + Line.Seed + ", window " + Screen.width + " x " + Screen.height + ", quality " +
+                 QualitySettings.names[QualitySettings.GetQualityLevel()] + ", " + SystemInfo.graphicsDeviceName);
+            yield return Wait(4f);
+            var all = new List<float>();
+            yield return Round("train", all, true);
+            var spots = GameServices.World.CaveSpots.OrderBy(p => p.Distance).ThenBy(p => p.Position.x).ToList();
+            for (int i = 1; i <= Views && SelfAlive; i++)
+            {
+                var spot = spots[Mathf.Min(spots.Count - 1, i * spots.Count / (Views + 1))];
+                GameServices.LocalBody.Teleport(spot.Position + Vector3.up * .08f, 0f);
+                yield return Wait(1f);
+                yield return Round("view " + i, all, true);
+            }
+            Report("ALL", all);
+            var near = NearEncounter();
+            if (near.HasValue && SelfAlive)
+            {
+                var from = spots.Where(p => Vector3.Distance(p.Position, near.Value) > 4f).OrderBy(p => Vector3.Distance(p.Position, near.Value)).First().Position;
+                var d = near.Value - from;
+                GameServices.LocalBody.Teleport(from + Vector3.up * .08f, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg);
+                yield return Wait(1f);
+                yield return Round("near the monster, " + d.magnitude.ToString("0.0", Plain) + " m", null, false);
+            }
+        }
+
+        // Where the monster stands or the first pit lies. The colony is read by name.
+        private static Vector3? NearEncounter()
+        {
+            foreach (var thing in Unity.Netcode.NetworkManager.Singleton.SpawnManager.SpawnedObjectsList)
+            {
+                if (!thing) continue;
+                if (thing.GetComponent("MonsterAI")) return thing.transform.position;
+                var colony = thing.GetComponent("SpiderColony");
+                if (!colony) continue;
+                object pit = colony.GetType().GetMethod("At").Invoke(colony, new object[] { 0 });
+                return (Vector3)pit.GetType().GetField("Point").GetValue(pit);
+            }
+            return null;
+        }
+
+        private IEnumerator Round(string name, List<float> all, bool turning)
+        {
+            var times = new List<float>();
+            float yaw = Self.eulerAngles.y;
+            for (float began = Time.realtimeSinceStartup, t = 0f; t < TurnSeconds && Self; t = Time.realtimeSinceStartup - began)
+            {
+                GameServices.LocalBody.LookAt(turning ? yaw + 360f * t / TurnSeconds : yaw, turning ? 0f : 12f);
+                yield return null;
+                times.Add(Time.unscaledDeltaTime * 1000f);
+            }
+            all?.AddRange(times);
+            Report(name, times);
+        }
+
+        private void Report(string name, List<float> times)
+        {
+            var sorted = times.OrderBy(t => t).ToList();
+            if (sorted.Count == 0) return;
+            float average = times.Average();
+            Step("measure frames " + name + ": " + (1000f / average).ToString("0.0", Plain) + " FPS, average " + average.ToString("0.00", Plain) + " ms, median " +
+                 sorted[sorted.Count / 2].ToString("0.00", Plain) + " ms, slowest 1 % " + sorted[(int)(sorted.Count * .99f)].ToString("0.00", Plain) + " ms, " + sorted.Count + " frames");
+        }
+    }
+}

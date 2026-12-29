@@ -155,7 +155,10 @@ namespace MineYourBusiness.Player
         }
 
         private readonly NetworkVariable<Grip> grip = new();
-        internal bool Grabbed => IsSpawned && IsAlive && grip.Value.Reach > 0;
+        // Owner: the grip the host has already put this player out of. The message with the new place comes before the
+        // end of the grip does, and until then the old grip would carry the player away from that place.
+        private double leftGrip = -1;
+        internal bool Grabbed => IsSpawned && IsAlive && grip.Value.Reach > 0 && grip.Value.Began != leftGrip;
         internal bool HeldBy(ulong monster) => Grabbed && grip.Value.Monster == monster;
         internal float GripAge => Mathf.Max(0, (float)(NetworkManager.ServerTime.Time - grip.Value.Began));
         internal float ArmReach => Mathf.SmoothStep(0, 1, GripAge / grip.Value.Reach);
@@ -171,6 +174,8 @@ namespace MineYourBusiness.Player
             {
                 var g = grip.Value;
                 float age = GripAge;
+                if (g.Kind == Finish.Pit)
+                    return Monsters.SpiderColony.CapturePosition(g.From, g.Mouth, age, g.Reach, g.Lift, g.Apex);
                 if (g.Kind == Finish.Ceiling)
                     return Vector3.Lerp(g.From, g.Mouth - Vector3.up * 2.21f, Ease(g.Reach, BiteAt, age));
                 // Ground grips use the head as the contact point, 38 cm above the player root.
@@ -227,6 +232,11 @@ namespace MineYourBusiness.Player
         internal void MoveInGrip(PlayerLook look)
         {
             transform.position = GripPosition;
+            if (Ending == Finish.Pit)
+            {
+                look.LookIntoPit(grip.Value.From, grip.Value.Mouth, GripAge / grip.Value.Reach);
+                return;
+            }
             if (Ending != Finish.Ceiling)
             {
                 look.Execution(this);
@@ -240,7 +250,7 @@ namespace MineYourBusiness.Player
             if (!IsOwner) return;
             bool held = newGrip.Reach > 0;
             GetComponent<CharacterController>().enabled = !held && IsAlive;
-            GetComponent<PlayerLook>().SetHeld(held, IsAlive, newGrip.Kind != Finish.Ceiling);
+            GetComponent<PlayerLook>().SetHeld(held, IsAlive, newGrip.Kind == Finish.Drag || newGrip.Kind == Finish.Toss);
             GetComponent<PlayerInteractor>().TickOwner(false, default);
             GetComponent<Pickaxe>().Stow();
         }
@@ -424,6 +434,7 @@ namespace MineYourBusiness.Player
         private void PlaceRpc(Vector3 position, Quaternion rotation)
         {
             var controller = GetComponent<CharacterController>();
+            if (grip.Value.Reach > 0) leftGrip = grip.Value.Began;
             if (figure) figure.Drop();
             controller.enabled = false;
             movement.ResetMotion(position);
@@ -462,6 +473,7 @@ namespace MineYourBusiness.Player
             if (MysteryStrength > 0) vision?.Draw(MysteryAge, MysteryStrength);
             if (Grabbed)
             {
+                if (Ending == Finish.Pit) return;
                 float close = Ending == Finish.Ceiling ? Mathf.SmoothStep(0, 1, (GripAge - BiteAt + .08f) / .42f)
                     : Ease(BiteAt - .095f, BiteAt + .055f, GripAge);
                 var saved = GUI.color;

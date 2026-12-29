@@ -65,6 +65,12 @@ namespace MineYourBusiness.Player
         internal float ToolOffset { get; private set; }
         internal string Code => miner ? miner.Code : "";
         internal Miner Body => miner;
+        internal bool Shown => miner && visible;
+        // The owner holds up its left forearm to look at it. Whoever wants that says so in every frame.
+        internal bool HoldForearm { get; set; }
+        internal MinerArms Arms => arms;
+        // Goes up with every change of clothes.
+        internal int Outfits { get; private set; }
         // The owner lies, or physics has the body of somebody who is alive.
         internal bool Tumbling => tumble != null && health.IsAlive;
         internal MinerTumble Tumble => tumble;
@@ -153,6 +159,7 @@ namespace MineYourBusiness.Player
         private void Wear(string code)
         {
             if (!miner) return;
+            Outfits++;
             miner.Apply(code);
             arms?.Wear(code);
             reflection?.Miner.Apply(code);
@@ -276,7 +283,8 @@ namespace MineYourBusiness.Player
             if (!on) { Still(); return; }
             if (IsOwner)
             {
-                arms?.Follow();
+                arms?.Follow(HoldForearm && !health.Busy, transform.rotation, dt);
+                HoldForearm = false;
                 Own(dt);
                 return;
             }
