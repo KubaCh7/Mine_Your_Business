@@ -91,6 +91,14 @@ float4 CaveGrainAt(float3 p, float3 n, float size)
 // Size of the object along its own axes, so that the grain is equally fine on a big and on a small copy
 float3 CaveSize() { return float3(length(UNITY_MATRIX_M._m00_m10_m20), length(UNITY_MATRIX_M._m01_m11_m21), length(UNITY_MATRIX_M._m02_m12_m22)); }
 
+// The helmet lamp seen from close up: under about 4 m the eye gets used to it, so a wall one digs in keeps its colour, cracks and gems. Further away nothing changes
+float CaveNear(float3 ws)
+{
+    if (_CaveHeadC.r + _CaveHeadC.g < .001) return 1;
+    float3 h = ws - _CaveHeadP.xyz; float d = length(h), k = saturate((dot(h / max(d, .01), _CaveHeadD.xyz) - _CaveHeadD.w) / (1 - _CaveHeadD.w) * 1.32); d = max(d, 1.5); d *= d;
+    return 1 / (1 + 130 * k * k / (d * d));
+}
+
 // ---------- swiatlo URP + mgla ----------
 // gloss = 0 chalk-dry, 1 ordinary shine; tooth = grain of the surface (-1..1) on which the light breaks; chalk = how strongly; film = how much strong light bleaches the colour
 half4 CaveShadeOn(float3 ws, float4 cs, float3 n, half3 albedo, half metal, half smooth, half occ, half3 emission, half gloss, half tooth, half chalk, half film)
@@ -98,6 +106,7 @@ half4 CaveShadeOn(float3 ws, float4 cs, float3 n, half3 albedo, half metal, half
     InputData d = (InputData)0; d.positionWS = ws; d.positionCS = cs; d.normalWS = n; d.viewDirectionWS = GetWorldSpaceNormalizeViewDir(ws); d.bakedGI = CaveAmbient(n); d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(cs); d.shadowMask = half4(1, 1, 1, 1);
     SurfaceData s = (SurfaceData)0; s.specular = lerp(.04 * gloss, albedo, metal); s.albedo = albedo * (.96 * (1 - metal) / max(.02, 1 - max(s.specular.r, max(s.specular.g, s.specular.b)))); s.smoothness = smooth; s.normalTS = half3(0, 0, 1); s.occlusion = occ; s.alpha = 1;
     float3 c = UniversalFragmentPBR(d, s).rgb; float fr = pow(1 - saturate(dot(n, d.viewDirectionWS)), 5); c += CaveAmbient(reflect(-d.viewDirectionWS, n)) * (smooth * smooth * occ * (.06 + fr)) * 1.5 * gloss;
+    c *= CaveNear(ws);
     c *= CaveChalk(dot(c, float3(.30, .59, .11)), tooth, chalk); c = lerp(c, CaveFilm(c), film);
     // oswietlone rzeczy nie moga sie przepalac: rozblask maja tylko prawdziwe zrodla swiatla
     float top = max(c.r, max(c.g, c.b)); if (top > .5) c *= (.5 + .6 * (1 - exp(-(top - .5) / .9))) / top; c += emission;
