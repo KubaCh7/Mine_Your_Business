@@ -235,7 +235,7 @@ namespace MineYourBusiness.Core
 
             // ---------- the cart ----------
             var cart = RigArena.TheCart;
-            yield return To(RigArena.Rail(6f) + new Vector3(0f, .1f, 0f), 90f);
+            yield return To(RigArena.Rail(6.4f) + new Vector3(0f, .1f, 0f), 90f);
             Mark("cartready");
             yield return Until(() => Marked("host", "loaded"), 40f, "cart: the ore is in it");
             if (failed) yield break;
@@ -270,9 +270,8 @@ namespace MineYourBusiness.Core
             yield return TapE();
             yield return Wait(.6f);
             Check(body.Driver == null, "cart: let go");
-            // Without anybody it creeps downhill or stands. The client stops it by hand first if it rolls.
             yield return To(cart.transform.position + new Vector3(0f, 0f, -1.2f), 0f);
-            Step("cart: alone it goes " + cart.Sim.V.ToString("0.00", Plain) + " m/s");
+            Check(cart.Sim.V == 0f, "cart: left alone it stands on its brake");
             yield return Until(() => { hint = CaveRig.Hint(Self.position, out act); return hint == "[E] Tip out the ore"; }, 3f, "cart: it offers to be tipped");
             yield return TapE();
             Mark("tipped");
