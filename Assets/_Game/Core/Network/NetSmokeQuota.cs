@@ -48,6 +48,9 @@ namespace MineYourBusiness.Core
             Mark("bill" + step);
         }
 
+        // The quota is tested with round sums, whatever an ore costs a kilogram.
+        private static float Weighing(int type, int value) => value / OreCatalog.Main.Get(type).pricePerKg;
+
         private NetworkObject PutOre(int type, float kg, Vector3 at)
         {
             var ore = Instantiate(OrePrefab(), at, Quaternion.identity).GetComponent<OreItem>();
@@ -118,11 +121,11 @@ namespace MineYourBusiness.Core
             caption = "The quota board";
             yield return SameBill("at the start", "target 1000 earned 0 stash 0 days 3 open False paid False change 0");
             yield return LookAtBoard("board_empty");
-            var gold = PutOre(GoldType, 10f, OreOnSquare);
+            var gold = PutOre(GoldType, Weighing(GoldType, 600), OreOnSquare);
             yield return Wait(1.5f);
             yield return LookAtBoard("board_part");
-            var gem = PutOre(DiamondType, 1830f / 620f, OreOnSquare + Vector3.right * 1.2f);
-            var early = PutOre(GoldType, 5f, GameServices.World.Intake + Vector3.up * .5f);
+            var gem = PutOre(DiamondType, Weighing(DiamondType, 1830), OreOnSquare + Vector3.right * 1.2f);
+            var early = PutOre(GoldType, Weighing(GoldType, 300), GameServices.World.Intake + Vector3.up * .5f);
             yield return Wait(1.5f);
             Check(early && early.IsSpawned && early.transform.position.y > LiftBottom + .9f, "quota: the lid of the closed intake holds an ore");
             yield return SameBill("with ore in the lobby", "target 1000 earned 0 stash 2730 days 3 open False paid False change 0");
@@ -219,7 +222,7 @@ namespace MineYourBusiness.Core
                     yield return SameBill("after trip 1 of the second quota", "target 3000 earned 0 stash 0 days 2 open False paid False change 0");
                 }
             }
-            PutOre(GoldType, 10f, OreOnSquare);
+            PutOre(GoldType, Weighing(GoldType, 600), OreOnSquare);
             yield return SameBill("the second quota is due", "target 3000 earned 0 stash 600 days 0 open True paid False change 0");
             Line.Order(0);
             yield return Wait(1f);

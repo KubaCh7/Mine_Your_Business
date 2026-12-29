@@ -73,7 +73,7 @@ namespace CaveTest
         public static CaveSpec Get(CaveType t)
         {
             var s = new CaveSpec { type = t };
-            if (t == CaveType.RustyVein) { s.title = "RUSTY VEIN"; s.blurb = "Old copper mine. Cave-ins, power cuts, runaway carts."; s.hall = "The heart"; s.vaultName = "Foreman vault"; s.pay = 1.5f; s.danger = 2; }
+            if (t == CaveType.RustyVein) { s.title = "RUSTY VEIN"; s.blurb = "Old copper mine. Cave-ins, power cuts, runaway carts."; s.hall = "The heart"; s.vaultName = "Foreman vault"; s.pay = 1; s.danger = 2; }
             else if (t == CaveType.FungalHollow) { s.title = "FUNGAL HOLLOW"; s.blurb = "Giant glowing mushrooms. Jump on the caps, mind the spores."; s.hall = "Mother cap"; s.vaultName = "Hidden shelf"; s.pay = 1.8f; s.danger = 3; }
             else { s.title = "FLOODED SHAFT"; s.blurb = "The water keeps rising and it never goes back down."; s.hall = "The great lake"; s.vaultName = "Safe room"; s.pay = 2.2f; s.danger = 4; }
             s.Skin(0); return s;

@@ -179,7 +179,7 @@ namespace MineYourBusiness.Core
             }
         }
 
-        // Ores worth the pool of the cave together, give or take the tolerance.
+        // Ores worth the pool of the cave together: never more, at most the tolerance less.
         public static List<Ore> Roll(OreCatalog catalog, float multiplier, float tolerance, System.Random random)
         {
             var ores = new List<Ore>();
@@ -194,7 +194,7 @@ namespace MineYourBusiness.Core
                     ore = Of(catalog, typeId, kg);
                 }
                 else if (!Worth(catalog, left, random, out ore)) break;
-                if (ore.Value > left + slack)
+                if (ore.Value > left)
                 {
                     misses++;
                     continue;
@@ -206,7 +206,7 @@ namespace MineYourBusiness.Core
         }
 
         // More ores than places: the two cheapest become one of the same value. Weights are round numbers, so each time
-        // a few dollars get lost or won; the new ore also makes up for half of what the cave is off its pool.
+        // a few dollars get lost; the new ore also makes up for half of what the cave is below its pool.
         private static void Merge(OreCatalog catalog, List<Ore> ores, int most, float pool)
         {
             var random = new System.Random(most);
@@ -223,7 +223,7 @@ namespace MineYourBusiness.Core
             }
         }
 
-        // An ore of about that value. The big two-person crystal has its own prefab and is left out, as in OreCatalog.Roll.
+        // An ore of about that value, never more. The big two-person crystal has its own prefab and is left out, as in OreCatalog.Roll.
         private static bool Worth(OreCatalog catalog, float value, System.Random random, out Ore ore)
         {
             int found = 0;
@@ -231,8 +231,8 @@ namespace MineYourBusiness.Core
             for (int id = 1; id <= catalog.types.Length; id++)
             {
                 var type = catalog.Get(id);
-                float kg = Mathf.Round(value / Mathf.Max(.01f, type.pricePerKg) * 10f) / 10f;
-                if (id == catalog.HeavyTypeId || kg < type.minKg || kg > type.maxKg || random.Next(++found) != 0) continue;
+                float kg = Mathf.Floor(value / Mathf.Max(.01f, type.pricePerKg) * 10f) / 10f;
+                if (id == catalog.HeavyTypeId || kg < type.minKg || kg > type.maxKg || catalog.ValueOf(id, kg) > value || random.Next(++found) != 0) continue;
                 ore = Of(catalog, id, kg);
             }
             return found > 0;

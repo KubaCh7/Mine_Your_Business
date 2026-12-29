@@ -12,7 +12,7 @@ Tu jest wszystko, co zrobiliśmy do tej pory, w jednej grze. Ten branch jest do 
 - Ragdoll po dużym upadku i po śmierci. Widzą go wszyscy.
 - Jeden potwór w jaskini. Słyszy kroki i kopanie, poluje i skacze.
 - Sklep z kasjerem i regał na rzeczy ekipy w lobby.
-- Rudy w jaskini. Stoją w głazach, na Rusty Vein razem za około $10 000, droższe raczej głębiej. Kilka uderzeń i ruda wypada, a nad nią widać nazwę, wagę i cenę. Póki siedzi w skale, widać tylko nazwę i rzadkość.
+- Rudy w jaskini. Stoją w głazach, na Rusty Vein razem za najwyżej $1500, droższe raczej głębiej. Kilka uderzeń i ruda wypada, a nad nią widać nazwę, wagę i cenę. Póki siedzi w skale, widać tylko nazwę i rzadkość.
 - Nowy zamach kilofem.
 - Trzymanie rzeczy prawym przyciskiem, rzut na Q i trzy sloty na narzędzia.
 - Kłota: ekran na placu, szuflada u szefa i gotówka z rury nad windą.

@@ -75,7 +75,7 @@ namespace MineYourBusiness.Player.Fakes
             Check(Resources.Load<OreCatalog>("OreCatalog"), "catalog asset exists");
             Check(catalog.types.Length == 25, "25 ores, got " + catalog.types.Length);
             var random = new System.Random(7);
-            foreach (float multiplier in new[] { 1.5f, 1.8f, 2.2f })
+            foreach (float multiplier in new[] { 1f, 1.8f, 2.2f })
             {
                 var seen = new int[5];
                 double sum = 0;
@@ -133,7 +133,7 @@ namespace MineYourBusiness.Player.Fakes
                 if (!item) yield break;
                 yield return new WaitForSeconds(1.6f);
                 Check(item.Condition == 1f && item.CanPickUp, "the first fall is free, the ore can be picked up");
-                Check(item.Value == Mathf.RoundToInt(kg * 240 / 5) * 5, "value " + item.Value + " $");
+                Check(item.Value == OreCatalog.Main.ValueOf(Id("Ruby"), kg), "value " + item.Value + " $");
                 item.NetworkObject.Despawn();
                 int rest = 0;
                 for (; !deposit.Depleted && rest < 300; rest++) Strike(deposit, rest * 2.4f, .25f, true);

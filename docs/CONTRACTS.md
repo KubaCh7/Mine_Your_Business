@@ -521,10 +521,10 @@ Branch `kuba/one-game`. Opis dla ekipy: `docs/ONE_GAME.md`. Co się zmieniło pr
 
 ## Rudy w jaskini
 
-Host rozstawia rudy na każdą zmianę. Robi to `CaveOres` (Core, komponent na prefabie `DayManager`): po `DayStarted` losuje rudy, aż ich suma dojdzie do puli jaskini (`OreCatalog.PoolFor`, na Rusty Vein 10 000 $, najwyżej 2% obok), i stawia je w głazach (`Player/Prefabs/OreDeposit.prefab`) na wolnych punktach z `IWorldService.CaveSpots`. Droższe leżą raczej głębiej. Ta sama jaskinia (typ i seed) daje te same rudy.
+Host rozstawia rudy na każdą zmianę. Robi to `CaveOres` (Core, komponent na prefabie `DayManager`): po `DayStarted` losuje rudy, aż ich suma dojdzie do puli jaskini (`OreCatalog.PoolFor`, na Rusty Vein 1500 $, na innych 1500 $ razy mnożnik jaskini, nigdy więcej, najwyżej 2% mniej), i stawia je w głazach (`Player/Prefabs/OreDeposit.prefab`) na wolnych punktach z `IWorldService.CaveSpots`. Droższe leżą raczej głębiej. Ta sama jaskinia (typ i seed) daje te same rudy.
 
 - `IOreDeposit` (nowy, implementuje `OreDeposit` z Player): głaz z rudą widziany przez Core. `ServerSetup(typ, kg, seed)` między `Instantiate` a `Spawn`. Lokalna oś +Z to strona, z której wystaje ruda, więc `CaveOres` obraca ją do miejsca, gdzie gracz ma gdzie stanąć.
-- `IWorldService.CaveMultiplier`: ile płaci ta jaskinia (1,5 na Rusty Vein), 0 poza jaskinią. Decyduje tylko o puli i rzadkości. Wartości rudy nie mnoży się przez to drugi raz.
+- `IWorldService.CaveMultiplier`: ile płaci ta jaskinia (1 na Rusty Vein, 1,8 na Fungal Hollow, 2,2 na Flooded Shaft), 0 poza jaskinią. Decyduje tylko o puli i rzadkości. Wartości rudy nie mnoży się przez to drugi raz.
 - `IWorldService.RockBetween` pomija głazy z rudą, żeby nie wygłuszały potworowi kroków.
 - Sprzątanie: gdy pociąg jest już w tunelu, host usuwa wszystkie głazy i każdą rudę (`ICargo`), która została w jaskini (`CargoKeeper.LeftInCave`). Ruda w lobby, w wagonie i w rękach zostaje.
 - Liczby są w `Core/Data/CaveOreSettings.asset`: odstęp głazów, najbliższy głaz od pociągu, jak mocno głębokość decyduje o wartości.
