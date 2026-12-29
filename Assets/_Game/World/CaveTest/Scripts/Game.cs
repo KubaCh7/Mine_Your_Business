@@ -59,6 +59,13 @@ namespace CaveTest
         public void Respawn(string why = null) { if (net != null) { Faint(why); return; } if (busy) return; if (world) Hub(); else { menu = map = false; player.Teleport(home, homeYaw); player.locked = false; } Note(why ?? "You passed out. The crew dragged you back.", 5); }
         /// Pociag uderzyl gracza. v = predkosc, z jaka odlatuje cialo
         public void Struck(Vector3 v, string why) { if (net != null) { if (!busy && Alive) net.Struck(v, () => Rescue(why)); } else if (player.body) player.body.Struck(v, why); }
+        /// A danger of the cave hits the local player: slabs, a runaway cart, a blast. Physics takes the body, also when it dies of it. v = how fast it is thrown (m/s, at most 18). canKill false always leaves some health. why = the note after waking up (solo only: in the network game the body stays there and the player watches the others).
+        /// False: nothing happens, because the player is travelling, dead, or lies there already and this would not kill it.
+        public bool Hit(Vector3 v, int damage, bool canKill, string why)
+        {
+            if (busy || !Alive) return false; bool hit = net != null ? net.Hit(v, damage, canKill) : player.body && player.body.Hit(v, damage, canKill, why);
+            if (hit) player.shake = Mathf.Max(player.shake, .8f); return hit;
+        }
         /// Network mode: the crew puts the player back on safe ground, the lobby place or the cave platform, a little worse for wear. The world stays as it is for everybody.
         public void Rescue(string why) { if (!Alive) return; CloseScreens(); if (world) player.Teleport(world.spawn, world.spawnYaw); else player.Teleport(home, homeYaw); player.Wound(Bruise); Note(why, 5); }
         /// Network mode: a ladder. The body's movement belongs to the player code, so instead of climbing rung by rung the player is set down at the other end behind a short blink.

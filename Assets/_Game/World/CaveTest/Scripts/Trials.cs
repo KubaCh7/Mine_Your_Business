@@ -95,7 +95,7 @@ namespace CaveTest
         {
             if (Mathf.Abs(v) < .01f && !(s > start + .1f && !open)) return; float dt = Mathf.Min(Time.deltaTime, .05f), was = v; var pl = w.game.player; v = Mathf.MoveTowards(v, 0, dt * .75f);
             if (Mathf.Abs(v) < .05f && !open && s > start + .1f && (pl.transform.position - cart.transform.position).sqrMagnitude > 36) v = -1.1f; // zostawiony wozek stacza sie na poczatek
-            var h = Heading; var q = pl.transform.position - cart.transform.position; float ahead = Vector3.Dot(q, h); if (q.sqrMagnitude < 2.4f && ahead * v > .8f && Mathf.Abs(q.y) < 1.5f) { if (Mathf.Abs(v) > 3) pl.Hurt(12, h * Mathf.Sign(v) * 5 + Vector3.up); v = 0; }
+            var h = Heading; var q = pl.transform.position - cart.transform.position; float ahead = Vector3.Dot(q, h); if (q.sqrMagnitude < 2.4f && ahead * v > .8f && Mathf.Abs(q.y) < 1.5f) { if (Mathf.Abs(v) > 3) w.game.Hit(h * (Mathf.Sign(v) * 5) + Vector3.up * 2, 12, true, "Run over by your own cart."); v = 0; }
             s += v * dt; spin += v * dt; if (s < start) { s = start; v = 0; }
             if (!open && s >= stop && v > 0) { s = stop; hurt += v / Break; w.Rumble(wall, .35f + v * .1f, 22); var c = wall + Vector3.up; if (hurt >= 1 || v >= Break) Open(); else { v = -v * .32f; int k = Mathf.Min(boards.Count - 3, 1 + (int)(v * -1.5f)); for (int i = 0; i < k; i++) { var b = boards[boards.Count - 1]; boards.RemoveAt(boards.Count - 1); w.Smash(b, c - dir, 3, 2); } foreach (var b in boards) if (b) b.transform.rotation = Quaternion.AngleAxis(Random.Range(-3f, 3f), dir) * b.transform.rotation; w.game.Note("They cracked. Hit them harder!", 2.5f); } }
             if (open && s > at[path.Count - 1] - .7f) { s = at[path.Count - 1] - .7f; v = 0; } Place();

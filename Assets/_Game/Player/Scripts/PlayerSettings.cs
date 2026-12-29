@@ -47,10 +47,10 @@ namespace MineYourBusiness.Player
         [Range(0, .25f)] public float jumpBuffer = .12f;
 
         [Header("Falls (metres)")]
+        [Min(1f)] public float limpFall = 4f;             // after so many metres in the air the body goes limp
         [Min(1f)] public float ragdollFall = 5f;          // a longer fall knocks the player off its feet
         [Min(1f)] public float harmlessFall = 8f;         // and a longer one than this hurts
         [Min(0f)] public float fallDamagePerMetre = 6f;   // for every metre above that
-        [Min(3f)] public float corpseSeconds = 40f;       // how long a dead miner lies there
 
         [Header("Carrying ore")]
         [Range(.1f, 1f)] public float oreSpeedMultiplier = .75f;

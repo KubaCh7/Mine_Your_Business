@@ -43,11 +43,10 @@ namespace CaveTest
         static float R(System.Random r, float a, float b) { return a + (float)r.NextDouble() * (b - a); }
         static Vector3 Across(Vector3 d) { return new Vector3(-d.z, 0, d.x); }
 
-        /// Something big hit the local player: thrown off the feet, the crew drags them back to the platform. It never kills.
-        void Knock(Vector3 v, int damage)
-        {
-            var pl = w.game.player; if (w.game.Net) { if (w.game.Alive && !pl.Fallen) w.game.Struck(v, "You passed out. The crew dragged you back."); } else pl.Hurt(damage, v);
-        }
+        /// More than anybody's health: right under the slab, in the middle of a blast
+        const int Deadly = 999;
+        /// Something big hit the local player: the body flies as a ragdoll. Who has health left gets up where the body landed, who has not stays there.
+        void Knock(Vector3 v, int damage) { w.game.Hit(v, damage, true, "The mine got you. The crew dragged you back."); }
 
         // ---------- the mountain shakes ----------
         IEnumerator Tremor(HazardOrder o)
@@ -106,7 +105,12 @@ namespace CaveTest
                     float a = Time.time - t0; for (int i = 0; i < N; i++)
                     {
                         float q = a - go[i]; if (down[i] || q < 0) continue; var x = stone[i]; if (!x.gameObject.activeSelf) x.gameObject.SetActive(true); float y = from[i].y - 1.2f * q - 9 * q * q;
-                        if (y > to[i].y) { x.position = new Vector3(to[i].x, y, to[i].z); x.rotation = Quaternion.Euler(spin[i] * q) * rest[i]; if (!hit && (P + Vector3.up - x.position).sqrMagnitude < 2.2f) { hit = true; Knock((P - at).normalized * 7 + Vector3.up * 3, 40); } continue; }
+                        if (y > to[i].y) { x.position = new Vector3(to[i].x, y, to[i].z); x.rotation = Quaternion.Euler(spin[i] * q) * rest[i]; if (!hit && x.localScale.x > .55f && (P + Vector3.up - x.position).sqrMagnitude < 2.6f)
+                            {
+                                // thrown out along the passage, clear of the heap. Right under the slabs nobody survives it, at the edge it only hurts.
+                                hit = true; float along = Vector3.Dot(P - at, dir); Knock(dir * (along < 0 ? -9.5f : 9.5f) + Vector3.up * 3, Mathf.Abs(along) < .9f ? Deadly : 40);
+                            }
+                            continue; }
                         // it lands: a little hop is hidden by the dust, the body is solid from now on
                         down[i] = true; left--; x.position = to[i]; x.rotation = rest[i]; Props.Solid(x.gameObject, true); float big = x.localScale.x; w.Rumble(to[i], .35f + big * .5f, 38); if (big > .9f || i % 4 == 0) Crumbs(to[i], .6f + big, Haze); if (i == 9) Ring(at + Vector3.up * .3f, 6);
                     }
@@ -115,10 +119,18 @@ namespace CaveTest
             }
             // no gap between the stones is wide enough to squeeze through, and none of this reaches above the heap
             var wall = new GameObject("Zawal"); wall.transform.SetParent(fx, false); wall.transform.position = at + Vector3.up * (high * .5f); wall.transform.rotation = Quaternion.LookRotation(dir); wall.AddComponent<BoxCollider>().size = new Vector3(s.width + 1.6f, high, 1.5f);
-            float side = Vector3.Dot(P - at, dir); if (Mathf.Abs(side) < 1.5f && (P - at).magnitude < half + 2) { Vector3 g, out_ = at + dir * (side < 0 ? -4 : 4); if (w.cave.Ground(out_ + Vector3.up * 1.5f, out g)) out_ = g; pl.Teleport(out_ + Vector3.up * .1f, pl.transform.eulerAngles.y); }
+            StartCoroutine(Free(at, dir, half));
             if (stale) yield break; var cloud = Fx("Chmura pylu", at + Vector3.up, Haze, 80, 5, 3.6f, 1.6f, 0, new Vector3(5, 3, 5)); StartCoroutine(w.After(at, 5, 4)); yield return new WaitForSeconds(1.2f); Stop(cloud, 6);
         }
 
+        /// Nobody stays inside the heap: who stands in it once the dust settles, or gets up in it, is put next to it
+        IEnumerator Free(Vector3 at, Vector3 dir, float half)
+        {
+            var pl = w.game.player; for (float t = 0; t < 12; t += Time.deltaTime)
+            {
+                float side = Vector3.Dot(P - at, dir); if (!pl.Fallen && Mathf.Abs(side) < 1.2f && (P - at).magnitude < half + 2 && (!w.game.Net || w.game.Alive)) { Vector3 g, to = at + dir * (side < 0 ? -4 : 4); if (w.cave.Ground(to + Vector3.up * 1.5f, out g)) to = g; pl.Teleport(to + Vector3.up * .1f, pl.transform.eulerAngles.y); } yield return null;
+            }
+        }
         /// Loose boulders are drawn lighter than the walls. In the heap that looks like foreign stone, so these are toned down.
         static MaterialPropertyBlock tone; static readonly string[] Tones = { "_C0", "_C1", "_C2", "_C3" };
         static void Darken(GameObject g)
@@ -137,7 +149,10 @@ namespace CaveTest
                 if (a > shot) { shot = a + Mathf.Lerp(1.1f, .25f, k); var q = t.Deck(.5f + Random.Range(-.45f, .45f) * (1 - k * .6f)); if (n++ % 2 == 0) sound.Play("groan", q, .8f, 60, Random.Range(.85f, 1.15f)); else sound.Play("crack", q, .7f, 50, Random.Range(1.2f, 1.6f)); Crumbs(q, .35f, new Color(.56f, .45f, .32f, .4f)); }
                 yield return null;
             }
-            sound.Play("groan", caveAt, 1, 80, .7f); sound.Play("crack", caveAt, 1, 80, .7f); yield return StartCoroutine(w.Unzip(span)); var puff = Fx("Kurz", caveAt, Haze, 60, 3, 2.4f, 1, 0, new Vector3(5, 1, 5)); yield return new WaitForSeconds(1.1f); sound.Play("collapse", caveAt + Vector3.down * 12, .6f, 90, 1.25f); Stop(puff, 4);
+            sound.Play("groan", caveAt, 1, 80, .7f); sound.Play("crack", caveAt, 1, 80, .7f); 
+            // who stands on it goes down with it, head over heels
+            var line = t.p1 - t.p0; line.y = 0; float along = Vector3.Dot(P - t.p0, line) / Mathf.Max(.01f, line.sqrMagnitude); if (along > .02f && along < .98f && Mathf.Abs(P.y - t.Deck(along).y) < 1.6f && Apart(P, t.p0, t.p1) < 1.6f) w.game.Hit(Across(line.normalized) * R(new System.Random(o.seed), -2, 2) + Vector3.up * 1.5f, 0, false, "");
+            yield return StartCoroutine(w.Unzip(span)); var puff = Fx("Kurz", caveAt, Haze, 60, 3, 2.4f, 1, 0, new Vector3(5, 1, 5)); yield return new WaitForSeconds(1.1f); sound.Play("collapse", caveAt + Vector3.down * 12, .6f, 90, 1.25f); Stop(puff, 4);
         }
 
         // ---------- the runaway cart ----------
@@ -155,7 +170,7 @@ namespace CaveTest
                 while (k < path.Count - 1 && far[k] < d) k++; float u = Mathf.InverseLerp(far[k - 1], far[k], d), T0 = Time.time; var p = Vector3.Lerp(path[k - 1], path[k], u); var v = path[k] - path[k - 1]; if (v.sqrMagnitude > .01f) go = Vector3.Slerp(go, v.normalized, d < 1 ? 1 : 1 - Mathf.Exp(-Time.deltaTime * 9)).normalized;
                 // it jumps on the joints and leans in the bends
                 float bounce = Mathf.Abs(Mathf.Sin(d * 1.6f)) * .05f; car.position = p + Vector3.up * (ride + bounce); car.rotation = Quaternion.LookRotation(go) * Quaternion.Euler(0, yaw, 0) * Quaternion.Euler(Mathf.Sin(d * 1.6f) * 2, 0, Mathf.Sin(T0 * 15) * 2.4f); foreach (var x in axles) x.localRotation = Quaternion.Euler(d / .17f * Mathf.Rad2Deg, 0, 0); lamp.intensity = 24 + 8 * Mathf.PerlinNoise(T0 * 14, 3); spark.transform.position = p + Vector3.up * .25f; smoke.transform.position = p + Vector3.up * .2f - go; roll.transform.position = p + Vector3.up; ring.transform.position = Closest(path, P); ring.level = .8f;
-                var to = P - p; w.Rumble(p, .6f, 20); if (!hit && Mathf.Abs(to.y) < 1.8f && Apart(P, last, p) < 1.25f) { hit = true; sound.Play("crack", p, .9f, 30, .7f); Knock(go * 9 + Vector3.up * 5, 45); } last = p;
+                var to = P - p; w.Rumble(p, .6f, 20); if (!hit && Mathf.Abs(to.y) < 1.8f && Apart(P, last, p) < 1.25f) { hit = true; sound.Play("crack", p, .9f, 30, .7f); Knock(go * 10 + Vector3.up * 5, 55); } last = p;
                 // the crew's own cart stands on the same rails
                 if (w.cart && (w.cart.transform.position - p).sqrMagnitude < 3.6f) { crash = true; if (net == null || net.Host) w.cart.Struck(go * CartSpeed); break; } yield return null;
             }
@@ -183,7 +198,7 @@ namespace CaveTest
             var gas = Fx("Gaz", at + Vector3.up * .5f, new Color(.62f, .72f, .22f, .34f), 26, 4, 2.6f, .35f, -.004f, new Vector3(1.5f, .4f, 1.5f)); var wisp = Fx("Blekitne plomyki", at + Vector3.up * .4f, new Color(.35f, .6f, 1, .95f), 26, 1.1f, .16f, .3f, -.05f, new Vector3(2, .3f, 2), true, 1); var glow = new GameObject("Blask gazu").AddComponent<Light>(); glow.transform.SetParent(fx, false); glow.transform.position = at + Vector3.up; glow.type = LightType.Point; glow.color = new Color(.5f, .72f, .5f); glow.range = 9; glow.intensity = 0; var gs = gas.shape; var ws = wisp.shape;
             for (float a = Age(o); a < Leaking; a = Age(o)) { float k = Mathf.Clamp01(a / Leaking), r = Mathf.Lerp(1.5f, BlastR * 1.7f, k); gs.scale = new Vector3(r, .5f, r); ws.scale = new Vector3(r, .3f, r); hiss.Pitch = 1 + .5f * k * k; glow.intensity = (3 + 9 * k) * (.6f + .5f * Mathf.PerlinNoise(Time.time * (4 + 14 * k), 1)); yield return null; }
             hiss.End(.05f); Stop(gas, 4); Stop(wisp, 1.5f); sound.Play("blast", at + Vector3.up, 1, 150); Boom(at + Vector3.up * 1.2f, 5); Boom(at + Vector3.up * 2.4f, 3); Ring(at + Vector3.up * .3f, BlastR * 1.5f); w.Rumble(at, 1.1f, 48); StartCoroutine(w.After(at, 6, 3.5f));
-            var off = P + Vector3.up * .9f - at; if (off.magnitude < BlastR && !Physics.Linecast(at + Vector3.up * 1.2f, P + Vector3.up * 1.2f, 1, QueryTriggerInteraction.Ignore)) { off.y = 0; Knock(off.normalized * 9 + Vector3.up * 6, 45); }
+            var off = P + Vector3.up * .9f - at; if (off.magnitude < BlastR && !Physics.Linecast(at + Vector3.up * 1.2f, P + Vector3.up * 1.2f, 1, QueryTriggerInteraction.Ignore)) { off.y = 0; float close = 1 - off.magnitude / BlastR; Knock(off.normalized * (8 + 6 * close) + Vector3.up * (4 + 4 * close), Mathf.RoundToInt(25 + 55 * close)); }
             StartCoroutine(Shred(at)); glow.color = new Color(1, .7f, .35f); glow.range = 26; for (float a = 0; a < .7f; a += Time.deltaTime) { glow.intensity = 260 * Mathf.Pow(1 - a / .7f, 2); yield return null; } Destroy(glow.gameObject);
         }
         /// One thing per frame, so the blast does not stop the picture

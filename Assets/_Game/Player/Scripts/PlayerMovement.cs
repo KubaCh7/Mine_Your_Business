@@ -94,6 +94,16 @@ namespace MineYourBusiness.Player
             health.KnockoutRpc(velocity);
         }
 
+        public bool Hit(Vector3 velocity, int damage, bool canKill)
+        {
+            if (!IsSpawned || !IsOwner || !health.IsAlive) return false;
+            // Whoever lies already is only hit again by something deadly.
+            if (Down && (!canKill || damage < health.Health)) return false;
+            LetGo();
+            health.HitRpc(velocity, damage, canKill);
+            return true;
+        }
+
         // The eyes have closed after a hit: the world takes over. False when nobody waits for that.
         internal bool StruckOver()
         {
@@ -112,7 +122,7 @@ namespace MineYourBusiness.Player
         }
 
         // Health that a hit from the world leaves when it is not allowed to kill.
-        private const int SpareHealth = 10;
+        internal const int SpareHealth = 10;
 
         public void Hurt(int amount, bool canKill)
         {
@@ -160,6 +170,7 @@ namespace MineYourBusiness.Player
         {
             ShowStamina();
             if (!IsSpawned || Time.deltaTime <= 0) return;
+            SeeSpeed();
             if (!IsOwner)
             {
                 drop = Mathf.MoveTowards(drop, low.Value ? settings.crouchDepth : 0, Time.deltaTime * 4f);
@@ -192,12 +203,22 @@ namespace MineYourBusiness.Player
             if (health && (health.Down || health.Tumbling))
             {
                 walked = stepSpeed = ungrounded = 0;
+                // Thrown on its feet it only lies there. Limp in the air, or thrown over an edge, it still has to come down.
+                if (onFloor && !health.Down && !Physics.Raycast(point + Vector3.up * .15f, Vector3.down, 1.2f,
+                    CaveTest.MinerBody.Solid, QueryTriggerInteraction.Ignore)) onFloor = false;
+                if (onFloor || health.Down) { peak = point.y; onFloor = true; return; }
+                if (InWater(point)) peak = point.y;
+                peak = Mathf.Max(peak, point.y);
+                if (!Physics.Raycast(point + Vector3.up * .15f, Vector3.down, out var bottom, .29f, CaveTest.MinerBody.Solid,
+                    QueryTriggerInteraction.Ignore) || bottom.normal.y < .5f) return;
+                float fell = peak - point.y;
                 peak = point.y;
                 onFloor = true;
+                health.ServerImpact(fell);
                 return;
             }
-            var world = GameServices.World;
-            if (world != null && point.y + .5f < world.WaterAt(point)) peak = point.y;
+            if (Holding.Kind == HoldKind.Fly) leaned = Time.time;
+            if (InWater(point)) peak = point.y;
             if (OffFeet)
             {
                 walked = stepSpeed = ungrounded = 0;
@@ -228,7 +249,9 @@ namespace MineYourBusiness.Player
                 walked = 0;
                 EmitStep(hit.point, surface, settings.landingNoiseRadius * Mathf.Clamp(Mathf.Sqrt(fall), .75f, 1.5f),
                     1f, .77f);
-                health.ServerFall(fall, ServerVelocity);
+                // Whoever balanced on the way down stands. If the body was askew, the owner has let it tumble by now.
+                if (Time.time - leaned < .8f) health.ServerImpact(fall);
+                else health.ServerFall(fall, ServerVelocity);
                 return;
             }
             if (distance < .0001f) return;
@@ -294,7 +317,7 @@ namespace MineYourBusiness.Player
             walked = stepSpeed = ungrounded = verticalSpeed = pendingJump = grace = 0;
             lastStepPosition = position;
             rode = false;
-            peak = position.y;
+            peak = top = position.y;
             if (!IsOwner) return;
             standBlend = 0;
             low.Value = false;
@@ -459,6 +482,7 @@ namespace MineYourBusiness.Player
                 Simulate(input, running, dt / steps, beer, speedBonus, mystery);
             Vector3 moved = transform.position - start;
             Velocity = dt > 0f ? moved / dt : Vector3.zero;
+            GoLimp(driven);
             if (running && body.isGrounded && new Vector2(moved.x, moved.z).magnitude > dt * .35f)
             {
                 Stamina = Mathf.Max(0, Stamina - dt * (1f + .6f * beer) / settings.sprintSeconds);
