@@ -13,7 +13,8 @@ namespace MineYourBusiness.Player
         private int wide;
 
         // Call it from OnGUI on Repaint. top is the distance from the top of the window in pixels.
-        internal void Draw(string key, string text, float top)
+        // done: how much of a held key is through, a line that fills up along the bottom. Below zero there is no line.
+        internal void Draw(string key, string text, float top, float done = -1f)
         {
             string line = key + "\n" + text;
             if (line != shown)
@@ -29,6 +30,11 @@ namespace MineYourBusiness.Player
             GUI.matrix = Matrix4x4.identity;
             GUI.color = Color.white;
             GUI.DrawTextureWithTexCoords(area, canvas.tex, new Rect(0, 0, wide / (float)canvas.W, 1));
+            if (done >= 0f)
+            {
+                GUI.color = TermTheme.Ice.Ink;
+                GUI.DrawTexture(new Rect(area.x + k, area.yMax - 2 * k, Mathf.Round((wide - 2) * Mathf.Clamp01(done)) * k, k), Texture2D.whiteTexture);
+            }
             GUI.color = colour;
             GUI.matrix = matrix;
         }

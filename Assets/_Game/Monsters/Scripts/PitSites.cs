@@ -10,12 +10,18 @@ namespace MineYourBusiness.Monsters
         private readonly CaveTest.World world;
         private readonly List<Vector3> entrances = new();
         private readonly List<Vector3> mainRoutes = new();
+        private const int Around = 20;          // places looked at round a pit, to see whether a miner gets past it
+        private const float Body = .36f;        // radius of a miner
+        private const float HighestStep = .6f;  // metres up or down between two of those places
+        private const float FromRail = 6f, FromCarts = 2.6f;
+        private readonly float around;
         private const int Layers = Physics.DefaultRaycastLayers;
         private const QueryTriggerInteraction Ignore = QueryTriggerInteraction.Ignore;
 
-        internal PitSites(CaveTest.World cave)
+        internal PitSites(CaveTest.World cave, float grabRadius)
         {
             world = cave;
+            around = grabRadius + .45f;
             if (!world) return;
             var map = world.cave;
             var depth = map.Dist(map.station);
@@ -85,6 +91,7 @@ namespace MineYourBusiness.Monsters
                 || hit.rigidbody || hit.normal.y < .94f || hit.collider.GetComponentInParent<OreDeposit>()) return false;
             point = hit.point;
             if (world && (point.y < world.water + .32f || Vector3.Distance(world.spawn, point) < 14)) return false;
+            if (world && !Allowed(point)) return false;
             if (!world && (point.z < -4 || Mathf.Abs(point.y) > .3f)) return false;
             foreach (var player in PlayerRegistry.All)
                 if (player.Body && Vector3.Distance(player.Body.position, point) < 4) return false;
@@ -102,7 +109,43 @@ namespace MineYourBusiness.Monsters
                 if (!Physics.Raycast(edge + Vector3.up * .32f, Vector3.down, out var floor, .64f, Layers, Ignore)
                     || floor.rigidbody || Mathf.Abs(floor.point.y - point.y) > .135f) return false;
             }
+            return !world || WayRound(point);
+        }
+
+        // Never at the train stop, at the train's rails or on the rails of the mine carts.
+        private bool Allowed(Vector3 point)
+        {
+            var map = world.cave;
+            if (map.RoomAt(point) == map.station || map.NearRail(point, FromRail)) return false;
+            foreach (var sleeper in world.track)
+                if ((sleeper - point).sqrMagnitude < FromCarts * FromCarts) return false;
             return true;
+        }
+
+        // A pit may lie in the open or at a wall, but never so that nobody gets past it: free floor on two sides with
+        // no way between them outside the reach of the hand is a passage it would close, and it may be the only way back.
+        private bool WayRound(Vector3 middle)
+        {
+            int stretches = 0, free = 0;
+            bool standing = Standing(middle, 0, out float height);
+            for (int i = 1; i <= Around; i++)
+            {
+                bool next = Standing(middle, i % Around, out float other);
+                if (next) free++;
+                if (standing && !(next && Mathf.Abs(other - height) <= HighestStep)) stretches++;
+                standing = next;
+                height = other;
+            }
+            return free > 0 && stretches <= 1;
+        }
+
+        private bool Standing(Vector3 middle, int side, out float height)
+        {
+            var at = middle + Quaternion.AngleAxis(side * (360f / Around), Vector3.up) * Vector3.forward * around;
+            bool ground = Physics.Raycast(at + Vector3.up * 1.2f, Vector3.down, out var floor, 2.6f, Layers, Ignore);
+            height = floor.point.y;
+            return ground && height > world.water && !Physics.CheckCapsule(floor.point + Vector3.up * (Body + .25f),
+                floor.point + Vector3.up * (1.8f - Body), Body, Layers, Ignore);
         }
 
         internal static bool Clear(Vector3 from, Vector3 to, Transform target, Transform source = null)

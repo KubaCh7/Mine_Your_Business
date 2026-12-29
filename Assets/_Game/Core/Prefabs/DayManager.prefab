@@ -140,6 +140,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Core.CaveMonster
   ShowTopMostFoldoutHeaderGroup: 1
   prefab: {fileID: 4777244257471100481, guid: b1b776756dde9504dba533c29b9f4cd4, type: 3}
+  pool: {fileID: 11400000, guid: edc3e97f23098014b8eb5b42b28e7cf4, type: 2}
   settings: {fileID: 11400000, guid: 9f3c1efaf75681e4686b249e52ca439e, type: 2}
 --- !u!114 &2870572825385622355
 MonoBehaviour:

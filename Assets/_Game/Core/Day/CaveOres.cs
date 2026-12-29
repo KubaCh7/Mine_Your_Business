@@ -60,6 +60,8 @@ namespace MineYourBusiness.Core
         // Host only: what this shift's cave was given, and whether all of it stands already.
         public IReadOnlyList<Place> Places => places;
         public bool Placed => places.Count > 0 && placing == null;
+        // Rocks are still being stood up. False in a cave that gets none.
+        public bool Placing => placing != null;
         public int Pool { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

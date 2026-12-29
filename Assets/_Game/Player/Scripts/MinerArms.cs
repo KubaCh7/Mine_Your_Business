@@ -15,10 +15,23 @@ namespace MineYourBusiness.Player
         // The grip of FirstPersonRig in the space of its hands. The tool and the glass sit there.
         private static readonly Vector3 Grip = new(0f, -.012f, .056f);
 
+        // The left forearm held up to be looked at (spider fangs), seen from the eyes, in the direction of the body and
+        // in the size of the hands. The eyes look down along its back.
+        private static readonly Vector3 HeldWrist = new(.015f, -.365f, .31f), HeldElbow = new(-.035f, -.375f, .03f),
+            HeldShoulder = new(-.2f, -.5f, -.14f);
+        private const float RaiseSeconds = .22f;
+
         private readonly Transform space;
         private readonly Transform[] hands = new Transform[2], sleeves = new Transform[2];
         private readonly float upperLength, lowerLength;
         private readonly Miner miner;
+        private float raise;
+
+        internal Miner Miner => miner;
+        // The hands are a small model close to the eyes: how small.
+        internal float Scale => space.lossyScale.x;
+        // The forearm lies still in front of the eyes.
+        internal bool Raised => raise >= 1f;
 
         public static MinerArms Create(FirstPersonRig rig)
         {
@@ -65,8 +78,11 @@ namespace MineYourBusiness.Player
 
         public void Wear(string code) => miner.Apply(code);
 
-        public void Follow()
+        // held: the left forearm comes up in front of the eyes, lying along the way the body looks.
+        public void Follow(bool held, Quaternion body, float dt)
         {
+            raise = Mathf.MoveTowards(raise, held ? 1f : 0f, dt / RaiseSeconds);
+            float lift = Mathf.SmoothStep(0f, 1f, raise);
             float scale = space.lossyScale.x;
             var pose = miner.pose;
             for (int i = 0; i < 2; i++)
@@ -74,13 +90,23 @@ namespace MineYourBusiness.Player
                 var hand = hands[i].rotation;
                 var wrist = hands[i].TransformPoint(Grip) - hand * MinerReach.Palm * scale;
                 var forearm = sleeves[i].forward;
-                var elbow = wrist - forearm * (lowerLength * scale);
                 var shoulder = space.TransformPoint(new Vector3(i == 0 ? .21f : -.21f, -.42f, -.12f));
+                var above = space.up;
+                if (i == 1 && lift > 0f)
+                {
+                    var along = body * (HeldWrist - HeldElbow).normalized;
+                    wrist = Vector3.Lerp(wrist, space.position + body * HeldWrist * scale, lift);
+                    forearm = Vector3.Slerp(forearm, along, lift);
+                    hand = Quaternion.Slerp(hand, Quaternion.LookRotation(along, body * Vector3.up), lift);
+                    shoulder = Vector3.Lerp(shoulder, space.position + body * HeldShoulder * scale, lift);
+                    above = Vector3.Slerp(above, body * Vector3.up, lift);
+                }
+                var elbow = wrist - forearm * (lowerLength * scale);
                 var upperArm = (elbow - shoulder).normalized;
                 var rolled = Quaternion.LookRotation(forearm, hand * Vector3.up);
-                var straight = Quaternion.LookRotation(forearm, space.up);
+                var straight = Quaternion.LookRotation(forearm, above);
                 pose.ua[i].SetPositionAndRotation(elbow - upperArm * (upperLength * scale),
-                    Quaternion.LookRotation(upperArm, space.up) * pose.arm[i, 0]);
+                    Quaternion.LookRotation(upperArm, above) * pose.arm[i, 0]);
                 pose.la[i].SetPositionAndRotation(elbow, Quaternion.Slerp(rolled, straight, .4f) * pose.arm[i, 1]);
                 pose.ha[i].SetPositionAndRotation(wrist, hand * pose.arm[i, 2]);
             }

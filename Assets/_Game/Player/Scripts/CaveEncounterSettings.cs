@@ -1,11 +1,12 @@
 using UnityEngine;
 using CaveTest;
+using MineYourBusiness.Core;
 using Unity.Netcode;
 using System.Collections.Generic;
 
 namespace MineYourBusiness.Player
 {
-    public sealed class CaveEncounterSettings : ScriptableObject
+    public sealed class CaveEncounterSettings : MonsterPool
     {
         public GameObject monsterPrefab;
         [Tooltip("Monster prefabs available in each cave. Empty pools use the legacy prefab.")]
@@ -43,6 +44,9 @@ namespace MineYourBusiness.Player
                     if (IsMonsterPrefab(prefab) && seen.Add(prefab)) yield return prefab;
             if (seen.Count == 0 && IsMonsterPrefab(monsterPrefab)) yield return monsterPrefab;
         }
+
+        public override IEnumerable<GameObject> PrefabsFor(int caveType) => MonstersFor((CaveType)caveType);
+        public override GameObject Roll(int caveType) => RollMonster((CaveType)caveType);
 
         private static bool IsMonsterPrefab(GameObject prefab) =>
             prefab && prefab.GetComponent<NetworkObject>();

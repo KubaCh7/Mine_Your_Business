@@ -8,7 +8,9 @@ namespace MineYourBusiness.Monsters
 {
     // One network object owns all burrows. The swarm and collapsing stones are local effects.
     [DefaultExecutionOrder(150)]
-    public sealed partial class SpiderColony : NetworkBehaviour
+    // In the network game CaveMonster (Core) spawns it for a shift and despawns it when the train leaves; the venom of
+    // its fangs ends with it.
+    public sealed partial class SpiderColony : NetworkBehaviour, ICaveColony
     {
         public struct Pit : INetworkSerializeByMemcpy, System.IEquatable<Pit>
         {
@@ -44,6 +46,13 @@ namespace MineYourBusiness.Monsters
         }
 
         public void SetCave(CaveTest.World cave) => world = cave;
+
+        bool ICaveColony.ServerEnter(IWorldService service)
+        {
+            SetCave(service is CaveTest.NetWorld net ? net.Cave : null);
+            return world;
+        }
+
         public int Count => pits.Count;
         public Pit At(int index) => pits[index];
 
@@ -52,7 +61,7 @@ namespace MineYourBusiness.Monsters
             rules = Resources.Load<CaveEncounterSettings>("CaveEncounterSettings");
             if (IsClient) art = new BroodArt(this);
             if (!IsServer) return;
-            sites = new PitSites(world);
+            sites = new PitSites(world, rules.grabRadius);
             desired = Random.Range(rules.minPits, Mathf.Max(rules.minPits, rules.maxPits) + 1);
             Fill();
         }
@@ -127,6 +136,8 @@ namespace MineYourBusiness.Monsters
                     var from = player.Body.position;
                     if (Mathf.Abs(from.y - pit.Point.y) > .6f || (from - pit.Point).sqrMagnitude > rules.grabRadius * rules.grabRadius ||
                         !PitSites.Clear(pit.Point + Vector3.up * .32f, from + Vector3.up * .6f, player.Body)) continue;
+                    // Nobody is pulled off a moving floor.
+                    if (player.Body.TryGetComponent<PlatformRider>(out var rider) && rider.Platform != Platforms.None) continue;
                     pit.From = from;
                     pit.Began = Now;
                     pit.Victim = player.ClientId;
@@ -193,6 +204,7 @@ namespace MineYourBusiness.Monsters
             var player = Find(pit.Victim);
             if (player is PlayerHealth hp && hp.HeldBy(NetworkObjectId))
             {
+                if (NetworkManager.ShutdownInProgress) return;
                 hp.ReleaseGrip(NetworkObjectId);
                 hp.ServerTeleport(pit.From, hp.transform.rotation);
             }

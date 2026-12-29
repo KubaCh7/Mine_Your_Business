@@ -1,26 +1,37 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 
 namespace MineYourBusiness.Core
 {
-    // One monster for every shift. The host puts it into the cave when the shift starts (DayStarted), far from the
-    // train and out of its sight, and takes it out when the doors have closed for the way home, when a trip is
-    // called off and when the game ends. It never rides to the lobby.
+    // One encounter for every shift: the host draws one entry from the pool of the cave (MonsterPool), a monster or a
+    // whole colony (ICaveColony). A monster is put into the cave when the shift starts (DayStarted), far from the
+    // train and out of its sight. A colony comes a few frames later, when the ores stand, and finds its own places.
+    // Either is taken out when the doors have closed for the way home, when a trip is called off and when the game
+    // ends. It never rides to the lobby.
     //
-    // Core knows the monster only as a network prefab; what it does is its own business (Monsters). The prefab and
+    // Core knows the monster only as a network prefab; what it does is its own business (Monsters). The prefabs and
     // the numbers come from the DayManager prefab, wired by Mine Your Business > Build Main scene.
-    // Sits on the DayManager prefab. "-nomonster" on the host's command line leaves the caves empty, for tests.
+    // Sits on the DayManager prefab. On the host's command line, for tests: "-nomonster" leaves the caves empty,
+    // "-encounter vesper|spiders|random" says what waits in them. The runs of NetSmoke get the monster unless they
+    // ask for something else.
     [RequireComponent(typeof(DayManager))]
     public sealed class CaveMonster : NetworkBehaviour
     {
-        private const string OffArgument = "-nomonster";
+        private const string OffArgument = "-nomonster", EncounterArgument = "-encounter";
         private const int Layers = Physics.DefaultRaycastLayers;
+        private const int CaveTypes = 3;
         private const float EyeHeight = 1.6f;        // metres above the feet of a player or the floor of the train
         private const int Ways = 8;                  // directions tried for the way it faces
 
-        // Where the monster of this shift was put. Host only.
+        public enum Encounter { Random, Vesper, Spiders }
+
+        // What waits in the caves. Read when a shift starts, host only. Tests may set it.
+        public static Encounter Wanted { get; set; }
+
+        // Where the monster of this shift was put. Host only, not for a colony.
         public struct Place
         {
             public Vector3 Position;      // the middle of its body
@@ -31,11 +42,13 @@ namespace MineYourBusiness.Core
             public bool Hidden;           // no straight line of sight from the train or from a player
         }
 
-        [SerializeField] private NetworkObject prefab;
+        [SerializeField] private NetworkObject prefab;     // the monster (Vesper), also what comes when a pool is empty
+        [SerializeField] private MonsterPool pool;
         [SerializeField] private CaveMonsterSettings settings;
 
         private DayManager day;
         private NetworkObject monster;
+        private Coroutine moving;
         private int lastRoom = -1;
         private bool off;
         private readonly List<Vector3> eyes = new();
@@ -43,7 +56,30 @@ namespace MineYourBusiness.Core
 
         public NetworkObject Prefab => prefab;
         public NetworkObject Current => monster;
+        // Every prefab a cave can hold. Host and clients register the same ones.
+        public IEnumerable<NetworkObject> Prefabs
+        {
+            get
+            {
+                if (prefab) yield return prefab;
+                if (!pool) yield break;
+                for (int type = 0; type < CaveTypes; type++)
+                    foreach (var entry in pool.PrefabsFor(type))
+                        if (entry.TryGetComponent<NetworkObject>(out var network)) yield return network;
+            }
+        }
         public Place Lair { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void Reset()
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            int at = Array.IndexOf(args, EncounterArgument);
+            Wanted = Array.IndexOf(args, "-netsmoke") >= 0 && Array.IndexOf(args, "manual") < 0 ? Encounter.Vesper : Encounter.Random;
+            if (at < 0) return;
+            if (at + 1 < args.Length && Enum.TryParse(args[at + 1], true, out Encounter wanted) && Enum.IsDefined(typeof(Encounter), wanted)) Wanted = wanted;
+            else Debug.LogWarning("CaveMonster: " + EncounterArgument + " takes vesper, spiders or random");
+        }
 
         private void Awake() => day = GetComponent<DayManager>();
 
@@ -69,7 +105,7 @@ namespace MineYourBusiness.Core
 
         private void Update()
         {
-            if (!IsSpawned || !IsServer || !monster) return;
+            if (!IsSpawned || !IsServer || !monster && moving == null) return;
             // It stays while the shift runs and while the doors close: who is still outside can still be caught.
             bool wanted = day.ToCave ? day.Stage == TrainStage.Waiting && day.Phase == DayPhase.Expedition
                                      : day.Stage == TrainStage.Closing;
@@ -81,6 +117,12 @@ namespace MineYourBusiness.Core
             Remove();
             var world = GameServices.World;
             if (!prefab || !settings || world == null || !world.CaveReady) return;
+            var drawn = Draw();
+            if (drawn.TryGetComponent<ICaveColony>(out _))
+            {
+                moving = StartCoroutine(MoveIn(drawn));
+                return;
+            }
             if (!ChoosePlace(world, out var place))
             {
                 Debug.LogWarning("CaveMonster: day " + day.DayNumber + ", this cave has no place for a monster that is far enough from the train.");
@@ -88,7 +130,7 @@ namespace MineYourBusiness.Core
             }
             Lair = place;
             lastRoom = place.Room;
-            monster = Instantiate(prefab, place.Position, place.Rotation);
+            monster = Instantiate(drawn, place.Position, place.Rotation);
             monster.Spawn();
             // It is no cargo: nothing may freeze it, hide it or carry it to the lobby in the train.
             if (TryGetComponent<CargoKeeper>(out var keeper)) keeper.Ignore(monster);
@@ -96,8 +138,48 @@ namespace MineYourBusiness.Core
                       place.Straight.ToString("0") + " m in a straight line from the crew, " + (place.Hidden ? "out of sight" : "in sight"));
         }
 
+        // One entry of this cave's pool. All are equally likely, unless a test asks for one.
+        private NetworkObject Draw()
+        {
+            if (Wanted == Encounter.Vesper || !pool) return prefab;
+            if (Wanted == Encounter.Random)
+            {
+                var rolled = pool.Roll(day.CaveType);
+                return rolled ? rolled.GetComponent<NetworkObject>() : prefab;
+            }
+            foreach (var entry in pool.PrefabsFor(day.CaveType))
+                if (entry.TryGetComponent<ICaveColony>(out _)) return entry.GetComponent<NetworkObject>();
+            Debug.LogWarning("CaveMonster: the pool of cave type " + day.CaveType + " holds no colony");
+            return prefab;
+        }
+
+        // The ores are stood up over several frames, after DayStarted. The colony waits for the last one.
+        private IEnumerator MoveIn(NetworkObject colony)
+        {
+            var ores = GetComponent<CaveOres>();
+            do yield return null;
+            while (ores && ores.Placing);
+            Physics.SyncTransforms();
+            moving = null;
+            var made = Instantiate(colony);
+            if (!made.GetComponent<ICaveColony>().ServerEnter(GameServices.World))
+            {
+                Destroy(made.gameObject);
+                Debug.LogWarning("CaveMonster: day " + day.DayNumber + ", there is no cave for a colony.");
+                yield break;
+            }
+            monster = made;
+            monster.Spawn();
+            if (TryGetComponent<CargoKeeper>(out var keeper)) keeper.Ignore(monster);
+            string line = "CaveMonster: day " + day.DayNumber + ", a colony with " + monster.GetComponent<ICaveColony>().Count + " places";
+            if (monster.GetComponent<ICaveColony>().Count > 0) Debug.Log(line);
+            else Debug.LogWarning(line);
+        }
+
         private void Remove()
         {
+            if (moving != null) StopCoroutine(moving);
+            moving = null;
             if (!monster) return;
             var manager = NetworkManager;
             if (monster.IsSpawned && manager && manager.IsListening && !manager.ShutdownInProgress) monster.Despawn();

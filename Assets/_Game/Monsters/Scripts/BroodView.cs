@@ -204,35 +204,92 @@ namespace MineYourBusiness.Monsters
         internal void Dispose() => Object.Destroy(root.gameObject);
     }
 
+    // The fangs in one player. In the network game they sit on what is really seen of a miner: the own left forearm in
+    // front of the eyes, or the body of somebody else, on the surface of its clothes (MinerSkin). In the solo scene the
+    // own fangs sit on an arm drawn for them.
     internal sealed class FangView
     {
+        private const float OwnScale = .8f;    // of a fang on the own arm, which is close to the eyes
+        private readonly PlayerMiner figure;
+        private readonly MinerSkin.Spot[] spots = new MinerSkin.Spot[5];
+        private readonly float side;
+        private int worn = -1;
         private readonly Transform root;
         private readonly Transform[] marks = new Transform[5];
         private readonly bool local;
         internal static float Angle(int index) => 43 + index * 9;
 
-        internal FangView(BroodArt art, Transform parent, bool self)
+        internal FangView(BroodArt art, Transform parent, bool self, PlayerMiner miner)
         {
             local = self;
+            figure = miner && miner.Body && (!self || miner.Arms != null) ? miner : null;
+            side = self && figure ? OwnScale * miner.Arms.Scale : 1f;
             root = new GameObject("Venom").transform;
             root.SetParent(parent,false);
-            if (self) art.Part(root,art.arm);
+            if (self && !figure) art.Part(root,art.arm);
             for (int i = 0; i < marks.Length; i++) marks[i] = art.Part(root,art.tooth);
         }
 
         internal void Hide() => root.gameObject.SetActive(false);
+        internal bool Shown(int slot) => root.gameObject.activeSelf && marks[slot].gameObject.activeSelf;
         internal void Show(bool show, Transform eye, Transform body)
         {
             root.gameObject.SetActive(show);
             if (!show) return;
+            if (figure)
+            {
+                Settle(eye, body);
+                return;
+            }
             root.rotation = body.rotation;
             root.position = local ? eye.position + Vector3.down*.5f + body.forward*.24f : body.position;
         }
 
-        internal Vector3 Position(int slot) => root.TransformPoint(0,.069f,.431f/Mathf.Tan(Angle(slot)*Mathf.Deg2Rad)-.24f);
+        // On the visible miner, and there is a place for that fang.
+        internal bool OnMiner(int slot) => figure && spots[slot].Found;
+
+        private void Settle(Transform eye, Transform body)
+        {
+            var miner = local ? figure.Arms.Miner : figure.Body;
+            if (local) figure.HoldForearm = true;
+            if (worn == figure.Outfits) return;
+            // The places on the own arm are looked for from the eyes, so each fang is met at its angle.
+            if (local && !figure.Arms.Raised || !local && !figure.Shown) return;
+            worn = figure.Outfits;
+            var skin = new MinerSkin(miner);
+            var pose = miner.pose;
+            if (local)
+            {
+                for (int i = 0; i < spots.Length; i++)
+                    spots[i] = skin.Hit(eye.position, body.rotation * (Quaternion.Euler(Angle(i), 0, 0) * Vector3.forward), 1.2f * figure.Arms.Scale);
+                return;
+            }
+            // 0 is the right side of the miner, 1 the left one.
+            Vector3 left = -miner.transform.right * .09f, front = miner.transform.forward;
+            var from = new[]
+            {
+                Vector3.Lerp(pose.sh[1].position, pose.ft[1].position, .4f), Vector3.Lerp(pose.th[0].position, pose.sh[0].position, .5f),
+                pose.hips.position + left, Vector3.Lerp(pose.spine.position, pose.chest.position, .6f) - left, pose.chest.position + left
+            };
+            for (int i = 0; i < spots.Length; i++)
+                spots[i] = skin.Hit(from[i] + front * .8f, -front, 1f, bone => !bone.IsChildOf(pose.ua[0]) && !bone.IsChildOf(pose.ua[1]));
+        }
+
+        internal Vector3 Position(int slot) => figure ? spots[slot].Found ? spots[slot].World : root.position : root.TransformPoint(0,.069f,.431f/Mathf.Tan(Angle(slot)*Mathf.Deg2Rad)-.24f);
         internal void Mark(int slot, Vector3 pos, bool active)
         {
             var tooth = marks[slot];
+            if (figure)
+            {
+                active &= spots[slot].Found;
+                tooth.gameObject.SetActive(active);
+                if (!active) return;
+                var way = spots[slot].Out;
+                // Leaning a little to one side, each its own way.
+                tooth.SetPositionAndRotation(spots[slot].World, Quaternion.FromToRotation(Vector3.up, way) * Quaternion.Euler(0, slot * 77, 8));
+                tooth.localScale = Vector3.one * side;
+                return;
+            }
             tooth.gameObject.SetActive(active);
             tooth.position = pos;
             tooth.localRotation = local ? Quaternion.identity : Quaternion.Euler(68,0,0);

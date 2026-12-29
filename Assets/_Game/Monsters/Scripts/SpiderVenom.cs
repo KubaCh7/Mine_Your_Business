@@ -4,6 +4,7 @@ using MineYourBusiness.Player;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using CaveTest;
 
 namespace MineYourBusiness.Monsters
 {
@@ -94,11 +95,30 @@ namespace MineYourBusiness.Monsters
         private static bool Available(IPlayer p) => p != null && p.IsAlive &&
             (!(p is PlayerHealth hp) || (!hp.Busy && !hp.Drinking));
 
+        // About where a fang sits on a miner who stands or sneaks: left shin, right thigh, left hip, belly, chest.
+        // The host measures with it when it does not see that miner's body itself.
+        private static readonly Vector2[] FangPlaces = { new(-.1f, .29f), new(.1f, .65f), new(-.1f, .91f), new(.09f, 1.1f), new(-.09f, 1.27f) };
+
         private static Vector3 FangPoint(IPlayer player, int slot)
         {
             var height = player is PlayerHealth hp ? hp.ChestHeight : 1f;
-            return player.Body.TransformPoint(new Vector3(slot % 2 == 0 ? -.14f : .14f,
-                (.36f + slot * .205f) * height, .17f));
+            return player.Body.TransformPoint(new Vector3(FangPlaces[slot].x, FangPlaces[slot].y * height, .17f));
+        }
+
+        // Where the others see that fang on this machine.
+        private Vector3 SeenFang(IPlayer player, int slot) =>
+            player.ClientId != NetworkManager.LocalClientId && wounds.TryGetValue(player.ClientId, out var view) && view.OnMiner(slot)
+                ? view.Position(slot) : FangPoint(player, slot);
+
+        // For tests: where this machine draws a fang, its own on the forearm. False while it draws none.
+        internal bool TryFang(ulong owner, int slot, out Vector3 point, out bool onMiner)
+        {
+            point = default;
+            onMiner = false;
+            if (!wounds.TryGetValue(owner, out var view) || !view.Shown(slot)) return false;
+            point = view.Position(slot);
+            onMiner = view.OnMiner(slot);
+            return true;
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
@@ -117,7 +137,7 @@ namespace MineYourBusiness.Monsters
             }
 
             var eyes = helper.Body.position + Vector3.up * (helper is PlayerHealth hp ? hp.ChestHeight * 1.52f : 1.62f);
-            var point = FangPoint(patient, slot);
+            var point = SeenFang(patient, slot);
             if (self ? Mathf.Abs(-aim.y - Mathf.Sin(FangView.Angle(slot) * Mathf.Deg2Rad)) > .065f :
                 (helper.Body.position - patient.Body.position).sqrMagnitude > 2.2f * 2.2f ||
                 Vector3.Angle(aim, point - eyes) > 22 || !PitSites.Clear(eyes, point, patient.Body, helper.Body))
@@ -161,6 +181,8 @@ namespace MineYourBusiness.Monsters
         {
             foreach (var view in wounds.Values) view.Dispose();
             wounds.Clear();
+            plate?.Free();
+            plate = null;
         }
 
         private void CareInput()
@@ -175,7 +197,9 @@ namespace MineYourBusiness.Monsters
                 if (Injury(pair.Key) < 0 || Find(pair.Key) == null) stale.Add(pair.Key);
             foreach (var id in stale) { wounds[id].Dispose(); wounds.Remove(id); }
 
-            if (cam && Available(local))
+            // The world holds the player while one of its screens is open.
+            bool free = GameServices.LocalBody is not { InputLocked: true };
+            if (cam && free && Available(local))
             {
                 var eye = cam.transform;
                 float down = Mathf.Asin(-eye.forward.y) * Mathf.Rad2Deg;
@@ -185,15 +209,17 @@ namespace MineYourBusiness.Monsters
                     if (p == null) continue;
                     bool self = local.ClientId == b.Owner;
                     if (!wounds.TryGetValue(b.Owner, out var view))
-                        wounds[b.Owner] = view = new FangView(art, transform, self);
-                    bool show = Available(p) && (!self || down > 32);
+                        wounds[b.Owner] = view = new FangView(art, transform, self, p.Body.GetComponent<PlayerMiner>());
+                    // Somebody who lies there keeps the fangs, but nobody can treat them now.
+                    bool ready = Available(p);
+                    bool show = self ? ready && down > 32 : p.IsAlive;
                     view.Show(show, eye, p.Body);
                     if (!show) continue;
                     for (int i = 0; i < 5; i++)
                     {
-                        var point = self ? view.Position(i) : FangPoint(p, i);
+                        var point = self ? view.Position(i) : SeenFang(p, i);
                         view.Mark(i, point, b.At(i) > 0);
-                        if (b.At(i) == 0) continue;
+                        if (!ready || !view.Shown(i)) continue;
                         if (!self && (Vector3.Distance(local.Body.position, p.Body.position) > 2.2f ||
                             !PitSites.Clear(eye.position, point, p.Body, local.Body))) continue;
                         float delta = Vector3.Angle(eye.forward, point - eye.position);
@@ -206,7 +232,8 @@ namespace MineYourBusiness.Monsters
                 }
             }
             else foreach (var view in wounds.Values) view.Hide();
-            bool pressing = best >= 0 && Keyboard.current != null && Keyboard.current.tKey.ReadValue() > .5f;
+            var keys = Keyboard.current;
+            bool pressing = best >= 0 && keys != null && keys[Binds.Of(Key.T)].isPressed;
             if (best != selected || focus != target || !pressing || !holding)
             {
                 if (holding) ExtractRpc(focus, -1, Vector3.zero);
@@ -222,7 +249,7 @@ namespace MineYourBusiness.Monsters
             }
         }
 
-        private GUIStyle label;
+        private PromptPlate plate;
         private void OnGUI()
         {
             if (!IsSpawned || !IsClient || Event.current.type != EventType.Repaint) return;
@@ -243,29 +270,22 @@ namespace MineYourBusiness.Monsters
                 GUI.depth = depth;
                 return;
             }
+            GUI.depth = depth;
             int left = Wounds(id).Count;
-            if ((left > 0 || selected >= 0) && Available(Find(id)))
+            if (left == 0 && selected < 0 || Hud.Hidden || !Available(Find(id)) || GameServices.LocalBody is { InputLocked: true }) return;
+            plate ??= new PromptPlate();
+            float top = Screen.height * .7f;
+            if (selected < 0)
             {
-                label ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
-                label.fontSize = Mathf.Clamp(Screen.height / 55, 13, 22);
-                float x = Screen.width * .5f, y = Screen.height * .77f;
-                bool self = focus == id;
-                string msg = selected < 0 ? $"Kły w ciele  × {left}    •    Spójrz w dół i wyceluj w kieł" :
-                    self ? $"[T]  Przytrzymaj, żeby wyjąć kieł    × {left}" : "[T]  Przytrzymaj, żeby pomóc";
-                float width = label.CalcSize(new GUIContent(msg)).x + 38;
-                GUI.color = new Color(.055f, .025f, .027f, .94f);
-                GUI.DrawTexture(new Rect(x - width / 2, y, width, 42), Texture2D.whiteTexture);
-                GUI.color = new Color(1, .83f, .6f);
-                GUI.Label(new Rect(x - width / 2, y, width, 40), msg, label);
-                GUI.DrawTexture(new Rect(x - 2, Screen.height / 2 - 2, 4, 4), Texture2D.whiteTexture);
-                if (selected >= 0)
-                {
-                    float progress = Mathf.Clamp01((float)(Now - began) / (self ? rules.selfSeconds : rules.helpSeconds));
-                    GUI.color = new Color(.42f, 1, .81f);
-                    GUI.DrawTexture(new Rect(x - width / 2, y + 39, width * progress, 3), Texture2D.whiteTexture);
-                    GUI.DrawTexture(new Rect(pointer.x - 9, Screen.height - pointer.y + 13, 18, 3), Texture2D.whiteTexture);
-                }
+                plate.Draw(left.ToString(), left == 1 ? "FANG IN YOU. LOOK DOWN AT YOUR ARM" : "FANGS IN YOU. LOOK DOWN AT YOUR ARM", top);
+                return;
             }
+            bool self = focus == id;
+            float done = holding ? (float)(Now - began) / (self ? rules.selfSeconds : rules.helpSeconds) : 0f;
+            plate.Draw(Binds.Name(Key.T), self ? "HOLD TO PULL OUT A FANG (" + left + ")" : "HOLD TO PULL OUT A FANG OF YOUR MATE", top, done);
+            // The fang it is about.
+            GUI.color = TermTheme.Ice.Warn;
+            GUI.DrawTexture(new Rect(pointer.x - 9, Screen.height - pointer.y + 13, 18, 3), Texture2D.whiteTexture);
             GUI.color = saved;
             GUI.depth = depth;
         }
