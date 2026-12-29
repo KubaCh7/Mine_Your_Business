@@ -95,6 +95,8 @@ namespace MineYourBusiness.Core
             Buttons(true, false, Key.Q);
             yield return Wait(seconds);
             Buttons(true);
+            // A window that loses the focus lets the mouse go, and then the hands do nothing until a click: not a fault of the throw.
+            if (!Application.isBatchMode && Cursor.lockState != CursorLockMode.Locked) Step("throw: this window lost the mouse, in front " + Application.isFocused);
             yield return Until(() => !HasInHand(thing), 2f, "throw: it left the hand");
             Buttons(false);
             var ore = thing.GetComponent<OreItem>();

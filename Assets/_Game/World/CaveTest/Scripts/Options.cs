@@ -48,15 +48,17 @@ namespace CaveTest
             Shake = Get("shake", Shake); Hints = Get("hints", Hints); Grain = Get("grain", Grain); Quiet = Get("quiet", Quiet); Invert = Get("invert", Invert);
             Binds.Load(); Apply();
         }
-        public static void End() { Save(); AudioListener.volume = 1; post = null; cam = null; Live = false; }
+        public static void End() { Save(); AudioListener.volume = Silent ? 0 : 1; post = null; cam = null; Live = false; }
 
         public static void Apply()
         {
             if (!cam || !post) return; cam.fieldOfView = Fov;
             ColorAdjustments ca; if (post.TryGet(out ca)) ca.postExposure.Override(exposure + Bright); FilmGrain fg; if (post.TryGet(out fg)) fg.active = Grain; Hear();
         }
+        /// Test runs make no sound at all
+        public static bool Silent;
         /// Co klatke, bo zalezy tez od tego, czy okno gry jest na wierzchu
-        public static void Hear() { AudioListener.volume = Quiet && !Application.isFocused ? 0 : Master; }
+        public static void Hear() { AudioListener.volume = Silent || Quiet && !Application.isFocused ? 0 : Master; }
         public static void Save()
         {
             Put("fov", Fov); Put("bright", Bright); Put("master", Master); Put("effects", Effects); Put("music", Music); Put("sense", Sense); Put("shake", Shake); Put("hints", Hints); Put("grain", Grain); Put("quiet", Quiet); Put("invert", Invert);

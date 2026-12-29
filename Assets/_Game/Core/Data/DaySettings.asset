@@ -20,4 +20,5 @@ MonoBehaviour:
   trainWaitSeconds: 15
   boardingSeconds: 10
   loadTimeoutSeconds: 30
-  openCaves: 00000000
+  freightGapSeconds: 6
+  openCaves: 000000000100000002000000
