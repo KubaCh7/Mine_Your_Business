@@ -26,6 +26,7 @@ namespace MineYourBusiness.Player.Fakes
         private Keyboard keyboard;
         private int initial;
         private bool aiming, helping, savedOnce;
+        private int inspectionPitch;
         private Vector3 rescuePoint;
         private Quaternion rescueTurn;
         private int slot;
@@ -237,7 +238,18 @@ namespace MineYourBusiness.Player.Fakes
             Debug.Log($"BROOD initial={initial}");
             if (host)
             {
-                yield return new WaitForSeconds(3);
+                if (preview)
+                {
+                    foreach (int pitch in new[] { 53, 65, 84 })
+                    {
+                        inspectionPitch = pitch;
+                        yield return new WaitForSeconds(.15f);
+                        yield return new WaitForEndOfFrame();
+                        Capture(Camera.main,1000+pitch);
+                    }
+                    inspectionPitch = 0;
+                }
+                yield return new WaitForSeconds(2.5f);
                 foreach (var miner in PlayerRegistry.All)
                     miner.ServerTeleport(new Vector3(-6,.04f,miner.ClientId == 0 ? -10.5f : -9),
                         Quaternion.Euler(0,miner.ClientId == 0 ? 0 : 180,0));
@@ -457,11 +469,11 @@ namespace MineYourBusiness.Player.Fakes
                     if (miner.ClientId == 0 && miner is PlayerHealth hp && hp.Grabbed)
                         Camera.main.transform.LookAt(hp.SwarmMotion.At(0,1.08f,.16f));
             }
+            if (inspectionPitch > 0) Camera.main.transform.localRotation = Quaternion.Euler(inspectionPitch,0,0);
             if (!aiming) return;
             foreach (var miner in PlayerRegistry.All)
                 if (miner.ClientId == 0)
-                    Camera.main.transform.LookAt(miner.Body.TransformPoint(slot % 2 == 0 ? -.14f : .14f,
-                        (.36f + slot * .205f) * 1.04f, .17f));
+                    Camera.main.transform.LookAt(SpiderColony.FangPoint(miner,slot,colony.Wounds(0).Offset(slot)));
         }
     }
 }

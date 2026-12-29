@@ -90,8 +90,15 @@ namespace MineYourBusiness.Monsters
                 if (rustle) sound.PlayOneShot(rustle,.6f);
             }
             float collapse = Smooth(0,.52f,elapsed);
-            rim.localScale = Vector3.one * (1-collapse);
-            rim.localPosition = Vector3.up * (.025f - .205f * collapse);
+            // The colony hides below a small fissure until a miner disturbs it.
+            float open = pit.Alert > 0 ? Smooth(0,settings.emergeSeconds,pursuit) : 0;
+            if (pit.Returning)
+                open *= 1-Smooth(.56f,1,(float)(now-pit.Retreat)/pit.ReturnTime(settings));
+            open *= 1-recovery;
+            float width = Mathf.Lerp(.49f,1,open);
+            float lift = Mathf.Lerp(.19f,1,open);
+            rim.localScale = new Vector3(width,lift,width)*(1-collapse);
+            rim.localPosition = Vector3.up * (Mathf.Lerp(.003f,.025f,open) - .205f * collapse);
             float t = Time.time;
             var motion = new PitMotion(pit.From,pit.Point,age,settings.pullSeconds,settings.darknessSeconds,settings.ejectSeconds);
             if (!slammed && motion.Fall >= 1)
@@ -113,8 +120,11 @@ namespace MineYourBusiness.Monsters
                 var dir = Radial(angle);
                 float radius = r + .042f*Mathf.Sin(phase+t*8);
                 var pos = dir*radius + Vector3.up*(.09f+.198f*Smooth(.335f,.593f,radius));
+                pos = Vector3.Scale(pos,new Vector3(width,lift,width));
                 var facing = Quaternion.LookRotation(Radial(angle + (i%2 == 0 ? 1.57f : -1.57f)));
-                float size = .44f + .33f*Hash(i);
+                float size = (.44f + .33f*Hash(i)) * Mathf.Lerp(i%16 == 0 ? .56f : 0,1,open);
+                if (swarm[i].gameObject.activeSelf != (size > .001f)) swarm[i].gameObject.SetActive(size > .001f);
+                if (size <= .001f) continue;
                 if (pit.Alert > 0 && i < 76)
                 {
                     float cling = pit.Active ? Smooth(.21f,.31f,motion.Beat) : 0;
@@ -239,34 +249,63 @@ namespace MineYourBusiness.Monsters
     {
         private readonly Transform root;
         private readonly Transform[] marks = new Transform[5];
-        private readonly bool local;
-        internal static float Angle(int index) => 43 + index * 9;
+        private readonly FirstPersonRig firstPerson;
+        private readonly CaveTest.MinerPose miner;
 
-        internal FangView(BroodArt art, Transform parent, bool self)
+        internal FangView(BroodArt art, Transform parent, Core.IPlayer player, bool self)
         {
-            local = self;
             root = new GameObject("Venom").transform;
             root.SetParent(parent,false);
-            if (self) art.Part(root,art.arm);
+            if (self && player is CaveEncounter cave && cave.Miner.body)
+                miner = cave.Miner.body.miner.pose;
+            if (self && player is PlayerHealth hp)
+                firstPerson = hp.GetComponentInChildren<FirstPersonRig>(true);
             for (int i = 0; i < marks.Length; i++) marks[i] = art.Part(root,art.tooth);
         }
 
         internal void Hide() => root.gameObject.SetActive(false);
-        internal void Show(bool show, Transform eye, Transform body)
+        internal void Show(bool show, Transform body)
         {
             root.gameObject.SetActive(show);
             if (!show) return;
-            root.rotation = body.rotation;
-            root.position = local ? eye.position + Vector3.down*.5f + body.forward*.24f : body.position;
+            root.SetPositionAndRotation(body.position,body.rotation);
+            if (firstPerson) firstPerson.InspectBites();
+            if (miner == null) return;
+            for (int i=0; i<2; i++)
+            {
+                float side = i == 0 ? 1 : -1;
+                Aim(miner.ua[i],miner.la[i],new Vector3(.32f*side,-.66f,.55f));
+                Aim(miner.la[i],miner.ha[i],new Vector3(-.32f*side,.02f,1));
+                Aim(miner.th[i],miner.sh[i],new Vector3(.09f*side,-.39f,1));
+                Aim(miner.sh[i],miner.ft[i],new Vector3(0,-1,-.28f));
+            }
         }
 
-        internal Vector3 Position(int slot) => root.TransformPoint(0,.069f,.431f/Mathf.Tan(Angle(slot)*Mathf.Deg2Rad)-.24f);
-        internal void Mark(int slot, Vector3 pos, bool active)
+        private void Aim(Transform start, Transform end, Vector3 local)
+        {
+            start.rotation = Quaternion.FromToRotation(end.position-start.position,root.rotation*local)*start.rotation;
+        }
+
+        internal Vector3 Position(int slot, float offset)
+        {
+            if (firstPerson) return firstPerson.InspectionPoint(slot,offset);
+            if (miner == null) return root.TransformPoint(0,1.14f,.18f);
+            int i = slot%2 == 0 ? 1 : 0;
+            if (slot < 2)
+                return Vector3.Lerp(miner.la[i].position,miner.ha[i].position,.58f+offset) + Vector3.up*.073f;
+            if (slot < 4)
+                return Vector3.Lerp(miner.sh[i].position,miner.th[i].position,.17f+offset) +
+                    root.rotation*new Vector3(0,.099f,.07f);
+            return miner.chest.position + root.rotation*new Vector3(offset*.36f,-.068f,.232f);
+        }
+
+        internal void Mark(int slot, Vector3 pos, bool active, bool self)
         {
             var tooth = marks[slot];
             tooth.gameObject.SetActive(active);
             tooth.position = pos;
-            tooth.localRotation = local ? Quaternion.identity : Quaternion.Euler(68,0,0);
+            if (firstPerson && slot < 2) tooth.localScale = Vector3.one * firstPerson.SleeveScale;
+            tooth.localRotation = Quaternion.Euler(!self ? 72 : slot == 4 ? 39 : slot < 2 ? 0 : 28,0,0);
         }
 
         internal void Dispose() => Object.Destroy(root.gameObject);

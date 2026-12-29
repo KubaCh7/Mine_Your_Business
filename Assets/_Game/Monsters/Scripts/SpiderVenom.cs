@@ -14,9 +14,11 @@ namespace MineYourBusiness.Monsters
             public ulong Owner;
             // Each byte counts fangs in one small cluster. Further attacks add to existing injuries.
             public ulong Slots;
+            public uint Pattern;
+            public float Offset(int slot) => (((Pattern >> (slot*6)) & 63)/63f-.5f)*.31f;
             public int At(int slot) => (int)((Slots >> (8 * slot)) & 255);
             public int Count => At(0) + At(1) + At(2) + At(3) + At(4);
-            public bool Equals(Bites other) => Owner == other.Owner && Slots == other.Slots;
+            public bool Equals(Bites other) => Owner == other.Owner && Slots == other.Slots && Pattern == other.Pattern;
         }
 
         private struct Attempt
@@ -47,8 +49,11 @@ namespace MineYourBusiness.Monsters
         {
             ulong id = player.ClientId;
             int index = Injury(id);
-            var b = index < 0 ? new Bites { Owner = id } : injuries[index];
+            var b = index < 0 ? new Bites { Owner = id, Pattern = (uint)Random.Range(0,1<<30) } : injuries[index];
             int count = Random.Range(2, 6);
+#if UNITY_EDITOR || MYB_BROOD_TEST
+            if (Application.isBatchMode && System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-allFangs")) count = 5;
+#endif
             int[] slots = { 0, 1, 2, 3, 4 };
             for (int i = 0; i < count; i++)
             {
@@ -94,11 +99,31 @@ namespace MineYourBusiness.Monsters
         private static bool Available(IPlayer p) => p != null && p.IsAlive &&
             (!(p is PlayerHealth hp) || (!hp.Busy && !hp.Drinking));
 
-        private static Vector3 FangPoint(IPlayer player, int slot)
+        // The same five regions are used on both versions of the miner.
+        public static Vector3 FangPoint(IPlayer player, int slot, float offset)
         {
-            var height = player is PlayerHealth hp ? hp.ChestHeight : 1f;
-            return player.Body.TransformPoint(new Vector3(slot % 2 == 0 ? -.14f : .14f,
-                (.36f + slot * .205f) * height, .17f));
+            float side = slot%2 == 0 ? -1 : 1;
+            var model = player.Body.Find("Miner");
+            if (!model) model = player.Body;
+            if (slot < 2)
+            {
+                var joint = model.TransformPoint(side*.335f,1.31f,0);
+                var palm = slot == 0 ? model.Find("Glove") : model.Find("Shoulder_R/Glove");
+                var end = palm ? palm.position : model.TransformPoint(side*.335f,.71f,0);
+                return Vector3.Lerp(joint,end,.72f+offset)+player.Body.forward*.105f;
+            }
+            if (slot < 4) return model.TransformPoint(side*.145f,.57f+offset,.145f);
+            return model.TransformPoint(offset*.78f,1.14f,.195f);
+        }
+
+        // Owner sends the inspection ray in body space. The animated clothing is
+        // client-side, so the host validates the body region and the hold time.
+        private static bool AimedAtBody(int slot, Vector3 ray)
+        {
+            if (ray.y > -.42f) return false;
+            if (slot == 4) return Mathf.Abs(ray.x) < .33f && ray.z < .46f;
+            float lateral = slot%2 == 0 ? -ray.x : ray.x;
+            return slot < 2 ? lateral > .16f && ray.z > -.12f : lateral > .015f && lateral < .42f && ray.z < .61f;
         }
 
         private const int Rescue = 5; // Slots 0–4 are embedded fangs.
@@ -173,8 +198,8 @@ namespace MineYourBusiness.Monsters
                 return;
             }
 
-            var point = FangPoint(patient, slot);
-            if (self ? Mathf.Abs(-aim.y - Mathf.Sin(FangView.Angle(slot) * Mathf.Deg2Rad)) > .065f :
+            var point = FangPoint(patient,slot,injuries[index].Offset(slot));
+            if (self ? !AimedAtBody(slot,aim) :
                 (helper.Body.position - patient.Body.position).sqrMagnitude > 2.2f * 2.2f ||
                 Vector3.Angle(aim, point - eyes) > 22 || !PitSites.Clear(eyes, point, patient.Body, helper.Body))
             {
@@ -205,7 +230,17 @@ namespace MineYourBusiness.Monsters
         private ulong focus;
         private double began, pulse, focusedAttack;
         private bool holding;
-        private Vector3 pointer;
+        private Vector2 cursor;
+        private float scan, previousYaw;
+        private bool inspecting, wasPressed;
+#if UNITY_EDITOR
+        public Vector2 InspectionError(int slot)
+        {
+            var b = Wounds(NetworkManager.LocalClientId);
+            var point = wounds[b.Owner].Position(slot,b.Offset(slot));
+            return ((Vector2)Camera.main.WorldToScreenPoint(point)-cursor)/Screen.height;
+        }
+#endif
         private readonly List<ulong> stale = new();
 
         private void ClearCare()
@@ -222,6 +257,9 @@ namespace MineYourBusiness.Monsters
             ulong target = 0;
             double attack = 0;
             float error = float.MaxValue;
+            Vector3 aim = cam ? cam.transform.forward : Vector3.zero;
+            bool scanning = false;
+            cursor = new Vector2(Screen.width*.5f,Screen.height*.5f);
             stale.Clear();
             foreach (var pair in wounds)
                 if (Injury(pair.Key) < 0 || Find(pair.Key) == null) stale.Add(pair.Key);
@@ -237,21 +275,38 @@ namespace MineYourBusiness.Monsters
                     if (p == null) continue;
                     bool self = local.ClientId == b.Owner;
                     if (!wounds.TryGetValue(b.Owner, out var view))
-                        wounds[b.Owner] = view = new FangView(art, transform, self);
-                    bool show = Available(p) && (!self || down > 32);
-                    view.Show(show, eye, p.Body);
+                        wounds[b.Owner] = view = new FangView(art,transform,p,self);
+                    bool show = Available(p) && (!self || down > 36);
+                    if (self && p is CaveEncounter solo) show &= solo.InCave && !solo.Miner.locked;
+                    view.Show(show,p.Body);
                     if (!show) continue;
+                    if (self)
+                    {
+                        // Body turns with the camera. Horizontal mouse movement scans
+                        // across it, independently of whether a tooth is nearby.
+                        scanning = true;
+                        float yaw = p.Body.eulerAngles.y;
+                        scan = inspecting ? Mathf.Clamp(scan+Mathf.DeltaAngle(previousYaw,yaw)/82f,-.48f,.48f) : 0;
+                        previousYaw = yaw;
+                        cursor += new Vector2(scan,Mathf.Lerp(.18f,-.235f,Mathf.InverseLerp(36,85,down)))*Screen.height;
+                    }
                     for (int i = 0; i < 5; i++)
                     {
-                        var point = self ? view.Position(i) : FangPoint(p, i);
-                        view.Mark(i, point, b.At(i) > 0);
+                        float offset = b.Offset(i);
+                        var point = self ? view.Position(i,offset) : FangPoint(p,i,offset);
+                        view.Mark(i,point,b.At(i)>0,self);
                         if (b.At(i) == 0) continue;
                         if (!self && (Vector3.Distance(local.Body.position, p.Body.position) > 2.2f ||
                             !PitSites.Clear(eye.position, point, p.Body, local.Body))) continue;
-                        float delta = Vector3.Angle(eye.forward, point - eye.position);
-                        if (delta > (self ? 3.2f : 7f) || delta >= error) continue;
-                        error = delta;
-                        pointer = cam.WorldToScreenPoint(point);
+                        var ray = self ? cam.ScreenPointToRay(cursor).direction : eye.forward;
+                        float delta = Vector3.Angle(ray,point-eye.position);
+                        // A venom tick shakes the camera. Keep a grasp already made
+                        // on the correct tooth, without widening the initial search.
+                        bool grasped = holding && focus == b.Owner && selected == i;
+                        float tolerance = self ? (grasped ? 8f : 2.9f) : 7f;
+                        if (delta > tolerance || (!grasped && delta >= error)) continue;
+                        error = grasped ? 0 : delta;
+                        aim = self ? p.Body.InverseTransformDirection(ray) : ray;
                         best = i;
                         target = b.Owner;
                     }
@@ -268,11 +323,17 @@ namespace MineYourBusiness.Monsters
                     best = Rescue;
                     target = pit.Victim;
                     attack = pit.Began;
-                    pointer = cam.WorldToScreenPoint(chest);
+                    aim = eye.forward;
                 }
             }
             else foreach (var view in wounds.Values) view.Hide();
-            bool pressing = best >= 0 && Keyboard.current != null && Keyboard.current.tKey.ReadValue() > .5f;
+            inspecting = scanning;
+            bool pressed = Keyboard.current != null && Keyboard.current.tKey.ReadValue() > .5f;
+            // Do not let holding T and sweeping across the body reveal a hidden tooth.
+            bool searching = local != null && best >= 0 && target == local.ClientId;
+            bool pressing = best >= 0 && pressed && (!searching || !wasPressed ||
+                (holding && best == selected && focus == target));
+            wasPressed = pressed;
             if (best != selected || focus != target || attack != focusedAttack || !pressing || !holding)
             {
                 if (holding) CareRpc(focus,-1,0,Vector3.zero);
@@ -285,7 +346,7 @@ namespace MineYourBusiness.Monsters
             if (pressing && Now >= pulse)
             {
                 pulse = Now + .08;
-                CareRpc(focus,selected,focusedAttack,cam.transform.forward);
+                CareRpc(focus,selected,focusedAttack,aim);
             }
         }
 
@@ -323,24 +384,30 @@ namespace MineYourBusiness.Monsters
             {
                 label ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
                 label.fontSize = Mathf.Clamp(Screen.height / 55, 13, 22);
-                float x = Screen.width * .5f, y = Screen.height * .77f;
+                float x = Screen.width * .5f, y = Screen.height * .87f;
                 bool self = focus == id;
-                string msg = selected < 0 ? $"Kły w ciele  × {left}    •    Spójrz w dół i wyceluj w kieł" :
-                    selected == Rescue ? "[T]  Przytrzymaj, żeby wyrwać gracza z roju" :
-                    self ? $"[T]  Przytrzymaj, żeby wyjąć kieł    × {left}" : "[T]  Przytrzymaj, żeby pomóc";
+                bool treatingSelf = self && selected >= 0 && holding;
+                string msg = selected == Rescue ? "[T]  Przytrzymaj, żeby wyrwać gracza z roju" :
+                    selected >= 0 && !self ? "[T]  Przytrzymaj, żeby pomóc" :
+                    treatingSelf ? "Wyciąganie kła" : "Ukąszenia   •   Obejrzyj ciało i przytrzymaj [T] na kle";
                 float width = label.CalcSize(new GUIContent(msg)).x + 38;
                 GUI.color = new Color(.055f, .025f, .027f, .94f);
                 GUI.DrawTexture(new Rect(x - width / 2, y, width, 42), Texture2D.whiteTexture);
                 GUI.color = new Color(1, .83f, .6f);
                 GUI.Label(new Rect(x - width / 2, y, width, 40), msg, label);
-                GUI.DrawTexture(new Rect(x - 2, Screen.height / 2 - 2, 4, 4), Texture2D.whiteTexture);
-                if (selected >= 0)
+                if (inspecting && (selected < 0 || self))
+                {
+                    GUI.color = Color.black;
+                    GUI.DrawTexture(new Rect(cursor.x-3,Screen.height-cursor.y-3,6,6),Texture2D.whiteTexture);
+                    GUI.color = Color.white;
+                    GUI.DrawTexture(new Rect(cursor.x-2,Screen.height-cursor.y-2,4,4),Texture2D.whiteTexture);
+                }
+                if (holding && selected >= 0)
                 {
                     float duration = selected == Rescue ? rules.rescueSeconds : self ? rules.selfSeconds : rules.helpSeconds;
                     float progress = holding ? Mathf.Clamp01((float)(Now-began)/duration) : 0;
                     GUI.color = new Color(.42f, 1, .81f);
                     GUI.DrawTexture(new Rect(x - width / 2, y + 39, width * progress, 3), Texture2D.whiteTexture);
-                    GUI.DrawTexture(new Rect(pointer.x - 9, Screen.height - pointer.y + 13, 18, 3), Texture2D.whiteTexture);
                 }
             }
             GUI.color = saved;

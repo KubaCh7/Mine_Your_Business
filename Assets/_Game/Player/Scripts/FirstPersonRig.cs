@@ -281,6 +281,40 @@ namespace MineYourBusiness.Player
             AlignSleeve(right, rightElbow);
         }
 
+        // Raise both sleeves and bend the knees while inspecting bites. Normal
+        // animation restores the pose on the next frame when the player looks up.
+        internal void InspectBites()
+        {
+            if (tool) tool.gameObject.SetActive(false);
+            handSpace.SetPositionAndRotation(eyes.position,motor.transform.rotation);
+            InspectSide(left,-1);
+            InspectSide(right,1);
+        }
+
+        private static void InspectSide(Side side, float sign)
+        {
+            side.hand.localPosition = new Vector3(sign*.235f,-.46f,.58f);
+            side.hand.localRotation = Quaternion.Euler(-15,-sign*18,-sign*66);
+            AlignSleeve(side,new Vector3(sign*.36f,-.54f,.06f));
+            side.hip.localRotation = Quaternion.Euler(-53,0,sign*4);
+            side.knee.localRotation = Quaternion.Euler(77,0,0);
+            side.ankle.localRotation = Quaternion.identity;
+        }
+
+        // The near-camera hands use a smaller scale than the full-size jacket and legs.
+        internal float SleeveScale => handSpace.lossyScale.x;
+
+        internal Vector3 InspectionPoint(int slot, float offset)
+        {
+            var side = slot%2 == 0 ? left : right;
+            if (slot < 2)
+                return side.sleeve.TransformPoint(0,.071f,-.42f*(.41f+offset));
+            if (slot < 4)
+                return Vector3.Lerp(side.knee.position,side.hip.position,.21f+offset) +
+                    motor.transform.TransformDirection(0,.116f,.091f);
+            return transform.TransformPoint(offset*.5f,1.05f,-.035f);
+        }
+
         private void FightSwarm(Monsters.PitMotion motion)
         {
             if (tool) tool.gameObject.SetActive(false);

@@ -126,6 +126,21 @@ namespace MineYourBusiness.Player.EditorTools
                 System.Array.TrueForAll(colony.stride, mesh => mesh && mesh.vertexCount > colony.distant.vertexCount),
                 "missing spider mesh or stride");
             Debug.Log($"BROOD {game.world.cave.spec.type} count={colony.Count} site={site}");
+            var map = game.world.cave;
+            var routes = new System.Collections.Generic.HashSet<Tunnel>();
+            foreach (var dest in new[] {map.landmark,map.vault,map.exit})
+                if (dest != null) routes.UnionWith(map.Route(map.station,dest));
+            int onRoute = 0;
+            for (int k = 0; k < colony.Count; k++)
+            {
+                float nearest = float.MaxValue;
+                foreach (var t in routes)
+                    foreach (var point in t.pts)
+                        nearest = Mathf.Min(nearest,Vector3.Distance(point,colony.At(k).Point));
+                if (nearest < pools.grabRadius) onRoute++;
+            }
+            Debug.Log($"BROOD main route sites={onRoute}/{colony.Count}");
+            Require(onRoute>0,"no traps on principal routes");
             float distance = game.world.cave.spec.type == CaveType.FloodedShaft ? 1.43f : 2.61f;
             // Find actual footing on the generated tunnel instead of assuming north is open.
             Vector3 stand = site + Vector3.back*.8f;
@@ -146,6 +161,7 @@ namespace MineYourBusiness.Player.EditorTools
             bool preview = System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-broodPreview");
             float start = Time.time;
             while (!colony.At(0).Chasing && Time.time-start < 1) yield return null;
+            Capture(p.cam,"hidden-"+game.world.cave.spec.type);
             Require(colony.At(0).Chasing && !p.locked && p.cc.enabled, "controls lost before contact");
             while (!colony.At(0).Active && Time.time-start < pools.chaseSeconds+1) yield return null;
             Require(Vector3.Distance(colony.At(0).Front,colony.At(0).From) <= pools.contactRadius,
@@ -179,13 +195,28 @@ namespace MineYourBusiness.Player.EditorTools
             for (int i = 0; i < 5; i++)
             {
                 if (colony.Wounds(0).At(i) == 0) continue;
-                p.Tilt(43+i*9);
+                float tilt = 65;
+                p.Tilt(tilt);
                 yield return null;
-                Capture(p.cam,"brood-care");
-                float stop = Time.time + pools.selfSeconds + .55f;
+                yield return null;
+                Capture(p.cam,$"search-{game.world.cave.spec.type}-{i}");
+                for (int step=0; step<20; step++)
+                {
+                    Vector2 delta = colony.InspectionError(i);
+                    if (delta.magnitude < .008f) break;
+                    yaw = p.transform.eulerAngles.y + delta.x*44;
+                    tilt = Mathf.Clamp(tilt-delta.y*31,38,86);
+                    p.Face(Quaternion.Euler(0,yaw,0)*Vector3.forward);
+                    p.Tilt(tilt);
+                    yield return null;
+                    yield return null;
+                }
+                Debug.Log($"BROOD aim slot={i} error={colony.InspectionError(i)} focus={colony.Focused} pitch={tilt}");
+                Capture(p.cam,$"found-{game.world.cave.spec.type}-{i}");
+                float stop = Time.time + pools.selfSeconds + 1.6f;
                 bool sawHold = false;
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(UnityEngine.InputSystem.Key.T));
-                while (Time.time < stop)
+                while (Time.time < stop && colony.Wounds(0).At(i) != 0)
                 {
                     keyboard.MakeCurrent();
                     sawHold |= colony.Pulling;
@@ -307,11 +338,12 @@ namespace MineYourBusiness.Player.EditorTools
             }
             Require(!Object.FindAnyObjectByType<MonsterAI>(), "monster in lobby");
             var player = game.player;
+            bool spidersOnly = System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-broodMaps");
             bool quick = System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-broodQuick");
             foreach (CaveType type in System.Enum.GetValues(typeof(CaveType)))
             {
                 int last = -1;
-                foreach (int seed in quick ? new[] { 291 } : new[] { 137, 137, 291 })
+                foreach (int seed in quick || spidersOnly ? new[] { 291 } : new[] { 137, 137, 291 })
                 {
                     Debug.Log($"CAVE CHECK loading {type} seed={seed}");
                     Random.InitState(seed + last);
