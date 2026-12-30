@@ -397,9 +397,9 @@ namespace MineYourBusiness.Player.Fakes
             var camera = eyes.GetComponent<Camera>();
             foreach (var part in tool.GetComponentsInChildren<MeshFilter>())
             {
-                if (!part.sharedMesh || !part.sharedMesh.isReadable) continue;
+                if (!part.sharedMesh) continue;
                 var toEyes = eyes.worldToLocalMatrix * part.transform.localToWorldMatrix;
-                foreach (var corner in part.sharedMesh.vertices)
+                foreach (var corner in Corners(part.sharedMesh))
                 {
                     var point = toEyes.MultiplyPoint3x4(corner);
                     float high = Mathf.Tan(camera.fieldOfView * .5f * Mathf.Deg2Rad) * Mathf.Max(point.z, camera.nearClipPlane);
@@ -407,6 +407,15 @@ namespace MineYourBusiness.Player.Fakes
                 }
             }
             return near;
+        }
+
+        // A model imported without Read/Write hides its vertices. Its box, sampled, is a little bigger than the model.
+        private static Vector3[] Corners(Mesh mesh)
+        {
+            if (mesh.isReadable) return mesh.vertices;
+            var box = mesh.bounds;
+            return Enumerable.Range(0, 125).Select(i => box.center + Vector3.Scale(box.extents,
+                new Vector3(i % 5, i / 5 % 5, i / 25) * .5f - Vector3.one)).ToArray();
         }
 
         private void Film(string name, int frame, Camera from = null)
