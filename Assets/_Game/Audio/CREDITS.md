@@ -1,6 +1,6 @@
 # Dźwięki: skąd są
 
-Część dźwięków to prawdziwe nagrania (`Resources/GameSounds`, lista w `Scripts/SoundFiles.cs`), wybrane przez Kubę 30.12.2026. Pliki `hazard_<nazwa>_1` (zdarzenia w jaskini) gra `HazardSound.cs`. `drop_cash` i `chips_win` dobrano na razie bez Kuby. Resztę liczy kod (`Scripts/SoundTones.cs`), ona nie ma cudzych licencji.
+Część dźwięków to prawdziwe nagrania (`Resources/GameSounds`, lista w `Scripts/SoundFiles.cs`), wybrane przez Kubę 30.12.2026. Pliki `hazard_<nazwa>_1` (zdarzenia w jaskini) gra `HazardSound.cs`. `drop_cash` dobrano na razie bez Kuby. Resztę liczy kod (`Scripts/SoundTones.cs`), ona nie ma cudzych licencji.
 
 ## Nagrania
 
@@ -117,8 +117,7 @@ Przycięte, czasem zwolnione albo złożone z kilku i wyrównane głośnością.
 |  | impactSoft_heavy_002.ogg | Kenney | https://kenney.nl/assets/impact-sounds | CC0 |
 | `chip_lay_1.wav` do `_4` | chipLay1.ogg, chipLay2.ogg, chipLay3.ogg, chipsStack1.ogg | Kenney | https://kenney.nl/assets/casino-audio | CC0 |
 | `chips_win_1.wav` | coin_spill.webm | HarryPeeks | https://freesound.org/s/242138/ | CC0 |
-|  | BanjoHumorous_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
-|  | crowd_goal_roar_1.ogg | jayfrosting | https://freesound.org/s/333418/ | CC0 |
+|  | win_jingle.ogg | Rolly-SFX | https://freesound.org/s/626259/ | CC0 |
 | `drop_cash_1.wav` do `_2` | OBJBag_CanvasCaseDrop_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
 |  | cash_pick_1.ogg | florianreichelt | https://freesound.org/s/447458/ | CC0 |
 | `drop_metal_1.wav` do `_3` | METLImpt_MetalObjDrop_OS_01.ogg, METLImpt_MetalObjDrop_OS_02.ogg, METLImpt_MetalObjDrop_OS_03.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
