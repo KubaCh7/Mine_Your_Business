@@ -640,6 +640,17 @@ Kod: `Assets/_Game/World/CavePhysics`. Generator woła `CaveRig` podczas budowan
 - **Woda:** pływa się od 1,2 m głębokości. Powietrza starcza na 24 s, potem host odejmuje zdrowie.
 - **Test:** `-netsmoke host|client -rig`, działa też z `-batchmode` (bez `-nographics`, bo lobby potrzebuje karty graficznej). Arena jest w `RigArena.cs`.
 
+## Bar i kasyno
+
+Kod: `Economy/Scripts/CashDesk.cs` (wspólna baza), `Bar.cs`, `DrinkCard.cs`, `RouletteTable.cs`, `RouletteLayout.cs`. Prefaby `Economy/Prefabs/Bar.prefab` i `Roulette.prefab` buduje menu Mine Your Business > Build bar and casino, przód to lokalne -Z. Stoją w dwóch pustych halach lobby (`LobbyPlaces.Bar`, `LobbyPlaces.Casino`), wstawia je `LobbyFixtures`.
+
+- **Pieniądze:** tylko stosy gotówki (`ICash`). Oddany stos zamienia się w kredyt przy tym jednym stanowisku, wspólny dla ekipy. E u barmanki albo krupiera z pustymi rękami oddaje resztę w stosach do 500 $. Kredyt przepada na `RunStarted`. Wszystko liczy host.
+- **Bar:** E na karcie z ceną zamawia drink z rachunku, z gotówką w ręce najpierw ją wpłaca. Szklanki to te same `NoiseLure` co w sklepie. Pełna wyniesiona dalej niż 16 m znika, a jej cena wraca na rachunek. Na `DayStarted` bar zabiera wszystko, co podał. Ceny: `Economy/Data/BarSettings.asset`.
+- **Ruletka:** jedno zero, wypłaty 36x numer, 3x tuzin i kolumna, 2x reszta (razem ze stawką). Pole pod celownikiem liczy sam stół i mówi je hostowi przed naciśnięciem E. Numer losuje host, każdy komputer pokazuje ten sam obrót według czasu serwera.
+- **Bank kasyna:** na dzień 500 $ (`RouletteSettings.bank`). Ekipa nie wyjdzie z dnia na większym plusie: zakład, którego bank by nie pokrył, jest odrzucany. Przegrane zasilają bank, `DayStarted` ustawia go od nowa.
+- Kredyt i żetony na stole liczą się w `Shop.HelpOut` jako pieniądze ekipy.
+- **Test:** `-netsmoke host|client -casino`, działa też z `-batchmode` (bez `-nographics`).
+
 ## Gra przez internet i głos
 
 - **Dwa rodzaje gry.** `ConnectionManager.OpenLineAsync()` bierze miejsce na serwerze Unity Relay, a następne `HostAsync()` startuje na nim i `JoinCode` jest krótkim kodem. Samo `HostAsync()` to gra bezpośrednia, a `JoinCode` jest adresem IP. `JoinAsync` przyjmuje jedno i drugie: adres ma kropki, kod nigdy.

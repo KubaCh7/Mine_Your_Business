@@ -78,6 +78,8 @@ namespace MineYourBusiness.Core
     //     -netsmoke host|client -rig [-port <n>] [-out <folder>] [-shots <folder>]
     //         Ropes, a descent, the ore cart, a railing and water in an arena of their own (NetSmokeRig.cs). Works
     //         with -batchmode too, so no window opens. Not with -nographics: the lobby needs a graphics card.
+    //     -netsmoke host|client -casino [-port <n>] [-out <folder>] [-shots <folder>]
+    //         Drinks at the bar and bets at the roulette table (NetSmokeCasino.cs). Works with -batchmode too.
     //     -netsmoke host|client -voyage [-cave <0 to 2>]
     //         Two trips ordered at the terminal, drowning, a fall under the map: see NetSmokeVoyage.cs. -cave also
     //         sends the runs -day, -ores, -monster and -spiders to that cave.
@@ -164,10 +166,11 @@ namespace MineYourBusiness.Core
             smoke.quartersRun = Array.IndexOf(args, "-quarters") >= 0;
             if (int.TryParse(Arg(args, "-seat"), out int seat)) smoke.seat = seat;
             smoke.wallsRun = Array.IndexOf(args, "-walls") >= 0;
+            smoke.casinoRun = Array.IndexOf(args, "-casino") >= 0;
             smoke.rigRun = Array.IndexOf(args, "-rig") >= 0;
             // Every other run is about something else and digs from the first second, so there each player gets a
             // pickaxe of its own in slot 1. In the game itself, and in this run, they lie in the lobby.
-            MineYourBusiness.Player.PlayerCarry.BuiltInPickaxe = !smoke.liftRun && !smoke.shopRun && role != "manual";
+            MineYourBusiness.Player.PlayerCarry.BuiltInPickaxe = !smoke.liftRun && !smoke.shopRun && !smoke.casinoRun && role != "manual";
             smoke.onlineRun = Array.IndexOf(args, "-online") >= 0;
             smoke.quotaRun = Array.IndexOf(args, "-quota") >= 0;
             smoke.spiderRun = Array.IndexOf(args, "-spiders") >= 0;
@@ -271,6 +274,7 @@ namespace MineYourBusiness.Core
                 }
                 else if (quartersRun) yield return Host ? QuartersHost() : QuartersClient();
                 else if (wallsRun) yield return Host ? WallsHost() : WallsClient();
+                else if (casinoRun) yield return Host ? CasinoHost() : CasinoClient();
                 else if (rigRun) yield return Host ? RigHost() : RigClient();
                 else if (liftRun)
                 {
