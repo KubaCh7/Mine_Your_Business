@@ -591,6 +591,7 @@ namespace MineYourBusiness.Core
             // The shop sells one more pickaxe, far from the lift.
             int free = Tools() - Spawned<IGoods>().Count(g => g is ILoose && !g.IsPaid);
             Check(Keeper && Keeper.Stowed == 1 + free, "lift: the keeper holds the piece of ore and the pickaxes on the moving platform (" + (Keeper ? Keeper.Stowed : -1) + ", pickaxes " + free + ")");
+            yield return DropOnLift();
             yield return Until(() => Mathf.Abs(world.LiftLevel - LiftBottom) < .01f, 25f, "lift: the platform reached the bottom");
             if (failed) yield break;
             Write("LIFTDONE down1 " + Line.Now.ToString("0.000", Plain));
@@ -613,6 +614,7 @@ namespace MineYourBusiness.Core
             }
             yield return Until(() => Marked("client", "liftsaw1"), 12f, "lift: the client finished watching the host's ride");
             if (piece) piece.Despawn();
+            yield return CheckLiftDrops();
             // Nobody is left below, so the host's rules bring the empty platform back.
             GameServices.LocalBody.Teleport(Place(0), -90f);
             yield return Until(() => Mathf.Abs(world.LiftLevel) < .01f, 30f, "lift: with nobody below, the empty platform came back up by itself");
