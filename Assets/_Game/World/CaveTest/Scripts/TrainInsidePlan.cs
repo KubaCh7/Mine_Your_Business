@@ -221,11 +221,11 @@ namespace CaveTest
                 }
                 Box(e * 5.36f, .008f, 0, .05f, .016f, 3.9f, M("yellow", .7f)); Box(e * 1.72f, .008f, 0, .05f, .016f, 3.9f, M("yellow", .7f));
             }
-            Plate("ORE ONLY", 2.35f, .92f, 1, .020f, "yellow", "black"); Plate("ORE ONLY", -2.35f, .92f, -1, .020f, "yellow", "black"); Plate("DO NOT FEED THE CARGO", -2.4f, 2.12f, 1, .010f, "cream", "dred"); Plate("DAYS WITHOUT AN ACCIDENT:", 2.75f, 2.12f, -1, .010f, "cream", "dark"); Plate("0", 4.05f, 2.12f, -1, .016f, "cream", "red");
+            Plate("ORE ONLY", 2.35f, .92f, 1, .020f, "yellow", "black"); Plate("ORE ONLY", -2.35f, .92f, -1, .020f, "yellow", "black"); Plate("DO NOT FEED THE CARGO", -2.4f, 2.12f, 1, .010f, "cream", "dred"); Plate("DAYS WITHOUT AN ACCIDENT:", 3.40f, 2.12f, -1, .010f, "cream", "dark"); Plate("0", 2.45f, 2.12f, -1, .016f, "cream", "red");
             // things for the load in the far corners
             Put("L_N9.P_barrel", -4.95f, 0, 1.55f, 70, .85f); Block(-4.95f, .38f, 1.55f, .70f, .76f, .76f); Put("L_N9.P_g_bag", -4.98f, .77f, 1.55f, 30, .9f); Put("L_N9.P_pic_duck", 2.35f, 1.42f, -2.12f, 180, .9f); Put("sacks", -4.35f, 0, -1.72f, 180, .72f); Block(-4.35f, .28f, -1.72f, 1.7f, .56f, .44f); Put("ropecoil", 4.75f, .02f, 1.62f, 100, .8f);
             // chains with hooks and two storm lanterns that swing with the car
-            foreach (int e in new[] { -1, 1 }) { Pipe(V(e * 2.2f, 2.50f, 0), V(e * 5.0f, 2.50f, 0), .035f, M("iron")); foreach (float x in new[] { 2.3f, 4.9f }) Box(e * x, 2.70f, 0, .06f, .40f, .10f, M("iron"), .01f); foreach (int k in new[] { -1, 1 }) Put("hook", e * (2.9f + k * .3f), 2.98f, k * 1.55f, 90 * k, .75f); car.hung.Add(new Hung { p = V(e * 3.6f, Deck + 2.48f, 0), lantern = true }); car.bulbs.Add(new Bulb { p = V(e * 3.6f, Deck + 2.12f, 0), c = new Color(1, .66f, .30f), power = 3, range = 6.5f, fire = true }); }
+            foreach (int e in new[] { -1, 1 }) { Pipe(V(e * 2.2f, 2.50f, 0), V(e * 5.0f, 2.50f, 0), .035f, M("iron")); foreach (float x in new[] { 2.3f, 4.9f }) Box(e * x, 2.70f, 0, .06f, .40f, .10f, M("iron"), .01f); foreach (int k in new[] { -1, 1 }) Put("hook", e * (2.9f + k * .3f), 2.88f, k * 1.55f, 90 * k, .75f); car.hung.Add(new Hung { p = V(e * 3.6f, Deck + 2.48f, 0), lantern = true }); car.bulbs.Add(new Bulb { p = V(e * 3.6f, Deck + 2.12f, 0), c = new Color(1, .66f, .30f), power = 3, range = 6.5f, fire = true }); }
             Display(5.40f, -1);
         }
         void Ring(float x, float y, float z) { own.Hoop(V(x, Deck + y, z), .045f, .062f, .014f, 8, M("steel")); }
