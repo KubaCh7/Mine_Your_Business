@@ -85,17 +85,17 @@ namespace CaveTest
             Box(x, .52f, k * 1.87f, .035f, .90f, .50f, M("teal", .8f), .01f); Box(x, .985f, k * 1.87f, .05f, .04f, .54f, M("yellow", .85f), .012f);
             Pipe(V(x, 0, k * 1.60f), V(x, 2.80f, k * 1.60f), .021f, M("yellow")); Box(x, .02f, k * 1.60f, .11f, .04f, .11f, M("iron"), .012f); Block(x, .5f, k * 1.86f, .06f, 1, .54f);
         }
-        /// Luggage rack above the windows. It is out of reach, so it has no collision
+        /// Luggage rack above the windows. Whoever jumps on the bench would stand with the head in it, so it is solid up to the ceiling (nothing can land up there and get lost either)
         void Rack(float a, float b, int k)
         {
-            float m = (a + b) / 2, L = b - a; for (int i = 0; i < 4; i++) Pipe(V(a, 1.955f, k * (1.74f + i * .115f)), V(b, 1.955f, k * (1.74f + i * .115f)), .013f, M("steel"), 5);
+            float m = (a + b) / 2, L = b - a; Block(m, 2.36f, k * 1.92f, L, .92f, .44f); for (int i = 0; i < 4; i++) Pipe(V(a, 1.955f, k * (1.74f + i * .115f)), V(b, 1.955f, k * (1.74f + i * .115f)), .013f, M("steel"), 5);
             Pipe(V(a, 2.07f, k * 1.72f), V(b, 2.07f, k * 1.72f), .018f, M("yellow"), 6);
             for (int i = 0, n = Mathf.Max(1, Mathf.RoundToInt(L / 1.1f)); i <= n; i++) { float x = a + .03f + (L - .06f) * i / n; Box(x, 1.93f, k * 1.93f, .03f, .03f, .42f, M("iron")); Box(x, 2.01f, k * 1.72f, .025f, .13f, .025f, M("iron")); Box(x, 1.99f, k * 2.12f, .06f, .17f, .025f, M("iron"), .006f); }
         }
         /// Rail under the ceiling along the aisle, with straps to hold on to
         void Rail(float a, float b, int k, float step)
         {
-            const float Y = 2.31f, Z = .92f; Pipe(V(a, Y, k * Z), V(b, Y, k * Z), .020f, M("yellow")); int n = Mathf.Max(1, Mathf.RoundToInt((b - a) / 1.8f));
+            const float Y = 2.31f, Z = .92f; Block((a + b) / 2, Y, k * Z, b - a, .05f, .05f); Pipe(V(a, Y, k * Z), V(b, Y, k * Z), .020f, M("yellow")); int n = Mathf.Max(1, Mathf.RoundToInt((b - a) / 1.8f));
             for (int i = 0; i <= n; i++) { float x = a + .04f + (b - a - .08f) * i / n; Pipe(V(x, Y, k * Z), V(x, 2.84f, k * Z), .013f, M("iron"), 5); Box(x, 2.82f, k * Z, .09f, .03f, .09f, M("iron"), .008f); }
             for (float x = a + step / 2; x < b; x += step) car.hung.Add(new Hung { p = V(x, Deck + Y - .02f, k * Z) });
         }
@@ -123,11 +123,11 @@ namespace CaveTest
         void Extinguisher(float x, float y, int k)
         {
             own.At(V(x, Deck + y, k * 2.03f)); own.Tube(Vector3.zero, .075f, .075f, 0, .36f, 8, M("red")); own.Tube(Vector3.zero, .075f, .03f, .36f, .42f, 8, M("red", .8f)); own.Tube(Vector3.zero, .03f, .03f, .42f, .47f, 6, M("black")); own.Ring(Vector3.zero, 0, .075f, 8, M("dred", .6f), -1); own.At();
-            Box(x + .03f, y + .48f, k * 2.03f, .14f, .025f, .03f, M("black")); Box(x, y + .20f, k * 2.03f, .17f, .035f, .17f, M("iron")); Box(x, y + .22f, k * 2.115f, .10f, .30f, .03f, M("iron")); Box(x, y + .22f, k * 1.952f, .07f, .08f, .008f, M("cream"));
+            Box(x + .03f, y + .48f, k * 2.03f, .14f, .025f, .03f, M("black")); Box(x, y + .20f, k * 2.03f, .17f, .035f, .17f, M("iron")); Box(x, y + .22f, k * 2.115f, .10f, .30f, .03f, M("iron")); Box(x, y + .22f, k * 1.952f, .07f, .08f, .008f, M("cream")); Block(x, y + .24f, k * 2.03f, .18f, .50f, .18f);
         }
         void Display(float x, int face)
         {
-            const float Y = 2.55f; Box(x - face * .02f, Y, 0, .16f, SignHigh + .12f, SignWide + .14f, M("dark"), .02f); Box(x + face * .061f, Y, 0, .006f, SignHigh + .03f, SignWide + .03f, M("black", .5f));
+            const float Y = 2.55f; Block(x - face * .02f, Y, 0, .17f, SignHigh + .12f, SignWide + .14f); Box(x - face * .02f, Y, 0, .16f, SignHigh + .12f, SignWide + .14f, M("dark"), .02f); Box(x + face * .061f, Y, 0, .006f, SignHigh + .03f, SignWide + .03f, M("black", .5f));
             foreach (float z in new[] { -.5f, .5f }) Box(x - face * .02f, Y + .27f, z, .05f, .10f, .05f, M("iron")); car.signs.Add(new Sign { p = V(x + face * .066f, Deck + Y, 0), face = face });
         }
 
@@ -148,7 +148,7 @@ namespace CaveTest
         }
         void Boots()
         {
-            Box(-7.68f, .30f, -1.93f, 1.20f, .035f, .38f, M("plank1"), .008f); foreach (float x in new[] { -8.24f, -7.12f }) Box(x, .15f, -1.93f, .04f, .30f, .36f, M("plank2"), .006f); Block(-7.68f, .17f, -1.93f, 1.2f, .34f, .4f);
+            Box(-7.68f, .30f, -1.93f, 1.20f, .035f, .38f, M("plank1"), .008f); foreach (float x in new[] { -8.24f, -7.12f }) Box(x, .15f, -1.93f, .04f, .30f, .36f, M("plank2"), .006f); Block(-7.68f, 1, -1.92f, 1.25f, 2, .42f); // up to the helmets, or a player jumps onto the shelf and stands in them
             Put("L_N9.P_boots", -8.0f, .32f, -1.95f, 176); Put("L_N9.P_boots", -7.35f, .32f, -1.94f, 190, .92f); Put("L_N9.P_boots", -7.68f, .0f, -1.92f, 170, .8f);
             // hooks with helmets and jackets
             Box(-7.68f, 1.72f, -2.115f, 1.25f, .11f, .035f, M("plank3"), .01f); for (int i = 0; i < 4; i++) { float x = -8.15f + i * .31f; Box(x, 1.70f, -2.07f, .025f, .025f, .08f, M("iron")); Box(x, 1.715f, -2.035f, .025f, .05f, .02f, M("iron")); }
@@ -166,7 +166,11 @@ namespace CaveTest
             Put("L_N9.P_duck", 3.40f, 1.045f, -.30f, 100, .8f); Put("L_N9.mug_y", 3.12f, 1.045f, 1.32f, 40, 1.1f); Put("L_N9.P_radio", 3.38f, 1.045f, -1.22f, 262, .62f); Box(3.05f, 1.10f, .78f, .035f, .12f, .035f, M("iron")); Box(3.05f, 1.17f, .78f, .06f, .05f, .06f, M("red"), .015f);
             for (int i = 0; i < 5; i++) Box(3.32f, 1.05f, (i - 2) * .06f + .60f, .03f, .025f, .03f, M(i == 1 ? "n_red" : i == 3 ? "n_mint" : "lgrey"), .006f);
             // timetable on the door wall and a flask on the floor
-            Box(1.565f, 1.55f, -1.32f, .02f, .34f, .26f, M("board"), .006f); Box(1.58f, 1.54f, -1.32f, .008f, .26f, .19f, M("cream")); for (int i = 0; i < 5; i++) Box(1.586f, 1.63f - i * .045f, -1.32f, .004f, .012f, .14f, M("dark")); Put("L_N9.P_g_can2", 1.75f, 0, 1.9f, 30, 1.6f);
+            Box(1.565f, 1.55f, -1.32f, .02f, .34f, .26f, M("board"), .006f); Box(1.58f, 1.54f, -1.32f, .008f, .26f, .19f, M("cream")); for (int i = 0; i < 5; i++) Box(1.586f, 1.63f - i * .045f, -1.32f, .004f, .012f, .14f, M("dark")); Put("L_N9.P_g_can2", 1.75f, 0, 1.9f, 30, 1.6f); Block(1.75f, .13f, 1.9f, .2f, .26f, .2f);
+            // the box of the lever by the door and the lever itself, over the whole way it moves
+            Block(1.26f, .77f, -1.33f, .42f, .46f, .32f);
+            // nobody stands on the desk: the head would be in the slope of the windscreen
+            Block(3.36f, 2.3f, 0, .7f, 1, 3.2f);
         }
 
         // ---------- second car: tools ----------
@@ -194,7 +198,7 @@ namespace CaveTest
         void Stove(float x)
         {
             // the pipe goes out through the slope of the roof, so the whole stove is a bit smaller than the one in the lobby
-            Box(x, .015f, 1.75f, 1.15f, .03f, .80f, M("steel", .8f), .006f); Put("stove", x + .1f, .03f, 1.68f, 0, .82f); Block(x + .1f, .5f, 1.72f, .95f, 1, .80f);
+            Box(x, .015f, 1.75f, 1.15f, .03f, .80f, M("steel", .8f), .006f); Put("stove", x + .1f, .03f, 1.68f, 0, .82f); Block(x + .1f, .5f, 1.72f, .95f, 1, .80f); Block(x + .79f, .15f, 1.60f, .44f, .28f, .36f); Block(x + .05f, 1.9f, 1.78f, .26f, 1.8f, .32f);
             Box(x - 1.35f, .22f, 1.86f, 1.2f, .035f, .5f, M("plank2")); foreach (float d in new[] { -1.93f, -.77f }) Box(x + d, .30f, 1.86f, .04f, .60f, .52f, M("plank1"), .008f); Box(x - 1.35f, .02f, 1.86f, 1.2f, .035f, .5f, M("plank2"));
             for (int r = 0; r < 4; r++) for (int i = 0; i < 6 - r; i++) { float px = x - 1.80f + i * .175f + r * .088f, py = .075f + r * .145f + (r > 0 ? .02f : 0); Pipe(V(px, py + .02f, 1.62f), V(px, py + .02f, 2.10f), .078f, M((i + r) % 2 == 0 ? "dwood" : "plank2"), 7); own.Poly(V(0, 0, -1), M("lwood"), Disc(px, py + .02f, 1.62f, .078f)); }
             Block(x - 1.35f, .32f, 1.86f, 1.2f, .64f, .54f); car.bulbs.Add(new Bulb { p = V(x + .1f, Deck + .55f, 1.15f), c = new Color(1, .48f, .16f), power = 3.2f, range = 5, fire = true });
@@ -203,7 +207,7 @@ namespace CaveTest
         void Crates()
         {
             Put("crate", -4.60f, 0, -1.72f, 180, .95f); Put("crate", -3.18f, 0, -1.74f, 4, .9f); Put("L_N9.P_bigbox0", -3.35f, .62f, -1.76f, 12, .9f); Put("L_N9.P_g_box2", -2.85f, .62f, -1.72f, 60); Put("L_N9.P_g_rope", -4.6f, .66f, -1.72f, 120, 1.1f); Put("L_N9.P_helmet", -4.62f, .66f + .15f, -1.72f, 200);
-            foreach (float x in new[] { -5.0f, -4.2f }) Belt(x, .65f, 1.31f, -1); Belt(-2.72f, .62f, 1.35f, -1); Put("L_N9.P_pic_miner", -2.1f, 1.45f, -2.12f, 180, .85f); Block(-4.60f, .33f, -1.73f, 1.32f, .66f, .78f); Block(-3.18f, .33f, -1.74f, 1.26f, .66f, .76f); Block(-3.18f, .82f, -1.76f, .85f, .34f, .56f);
+            foreach (float x in new[] { -5.0f, -4.2f }) Belt(x, .65f, 1.31f, -1); Belt(-2.72f, .62f, 1.35f, -1); Put("L_N9.P_pic_miner", -2.1f, 1.45f, -2.12f, 180, .85f); Block(-4.60f, .33f, -1.73f, 1.32f, .66f, .78f); Block(-3.18f, .33f, -1.74f, 1.26f, .66f, .76f); Block(-3.18f, .82f, -1.76f, .85f, .34f, .56f); Block(-4.62f, .82f, -1.72f, .56f, .34f, .56f);
         }
 
         // ---------- last car: ore ----------
@@ -223,9 +227,9 @@ namespace CaveTest
             }
             Plate("ORE ONLY", 2.35f, .92f, 1, .020f, "yellow", "black"); Plate("ORE ONLY", -2.35f, .92f, -1, .020f, "yellow", "black"); Plate("DO NOT FEED THE CARGO", -2.4f, 2.12f, 1, .010f, "cream", "dred"); Plate("DAYS WITHOUT AN ACCIDENT:", 3.40f, 2.12f, -1, .010f, "cream", "dark"); Plate("0", 2.45f, 2.12f, -1, .016f, "cream", "red");
             // things for the load in the far corners
-            Put("L_N9.P_barrel", -4.95f, 0, 1.55f, 70, .85f); Block(-4.95f, .38f, 1.55f, .70f, .76f, .76f); Put("L_N9.P_g_bag", -4.98f, .77f, 1.55f, 30, .9f); Put("L_N9.P_pic_duck", 2.35f, 1.42f, -2.12f, 180, .9f); Put("sacks", -4.35f, 0, -1.72f, 180, .72f); Block(-4.35f, .28f, -1.72f, 1.7f, .56f, .44f); Put("ropecoil", 4.75f, .02f, 1.62f, 100, .8f);
+            Put("L_N9.P_barrel", -4.95f, 0, 1.55f, 70, .85f); Block(-4.95f, .38f, 1.55f, .70f, .76f, .76f); Put("L_N9.P_g_bag", -4.98f, .77f, 1.55f, 30, .9f); Block(-4.98f, .92f, 1.55f, .5f, .36f, .5f); Put("L_N9.P_pic_duck", 2.35f, 1.42f, -2.12f, 180, .9f); Put("sacks", -4.35f, 0, -1.72f, 180, .72f); Block(-4.35f, .28f, -1.72f, 1.7f, .56f, .44f); Put("ropecoil", 4.75f, .02f, 1.62f, 100, .8f); Block(4.70f, .13f, 1.42f, .66f, .26f, .92f);
             // chains with hooks and two storm lanterns that swing with the car
-            foreach (int e in new[] { -1, 1 }) { Pipe(V(e * 2.2f, 2.50f, 0), V(e * 5.0f, 2.50f, 0), .035f, M("iron")); foreach (float x in new[] { 2.3f, 4.9f }) Box(e * x, 2.70f, 0, .06f, .40f, .10f, M("iron"), .01f); foreach (int k in new[] { -1, 1 }) Put("hook", e * (2.9f + k * .3f), 2.88f, k * 1.55f, 90 * k, .75f); car.hung.Add(new Hung { p = V(e * 3.6f, Deck + 2.48f, 0), lantern = true }); car.bulbs.Add(new Bulb { p = V(e * 3.6f, Deck + 2.12f, 0), c = new Color(1, .66f, .30f), power = 3, range = 6.5f, fire = true }); }
+            foreach (int e in new[] { -1, 1 }) { Pipe(V(e * 2.2f, 2.50f, 0), V(e * 5.0f, 2.50f, 0), .035f, M("iron")); Block(e * 3.6f, 2.5f, 0, 2.8f, .07f, .07f); Block(e * 3.6f, 2.21f, 0, .24f, .54f, .24f); foreach (float x in new[] { 2.3f, 4.9f }) Box(e * x, 2.70f, 0, .06f, .40f, .10f, M("iron"), .01f); foreach (int k in new[] { -1, 1 }) Put("hook", e * (2.9f + k * .3f), 2.88f, k * 1.55f, 90 * k, .75f); foreach (int k in new[] { -1, 1 }) Block(e * (2.9f + k * .3f), 2.56f, k * 1.54f, .12f, .64f, .38f); car.hung.Add(new Hung { p = V(e * 3.6f, Deck + 2.48f, 0), lantern = true }); car.bulbs.Add(new Bulb { p = V(e * 3.6f, Deck + 2.12f, 0), c = new Color(1, .66f, .30f), power = 3, range = 6.5f, fire = true }); }
             Display(5.40f, -1);
         }
         void Ring(float x, float y, float z) { own.Hoop(V(x, Deck + y, z), .045f, .062f, .014f, 8, M("steel")); }
