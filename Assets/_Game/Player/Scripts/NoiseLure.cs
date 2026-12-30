@@ -427,13 +427,17 @@ namespace MineYourBusiness.Player
                     && player.OwnerClientId == thrower) continue;
                 if (!contact.collider || hit.distance < contact.distance) contact = hit;
             }
-            if (!contact.collider) { transform.position += delta; return; }
+            var ring=Monsters.BriarRing.Active;
+            var end=transform.position+delta.normalized*(contact.collider?contact.distance:delta.magnitude);
+            bool head=ring && ring.ServerProjectile(transform.position,end,velocity.magnitude,thrower,shape.radius);
+            if (!contact.collider && !head) { transform.position += delta; return; }
 
-            var point = contact.point + contact.normal * .045f;
+            var normal=head?-delta.normalized:contact.normal;
+            var point = head?end:contact.point + contact.normal * .045f;
             transform.position = point;
             state.Value = Spent;
             expires = Time.time + .25f;
-            ShatterRpc(point, contact.normal);
+            ShatterRpc(point, normal);
             GameEvents.RaiseNoiseMade(new NoiseInfo { Kind = NoiseKind.ItemDrop, Position = point,
                 Radius = settings.breakRadius, SourceClientId = thrower });
         }

@@ -79,6 +79,21 @@ namespace MineYourBusiness.Player
             Lure.ReleaseGlass(this, point, rotation * GripRotation, true);
         }
 
+        internal void ServerThrowOre(Transform eyes,Vector3 direction,MiningSettings rules)
+        {
+            if(!IsServer || !Holding || Heavy || !Mathf.Approximately(direction.sqrMagnitude,1) ||
+               Vector3.Dot(transform.forward,direction)<-.05f) return;
+            var health=GetComponent<PlayerHealth>();
+            if(!health.IsAlive || health.Busy || health.Drinking) return;
+            var ore=Held;
+            var position=ReleasePoint(eyes.position+direction*.65f,Mathf.Min(eyes.localPosition.y,1.5f));
+            ore.ServerRelease(position,Quaternion.LookRotation(direction),false);
+            var rigid=ore.GetComponent<Rigidbody>();
+            rigid.linearVelocity=direction*rules.throwSpeed+Vector3.up*rules.throwLift;
+            rigid.angularVelocity=new Vector3(3,5,2);
+            ThrowTime=Time.time;
+        }
+
         internal void ServerDrop(Transform eyes, Quaternion view, Vector3 grip)
         {
             if (!IsServer || !Holding) return;

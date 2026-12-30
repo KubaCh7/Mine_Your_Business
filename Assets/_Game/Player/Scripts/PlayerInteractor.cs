@@ -38,8 +38,9 @@ namespace MineYourBusiness.Player
             }
             if (carry.Holding)
             {
-                prompt = carry.Heavy ? (carry.Dragging ? "Puść  •  1/2" : "Puść  •  2/2") : "Upuść rudę";
+                prompt = carry.Heavy ? (carry.Dragging ? "Puść  •  1/2" : "Puść  •  2/2") : "[E] Upuść rudę  •  [LPM] Rzuć";
                 if (pressed) DropRpc(carry.Held.NetworkObjectId, eyes.localRotation, carry.ViewGrip);
+                else if(toss && !carry.Heavy) ThrowOreRpc(carry.Held.NetworkObjectId,eyes.forward);
                 return;
             }
 
@@ -127,6 +128,13 @@ namespace MineYourBusiness.Player
             if (!carry.Lure || carry.Lure.NetworkObjectId != expectedId || !GetComponent<PlayerHealth>().IsAlive ||
                 !Mathf.Approximately(direction.sqrMagnitude, 1) || Vector3.Dot(transform.forward, direction) < -.05f) return;
             carry.Lure.Throw(carry, eyes.position, direction);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void ThrowOreRpc(ulong expectedId,Vector3 direction)
+        {
+            if(carry.Holding && carry.Held.NetworkObjectId==expectedId)
+                carry.ServerThrowOre(eyes,direction,settings);
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]

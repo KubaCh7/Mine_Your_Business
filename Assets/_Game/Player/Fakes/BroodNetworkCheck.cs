@@ -341,12 +341,13 @@ namespace MineYourBusiness.Player.Fakes
                 GameEvents.RaiseNoiseMade(new NoiseInfo { Kind=NoiseKind.ItemDrop,
                     SourceClientId=victim.ClientId, Position=ring.At(0).feet });
             }
-            bool rise=false, slash=false, distracted=false, dead=false, protectedMiner=true;
+            bool rise=false, slash=false, distracted=false, dead=false, protectedMiner=true, thrown=false, caught=false;
             int helper=-1;
             Vector3 from=default;
             float run=0;
             var phase=BriarRing.Phase.Tease;
-            while (victim.Health==hp)
+            bool returned=false;
+            while (victim.Health==hp && witness.Health==safe)
             {
                 var g=ring.At(0);
                 if (phase!=g.phase)
@@ -361,6 +362,9 @@ namespace MineYourBusiness.Player.Fakes
                     if (member.phase==BriarRing.Phase.Rise && member.start==g.start && member.target==victim.ClientId) wolves++;
                     if (member.phase==BriarRing.Phase.Slash) slash=true;
                     if (member.phase==BriarRing.Phase.Guard) { helper=i; from=member.feet; }
+                    if (member.phase==BriarRing.Phase.Throw && i==helper)
+                        thrown=member.thrown>0 && member.rockTo.y>member.rockFrom.y;
+                    if (member.phase==BriarRing.Phase.Caught && i==helper) caught=true;
                     if (member.phase==BriarRing.Phase.Lure && i==helper)
                     {
                         distracted=true;
@@ -370,12 +374,91 @@ namespace MineYourBusiness.Player.Fakes
                     if (member.phase==BriarRing.Phase.Dead && i==helper) dead=true;
                 }
                 if (wolves==ring.Count-(rescue?1:0)) rise=true;
+                // Once the feast ends the nearest visible miner can be either player.
+                // Step back into the pack's sight if both escaped detection.
+                if (host && dead && !returned &&
+                    ring.NetworkManager.ServerTime.Time-ring.At(helper).start>ring.rules.feastSeconds+.25f)
+                {
+                    var wolf=ring.At(0);
+                    var forward=Quaternion.Euler(0,wolf.yaw,0)*Vector3.forward;
+                    victim.ServerTeleport(wolf.feet+forward*1.7f+Vector3.up*.04f,Quaternion.LookRotation(-forward));
+                    returned=true;
+                }
                 yield return null;
             }
-            bool ok=rise && slash && victim.Health==hp-ring.rules.damage && witness.Health==safe &&
-                (rescue ? distracted && dead && protectedMiner && run>1 && ring.At(helper).phase==BriarRing.Phase.Dead : helper<0);
+            bool afterFeast=dead && ring.NetworkManager.ServerTime.Time-ring.At(helper).start>=ring.rules.feastSeconds;
+            bool hit=hp-victim.Health+safe-witness.Health==ring.rules.damage;
+            bool ok=ring.Count==4 && rise && slash && hit &&
+                (rescue ? thrown && distracted && caught && afterFeast && protectedMiner && run>1 &&
+                    ring.At(helper).phase==BriarRing.Phase.Dead : helper<0 && witness.Health==safe);
+            Debug.Log($"BRIAR stone={thrown} caught={caught}");
             Debug.Log($"BRIAR pack={ring.Count} synchronized={rise} helper={helper} dead={dead} distraction={run} protected={protectedMiner}");
             Debug.Log($"BRIAR COOP host={host} seed={ring.At(0).seed} hp={victim.Health} witness={witness.Health} pass={ok}");
+            bool tactics=System.Array.Exists(System.Environment.GetCommandLineArgs(),a=>a=="-briarTactics");
+            if(tactics)
+            {
+                deadline=Time.realtimeSinceStartup+100;
+                // Force the casualty-safe player positions before exercising real server hit validation.
+                if(host)
+                {
+                    victim.ServerTeleport(new Vector3(-6,.04f,-11),Quaternion.Euler(0,180,0));
+                    witness.ServerTeleport(new Vector3(6,.04f,-11),Quaternion.identity);
+                    yield return new WaitForSeconds(.4f);
+                    var head=ring.Head(0);
+                    bool slow=ring.ServerProjectile(head,head,1,victim.ClientId,.1f);
+                    bool body=ring.ServerProjectile(head-Vector3.up*1.5f,head-Vector3.up*1.5f,8,victim.ClientId,.1f);
+                    var carrier=witness.GetComponent<PlayerCarry>();
+                    foreach(var item in FindObjectsByType<NoiseLure>(FindObjectsSortMode.None))
+                    {
+                        if(item.ItemKind!=NoiseLure.Kind.Lure || !item.Available) continue;
+                        item.GetComponent<Unity.Netcode.Components.NetworkTransform>().Teleport(
+                            witness.Body.position+Vector3.up,Quaternion.identity,Vector3.one);
+                        item.ServerInteract(witness.ClientId);
+                        if(carrier.Lure!=item) continue;
+                        // Standard server throw at a fixed distance from the animated head.
+                        item.Throw(carrier,head-Vector3.forward*.75f,Vector3.forward);
+                        break;
+                    }
+                    ok &= !slow && !body;
+                }
+                float until=Time.time+5;
+                while(ring.At(0).phase!=BriarRing.Phase.Stunned && Time.time<until) yield return null;
+                ok &= ring.At(0).phase==BriarRing.Phase.Stunned;
+                double began=ring.At(0).start;
+                yield return new WaitForSeconds(2.4f);
+                ok &= ring.At(0).phase==BriarRing.Phase.Stunned;
+                while(ring.At(0).phase==BriarRing.Phase.Stunned && Time.time<until+4) yield return null;
+                ok &= ring.NetworkManager.ServerTime.Time-began>=2.95;
+                Debug.Log($"BRIAR TACTICS host={host} stunDuration={ring.NetworkManager.ServerTime.Time-began} phase={ring.At(0).phase} pass={ok}");
+                if(host)
+                {
+                    victim.ServerTeleport(new Vector3(45,.04f,-11),Quaternion.identity);
+                    witness.ServerTeleport(new Vector3(48,.04f,-11),Quaternion.identity);
+                }
+                yield return new WaitForSeconds(ring.rules.memorySeconds+1);
+                bool searching=ring.At(0).phase==BriarRing.Phase.Search;
+                var before=ring.At(0).feet;
+                yield return new WaitForSeconds(1.3f);
+                ok &= searching && Vector3.Distance(before,ring.At(0).feet)>.1f;
+                Debug.Log($"BRIAR SEARCH host={host} searching={searching} moved={Vector3.Distance(before,ring.At(0).feet)} pass={ok}");
+                if(host)
+                {
+                    var wolf=ring.At(0);
+                    var forward=Quaternion.Euler(0,wolf.yaw,0)*Vector3.forward;
+                    victim.ServerRevive(wolf.feet+forward*1.6f+Vector3.up*.04f);
+                }
+                var kinds=new System.Collections.Generic.HashSet<BriarRing.Attack>();
+                float combatUntil=Time.time+35;
+                while(Time.time<combatUntil && kinds.Count<3)
+                {
+                    for(int i=0;i<ring.Count;i++)
+                        if(ring.At(i).phase==BriarRing.Phase.Slash) kinds.Add(ring.At(i).attack);
+                    if(host && victim.Health<55) victim.ServerRevive(victim.Body.position);
+                    yield return null;
+                }
+                ok &= kinds.Count==3;
+                Debug.Log($"BRIAR ATTACKS host={host} kinds={string.Join(",",kinds)} pass={ok}");
+            }
             yield return new WaitForSeconds(host?1:.2f);
             Application.Quit(ok?0:1);
         }

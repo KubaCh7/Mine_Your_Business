@@ -18,6 +18,9 @@ namespace MineYourBusiness.Monsters
             thighs = new Transform[2], shins = new Transform[2], toes = new Transform[2], claws = new Transform[2],
             braids = new Transform[2];
         private readonly List<Mesh> meshes = new();
+        private readonly Transform[] shell = new Transform[12];
+        private readonly Vector3[] hinges = new Vector3[12];
+        private readonly Transform pebble, dizziness;
         private readonly System.Random random;
         private readonly BriarSettings rules;
         private readonly MonsterFoley sound;
@@ -240,6 +243,57 @@ namespace MineYourBusiness.Monsters
                 }
                 Bake(claws[i]);
             }
+            // Divide the original skin and coat along jagged seams. The fragments
+            // exactly tile the old silhouette before the hinges open.
+            void Divide(Transform source,int first,int count)
+            {
+                var original=source.GetComponent<MeshFilter>().sharedMesh;
+                var points=original.vertices;
+                var triangles=original.triangles;
+                var sections=new List<int>[count];
+                for(int k=0;k<count;k++) sections[k]=new List<int>();
+                for(int k=0;k<triangles.Length;k+=3)
+                {
+                    var p=(points[triangles[k]]+points[triangles[k+1]]+points[triangles[k+2]])/3;
+                    float angle=Atan2(p.z,p.x)+.14f*Sin(p.y*21);
+                    int slot=FloorToInt(Repeat(angle/(2*PI),1)*count)%count;
+                    for(int n=0;n<3;n++) sections[slot].Add(triangles[k+n]);
+                }
+                for(int k=0;k<count;k++)
+                {
+                    int j=first+k;
+                    var part=Joint("Torn "+source.name+" "+k,source.parent);
+                    shell[j]=part;
+                    var mesh=Object.Instantiate(original);
+                    mesh.triangles=sections[k].ToArray();
+                    var pivot=Vector3.zero;
+                    foreach(int index in sections[k]) pivot+=points[index];
+                    pivot/=Max(1,sections[k].Count);
+                    hinges[j]=pivot;
+                    var local=mesh.vertices;
+                    for(int n=0;n<local.Length;n++) local[n]-=pivot;
+                    mesh.vertices=local;
+                    mesh.RecalculateBounds();
+                    meshes.Add(mesh);
+                    part.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+                    part.gameObject.AddComponent<MeshRenderer>().sharedMaterial=paint;
+                    part.gameObject.SetActive(false);
+                }
+            }
+            Divide(mask,0,4);
+            Divide(coat,4,8);
+            pebble=Joint("Helper stone",parent);
+            m.Oval(Vector3.zero,new(.055f,.042f,.047f),Dye(0x858277),0,8);
+            Bake(pebble);
+            pebble.gameObject.SetActive(false);
+            dizziness=Joint("Dizzy motes",root);
+            for(int j=0;j<5;j++)
+            {
+                float a=j*PI*.4f;
+                m.Oval(new(.38f*Cos(a),0,.38f*Sin(a)),Vector3.one*.026f,spots,0,6);
+            }
+            Bake(dizziness);
+            dizziness.gameObject.SetActive(false);
             // Two widening spirals shed from the cap as the spine unfolds.
             spores = Joint("Spore cloud",root);
             for (int j=0;j<90;j++)
@@ -257,6 +311,7 @@ namespace MineYourBusiness.Monsters
             sound.Clear();
             foreach (var mesh in meshes) Object.Destroy(mesh);
             Object.Destroy(root.gameObject);
+            Object.Destroy(pebble.gameObject);
         }
     }
 }

@@ -12,24 +12,39 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d2b2cf0b559c76a44b05cfd5d2c32002, type: 3}
   m_Name: BriarSettings
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Monsters.BriarSettings
-  minCount: 4
-  maxCount: 7
+  perPlayer: 2
   stationRadius: 14
   minWait: 3
   maxWait: 9
   unseenSeconds: 0.45
-  riseSeconds: 2.25
-  huntSeconds: 16
+  riseSeconds: 3.1
   shrinkSeconds: 1.65
   swingSeconds: 1.35
   contact: 0.58
-  damage: 38
+  damage: 24
   reach: 2.35
-  speed: 5.2
+  speed: 3.5
   minWhim: 0.75
   maxWhim: 2.6
   stepRate: 20
   sounds: {fileID: 11400000, guid: 25a73d06f702dc440ad7504237e8f41a, type: 2}
+  stunSeconds: 3
+  memorySeconds: 1.4
+  searchSpeed: 1.8
+  sightRange: 18
+  closeSense: 2.7
+  projectileSpeed: 3
+  sightAngle: 110
+  biteSeconds: 1.15
+  leapSeconds: 1.8
+  attackPause: 0.65
+  leapRange: 4.8
+  leapTravel: 3.2
+  biteDamage: 30
+  leapDamage: 26
+  throwSeconds: 0.9
+  rockFlight: 0.3
+  killReach: 1.5
   helperChance: 0.2
   rescueRange: 3.4
   lureSeconds: 3.6

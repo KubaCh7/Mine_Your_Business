@@ -254,10 +254,13 @@ namespace MineYourBusiness.Player.EditorTools
                 Require(false,"Briar test room");
                 yield break;
             }
+            // The separate network rescue test forces a helper. Here both must transform.
+            ring.rules=Object.Instantiate(ring.rules);
+            ring.rules.helperChance=0;
             p.Teleport(site.position+Vector3.up*.08f,0);
             yield return new WaitForSeconds(1.6f);
             Debug.Log($"BRIAR count={ring.Count} player={p.transform.position}");
-            Require(ring.Count>=4 && ring.Count<=7,"Briar count");
+            Require(ring.Count==2,"Briar count");
             if (ring.Count==0) yield break;
             var seeds = new System.Collections.Generic.HashSet<int>();
             for (int i=0;i<ring.Count;i++) Require(seeds.Add(ring.At(i).seed),"duplicate Briar");
@@ -266,12 +269,23 @@ namespace MineYourBusiness.Player.EditorTools
             p.Tilt(22);
             yield return null;
             Capture(p.cam,"briar-small");
-            p.Teleport(ring.At(0).feet+Vector3.up*.04f,0);
+            float ambushYaw=0;
+            for(int j=0;j<16;j++)
+            {
+                var heading=Quaternion.Euler(0,j*22.5f,0)*Vector3.forward;
+                var behind=ring.At(0).feet-heading*2.85f;
+                if(!Physics.Raycast(behind+Vector3.up,Vector3.down,out var ground,2) ||
+                   Physics.CheckCapsule(ground.point+Vector3.up*.58f,ground.point+Vector3.up*2.54f,.43f) ||
+                   Physics.Linecast(ring.At(0).feet+Vector3.up*.4f,ground.point+Vector3.up*.4f)) continue;
+                ambushYaw=j*22.5f;
+                break;
+            }
+            p.Teleport(ring.At(0).feet+Vector3.up*.04f,ambushYaw);
             float stompDeadline = Time.time+1.5f;
             while (ring.At(0).phase==BriarRing.Phase.Tease && Time.time<stompDeadline) yield return null;
             Require(ring.At(0).phase==BriarRing.Phase.Grudge,"Briar stomp");
             float until = Time.time+35;
-            bool risen=false, attacking=false;
+            bool risen=false, attacking=false, torn=false;
             var phase = BriarRing.Phase.Tease;
             while (Time.time<until && p.health>90)
             {
@@ -287,15 +301,21 @@ namespace MineYourBusiness.Player.EditorTools
                         int wolves=0;
                         for (int j=0;j<ring.Count;j++)
                             if (ring.At(j).phase==BriarRing.Phase.Rise && ring.At(j).start==g.start) wolves++;
-                        Require(wolves>=ring.Count-1,"unsynchronized pack");
+                        Require(wolves==ring.Count,"unsynchronized pack");
                         Require(Vector3.Dot(dir.normalized,p.transform.forward)<-.65f,"visible transformation");
                         p.Face(dir);
-                        p.Tilt(-8);
+                        p.Tilt(17);
                     }
                 }
                 for (int j=0;j<ring.Count;j++)
                     if (ring.At(j).phase==BriarRing.Phase.Slash) attacking=true;
-                if (phase==BriarRing.Phase.Rise && ring.NetworkManager.ServerTime.Time-g.start>1.82 && risen)
+                if (phase==BriarRing.Phase.Rise && ring.NetworkManager.ServerTime.Time-g.start>ring.rules.riseSeconds*.54f && !torn)
+                {
+                    Capture(p.cam,"briar-torn");
+                    p.Tilt(-8);
+                    torn=true;
+                }
+                if (phase==BriarRing.Phase.Rise && ring.NetworkManager.ServerTime.Time-g.start>ring.rules.riseSeconds*.84f && risen)
                 {
                     Capture(p.cam,"briar-grown");
                     risen=false;

@@ -233,8 +233,30 @@ namespace MineYourBusiness.Player
             fallAt = Time.timeAsDouble + HoverSeconds;
         }
 
+        private Vector3 previousProjectile;
+        private bool trackingProjectile, hitWolf;
         private void FixedUpdate()
         {
+            if(IsServer && IsSpawned)
+            {
+                var position=body.position;
+                if(!IsCarried && !body.isKinematic)
+                {
+                    if(trackingProjectile && !hitWolf)
+                    {
+                        var ring=Monsters.BriarRing.Active;
+                        if(ring && ring.ServerProjectile(previousProjectile,position,
+                            body.linearVelocity.magnitude,LastCarrierId,shape.bounds.extents.magnitude*.4f))
+                        {
+                            hitWolf=true;
+                            body.linearVelocity=-body.linearVelocity*.24f+Vector3.up;
+                        }
+                    }
+                    trackingProjectile=true;
+                }
+                else { trackingProjectile=false; hitWolf=false; }
+                previousProjectile=position;
+            }
             if (fallAt == 0 || !IsServer || !IsSpawned || Time.fixedTimeAsDouble < fallAt) return;
             fallAt = 0;
             body.isKinematic = false;
@@ -282,6 +304,9 @@ namespace MineYourBusiness.Player
 
         private void Place(Vector3 position, Quaternion rotation)
         {
+            previousProjectile=position;
+            trackingProjectile=true;
+            hitWolf=false;
             heavySetDown = false;
             if (Heavy) Heavy.ClearPartner();
             ClearSupport();
