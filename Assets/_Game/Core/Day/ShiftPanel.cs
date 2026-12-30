@@ -80,10 +80,13 @@ namespace MineYourBusiness.Core
             }
             if (stage == TrainStage.Waiting && day.ToCave)
             {
+                // The lever was pulled: the train leaves sooner than the shift ends.
+                bool pulled = day.LeverLeft >= 0f;
+                if (pulled) left = Mathf.Min(left, day.LeverLeft);
                 int seconds = Mathf.CeilToInt(left);
                 page.Clock = "SHIFT " + (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
                 page.Level = day.ShiftSeconds > 0f ? Mathf.Clamp01(left / day.ShiftSeconds) : 0f;
-                page.Mood = day.Hurry(left);
+                page.Mood = pulled ? TermTone.Bad : day.Hurry(left);
                 return;
             }
             page.Clock = day.Phase == DayPhase.Settlement ? "SETTLEMENT" : day.Phase == DayPhase.Expedition ? "SHIFT OVER" : "LOBBY";

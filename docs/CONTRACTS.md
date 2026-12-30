@@ -316,7 +316,7 @@ Puste obiekty o dokładnie takich nazwach. Kuba podpina je w `Main`.
 
 - Kto nie zdąży na pociąg, ginie (`LeftBehind`) i budzi się w kwaterze, gdy ekipa wróci.
 - Gdy wszyscy zginą, dzień kończy się od razu.
-- Pociąg nie odjeżdża wcześniej niż po 10 minutach.
+- Pociąg nie odjeżdża z kopalni przed czasem sam z siebie. Wcześniej wraca tylko wtedy, gdy cała żywa ekipa jest w środku i ktoś pociągnie dźwignię.
 - Po wyrobieniu normy `Earned` wraca do 0, a nadwyżka wraca do ekipy jako gotówka z rury (sekcja „Kłota").
 
 ## Etap 1 integracji: gracz w świecie budowanym w kodzie
@@ -371,7 +371,8 @@ Lobby i jaskinia powstają w tych samych współrzędnych i na jednym komputerze
 1. **Lobby.** Ktoś zamawia pociąg na terminalu przy peronie (`ITrain.Order`, zamówienie idzie do hosta). Bilety są do jaskiń z listy `openCaves` w `DaySettings` (0 Rusty Vein, 1 Fungal Hollow, 2 Flooded Shaft), teraz do wszystkich trzech. Jaskinię spoza listy terminal pokazuje jako zamkniętą. `RunStarted` host zgłasza od razu po starcie gry, zanim ktoś coś kupi (nie przy pierwszym zamówieniu).
 2. Pociąg przyjeżdża po 15 s, drzwi są otwarte 10 s. Kto nie wsiadł, tego jego własny komputer wciąga do wagonu (jak w grze solo). Od zamknięcia drzwi do powrotu nikt nie dołączy do gry: host odmawia z powodem „Shift in progress”, a menu to pokazuje.
 3. W tunelu każdy komputer buduje tę samą jaskinię (typ i seed od hosta) i zgłasza gotowość z sumą kontrolną układu. Host czeka na wszystkich najwyżej 30 s. Komputer, który nie zdążył albo ma inną sumę, jest opisany w logu hosta i dostaje napis na ekranie, a gra jedzie dalej.
-4. **Expedition.** Pociąg staje w jaskini, host zgłasza `DayStarted` i rusza zegar zmiany. Dźwignia w pociągu nie działa w grze sieciowej, tylko mówi, kiedy odjazd. 60 s i 10 s przed odjazdem każdy dostaje napis i `LocalSounds.Play(TrainHorn)`, tak samo przy każdym zamknięciu drzwi.
+4. **Expedition.** Pociąg staje w jaskini, host zgłasza `DayStarted` i rusza zegar zmiany. Dźwignia w pociągu pokazuje czas do odjazdu i pozwala wrócić wcześniej (niżej). 60 s i 10 s przed odjazdem każdy dostaje napis i `LocalSounds.Play(TrainHorn)`, tak samo przy każdym zamknięciu drzwi.
+   **Dźwignia** (`ITrain.PullLever`, prośba idzie do hosta): działa tylko, gdy ciągnie ją żywy gracz w pociągu i wszyscy żywi są w środku. Potem jest `leverSeconds` (10 s w `DaySettings`) odliczania. Ktoś wysiądzie albo dźwignia zostanie pociągnięta drugi raz: pociąg czeka dalej, a zegar zmiany leci jak wcześniej (`SecondsLeft` się przez dźwignię nie zmienia, liczą z niego potwory i zdarzenia). Dalej jest zwykły powrót. `leverSeconds` = 0 wyłącza wcześniejszy powrót.
 5. Po czasie drzwi się zamykają. Kto nie stoi w wagonie, ginie (`ServerKill(DeathCause.LeftBehind)`). Gdy nikt nie żyje, zmiana kończy się od razu i pusty pociąg wraca.
 6. **Settlement.** Pociąg stoi w lobby. Martwi z wyprawy budzą się w kwaterach, jeśli ktoś wrócił żywy. Zamówienia są zamknięte. `DayEnded` i kolejny dzień przychodzą, gdy ekipa zaśnie. Jedna wyprawa to jeden dzień normy, po trzecim dniu licznik `DayInQuota` wraca do 1.
 7. `RunFailed` (zgłasza Economy) przełącza fazę na `GameOver`. Po `lossSeconds` host zeruje dni, zgłasza `RunStarted` i zaczyna nową grę.
@@ -401,6 +402,10 @@ public interface ITrain
     double FreightStart { get; }  // czas serwera, w którym ruszył ostatni pociąg towarowy w lobby
     int FreightWay { get; }       // 1 = jedzie tak jak zwykły pociąg, -1 = w drugą stronę, 0 = jeszcze nie jechał
     void CallFreight(int way);    // z dowolnego komputera, gdy ktoś stoi na torach; decyduje host
+    float LeverSeconds { get; }   // od pociągnięcia dźwigni do zamknięcia drzwi, 0 = wyłączone
+    float LeverLeft { get; }      // ile zostało z tego odliczania, -1 = nikt nie pociągnął
+    int Outside { get; }          // ilu żywych graczy nie ma w pociągu
+    void PullLever();             // z dowolnego komputera; decyduje host. Drugie pociągnięcie cofa pierwsze
 }
 
 // Platforma windy widziana przez każdy komputer. Poziomy w metrach od placu: 0 = plac, ujemne = niżej.

@@ -84,6 +84,9 @@ namespace MineYourBusiness.Core
     //         others (NetSmokeQuarters.cs).
     //     -netsmoke host|client -home [-seat <1 or 2>] [-shift <seconds>] [-port <n>] [-out <folder>]
     //         Three windows: who died on a trip wakes up in the quarters when somebody came home (NetSmokeHome.cs).
+    //     -netsmoke host|client -lever -nomonster [-port <n>] [-out <folder>]
+    //         The lever in the train takes the whole living crew home early and nobody is left behind (NetSmokeLever.cs).
+    //         Leave -shift out: the test needs a long shift.
     //     -netsmoke host|client -rig [-port <n>] [-out <folder>] [-shots <folder>]
     //         Ropes, a descent, the ore cart, a railing and water in an arena of their own (NetSmokeRig.cs). Works
     //         with -batchmode too, so no window opens. Not with -nographics: the lobby needs a graphics card.
@@ -174,6 +177,7 @@ namespace MineYourBusiness.Core
             smoke.crystalRun = Array.IndexOf(args, "-crystal") >= 0;
             smoke.handsRun = Array.IndexOf(args, "-hands") >= 0;
             smoke.liftRun = Array.IndexOf(args, "-lift") >= 0;
+            smoke.leverRun = Array.IndexOf(args, "-lever") >= 0;
             smoke.quartersRun = Array.IndexOf(args, "-quarters") >= 0;
             smoke.homeRun = Array.IndexOf(args, "-home") >= 0;
             smoke.sleepRun = Array.IndexOf(args, "-sleep") >= 0;
@@ -308,6 +312,7 @@ namespace MineYourBusiness.Core
                 else if (homeRun) yield return Host ? HomeHost() : HomeClient();
                 else if (lossRun) yield return LossRun();
                 else if (sleepRun) yield return Host ? SleepHost() : SleepClient();
+                else if (leverRun) yield return Host ? LeverHost() : LeverClient();
                 else if (wallsRun) yield return Host ? WallsHost() : WallsClient();
                 else if (casinoRun) yield return Host ? CasinoHost() : CasinoClient();
                 else if (facesRun) yield return Host ? FacesHost() : FacesClient();

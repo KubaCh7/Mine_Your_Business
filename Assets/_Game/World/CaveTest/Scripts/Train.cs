@@ -112,10 +112,14 @@ namespace CaveTest
             {
                 string n = hasGoal ? CaveSpec.Get(goal).title : ""; if (stage == Stage.Ordered || stage == Stage.Coming) return "Train to " + n + " arrives in " + Mathf.CeilToInt(Mathf.Max(0, timer)) + " s";
                 if (stage == Stage.Open && hasGoal && !inCave) return (Aboard ? "Doors closing in " : "All aboard! Leaving in ") + Mathf.CeilToInt(Mathf.Max(0, BoardTime - inside)) + " s";
-                if (game.Net && inCave && stage == Stage.Open) { float left = Left; if (left > 0 && left <= 60) return "The train leaves in " + Mathf.CeilToInt(left) + " s"; }
+                if (game.Net && inCave && stage == Stage.Open) { float left = Soon; if (left > 0 && left <= 60) return "The train leaves in " + Mathf.CeilToInt(left) + " s"; }
                 return null;
             }
         }
+        /// Network mode: somebody pulled the lever and the train is about to leave before the shift is over
+        static bool Pulled { get { var line = GameServices.Train; return line != null && line.LeverLeft >= 0; } }
+        /// Network mode: seconds until the doors close in the cave, by the shift clock or by the lever
+        internal static float Soon { get { return Pulled ? Mathf.Min(Left, GameServices.Train.LeverLeft) : Left; } }
         /// Czy gracz stoi w srodku wagonu (nie w drzwiach)
         public bool Aboard { get { return Inside(game.player.transform.position); } }
         /// Czy punkt lezy w srodku wagonow
@@ -144,8 +148,15 @@ namespace CaveTest
             act = null; var c = game.player.cam.transform; if (cabDoor && body.gameObject.activeSelf) { var d = cars[0].TransformPoint(new Vector3(Cab, 2.1f, 0)) - c.position; if (d.magnitude < 1.9f && Vector3.Dot(d.normalized, c.forward) > .75f) { act = () => cabOpen = !cabOpen; return cabOpen ? "[E] Close the cab door" : "[E] Driver's cab"; } }
             string pack = Packs(c, out act); if (pack != null) return pack;
             if (stage != Stage.Open || !inCave || !lever || (p + Vector3.up * 1.3f - lever.position).magnitude > 1.9f) return null;
-            // network mode: the train keeps to the shift clock, so the lever only tells the time
-            if (game.Net) { int left = Mathf.CeilToInt(Left); return "The train leaves in " + left / 60 + ":" + (left % 60).ToString("00"); }
+            // network mode: the lever asks the host, which sends the train only with the whole living crew aboard
+            if (game.Net)
+            {
+                int left = Mathf.CeilToInt(Soon); string when = "The train leaves in " + left / 60 + ":" + (left % 60).ToString("00"); var line = Line; if (line == null) return when;
+                if (Pulled) { act = line.PullLever; return "[E] Pull the lever back: the train waits"; }
+                if (line.LeverSeconds <= 0 || Left <= line.LeverSeconds) return when;
+                int away = line.Outside; if (away > 0) return when + ". To leave sooner, get everybody in (" + away + " outside)";
+                act = line.PullLever; return "[E] Pull the lever: leave now (" + left / 60 + ":" + (left % 60).ToString("00") + " left)";
+            }
             act = () => { leverT = 1; inside = Board; hasGoal = true; }; return "[E] Pull the lever: back to the lobby";
         }
 
@@ -203,12 +214,12 @@ namespace CaveTest
                     if (stage != Stage.Coming) { if (stage != Stage.Ordered) { Drop(); Park(Lobby.Track, Lobby.Dir, false); } stage = Stage.Coming; doors = 0; lamp1 = 0; Show(true); Horn(); Pose(true); }
                     Roll(RunUp, Approach - timer); break;
                 case TrainStage.Boarding: case TrainStage.Waiting:
-                    if (want == TrainStage.Boarding) { Ticket(line); inside = e; } else { hasGoal = false; inside = 0; }
+                    if (want == TrainStage.Boarding) { Ticket(line); inside = e; } else { hasGoal = false; inside = 0; if (pulled != Pulled) { pulled = Pulled; leverT = 1; } }
                     if (stage != Stage.Open) { if (!body.gameObject.activeSelf) { Show(true); Pose(true); } if (stage == Stage.Coming || stage == Stage.Arriving) pl.shake = Mathf.Max(pl.shake, ab ? .28f : .1f); if (packed) { packed = false; cargo.Release(); } stage = Stage.Open; }
                     s = 0; v = 0; doors = Mathf.MoveTowards(doors, 1, dt / 1.1f); if (ab) Board_(pl); else Drop(); break;
                 case TrainStage.Closing:
                     // lobby: who is late is pulled in, as in the solo game. Cave: only somebody standing in a doorway is, the others stay behind
-                    if (stage != Stage.Closing) { stage = Stage.Closing; blink = 0; if (!toCave) leverT = 1; if (live && !ab && (toCave || Doorway(pl))) { Pull(pl); ab = true; } }
+                    if (stage != Stage.Closing) { stage = Stage.Closing; blink = 0; if (!toCave && !pulled) leverT = 1; pulled = false; if (live && !ab && (toCave || Doorway(pl))) { Pull(pl); ab = true; } }
                     else if (toCave && live && !ab && doors > .02f) { Pull(pl); ab = true; }
                     s = 0; v = 0; doors = Mathf.MoveTowards(doors, 0, dt / 1.5f); if (ab) Board_(pl); else Drop(); if (doors <= 0) Pack(); break;
                 case TrainStage.Leaving:
@@ -237,6 +248,7 @@ namespace CaveTest
             Pull(pl, "Mind the tunnel. The crew pulled you back in."); return true;
         }
         bool rider; // was in the car on this ride
+        bool pulled; // the lever was pulled, as this machine has shown it
         float halt; // seconds into the ride at which the train stopped to wait for the next place, 0 while it runs
         /// Doors shut: the loose things in the cars ride along, once per run
         void Pack() { if (packed) return; packed = true; cargo.Pin(); }

@@ -27,7 +27,7 @@ namespace MineYourBusiness.Core
         // The train rolls into the next place a moment after the host says so, so all machines see it start together.
         private const double Lead = .3;
         private const float LobbyDeathSeconds = 6f;   // on the floor of the lobby before the player comes back
-        private const byte SlowLoad = 1, OtherCave = 2, WokeUp = 3;
+        private const byte SlowLoad = 1, OtherCave = 2, WokeUp = 3, Missing = 4;
         private const int MaxRefusalLines = 5;   // log lines about lift requests that were not taken, per game
 
         [SerializeField] private DaySettings settings;
@@ -355,6 +355,7 @@ namespace MineYourBusiness.Core
                 d.Shift = shift;
                 day.Value = d;
                 warned = 0;
+                leverEnd.Value = 0d;
                 GameEvents.RaiseDayStarted(Info(d));
                 return;
             }
@@ -372,14 +373,17 @@ namespace MineYourBusiness.Core
                 if (!player.IsAlive) fallen.Add(player.ClientId);
         }
 
-        // The shift clock. The train does not leave before it runs out, unless nobody is left alive.
+        // The shift clock. The train does not leave before it runs out, unless nobody is left alive or the whole living
+        // crew is aboard and has pulled the lever (DayManager.Lever.cs).
         private void Shift()
         {
             var d = day.Value;
             double left = d.ShiftEnd - Now;
             bool nobody = !AnyoneAlive();
-            if (left > 0d && !nobody)
+            if (left > 0d && !nobody && !LeverDue())
             {
+                // The countdown of the lever is on. A warning that falls due now comes after it, if the train stays.
+                if (leverEnd.Value > 0d) return;
                 // Warnings, longest first. Each is given once.
                 var times = settings.warningSeconds;
                 for (int i = warned; i < times.Length; i++)
@@ -387,7 +391,7 @@ namespace MineYourBusiness.Core
                     if (left > times[i]) break;
                     warned = i + 1;
                     // A shift shorter than a warning skips that warning.
-                    if (shift > times[i]) WarnRpc(Mathf.RoundToInt(times[i]));
+                    if (shift > times[i]) WarnRpc(Mathf.RoundToInt(Mathf.Min(times[i], (float)left)));
                 }
                 return;
             }
@@ -396,6 +400,7 @@ namespace MineYourBusiness.Core
                 d.ShiftEnd = Now;
                 day.Value = d;
             }
+            leverEnd.Value = 0d;
             var r = rail.Value;
             r.ToCave = false;
             rail.Value = r;
@@ -543,6 +548,7 @@ namespace MineYourBusiness.Core
         private void TellRpc(byte line, RpcParams target)
         {
             if (line == WokeUp) Say("THE CREW MADE IT HOME. YOU LIVE", false);
+            else if (line == Missing) Say("SOMEBODY IS OUTSIDE. THE TRAIN WAITS", true);
             else Say(line == SlowLoad ? "SLOW LOADING. THE TRAIN DID NOT WAIT" : "YOUR CAVE DIFFERS FROM THE HOST'S", true);
         }
 
