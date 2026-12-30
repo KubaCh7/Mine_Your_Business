@@ -33,6 +33,8 @@ namespace CaveTest
             yaw = Yaw;
         }
 
+        public void GetQuarters(int room, out Vector3 position, out float yaw) { Quarters.Middle(room, out position, out yaw); }
+
         // ---------- stage 2: the train, the lift and places for other systems ----------
 
         /// The cave that stands right now, null in the lobby. For monsters that need its map (SpiderColony)

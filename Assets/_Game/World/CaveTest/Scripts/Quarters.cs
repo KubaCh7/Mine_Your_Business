@@ -28,6 +28,12 @@ namespace CaveTest
             float r = LobbyNew.Out(p); if (p.y < 4.1f || p.y > 7.9f || r < 22 || r > 33) return None; int side = Mathf.RoundToInt(Mathf.Atan2(p.z, p.x) * Mathf.Rad2Deg / 45) * 45; if (Mathf.Abs(side) == 180) return None;
             float a = side * Mathf.Deg2Rad; int half = Mathf.Cos(a) * p.z - Mathf.Sin(a) * p.x > 0 ? 1 : -1; int i = System.Array.IndexOf(Order, new Vector2Int(side, half)); return i < 0 ? Never : i;
         }
+        /// Where somebody wakes up in a quarter that can open: the middle of its floor, free for 2.2 m around in all four, facing the way out
+        public static void Middle(int i, out Vector3 p, out float yaw)
+        {
+            var o = Order[Mathf.Clamp(i, 0, Count - 1)]; float a = o.x * Mathf.Deg2Rad, half = o.y * 4.2f; const float Out = 25.6f, Floor = 4.4f;
+            p = new Vector3(Mathf.Cos(a) * Out - Mathf.Sin(a) * half, Floor, Mathf.Sin(a) * Out + Mathf.Cos(a) * half); yaw = Mathf.Atan2(-Mathf.Cos(a), -Mathf.Sin(a)) * Mathf.Rad2Deg;
+        }
         /// Is it a thing in a quarter (not its walls or its way in), and in which one
         public static int Holds(string model, Vector3 middle) { return model.StartsWith(Shell) || model == Entry || model.StartsWith("L_N9.Okna") || model.StartsWith("L_Dom_") || model.StartsWith("L_Klin_") || model.StartsWith("L_Naroznik_") ? None : At(middle); }
 

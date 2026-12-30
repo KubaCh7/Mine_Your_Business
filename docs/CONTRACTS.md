@@ -18,7 +18,7 @@ Zmiana kontraktu wymaga zgody Kuby, bo psuje kod innym.
 1. **Lobby:** ktoś używa `TrainLever` i pociąg rusza. DayManager zgłasza `DayStarted`, gracze trafiają do kopalni.
 2. **Expedition:** 10 minut. Potem pociąg wraca z graczami i urobkiem, które są w `TrainZone`.
 3. **Settlement:** gracze kładą urobek w strefie oddawania. Potem ktoś znów używa `TrainLever`, co kończy dzień.
-4. DayManager zgłasza `DayEnded` i ożywia martwych przez `IPlayer.ServerRevive`. Kod Player usuwa na `DayEnded` urobek pozostawiony w kopalni, a na `DayStarted` odnawia złoża.
+4. Po powrocie pociągu DayManager ożywia martwych przez `IPlayer.ServerRevive`, a przy następnym zamówieniu zgłasza `DayEnded`. Kod Player usuwa na `DayEnded` urobek pozostawiony w kopalni, a na `DayStarted` odnawia złoża.
 5. Po 3. dniu normy QuotaManager w odpowiedzi na `DayEnded` od razu zgłasza `QuotaMet` albo `RunFailed`.
 6. `RunFailed` → `GameOver` → ktoś używa `TrainLever` → `RunStarted` i nowa gra od zera.
 
@@ -300,7 +300,8 @@ Puste obiekty o dokładnie takich nazwach. Kuba podpina je w `Main`.
 - **Głos a hałas:** głośność mikrofonu zna tylko klient. Wysyła ją RPC do hosta kilka razy na sekundę, host ogranicza wartość i zgłasza `NoiseMade` z `Kind = Voice`.
 - **Teleport gracza:** ruchem steruje właściciel, więc `ServerTeleport` wysyła RPC do właściciela, a ten wyłącza `CharacterController`, zmienia pozycję i włącza go z powrotem.
 - **Śmierć:** gracz upuszcza wszystko tam, gdzie zginął.
-- **Śmierć w lobby:** przed zmianą (`Lobby`) gracz wraca po 6 sekundach, najpóźniej gdy zamykają się drzwi pociągu. Po powrocie z jaskini martwi czekają na zamówienie pociągu, chyba że nie żyje nikt: wtedy po 6 sekundach wracają wszyscy.
+- **Śmierć w lobby:** gracz wraca po 6 sekundach na plac, w każdej fazie dnia, najpóźniej gdy zamykają się drzwi pociągu.
+- **Śmierć na wyprawie** (decyzja Kuby z 30.12): gdy choć jedna osoba wróci pociągiem żywa, martwi budzą się w kwaterach nad barem, każdy w innej (`IWorldService.GetQuarters`), gdy tylko ich komputer zbuduje lobby. Ręce i sloty mają puste: kilof i urobek zostają tam, gdzie zginęli, a opłacony towar i bandaże leżą na regale. Gdy nie wrócił nikt, wszyscy stają od razu na placu.
 - **Oddanie rudy:** `DeliveryZone` przyjmuje `ICargo` tylko, gdy `IsCarried` jest false. Najpierw dolicza wartość, potem woła `ServerConsume()`, każdy obiekt tylko raz.
 
 ## Atrapy
@@ -313,7 +314,7 @@ Puste obiekty o dokładnie takich nazwach. Kuba podpina je w `Main`.
 
 ## Przyjęte założenia (Kuba może zmienić)
 
-- Kto nie zdąży na pociąg, ginie (`LeftBehind`) i wraca następnego dnia.
+- Kto nie zdąży na pociąg, ginie (`LeftBehind`) i budzi się w kwaterze, gdy ekipa wróci.
 - Gdy wszyscy zginą, dzień kończy się od razu.
 - Pociąg nie odjeżdża wcześniej niż po 10 minutach.
 - Po wyrobieniu normy `Earned` wraca do 0, a nadwyżka wraca do ekipy jako gotówka z rury (sekcja „Kłota").
@@ -372,10 +373,10 @@ Lobby i jaskinia powstają w tych samych współrzędnych i na jednym komputerze
 3. W tunelu każdy komputer buduje tę samą jaskinię (typ i seed od hosta) i zgłasza gotowość z sumą kontrolną układu. Host czeka na wszystkich najwyżej 30 s. Komputer, który nie zdążył albo ma inną sumę, jest opisany w logu hosta i dostaje napis na ekranie, a gra jedzie dalej.
 4. **Expedition.** Pociąg staje w jaskini, host zgłasza `DayStarted` i rusza zegar zmiany. Dźwignia w pociągu nie działa w grze sieciowej, tylko mówi, kiedy odjazd. 60 s i 10 s przed odjazdem każdy dostaje napis i `LocalSounds.Play(TrainHorn)`, tak samo przy każdym zamknięciu drzwi.
 5. Po czasie drzwi się zamykają. Kto nie stoi w wagonie, ginie (`ServerKill(DeathCause.LeftBehind)`). Gdy nikt nie żyje, zmiana kończy się od razu i pusty pociąg wraca.
-6. **Settlement.** Pociąg stoi w lobby. Następne zamówienie zgłasza `DayEnded`, wskrzesza martwych na ich miejscach w lobby (`ServerRevive`) i zaczyna kolejny dzień. Jedna wyprawa to jeden dzień normy, po trzecim dniu licznik `DayInQuota` wraca do 1.
+6. **Settlement.** Pociąg stoi w lobby. Martwi z wyprawy budzą się w kwaterach, jeśli ktoś wrócił żywy. Następne zamówienie zgłasza `DayEnded` i zaczyna kolejny dzień. Jedna wyprawa to jeden dzień normy, po trzecim dniu licznik `DayInQuota` wraca do 1.
 7. `RunFailed` (zgłasza Economy, na razie nikt) przełącza fazę na `GameOver`. Następne zamówienie zeruje dni, zgłasza `RunStarted` i zaczyna nową grę.
 
-Odstępstwo od „martwi wracają następnego dnia”: jeżeli po powrocie do lobby nikt nie żyje, host wskrzesza wszystkich od razu, bo inaczej nie miałby kto zamówić następnego pociągu.
+Jeżeli po powrocie do lobby nikt nie żyje, host wskrzesza wszystkich od razu na placu, bo inaczej nie miałby kto zamówić następnego pociągu.
 
 ### Nowe typy w `Core/Contracts`
 

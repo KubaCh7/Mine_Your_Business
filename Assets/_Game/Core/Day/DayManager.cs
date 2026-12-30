@@ -11,7 +11,8 @@ namespace MineYourBusiness.Core
     //
     // A day: somebody orders the train at the platform terminal (Lobby) -> the train takes the whole crew to the cave
     // -> DayStarted, the shift clock runs (Expedition) -> the doors close, who is not aboard dies, the train goes
-    // home -> Settlement in the lobby -> the next order raises DayEnded, revives the dead and starts the next day.
+    // home -> Settlement in the lobby: the dead wake up in the crew quarters if anybody came home alive -> the next
+    // order raises DayEnded and starts the next day.
     //
     // The lobby and the cave are built at the same coordinates and a machine holds only one of them, so the crew
     // always travels together, the dead included (they watch the living).
@@ -25,7 +26,7 @@ namespace MineYourBusiness.Core
         // The train rolls into the next place a moment after the host says so, so all machines see it start together.
         private const double Lead = .3;
         private const float LobbyDeathSeconds = 6f;   // on the floor of the lobby before the player comes back
-        private const byte SlowLoad = 1, OtherCave = 2;
+        private const byte SlowLoad = 1, OtherCave = 2, WokeUp = 3;
         private const int MaxRefusalLines = 5;   // log lines about lift requests that were not taken, per game
 
         [SerializeField] private DaySettings settings;
@@ -65,6 +66,8 @@ namespace MineYourBusiness.Core
 
         // Host only: what each machine reported after building the place the train is heading for.
         private readonly Dictionary<ulong, int> ready = new();
+        // Host only: the dead of the last trip who still have to wake up in the quarters.
+        private readonly HashSet<ulong> fallen = new();
         private int refused;
         private float shift;
         private int warned;
@@ -362,8 +365,15 @@ namespace MineYourBusiness.Core
             d.Phase = lost ? DayPhase.GameOver : DayPhase.Settlement;
             d.ShiftEnd = 0d;
             day.Value = d;
-            // The dead come back with the next day. With nobody alive there would be nobody to order that train.
-            if (!AnyoneAlive()) ReviveAll();
+            // Somebody came home, so the dead wake up in the quarters (Awaken). With nobody alive the crew starts over
+            // on the square.
+            if (!AnyoneAlive())
+            {
+                ReviveAll();
+                return;
+            }
+            foreach (var player in PlayerRegistry.All)
+                if (!player.IsAlive) fallen.Add(player.ClientId);
         }
 
         // The shift clock. The train does not leave before it runs out, unless nobody is left alive.
@@ -421,13 +431,13 @@ namespace MineYourBusiness.Core
             return true;
         }
 
-        // A death in the lobby. Before the shift nobody has to be dead, so the player comes back after a moment.
-        // After it the dead of the cave wait for the next order, but somebody has to be left to give it.
+        // Nobody stays dead in the lobby. The dead of a trip wake up in the quarters as soon as their own machine has
+        // built the lobby. Whoever dies in the lobby itself comes back after a moment.
         private void Awaken()
         {
-            bool before = day.Value.Phase == DayPhase.Lobby;
             bool home = CrewInLobby || rail.Value.Stage == TrainStage.Boarding;
-            if (!home || (before ? Everyone() : AnyoneAlive()) || PlayerRegistry.All.Count == 0)
+            if (home && fallen.Count > 0) WakeFallen();
+            if (!home || fallen.Count > 0 || Everyone())
             {
                 fallenAt = -1f;
                 return;
@@ -436,6 +446,31 @@ namespace MineYourBusiness.Core
             if (Time.time - fallenAt < LobbyDeathSeconds) return;
             fallenAt = -1f;
             ReviveAll();
+        }
+
+        private void WakeFallen()
+        {
+            var players = new List<IPlayer>(PlayerRegistry.All);
+            // Who has left the game, or lives again already, is not waited for.
+            fallen.RemoveWhere(id => !players.Exists(p => p.ClientId == id && !p.IsAlive));
+            var world = GameServices.World;
+            var connection = GameServices.Connection as ConnectionManager;
+            if (world == null || !connection) return;
+            foreach (var player in players)
+            {
+                // The cave stands at the same coordinates as the lobby. A machine that still shows it would drop its
+                // player into the rock.
+                if (!fallen.Contains(player.ClientId) || !ready.ContainsKey(player.ClientId)) continue;
+                fallen.Remove(player.ClientId);
+                // As many quarters are open as there are players, so they are given out by the order of the places.
+                int slot = connection.SlotOf(player.ClientId), room = 0;
+                foreach (var other in players)
+                    if (connection.SlotOf(other.ClientId) < slot) room++;
+                world.GetQuarters(room, out var position, out float yaw);
+                Revive(player, position, yaw);
+                TellRpc(WokeUp, RpcTarget.Single(player.ClientId, RpcTargetUse.Temp));
+                Debug.Log("DayManager: player " + player.ClientId + " wakes up in quarter " + room);
+            }
         }
 
         private void EndDay()
@@ -453,8 +488,10 @@ namespace MineYourBusiness.Core
             day.Value = d;
         }
 
+        // Everybody who is dead stands on a lobby place of the square again.
         private void ReviveAll()
         {
+            fallen.Clear();
             var connection = GameServices.Connection as ConnectionManager;
             var world = GameServices.World;
             var players = new List<IPlayer>(PlayerRegistry.All);
@@ -464,9 +501,14 @@ namespace MineYourBusiness.Core
                 var position = player.Body ? player.Body.position : Vector3.zero;
                 float yaw = 0f;
                 if (world != null && connection) world.GetLobbySpawn(connection.SlotOf(player.ClientId), out position, out yaw);
-                player.ServerRevive(position);
-                player.ServerTeleport(position, Quaternion.Euler(0f, yaw, 0f));
+                Revive(player, position, yaw);
             }
+        }
+
+        private static void Revive(IPlayer player, Vector3 position, float yaw)
+        {
+            player.ServerRevive(position);
+            player.ServerTeleport(position, Quaternion.Euler(0f, yaw, 0f));
         }
 
         private DayInfo Info(Day d) => new DayInfo
@@ -507,7 +549,8 @@ namespace MineYourBusiness.Core
         [Rpc(SendTo.SpecifiedInParams, InvokePermission = RpcInvokePermission.Server)]
         private void TellRpc(byte line, RpcParams target)
         {
-            Say(line == SlowLoad ? "SLOW LOADING. THE TRAIN DID NOT WAIT" : "YOUR CAVE DIFFERS FROM THE HOST'S", true);
+            if (line == WokeUp) Say("THE CREW MADE IT HOME. YOU LIVE", false);
+            else Say(line == SlowLoad ? "SLOW LOADING. THE TRAIN DID NOT WAIT" : "YOUR CAVE DIFFERS FROM THE HOST'S", true);
         }
 
         private void Say(string line, bool bad)

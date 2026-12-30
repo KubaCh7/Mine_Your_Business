@@ -12,8 +12,8 @@ namespace MineYourBusiness.Core
     //     -netsmoke host|client -day [-shift <seconds>] [-days 1] [-port <n>] [-out <folder>]
     //     -netsmoke probe -day [-port <n>] [-out <folder>]      a third instance that tries to join during the shift
     // Day 1: the host orders the train and walks in, the client is pulled in, both ride to the same cave and back.
-    // Day 2: the client orders, stays on the cave platform and is left behind. Day 3: the host orders, the dead
-    // client is alive again, then both die and the day ends at once. Day 4: the client quits in the tunnel and the
+    // Day 2: the client orders, stays on the cave platform, is left behind and wakes up in its quarter when the host
+    // is home. Day 3: the host orders, then both die and the day ends at once. Day 4: the client quits in the tunnel and the
     // host still arrives. With -days 1 both stop after day 1, for a run with a long shift.
     // Before day 1 both ride the lift and watch each other on the platform, with a piece of ore on it. Two pieces of
     // ore travel through the days: one lies on the square of the lobby, one in the train. The storage rack stands for
@@ -198,17 +198,17 @@ namespace MineYourBusiness.Core
             yield return Until(() => Stage(TrainStage.Waiting, false) && Day.Phase == DayPhase.Settlement, 60f, "day 2: the train is home, settlement");
             if (failed) yield break;
             yield return Wait(2f);
-            Check(Other() != null && !Other().IsAlive, "day 2: the dead client stays dead during settlement");
+            Check(Other() != null && Other().IsAlive && Flat(OtherPosition(), Quarter(1)) < 1f,
+                "day 2: the host came home, so the client woke up in its quarter, seen at " + Text(OtherPosition()));
 
-            // ---------- day 3: the dead come back, then everybody dies ----------
+            // ---------- day 3: everybody dies ----------
             Line.Order(CaveWanted);
             yield return Until(() => Stage(TrainStage.Boarding, true), 3f, "day 3: the host ordered the next train");
             if (failed) yield break;
             Check(ended == 2 && lastEnded.DayNumber == 2, "day 3: DayEnded raised for day 2");
             Check(Day.DayNumber == 3 && Day.DayInQuota == 3, "day 3: the next day is 3/3:" + DayText);
-            yield return Until(() => Other() != null && Other().IsAlive, 3f, "day 3: the client is alive again");
             yield return Wait(1f);
-            Check(Flat(OtherPosition(), Place(1)) < 1f, "day 3: the client came back on its lobby place, seen at " + Text(OtherPosition()));
+            Check(Other() != null && Other().IsAlive && Flat(OtherPosition(), Quarter(1)) < 1f, "day 3: the order did not move the client, seen at " + Text(OtherPosition()));
             yield return RideOut(3);
             if (failed) yield break;
             Check(started == 3 && lastStarted.DayNumber == 3 && lastStarted.IsQuotaDay, "day 3: DayStarted raised for day 3/3, a quota day");
@@ -345,14 +345,15 @@ namespace MineYourBusiness.Core
                 "day 2: the dead client's machine travelled home with the crew");
             if (failed) yield break;
             yield return Wait(1.5f);
-            Check(!SelfAlive && Day.Phase == DayPhase.Settlement, "day 2: still dead during settlement:" + DayText);
+            Check(SelfAlive && Day.Phase == DayPhase.Settlement, "day 2: alive again during settlement:" + DayText);
+            Check(Flat(Self.position, Quarter(1)) < 1f && Self.position.y > 4f, "day 2: the client woke up in its quarter, " + Text(Self.position));
 
             // ---------- day 3 ----------
-            yield return Until(() => SelfAlive, 30f, "day 3: the host's order brought the client back to life");
+            yield return Until(() => Stage(TrainStage.Boarding, true), 30f, "day 3: the host ordered the next train");
             if (failed) yield break;
             Check(Day.DayNumber == 3 && Day.DayInQuota == 3, "day 3: the client reads day 3/3:" + DayText);
             yield return Wait(.8f);
-            Check(Flat(Self.position, Place(1)) < 1f, "day 3: the client stands on its lobby place again, " + Text(Self.position));
+            Check(SelfAlive && Flat(Self.position, Quarter(1)) < 1f, "day 3: the order did not move the client, " + Text(Self.position));
             yield return RideOut(3);
             if (failed) yield break;
             yield return Until(() => !SelfAlive, 20f, "day 3: the client died in the cave");
