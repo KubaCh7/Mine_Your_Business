@@ -99,6 +99,71 @@ Do podania graczom (opis wydania i napisy w grze):
 |---|---|---|
 | `Assets/_Game/World/CaveTest/Resources/CaveTest/Intro/01_home.mp3` do `13_nobody.mp3` | Lektor w intro (po angielsku) | ElevenLabs, model `eleven_v4`, głos „Sterling - Warm, Wry British Narrator” z biblioteki głosów, https://elevenlabs.io, 30.12.2026. ElevenLabs daje licencję komercyjną na planach płatnych. Przed sprzedażą gry sprawdź, czy obejmuje konto, na którym powstały nagrania. |
 
+## Efekty w intro
+
+Prawdziwe nagrania, przycięte, złożone i zmiksowane pod ujęcia filmu. Leżą w `Assets/_Game/World/CaveTest/Resources/CaveTest/Intro`, puszcza je `IntroSounds.cs`.
+
+| Plik | Nagranie | Autor | Link | Licencja |
+|---|---|---|---|---|
+| `fx_city.wav` | AMBUrbn_CityEuroDaytime_LOOP_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `fx_room.wav` | Refridgerator.wav | Abstraction | https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds | CC0 |
+|  | AMBUrbn_CityEuroDaytime_LOOP_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `fx_dark.wav` | AMBUrbn_CityEuroDaytime_LOOP_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `fx_clock.wav` | ticking_clock.wav | bart | https://opengameart.org/content/ticking-clock | CC0 |
+| `fx_office.wav` | DSGNDron_DroneCreepy_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `fx_shaft.wav` | AMBInd_RoomToneMachineRoom_LOOP_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+|  | CHAINMvmt_ChainsCreepy_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `fx_window.wav` | whoosh.wav | bart | https://opengameart.org/content/18-random-video-game-sound-effects | CC0 |
+|  | CLOTHMvmt_ClothingMovement_OS_03.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `fx_sip.wav` | drinking_gulps.mp3 | UnderASpell | https://freesound.org/s/693251/ | CC0 |
+| `fx_cup.wav` | cup_on_table_01.ogg | TinyWorlds | https://opengameart.org/content/cutlery-sounds | CC0 |
+|  | CERMImpt_CeramicSmallImpact_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `fx_steps_come.wav` | FEETHmn_ShoeWoodWalk_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+|  | FEETHmn_ShoeWoodWalk_OS_02.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `fx_steps_go.wav` | FEETHmn_ShoeWoodWalk_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+|  | FEETHmn_ShoeWoodWalk_OS_02.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+|  | FEETHmn_ShoeWoodWalk_OS_03.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `fx_flap_open.wav` | Paper Flutter.wav | Abstraction | https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds | CC0 |
+|  | rattle1.wav | BMacZero | https://opengameart.org/content/mechanical-sounds | CC0 |
+|  | DOORHdwr_FrontDoorKnob_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `fx_flap_shut.wav` | DOORMetl_HatchClose_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+|  | METLImpt_MetalObjDrop_OS_02.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `fx_mail_lands.wav` | paper_02.ogg | rubberduck | https://opengameart.org/content/100-cc0-sfx | CC0 |
+|  | Softcover Tap 1.wav | Abstraction | https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds | CC0 |
+| `fx_letter_open.wav` | Floppy Paper.wav | Abstraction | https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds | CC0 |
+|  | Page Turn 2.wav | Abstraction | https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds | CC0 |
+| `fx_sheet.wav` | Page Turn 2.wav | Abstraction | https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds | CC0 |
+|  | whoosh2.wav | bart | https://opengameart.org/content/18-random-video-game-sound-effects | CC0 |
+| `fx_rustle.wav` | Floppy Paper.wav | Abstraction | https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds | CC0 |
+| `fx_letter_down.wav` | paper_03.ogg | rubberduck | https://opengameart.org/content/100-cc0-sfx | CC0 |
+|  | Softcover Tap 2.wav | Abstraction | https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds | CC0 |
+| `fx_bulb.wav` | switch on.wav | CleytonKauffman | https://opengameart.org/content/sfx-circuit-breaker | CC0 |
+|  | crackleelectricityloop.wav | faxcorp | https://opengameart.org/content/electricity-game-sound-pack | CC0 |
+|  | light_switch_1.ogg | Philip_Berger | https://freesound.org/s/788643/ | CC0 |
+| `fx_power_off.wav` | switch off.wav | CleytonKauffman | https://opengameart.org/content/sfx-circuit-breaker | CC0 |
+|  | DOORMetl_HatchClose_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+|  | MACHFan_FanOff_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `fx_chair.wav` | floor-creak-01.wav | Vehicle | https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx | CC0 |
+| `fx_hall.wav` | switch on.wav | CleytonKauffman | https://opengameart.org/content/sfx-circuit-breaker | CC0 |
+|  | DSGNImpt_ImpactCreepyReverb_OS_03.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `fx_boss.wav` | DSGNImpt_ImpactCreepyReverb_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `fx_nod.wav` | CLOTHMvmt_ClothingMovement_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+|  | CLOTHMvmt_MovementWithGear_OS_02.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `fx_contract.wav` | Hardcover Tap 2.wav | Abstraction | https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds | CC0 |
+|  | Page Turn 2.wav | Abstraction | https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds | CC0 |
+|  | whoosh.wav | bart | https://opengameart.org/content/18-random-video-game-sound-effects | CC0 |
+| `fx_sign.wav` | Thicc Tip Scribbles 1.wav | Abstraction | https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds | CC0 |
+| `fx_stamp.wav` | deed_stamp_0.ogg | mpuffenbarger | https://freesound.org/s/683031/ | CC0 |
+|  | deed_stamp_1.ogg | kermite607 | https://freesound.org/s/362624/ | CC0 |
+|  | DOORMetl_HatchClose_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `fx_point.wav` | CLOTHMvmt_ClothingMovement_OS_04.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+|  | SWSH_Swoosh_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `fx_lift_go.wav` | winch - Marker #8.wav | bart | https://opengameart.org/content/chain-winch-sounds | CC0 |
+|  | DOORMetl_HatchClose_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+|  | METLImpt_MetalHitSurface_OS_04.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `fx_ring.wav` | whoosh.wav | bart | https://opengameart.org/content/18-random-video-game-sound-effects | CC0 |
+| `fx_groan.wav` | WOODFric_CreaksCreepyReverb_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+
 ## Dźwięki z kodu
 
 Gdy nazwa jest też w tabeli wyżej, gra nagranie, a dźwięk z kodu jest tylko na zapas.

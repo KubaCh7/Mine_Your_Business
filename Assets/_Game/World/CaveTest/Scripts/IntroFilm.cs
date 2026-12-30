@@ -15,7 +15,7 @@ namespace CaveTest
         const float Hold = .7f, Bars = 62;
         /// Trwajace intro albo null. Stan dla testu
         public static IntroFilm Now { get; private set; } public Shot shot { get; private set; } public float t { get; private set; } public bool Ready { get; private set; }
-        Game g; Action done; Player pl; Lobby lobby; Lift lift; IntroSet set; Miner actor; public Miner Actor { get { return actor; } } float fov, dark = 1, held, leaveAt = -1, topAt = -1, clock; bool lamp, spill, ended, fresh; Light front; readonly System.Collections.Generic.List<Lamp> haze = new System.Collections.Generic.List<Lamp>(); readonly System.Collections.Generic.List<float> was = new System.Collections.Generic.List<float>(); AudioSource ear, voice; AudioClip[] says; int cue, talk = -1; float said; AudioClip knock, click, stamp; int beats;
+        Game g; Action done; Player pl; Lobby lobby; Lift lift; IntroSet set; Miner actor; public Miner Actor { get { return actor; } } float fov, dark = 1, held, leaveAt = -1, topAt = -1, clock; bool lamp, spill, ended, fresh; Light front; readonly System.Collections.Generic.List<Lamp> haze = new System.Collections.Generic.List<Lamp>(); readonly System.Collections.Generic.List<float> was = new System.Collections.Generic.List<float>(); AudioSource voice; IntroSounds fx; AudioClip[] says; int cue, talk = -1; float said;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Hook() { Now = null; Game.Intro = Play; }
@@ -52,15 +52,15 @@ namespace CaveTest
             // jedna klatka czerni, zanim wczytaja sie modele
             yield return null; if (!lift || !lift.room || !lift.room.boss) { Finish(true); yield break; } set = IntroSet.Create(lobby); actor = set ? Miner.Create("Janusz", set.transform) : null; if (!actor) { Finish(true); yield break; }
             foreach (var r in actor.parts) r.updateWhenOffscreen = true; Seat(set.transform, IntroPlan.Seat, 180); set.part["umowa"].gameObject.SetActive(false); set.part["dlugopis"].gameObject.SetActive(false);
-            var o = new GameObject("Dzwiek"); o.transform.SetParent(transform, false); ear = o.AddComponent<AudioSource>(); ear.spatialBlend = 0; ear.playOnAwake = false; voice = o.AddComponent<AudioSource>(); voice.spatialBlend = 0; voice.playOnAwake = false; says = new AudioClip[IntroPlan.Voice.Length]; for (int i = 0; i < says.Length; i++) { says[i] = Resources.Load<AudioClip>("CaveTest/Intro/" + IntroPlan.Voice[i].clip); if (!says[i]) Debug.LogError("CaveTest: brak nagrania lektora " + IntroPlan.Voice[i].clip + " (git lfs pull?), zostaje sam napis"); }
-            knock = Synth.Knock("Klapka", 190, .05f, .55f); click = Synth.Knock("Wylacznik", 900, .012f, .6f); stamp = Synth.Knock("Pieczatka", 85, .08f, .4f);
+            var o = new GameObject("Dzwiek"); o.transform.SetParent(transform, false); voice = o.AddComponent<AudioSource>(); voice.spatialBlend = 0; voice.playOnAwake = false; says = new AudioClip[IntroPlan.Voice.Length]; for (int i = 0; i < says.Length; i++) { says[i] = Resources.Load<AudioClip>("CaveTest/Intro/" + IntroPlan.Voice[i].clip); if (!says[i]) Debug.LogError("CaveTest: brak nagrania lektora " + IntroPlan.Voice[i].clip + " (git lfs pull?), zostaje sam napis"); }
+            fx = new IntroSounds(o);
             yield return null; Ready = fresh = true;
         }
-        void OnDestroy() { if (set) Destroy(set.gameObject); if (actor) Destroy(actor.gameObject); foreach (var c in new[] { knock, click, stamp }) if (c) Destroy(c); if (Now == this) Now = null; }
+        void OnDestroy() { if (set) Destroy(set.gameObject); if (actor) Destroy(actor.gameObject); if (Now == this) Now = null; }
 
         // ---------- przebieg ----------
         void Seat(Transform parent, Vector3 p, float yaw) { var a = actor.transform; a.SetParent(parent, false); a.localPosition = p; a.localRotation = Quaternion.Euler(0, yaw, 0); }
-        void Next() { shot++; t = 0; beats = 0; fresh = true; Cut(); }
+        void Next() { shot++; t = 0; fresh = true; Cut(); }
         /// Ile nagran lektora zagralo w ostatnim filmie. Dla testu
         public static int Heard { get; private set; }
         /// Lektor: puszcza nagrania po kolei. Te z ujecia, ktore gracz przewinal, przepadaja
@@ -68,10 +68,10 @@ namespace CaveTest
         {
             if (talk >= 0) said += dt; var all = IntroPlan.Voice;
             while (cue < all.Length && (all[cue].shot < shot || all[cue].shot == shot && t >= all[cue].at)) { if (all[cue].shot == shot) { talk = cue; said = 0; voice.Stop(); if (says[cue]) { voice.clip = says[cue]; voice.Play(); Heard++; } } cue++; }
-            voice.volume = Options.Effects * (leaveAt < 0 ? 1 : 1 - Mathf.Clamp01(dark));
+            float open = leaveAt < 0 ? 1 : 1 - Mathf.Clamp01(dark); voice.volume = Options.Effects * open; fx.Tick(shot, t, dt, talk >= 0 && said < all[talk].length, LiftMoving != 0, open);
         }
         /// Urywa zdanie, gdy gracz przewinal kartke, i pomija reszte zdan o tej kartce
-        void Hush() { talk = -1; voice.Stop(); while (cue < IntroPlan.Voice.Length && IntroPlan.Voice[cue].shot == shot) cue++; }
+        void Hush() { talk = -1; voice.Stop(); fx.Hush(); while (cue < IntroPlan.Voice.Length && IntroPlan.Voice[cue].shot == shot) cue++; }
         /// Pomija reszte filmu (spacja, test)
         public void Skip() { if (leaveAt < 0) leaveAt = 0; }
         /// Zmiana miejsca akcji na poczatku ujecia
@@ -95,7 +95,7 @@ namespace CaveTest
             if (ended || !Ready) return; float dt = Mathf.Min(Time.deltaTime, .05f); clock += dt; t += dt; if (twin != null) twin.Tick(dt);
             held = Inp.Jump ? held + dt : 0; if (held > Hold) Skip(); if (leaveAt >= 0) { leaveAt += dt; dark = Mathf.Max(dark, leaveAt / .35f); if (leaveAt > .45f) { Finish(true); return; } }
             else Fade(dt);
-            float end = IntroPlan.Length(shot); if (IntroPlan.Paper(shot) && t > 1.2f && t < end - .35f && Inp.Use) { t = end - .35f; Hush(); } Sounds(); Talk(dt);
+            float end = IntroPlan.Length(shot); if (IntroPlan.Paper(shot) && t > 1.2f && t < end - .35f && Inp.Use) { t = end - .35f; Hush(); } Talk(dt);
             if (shot == Shot.Eyes) { if (LiftMoving == 0) { if (topAt < 0) topAt = 0; topAt += dt; if (topAt > .25f && t > IntroPlan.IntoEyes) { /* cialo z sieci stoi w lobby, nie na windzie: krotka czern zamiast plynnego przejscia */ if (stand) Skip(); else { Finish(false); return; } } } if (t > end) { Finish(true); return; } } else if (t >= end) Next();
             Shoot(); if (fresh) { fresh = false; lobby.look.Tick(pl.cam.transform.position, true); }
         }
@@ -103,14 +103,6 @@ namespace CaveTest
         void Fade(float dt)
         {
             float left = IntroPlan.Length(shot) - t; bool blind = (shot == Shot.Dark || shot == Shot.Order) && left < .45f, open = t < .12f && (shot == Shot.Office || shot == Shot.Leave); dark = Mathf.MoveTowards(dark, blind || open ? 1 : 0, dt * (blind ? 3.2f : shot == Shot.Home ? .9f : 2.4f)); if (open) dark = 1;
-        }
-        void Hear(AudioClip c, float loud) { ear.PlayOneShot(c, loud * Options.Effects); }
-        /// Kilka cichych stukniec w rownych miejscach filmu
-        void Sounds()
-        {
-            if (shot == Shot.Door) { if (beats == 0 && t > .62f || beats == 1 && t > 1.42f || beats == 2 && t > 1.9f) { Hear(knock, beats == 2 ? .18f : .5f); beats++; } }
-            else if (shot == Shot.Dark) { if (beats == 0 && t > 1.45f || beats == 1 && t > 1.66f || beats == 2 && t > IntroPlan.Out) { Hear(click, .4f); beats++; } }
-            else if (shot == Shot.Contract && beats == 0 && t > IntroPaper.Hit) { Hear(stamp, .7f); beats++; }
         }
 
         // ---------- kadr ----------
