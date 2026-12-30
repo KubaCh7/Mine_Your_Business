@@ -653,6 +653,7 @@ Kod: `Assets/_Game/Audio/Scripts`. `GameSounds` tworzy się sam przy starcie i t
 - **Głośność:** EFFECTS i MUSIC z ustawień mnożą wszystko z tego folderu.
 - **Test bez uszu:** `-soundlog plik.txt` zapisuje każdy dźwięk z czasem i miejscem, `-soundrec plik.wav` nagrywa to, co słychać na tym komputerze, i wycisza głośniki.
 - Skąd są dźwięki: `Assets/_Game/Audio/CREDITS.md`.
+- **Prawdziwe nagranie:** plik `Assets/_Game/Audio/Resources/GameSounds/<nazwa>_<numer od 1>.wav`, nazwa i liczba wersji w `SoundFiles.Takes`, autor i licencja w `CREDITS.md`. Nazwa musi też być w `SoundTones.All`: gdy pliku brakuje, gra dźwięk z kodu.
 
 ## Bar i kasyno
 
