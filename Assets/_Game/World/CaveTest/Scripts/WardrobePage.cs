@@ -69,7 +69,7 @@ namespace CaveTest
         public void Paint(float t, float dt)
         {
             spots.Clear(); since += dt; bool blink = Mathf.Repeat(t, 1) < .6f; c.Clear(Back); for (int y = 8; y < H; y += 16) for (int x = 8; x < W; x += 16) c.Dot(x, y, C(0x15291F));
-            c.Box(0, 0, W, 21, Deep); c.Box(0, 21, W, 1, Mid); c.Text(16, 7, "SHAFT 09 WARDROBE", Mint); c.Mid(7, "CREW FILE", Pale); string id = "MINER #" + (Hash(m.Code) % 10000).ToString("0000"); c.Text(W - 16 - Canvas.Wide(id), 7, id, Mint);
+            c.Box(0, 0, W, 21, Deep); c.Box(0, 21, W, 1, Mid); c.Text(16, 7, "DEBT HOLE WARDROBE", Mint); c.Mid(7, "CREW FILE", Pale); string id = "MINER #" + (Hash(m.Code) % 10000).ToString("0000"); c.Text(W - 16 - Canvas.Wide(id), 7, id, Mint);
             for (int i = 0; i < Label.Length; i++)
             {
                 int y = 30 + i * 18, k = i; bool s = i == row, h = Zone(16, y, 164, 17, () => Pick(k)); if (s) { c.Box(16, y, 164, 17, Dark); c.Box(16, y, 3, 17, Mint); } else if (h) c.Box(16, y, 164, 17, Deep);
