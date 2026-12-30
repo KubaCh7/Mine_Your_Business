@@ -9,7 +9,7 @@ namespace CaveTest
     {
         public static readonly Vector3 O = new Vector3(400, 60, 0);
         public const float Slope = .07f, TrackLength = 44;
-        public static OreCart TheCart; public static HangRope Swing; public static DownRope Shaft; public static WaterBody Pool, River; public static RopeRail Fence;
+        public static OreCart TheCart; public static HangRope Swing; public static DownRope Shaft; public static WaterBody Pool, River; public static RopeRail Fence; public static RailWreck Wreck, Walled;
         static Transform root;
 
         public static void Build()
@@ -25,6 +25,9 @@ namespace CaveTest
             Slab(-10, 10, 74, 82, 0); Fence = CaveRig.Railing(new[] { O + new Vector3(0, 0, 75), O + new Vector3(0, 0, 78), O + new Vector3(0, 0, 81) });
             // still water and a stream
             Basin(92, -5); Pool = CaveRig.Water(new Bounds(O + new Vector3(8, -2.7f, 92), new Vector3(16, 4.6f, 10)), O.y - .4f); Basin(110, -3); River = CaveRig.Water(new Bounds(O + new Vector3(8, -1.7f, 110), new Vector3(16, 2.6f, 10)), O.y - .4f, p => new Vector3(0, 0, 1.2f));
+            // two wrecks on level rails, one of them with a wall behind it
+            Slab(-14, 14, 121, 131, 0); pts = new List<Vector3>(); for (int i = -12; i <= 12; i++) pts.Add(O + new Vector3(i, 0, 126)); var level = CaveRig.Track(pts); Box(O + new Vector3(7, 1.5f, 128.1f), new Vector3(6, 3, 1), Quaternion.identity);
+            Wreck = CaveRig.Wreck(level, 1, O + new Vector3(-6, 0, 126), Quaternion.Euler(0, 70, 0)); Walled = CaveRig.Wreck(level, 2, O + new Vector3(7, 0, 126), Quaternion.Euler(0, 200, 0));
             Physics.SyncTransforms();
         }
         public static Vector3 Rail(float along) { return O + new Vector3(-22 + along, -along * Slope, 60); }

@@ -92,10 +92,10 @@ namespace CaveTest
         static readonly KeyValuePair<string, Func<float[]>>[] All =
         {
             Of("creak", HazardTone.Creak), Of("rumble", HazardTone.Rumble), Of("bats", HazardTone.Bats), Of("crack", HazardTone.Crack), Of("collapse", HazardTone.Collapse), Of("buzz", HazardTone.Buzz), Of("down", HazardTone.PowerDown), Of("up", HazardTone.PowerUp),
-            Of("rails", HazardTone.Rails), Of("wheels", HazardTone.Wheels), Of("wreck", HazardTone.Wreck), Of("hiss", HazardTone.Hiss), Of("blast", HazardTone.Blast), Of("groan", HazardTone.Groan), Of("surge", HazardTone.Surge)
+            Of("rails", HazardTone.Rails), Of("wheels", HazardTone.Wheels), Of("wreck", HazardTone.Wreck), Of("shove", HazardTone.Wreck), Of("hiss", HazardTone.Hiss), Of("blast", HazardTone.Blast), Of("groan", HazardTone.Groan), Of("surge", HazardTone.Surge)
         };
         /// Real recordings, in Audio/Resources/GameSounds. Authors and licences: Audio/CREDITS.md
-        static readonly Dictionary<string, string> Files = new Dictionary<string, string> { { "buzz", "blackout_buzz_1" }, { "down", "blackout_1" }, { "up", "power_back_1" } };
+        static readonly Dictionary<string, string> Files = new Dictionary<string, string> { { "buzz", "blackout_buzz_1" }, { "down", "blackout_1" }, { "up", "power_back_1" }, { "shove", "cart_bang_1" } };
         static KeyValuePair<string, Func<float[]>> Of(string n, Func<float[]> f) { return new KeyValuePair<string, Func<float[]>>(n, f); }
 
         Transform ear; float next; int made;
