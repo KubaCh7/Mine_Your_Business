@@ -232,7 +232,7 @@ namespace MineYourBusiness.Core
             yield return Wait(1.5f);
             Check(MonstersAlive() == 0 && Keeper && Keeper.Stowed == 0, "day 1: no monster came to the lobby and nothing of it is kept (monsters " + MonstersAlive() +
                                                                        ", kept " + (Keeper ? Keeper.Stowed : -1) + ")");
-            Check(SelfAlive && Other() != null && !Other().IsAlive, "day 1: the host is home alive, the caught client stays dead during settlement");
+            Check(SelfAlive && Other() != null && Other().IsAlive, "day 1: the host is home alive, so the caught client lives again");
             yield return Until(() => Marked("client", "settled1"), 20f, "day 1: the client has looked at the settlement too");
 
             // ---------- day 2 ----------
@@ -632,11 +632,10 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             yield return Wait(1f);
             Check(!Beast(1) && MonstersAlive() == 0, "day 1: no monster came to the lobby on the client");
-            Check(!SelfAlive && Day.Phase == DayPhase.Settlement, "day 1: the client is still dead during settlement");
+            Check(SelfAlive && Day.Phase == DayPhase.Settlement, "day 1: the client lives again during settlement");
             Mark("settled1");
 
             // ---------- day 2 ----------
-            yield return Until(() => SelfAlive, 60f, "day 2: the host's order brought the client back to life");
             yield return Until(() => Stage(TrainStage.Waiting, true) && Day.Phase == DayPhase.Expedition && GameServices.World.CaveReady, 200f,
                 "day 2: the client rode to the cave, the shift has begun");
             if (failed) yield break;

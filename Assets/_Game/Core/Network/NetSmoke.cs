@@ -80,6 +80,8 @@ namespace MineYourBusiness.Core
     //     -netsmoke host|client -quarters [-seat <1 to 3>] [-port <n>] [-out <folder>]
     //         Four windows, every client with its own seat: who comes back sees the same crew quarters open as the
     //         others (NetSmokeQuarters.cs).
+    //     -netsmoke host|client -home [-seat <1 or 2>] [-shift <seconds>] [-port <n>] [-out <folder>]
+    //         Three windows: who died on a trip wakes up in the quarters when somebody came home (NetSmokeHome.cs).
     //     -netsmoke host|client -rig [-port <n>] [-out <folder>] [-shots <folder>]
     //         Ropes, a descent, the ore cart, a railing and water in an arena of their own (NetSmokeRig.cs). Works
     //         with -batchmode too, so no window opens. Not with -nographics: the lobby needs a graphics card.
@@ -169,6 +171,7 @@ namespace MineYourBusiness.Core
             smoke.handsRun = Array.IndexOf(args, "-hands") >= 0;
             smoke.liftRun = Array.IndexOf(args, "-lift") >= 0;
             smoke.quartersRun = Array.IndexOf(args, "-quarters") >= 0;
+            smoke.homeRun = Array.IndexOf(args, "-home") >= 0;
             if (int.TryParse(Arg(args, "-seat"), out int seat)) smoke.seat = seat;
             smoke.wallsRun = Array.IndexOf(args, "-walls") >= 0;
             smoke.casinoRun = Array.IndexOf(args, "-casino") >= 0;
@@ -289,6 +292,7 @@ namespace MineYourBusiness.Core
                 }
                 else if (packRun) yield return Host ? PackHost() : PackClient();
                 else if (quartersRun) yield return Host ? QuartersHost() : QuartersClient();
+                else if (homeRun) yield return Host ? HomeHost() : HomeClient();
                 else if (wallsRun) yield return Host ? WallsHost() : WallsClient();
                 else if (casinoRun) yield return Host ? CasinoHost() : CasinoClient();
                 else if (rigRun) yield return Host ? RigHost() : RigClient();
@@ -1358,6 +1362,14 @@ namespace MineYourBusiness.Core
         {
             var position = Vector3.zero;
             GameServices.World?.GetLobbySpawn(slot, out position, out _);
+            return position;
+        }
+
+        // Where a dead player wakes up: the middle of that crew quarter.
+        private static Vector3 Quarter(int room)
+        {
+            var position = Vector3.zero;
+            GameServices.World?.GetQuarters(room, out position, out _);
             return position;
         }
 
