@@ -17,8 +17,8 @@ namespace CaveTest
             { MineYourBusiness.Core.LobbyPlaces.Shop, new[] { 1f, .02f, 15f, 0f, 6.3f, 1.9f, 2.9f, 1.6f } },
             { MineYourBusiness.Core.LobbyPlaces.QuotaBoard, new[] { 19.1f, 8.45f, 0f, 90f, 13.8f, .3f, 5.8f, 2f } },
             { MineYourBusiness.Core.LobbyPlaces.StorageRack, new[] { 11f, 0f, 15.5f, 0f, 3.46f, .45f, 2.29f, 1f } },
-            { MineYourBusiness.Core.LobbyPlaces.Bar, new[] { 21.5f, .05f, -21.5f, 135f, 4.4f, 2.9f, 2.9f, 1.6f } },
-            { MineYourBusiness.Core.LobbyPlaces.Casino, new[] { 0f, .05f, -27.1f, 180f, 2.9f, 2.6f, 2.4f, 1.5f } } };
+            { MineYourBusiness.Core.LobbyPlaces.Bar, new[] { 19.87f, .05f, -19.87f, 135f, 17f, 7.6f, 2.9f, 1f } },
+            { MineYourBusiness.Core.LobbyPlaces.Casino, new[] { 0f, .05f, -27.19f, 180f, 12f, 5.3f, 2.7f, 1.5f } } };
         /// The UPGRADES sign on the house behind the shop. In the network game the shop stands in front of it and has a sign of its own; upgrades are not in the game yet.
         const string OldSign = "L_N9.Szyld_2";
         public static IEnumerable<string> Places { get { return Kept.Keys; } }

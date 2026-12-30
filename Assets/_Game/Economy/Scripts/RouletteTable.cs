@@ -22,7 +22,8 @@ namespace MineYourBusiness.Economy
         [SerializeField] private PixelPlate screen, chipPlate, backPlate, spinPlate;
 
         private const float Landing = .78f, AtRest = .94f;   // parts of the spin
-        private const float RimRadius = .362f, PocketRadius = .236f, RimHeight = .928f, PocketHeight = .8945f;
+        private const float RimRadius = .362f * RouletteLayout.Scale, RimHeight = .928f, PocketHeight = .8945f;
+        internal const float PocketRadius = .236f * RouletteLayout.Scale;
         private const float Reach = 2.4f;
         private const int Highest = 5;                       // chips drawn on one field
 
@@ -156,7 +157,7 @@ namespace MineYourBusiness.Economy
             marker.gameObject.SetActive(aim >= 0);
             if (aim < 0) return;
             var place = RouletteLayout.Place(aim);
-            const float bar = .008f;
+            const float bar = .012f;
             Bar(0, place.xMin, place.center.y, bar, place.height);
             Bar(1, place.xMax, place.center.y, bar, place.height);
             Bar(2, place.center.x, place.yMin, place.width, bar);
@@ -334,7 +335,7 @@ namespace MineYourBusiness.Economy
                     {
                         var one = Instantiate(chipModels[Mathf.Min(kind, chipModels.Length - 1)], chipHolder);
                         // Beside the middle, so the number stays readable.
-                        one.transform.localPosition = new Vector3(middle.x + .02f, .006f + .0105f * count, middle.y - .025f);
+                        one.transform.localPosition = new Vector3(middle.x + .02f * RouletteLayout.Scale, .006f + .0105f * count, middle.y - .025f * RouletteLayout.Scale);
                         one.SetActive(true);
                         drawn.Add(one);
                     }
