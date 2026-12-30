@@ -67,6 +67,7 @@ namespace MineYourBusiness.Core
     //     -netsmoke host|client -day -spiders [-shift <seconds>]
     //         Two working days in a cave with a spider colony: see NetSmokeSpiders.cs. The runs above meet the monster.
     //     -netsmoke host|client -day -gnomes -cave 1 [-shift <seconds>]
+    //     -netsmoke host|client -day -petrified -shift 600
     //         A trip to Fungal Hollow with the ring of mushroom gnomes: see NetSmokeGnomes.cs.
     //     -netsmoke frames -seed <n> [-cave <0 to 2>] [-encounter vesper|spiders] [-nomonster]
     //         One window rides alone into the cave of that seed and measures its frames: see NetSmokeFrames.cs.
@@ -187,6 +188,12 @@ namespace MineYourBusiness.Core
             if (!smoke.oreRun && !smoke.crystalRun && !smoke.wallsRun && !smoke.spiderRun && role != "frames" && role != "manual") CaveOres.Off = true;
             smoke.gnomeRun = Array.IndexOf(args, "-gnomes") >= 0;
             if (smoke.gnomeRun) CaveMonster.Wanted = CaveMonster.Encounter.Briars;
+            smoke.petrifiedRun = Array.IndexOf(args, "-petrified") >= 0;
+            if (smoke.petrifiedRun)
+            {
+                CaveMonster.Wanted = CaveMonster.Encounter.Petrified;
+                CaveMonster.WantedSecond = CaveMonster.Encounter.Spiders;
+            }
             smoke.billRun = Array.IndexOf(args, "-bill") >= 0;
             smoke.cartRun = Array.IndexOf(args, "-cart") >= 0;
             smoke.packRun = Array.IndexOf(args, "-pack") >= 0;
@@ -316,6 +323,13 @@ namespace MineYourBusiness.Core
                     Devices();
                     if (film != null) StartFilm();
                     yield return Host ? GnomeHost() : GnomeClient();
+                    recording = false;
+                }
+                else if (petrifiedRun)
+                {
+                    Devices();
+                    if (film != null) StartFilm();
+                    yield return Host ? PetrifiedHost() : PetrifiedClient();
                     recording = false;
                 }
                 else if (dayRun && crystalRun) yield return Host ? CrystalHost() : CrystalClient();
