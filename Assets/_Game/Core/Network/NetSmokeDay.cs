@@ -136,6 +136,8 @@ namespace MineYourBusiness.Core
             yield return Wait(2.5f);
             yield return Cargo("lobby", 1);
 
+            BuyForDays();
+
             // ---------- day 1: both ride out and back ----------
             float ordered = Time.realtimeSinceStartup;
             Line.Order(CaveWanted);
@@ -155,6 +157,7 @@ namespace MineYourBusiness.Core
             Check(started == 1 && lastStarted.DayNumber == 1 && lastStarted.DayInQuota == 1 && !lastStarted.IsQuotaDay,
                 "day 1: DayStarted raised once for day 1/1, not a quota day (raised " + started + ")");
             yield return InCave(1);
+            yield return Owned("day 1, in the cave", 1);
             yield return RideHome(1, true);
             if (failed) yield break;
             Check(deaths.Count == 0, "day 1: nobody died (" + deaths.Count + ")");
@@ -176,6 +179,7 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             Check(ended == 1 && lastEnded.DayNumber == 1 && lastEnded.DayInQuota == 1, "day 2: DayEnded raised for day 1/1 (raised " + ended + ")");
             Check(Day.Phase == DayPhase.Lobby && Day.DayNumber == 2 && Day.DayInQuota == 2 && runs == 1, "day 2: the next day is 2/2:" + DayText);
+            yield return Owned("day 2", 1);
             yield return Until(() => Stage(TrainStage.Closing, true), Line.BoardSeconds + 4f, "day 2: the doors close");
             yield return Until(() => Platforms.Riding == Platforms.Train, 2f, "day 2: the host was late and was pulled into the train");
             yield return RideOut(2);
@@ -272,6 +276,7 @@ namespace MineYourBusiness.Core
             yield return Until(() => Stage(TrainStage.Boarding, true), 3f, "game over: the next order starts a new game");
             Check(Day.Phase == DayPhase.Lobby && Day.DayNumber == 1 && Day.DayInQuota == 1 && runs == 2 && ended == 4,
                 "game over: day 1/1 again, RunStarted raised a second time (" + runs + "), no DayEnded for it (" + ended + ")");
+            yield return Owned("after the lost run", 0);
             if (billRun) Check(Bill.Target == 1000 && Bill.Earned == 0 && Bill.Stash == 0 && Bill.DaysLeft == 3, "bill: the new game asks for the first quota again (" + BillText + ")");
             yield return Wait(2f);
             Step("the host quits now");
@@ -318,6 +323,7 @@ namespace MineYourBusiness.Core
             yield return RideOut(1);
             if (failed) yield break;
             yield return InCave(1);
+            yield return Owned("day 1, in the cave", 1);
             yield return RideHome(1, true);
             if (failed) yield break;
             Check(SelfAlive, "day 1: the client is back and alive");
@@ -330,6 +336,7 @@ namespace MineYourBusiness.Core
             yield return Until(() => Stage(TrainStage.Boarding, true), 3f, "day 2: the client's order started the countdown");
             if (failed) yield break;
             Check(Day.Phase == DayPhase.Lobby && Day.DayNumber == 2 && Day.DayInQuota == 2, "day 2: the client reads day 2/2:" + DayText);
+            yield return Owned("day 2", 1);
             Check(Platforms.Riding == Platforms.Train, "day 2: the client still stands in the train");
             yield return RideOut(2);
             if (failed) yield break;

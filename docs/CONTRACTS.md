@@ -674,7 +674,7 @@ Prefab `Economy/Prefabs/Upgrades.prefab` (tablica z kartami i mechanik), miejsce
 - **Dla kogo:** jeden zestaw dla całej ekipy, także dla kogoś, kto dołączy później. `RunStarted` zeruje poziomy i wpłatę.
 - **Kod:** poziomy trzyma host w `UpgradeDesk`, każdy komputer wpisuje je do `CrewUpgrades` (Core). Kto ma coś poprawić, czyta `CrewUpgrades.Of(Upgrade.X)`: 0 = nie kupione, 0,35 = o 35% więcej, tylko `Health` jest w punktach.
 - **Nowe ulepszenie:** dopisz na końcu `Upgrade`, `offers` i `UpgradeIcons`, podnieś `CrewUpgrades.Count`. Poziomy mieszczą się w 32 bitach, po 4 na ulepszenie, więc dziewiąte wymaga większej liczby. Tablica ma miejsce na 8 kart.
-- **Test:** `-netsmoke host|client -upgrades`.
+- **Test:** `-netsmoke host|client -upgrades`. Bieg `-day` sprawdza też, że ulepszenia przetrwają noc i znikają po przegranej.
 
 ## Gra przez internet i głos
 

@@ -31,6 +31,27 @@ namespace MineYourBusiness.Core
             public void ServerTake() => Amount = 0;
         }
 
+        // ---------- for the run with whole days (NetSmokeDay.cs) ----------
+
+        // Host: Stamina 1 and Second Wind 1. They change nothing that run measures.
+        private void BuyForDays()
+        {
+            TheDesk.ServerTakeCash(new Wallet { Amount = TheDesk.PriceOf(Upgrade.Stamina) + TheDesk.PriceOf(Upgrade.Recovery) });
+            foreach (var card in TheDesk.GetComponentsInChildren<UpgradeCard>())
+                if (card.Kind is Upgrade.Stamina or Upgrade.Recovery) card.ServerInteract(0);
+            Check(TheDesk.Credit == 0 && TheDesk.LevelOf(Upgrade.Stamina) == 1 && TheDesk.LevelOf(Upgrade.Recovery) == 1, "upgrades: the host bought two (" + LevelsNow + ")");
+        }
+
+        // The upgrades live through the ride, the night and the next day, on both machines, until a new game starts.
+        private IEnumerator Owned(string when, int level)
+        {
+            string wanted = level + " " + level + " 0 0 0 0 0 0";
+            float bonus = level * TheDesk.Settings.Of(Upgrade.Stamina).step;
+            bool Fits() => LevelsNow == wanted && Mathf.Abs(CrewUpgrades.Of(Upgrade.Stamina) - bonus) < .001f;
+            for (float t = 0f; t < 2f && !Fits(); t += .1f) yield return Wait(.1f);
+            Check(Fits(), "upgrades " + when + ": this machine has " + LevelsNow + ", stamina +" + CrewUpgrades.Of(Upgrade.Stamina).ToString("0.00", Plain) + " (expected " + wanted + ")");
+        }
+
         private static Vector3 CardOf(Upgrade kind) =>
             TheDesk.transform.InverseTransformPoint(TheDesk.GetComponentsInChildren<UpgradeCard>().First(c => c.Kind == kind).transform.position);
 
