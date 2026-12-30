@@ -54,6 +54,8 @@ namespace CaveTest
 
         public bool InTrain(Vector3 position) { return game && game.train && game.train.Inside(position); }
 
+        public bool InTrainDoor(Vector3 position, out Vector3 inside) { inside = position; return game && game.train && game.train.OnStep(position, out inside); }
+
         public bool GetLobbyPlace(string name, out Vector3 position, out float yaw)
         {
             Vector3 size; float front;
