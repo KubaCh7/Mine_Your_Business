@@ -162,6 +162,16 @@ namespace MineYourBusiness.Player
                 ImpactRpc(gnome, -direction, ContactKind.Blocked);
                 return;
             }
+            var statues = FindAnyObjectByType<Monsters.Petrified>();
+            if (statues && statues.Strike(OwnerClientId, eyes.position, direction, solid ? hit.distance + .1f : settings.reach, out var stone))
+            {
+                GameEvents.RaiseNoiseMade(new NoiseInfo
+                {
+                    Kind = NoiseKind.Mining, Position = stone, Radius = settings.noiseRadius * health.NoiseMultiplier, SourceClientId = OwnerClientId
+                });
+                ImpactRpc(stone, -direction, ContactKind.Stone);
+                return;
+            }
             if (!solid) return;
             var deposit = DepositAt(hit);
             var kind = ContactKind.Blocked;
