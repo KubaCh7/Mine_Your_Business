@@ -671,7 +671,7 @@ Kod: `Economy/Scripts/CashDesk.cs` (wspólna baza), `Bar.cs`, `DrinkCard.cs`, `R
 - **Dwa rodzaje gry.** `ConnectionManager.OpenLineAsync()` bierze miejsce na serwerze Unity Relay, a następne `HostAsync()` startuje na nim i `JoinCode` jest krótkim kodem. Samo `HostAsync()` to gra bezpośrednia, a `JoinCode` jest adresem IP. `JoinAsync` przyjmuje jedno i drugie: adres ma kropki, kod nigdy.
 - **Usługi Unity** (`OnlineServices`): logowanie bez konta rusza dopiero przy grze przez internet albo przy głosie. Gra lokalna działa bez internetu. Dwa okna na jednym komputerze to dwóch różnych graczy (pliki `playerN.lock`).
 - **Głos** (`Core/Voice/VoiceChat.cs`, Vivox) dokłada się sam do obiektu `NetworkManager`. Rusza od drugiego gracza, działa też w grze lokalnej, jeśli jest internet. Host losuje nazwę kanału i rozdaje ją tylko swojej ekipie.
-- **Odległości** są w `Core/Resources/VoiceSettings.asset` (tworzy go Build Main scene, bez niego obowiązują te same wartości z kodu). Skała między graczami przycisza.
+- **Odległości** są w `Core/Resources/VoiceSettings.asset` (tworzy go Build Main scene, bez niego obowiązują te same wartości z kodu). Głos niesie się na 18 m i cichnie szybko (4 m: 1/3, 8 m: 1/9 głośności). Ściany, stropy i skała między graczami (`VoiceWalls`) przyciszają go dodatkowo, w lobby i w jaskini.
 - **Martwi** słyszą żywych, ale mówią tylko do martwych. Żywi i potwór ich nie słyszą.
 - **Potwór** słyszy głos przez `PlayerVoice.Report`: właściciel podaje głośność, host robi z niej hałas `NoiseKind.Voice`.
 - **Mikrofon:** V wycisza (klawisz zmienisz w SETTINGS > CONTROLS), tryb i głośność są w SETTINGS > AUDIO.

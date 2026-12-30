@@ -15,7 +15,7 @@ namespace MineYourBusiness.Core
     // The real microphones are never opened (VoiceChat.ForceSilence) and nothing comes out of the loudspeakers.
     public sealed partial class NetSmoke
     {
-        private static readonly float[] Distances = { 1f, 8f, 20f, 60f };
+        private static readonly float[] Distances = { 1f, 4f, 10f, 25f };
         private bool onlineRun;
 
         // Measures what a Vivox audio tap delivers, and passes on silence.
@@ -70,6 +70,46 @@ namespace MineYourBusiness.Core
 
         private static string At(float distance) => "at" + distance.ToString("0", Plain);
 
+        // What VoiceWalls makes of the lobby: free sight across the square, a wall between two halls, the floor of the
+        // gallery. The square is an octagon around the lift, the fronts of the houses stand 22 m from its middle.
+        private void LobbyWalls()
+        {
+            const float ear = 1.6f;
+            var world = GameServices.World;
+            var ring = new Vector3[8];
+            for (int i = 0; i < 8; i++) ring[i] = Quaternion.Euler(0f, 22.5f + 45f * i, 0f) * Vector3.forward * 12f + Vector3.up * ear;
+            int free = 0, asked = 0;
+            void Open(string what, Vector3 a, Vector3 b)
+            {
+                float wall = VoiceWalls.Between(a, b);
+                asked++;
+                if (wall <= 0f) free++;
+                else Step("walls: " + what + " " + Text(a) + " to " + Text(b) + " has " + wall.ToString("0.00", Plain) + " m in the way");
+            }
+            for (int i = 0; i < 8; i++) Open("around the square,", ring[i], ring[(i + 1) % 8]);
+            for (int slot = 0; slot < 4; slot++)
+            {
+                world.GetLobbySpawn(slot, out var stand, out _);
+                stand.y += ear;
+                Open("start place " + slot + ",", stand, ring.OrderBy(p => (p - stand).sqrMagnitude).First());
+            }
+            Check(free == asked, "walls: the open square is open, " + free + " of " + asked + " lines");
+            // Straight over the lift. Its frame may stand there, so this is only written down.
+            for (int i = 0; i < 4; i++)
+                Step("walls: over the lift " + VoiceWalls.Between(ring[i], ring[i + 4]).ToString("0.00", Plain) + " m");
+
+            // Above the furniture, where nothing but the wall of the hall is in the way.
+            if (world.GetLobbyPlace(LobbyPlaces.Bar, out var bar, out _) && world.GetLobbyPlace(LobbyPlaces.Casino, out var casino, out _))
+            {
+                float wall = VoiceWalls.Between(bar + Vector3.up * 3.3f, casino + Vector3.up * 3.3f);
+                Check(wall > 0f, "walls: the bar and the casino have a wall between them, " + wall.ToString("0.00", Plain) + " m");
+            }
+            else Check(false, "walls: the lobby knows the bar and the casino");
+            var below = new Vector3(15f, ear, -15f);
+            float floor = VoiceWalls.Between(below, below + Vector3.up * 4.24f);
+            Check(floor > 0f, "walls: the gallery has a floor, " + floor.ToString("0.00", Plain) + " m");
+        }
+
         private IEnumerator VoiceOn()
         {
             var voice = VoiceChat.Instance;
@@ -103,6 +143,7 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             yield return Wait(1f);
             Check(voice.State == VoiceChat.Status.Idle, "voice: alone the microphone stays closed, state " + voice.State);
+            LobbyWalls();
             yield return Until(() => Players == 2, 120f, "online: the client is in the lobby");
             if (failed) yield break;
 
@@ -166,7 +207,7 @@ namespace MineYourBusiness.Core
                 Mark("heard_" + at);
             }
             Check(levels[0] > .003f, "voice: close by the client is heard");
-            Check(levels[1] < levels[0] * .7f && levels[2] < levels[1], "voice: it gets quieter with the distance");
+            Check(levels[1] < levels[0] * .6f && levels[2] < levels[0] * .15f, "voice: it gets quieter with the distance");
             Check(levels[3] < levels[0] * .05f, "voice: far away there is silence");
             yield return Until(() => Marked("client", "near"), 30f, "voice: the client is close by again");
             yield return Until(() => voice.Voices.Any(), 30f, "voice: and in the channel");
@@ -180,6 +221,26 @@ namespace MineYourBusiness.Core
             Check(near > levels[0] * .5f, "voice: it is as loud as before, loudness " + near.ToString("0.0000", Plain));
             // The loudness is made up here (TestEnergy). That Vivox measures a real microphone, only a person can check.
             Check(heard > 3 && widest > 1f, "voice: the monster hears it, " + heard + " noises, up to " + widest.ToString("0.0", Plain) + " m");
+
+            // ---------- a wall between the two ----------
+            var mouth = Other().Body.position + Vector3.up * 1.55f;
+            var eye = Camera.main.transform.position;
+            Step("voice: between the two " + VoiceWalls.Between(eye, mouth).ToString("0.00", Plain) + " m of wall");
+            Check(VoiceWalls.Between(eye, mouth) <= 0f, "voice: nothing stands between the two");
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.transform.SetPositionAndRotation((eye + mouth) / 2f, Quaternion.LookRotation(mouth - eye));
+            wall.transform.localScale = new Vector3(6f, 6f, .2f);
+            yield return Wait(2f);
+            meter.Take();
+            yield return Wait(3f);
+            float behind = meter.Take();
+            Check(behind < near * .4f, "voice: a wall muffles it, loudness " + behind.ToString("0.0000", Plain));
+            Destroy(wall);
+            yield return Wait(2f);
+            meter.Take();
+            yield return Wait(3f);
+            float open = meter.Take();
+            Check(open > near * .5f, "voice: without the wall it is loud again, loudness " + open.ToString("0.0000", Plain));
 
             // ---------- the dead ----------
             var spot = Other().Body.position;
