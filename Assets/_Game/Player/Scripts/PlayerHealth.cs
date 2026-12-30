@@ -24,7 +24,19 @@ namespace MineYourBusiness.Player
         internal float MysteryStrength => Mathf.SmoothStep(0f, 1f, (MysteryDuration - MysteryAge) / 1.5f);
         private int HealthUnit => MysteryAge < MysteryDuration ? MysteryUnit : NormalUnit;
         private int DisplayHealth(int units) => Mathf.Max(1, (units + HealthUnit / 2) / HealthUnit);
-        internal int MaxHealth => DisplayHealth(settings.maxHealth * NormalUnit);
+        internal int MaxHealth => DisplayHealth(FullUnits);
+        // Full health with what the crew bought in the workshop.
+        private int FullUnits => (settings.maxHealth + Mathf.RoundToInt(CrewUpgrades.Of(Upgrade.Health))) * NormalUnit;
+        private int fullSeen;   // host
+
+        // A new level is there at once, and it is no wound: what the maximum gains or loses, the player does too.
+        private void FollowUpgrades()
+        {
+            int full = FullUnits, change = full - fullSeen;
+            if (change == 0) return;
+            fullSeen = full;
+            hp.Value = Mathf.Clamp(hp.Value + change, 1, full);
+        }
 
         private readonly NetworkVariable<double> beerStart = new(-1d);
         private readonly NetworkVariable<float> previousDose = new();
@@ -82,6 +94,7 @@ namespace MineYourBusiness.Player
         private void Update()
         {
             if (!IsSpawned || !IsServer || !IsAlive) return;
+            FollowUpgrades();
             SurvivalTick();
             if (!IsAlive) return;
             double whiskyReady = whiskySip.Value + SipDuration;
@@ -133,7 +146,7 @@ namespace MineYourBusiness.Player
             }
             else if (item.IsShot)
             {
-                hp.Value = Mathf.Min(settings.maxHealth * NormalUnit, hp.Value + 10 * HealthUnit);
+                hp.Value = Mathf.Min(FullUnits, hp.Value + 10 * HealthUnit);
                 shotStart.Value = now;
             }
             else
@@ -312,7 +325,7 @@ namespace MineYourBusiness.Player
                 ResetDrinks();
                 ResetSurvival();
                 grip.Value = default;
-                hp.Value = settings.maxHealth * NormalUnit;
+                hp.Value = fullSeen = FullUnits;
             }
             grip.OnValueChanged += GripChanged;
             hp.OnValueChanged += Changed;
@@ -394,7 +407,7 @@ namespace MineYourBusiness.Player
         public void ServerRevive(Vector3 position)
         {
             if (!IsServer) return;
-            hp.Value = settings.maxHealth * NormalUnit;
+            hp.Value = fullSeen = FullUnits;
             ServerTeleport(position, Quaternion.identity);
         }
 

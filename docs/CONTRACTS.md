@@ -666,6 +666,16 @@ Kod: `Economy/Scripts/CashDesk.cs` (wspólna baza), `Bar.cs`, `DrinkCard.cs`, `R
 - Kredyt i żetony na stole liczą się w `Shop.HelpOut` jako pieniądze ekipy.
 - **Test:** `-netsmoke host|client -casino`, działa też z `-batchmode` (bez `-nographics`).
 
+## Ulepszenia w warsztacie
+
+Prefab `Economy/Prefabs/Upgrades.prefab` (tablica z kartami i mechanik), miejsce `LobbyPlaces.Upgrades`. Buduje go menu Mine Your Business > Build upgrades, potem Build Main scene. Ceny i siła są w `Economy/Data/UpgradeSettings.asset`.
+
+- **Zakup:** gotówka z ręki na karcie albo u mechanika, potem E na karcie. Reszta zostaje na koncie ekipy, E u mechanika ją oddaje (jak w barze, `CashDesk`).
+- **Dla kogo:** jeden zestaw dla całej ekipy, także dla kogoś, kto dołączy później. `RunStarted` zeruje poziomy i wpłatę.
+- **Kod:** poziomy trzyma host w `UpgradeDesk`, każdy komputer wpisuje je do `CrewUpgrades` (Core). Kto ma coś poprawić, czyta `CrewUpgrades.Of(Upgrade.X)`: 0 = nie kupione, 0,35 = o 35% więcej, tylko `Health` jest w punktach.
+- **Nowe ulepszenie:** dopisz na końcu `Upgrade`, `offers` i `UpgradeIcons`, podnieś `CrewUpgrades.Count`. Poziomy mieszczą się w 32 bitach, po 4 na ulepszenie, więc dziewiąte wymaga większej liczby. Tablica ma miejsce na 8 kart.
+- **Test:** `-netsmoke host|client -upgrades`.
+
 ## Gra przez internet i głos
 
 - **Dwa rodzaje gry.** `ConnectionManager.OpenLineAsync()` bierze miejsce na serwerze Unity Relay, a następne `HostAsync()` startuje na nim i `JoinCode` jest krótkim kodem. Samo `HostAsync()` to gra bezpośrednia, a `JoinCode` jest adresem IP. `JoinAsync` przyjmuje jedno i drugie: adres ma kropki, kod nigdy.
