@@ -216,9 +216,11 @@ namespace MineYourBusiness.Core
             GameServices.LocalBody.Teleport(Room + new Vector3(2.2f, .1f, 2.2f), 0f);
             yield return Wait(.6f);
             var riding = Cash.Where(c => GameServices.World.OnLift(c.transform.position)).ToList();
+            Step("cash: before the ride " + string.Join(", ", riding.Select(c => c.Amount + " at " + c.transform.position.ToString("0.00"))));
             GameServices.Lift.Send(0f);
             yield return Until(() => Mathf.Abs(GameServices.World.LiftLevel) < .02f, 40f, "cash: the lift is on the square");
             yield return Wait(1.5f);
+            Step("cash: after the ride " + string.Join(", ", riding.Select(c => c ? c.Amount + " at " + c.transform.position.ToString("0.00") + (c.GetComponent<Rigidbody>().isKinematic ? " pinned" : "") : "gone")));
             Check(riding.Count > 0 && riding.All(c => c && c.transform.position.y > -.3f && GameServices.World.OnLift(c.transform.position)), "cash: " + riding.Count + " stack(s) rode up with it");
             yield return LookAtBoard("board_paid");
             caption = "";
