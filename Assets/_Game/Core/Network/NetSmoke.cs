@@ -175,6 +175,7 @@ namespace MineYourBusiness.Core
             if (int.TryParse(Arg(args, "-seat"), out int seat)) smoke.seat = seat;
             smoke.wallsRun = Array.IndexOf(args, "-walls") >= 0;
             smoke.casinoRun = Array.IndexOf(args, "-casino") >= 0;
+            smoke.facesRun = Array.IndexOf(args, "-faces") >= 0;
             smoke.rigRun = Array.IndexOf(args, "-rig") >= 0;
             smoke.contactRun = Array.IndexOf(args, "-contact") >= 0;
             // Every other run is about something else and digs from the first second, so there each player gets a
@@ -295,6 +296,7 @@ namespace MineYourBusiness.Core
                 else if (homeRun) yield return Host ? HomeHost() : HomeClient();
                 else if (wallsRun) yield return Host ? WallsHost() : WallsClient();
                 else if (casinoRun) yield return Host ? CasinoHost() : CasinoClient();
+                else if (facesRun) yield return Host ? FacesHost() : FacesClient();
                 else if (rigRun) yield return Host ? RigHost() : RigClient();
                 else if (contactRun) yield return Host ? ContactHost() : ContactClient();
                 else if (liftRun)

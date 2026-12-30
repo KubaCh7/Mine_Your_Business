@@ -581,6 +581,15 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **Chodzenie.** `PlayerMiner` używa `MinerWalk` Gabulozy zamiast klipów Walk i Run, u właściciela i u innych, także na jadącym pociągu i windzie.
 - **Lustra.** Własne ciało nie ma głowy, żeby nie zasłaniała oczu. Dlatego lustro rysuje drugiego górnika (`MinerReflection.cs`), którego nie widzi żadna inna kamera.
 
+## Miny graczy
+
+- **Miny** (`FaceMoods.cs`): Calm, Scared, Terror, Pain, Weak, Drunk, Tired, Strain, Happy, Sad, Drinking, Dazed, Dead. Kolejność idzie po sieci, nowe dopisuj na końcu.
+- **Kto decyduje.** Minę wybiera komputer właściciela (`PlayerMinerFace.Reason`) i wysyła jej numer (`NetworkVariable` w `PlayerMiner`). Silniejszy powód wygrywa (`Rank`).
+- **Usta przy mówieniu** nie idą po sieci: każdy komputer sam słyszy głosy (`VoiceChat.LoudnessOf`, u siebie `Level`).
+- **Skąd się biorą.** `MinerCharacter.fbx` nie ma ruchów twarzy. `FaceShapes.cs` liczy je z wierzchołków, a `MinerFace.cs` dokłada jako blend shapes. Części twarzy poznaje po nazwach materiałów (`EyeWhite`, `Pupil`, `Skin`, `Hair`, `MouthDark`, `Teeth`, `GoldTooth`), więc nie zmieniaj ich w modelu.
+- **Radość i smutek** może wywołać każdy system na każdym komputerze: `GameEvents.RaiseLuckTurned(miejsce, dobrze)`. Robi to ruletka.
+- **Test:** `-netsmoke host|client -faces -shots <folder>` (klient z `-look 0`), zdjęcie każdej miny.
+
 ## Upadki i ragdoll w sieci
 
 - Upadek liczy host (`Player/Scripts/PlayerFall.cs`). Liczby są w `PlayerSettings`: po ilu metrach w powietrzu ciało wiotczeje (`limpFall`), od ilu metrów przewraca lądowanie (`ragdollFall`), od ilu obrażenia (`harmlessFall`, `fallDamagePerMetre`).

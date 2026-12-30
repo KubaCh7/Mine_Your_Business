@@ -51,6 +51,8 @@ namespace MineYourBusiness.Player
             swingDuration = serverDuration = settings.swingSeconds;
         }
 
+        internal bool Swinging => phase < .9f;
+
         public void Stow()
         {
             phase = 1f;

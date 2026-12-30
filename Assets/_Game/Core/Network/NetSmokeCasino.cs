@@ -227,6 +227,7 @@ namespace MineYourBusiness.Core
             yield return Sums("all in", 0, 0, 175, start - 25);
             yield return Spun("casino_client_spin");
             Check(TheTable.Number == 14 && TheTable.LastWin == 2900, "casino: 14 red, the crew gets $" + TheTable.LastWin);
+            yield return Until(() => MinerOf(Self).Mood == FaceMood.Happy, 1.5f, "casino: the winner is happy");
             yield return Until(() => Says(TheTable, "14 red."), 2f, "casino: the croupier calls the number");
             yield return Sums("14 won", 0, 2900, 0, start + 2700);
             yield return OnFelt(RouletteLayout.Chip, "Bet everything  (change)");

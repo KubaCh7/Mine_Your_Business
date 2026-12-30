@@ -15,6 +15,8 @@ namespace MineYourBusiness.Core
         public static event Action<OreDeliveredInfo> OreDelivered;
         public static event Action<QuotaResultInfo> QuotaMet;
         public static event Action<QuotaResultInfo> RunFailed;
+        // On every machine: something ended well or badly for whoever stands at this place (a spin of the roulette).
+        public static event Action<Vector3, bool> LuckTurned;
 
         public static void RaiseRunStarted() => RunStarted?.Invoke();
         public static void RaiseDayStarted(DayInfo info) => DayStarted?.Invoke(info);
@@ -25,6 +27,7 @@ namespace MineYourBusiness.Core
         public static void RaiseOreDelivered(OreDeliveredInfo info) => OreDelivered?.Invoke(info);
         public static void RaiseQuotaMet(QuotaResultInfo info) => QuotaMet?.Invoke(info);
         public static void RaiseRunFailed(QuotaResultInfo info) => RunFailed?.Invoke(info);
+        public static void RaiseLuckTurned(Vector3 place, bool good) => LuckTurned?.Invoke(place, good);
 
         // Czyści zdarzenia przy każdym Play, także gdy Unity nie przeładowuje domeny.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -39,6 +42,7 @@ namespace MineYourBusiness.Core
             OreDelivered = null;
             QuotaMet = null;
             RunFailed = null;
+            LuckTurned = null;
         }
     }
 }

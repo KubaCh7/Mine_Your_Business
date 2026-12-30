@@ -103,7 +103,12 @@ namespace MineYourBusiness.Economy
             dirty = true;
             if (now > 0d) landed = false;
         }
-        private void HistoryChanged(ulong before, ulong now) => dirty = true;
+        private void HistoryChanged(ulong before, ulong now)
+        {
+            dirty = true;
+            // lastWin is written and sent before the history, so it already belongs to this spin.
+            if (now != 0) GameEvents.RaiseLuckTurned(transform.position, lastWin.Value > 0);
+        }
         protected override void Repaint() => dirty = true;
 
         // ---------- the player's side ----------
