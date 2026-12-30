@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace MineYourBusiness.Core.EditorTools
 {
-    // Builds Bar.prefab and Roulette.prefab with their settings. Prices, chips and the bank live in BarSettings.asset
+    // Builds Bar.prefab and Roulette.prefab with their settings. Prices and chips live in BarSettings.asset
     // and RouletteSettings.asset and are kept. Menu: Mine Your Business > Build bar and casino. Clerk.prefab must be
     // there already (Build shop). Afterwards Build Main scene puts both on the list of the lobby.
     // Front of both prefabs is local -Z, the pivot lies on the floor.

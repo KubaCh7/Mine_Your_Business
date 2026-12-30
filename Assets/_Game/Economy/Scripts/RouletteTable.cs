@@ -9,10 +9,10 @@ namespace MineYourBusiness.Economy
     // Roulette on the crew's cash. A stack handed over becomes chips (Credit), E on a field of the felt puts one chip
     // there, E on SPIN lets the ball run, E anywhere else on the table gives the rest back as cash.
     // The host draws the number and owns all sums. Every machine shows the same spin from the same start time.
-    // The house has a bank for the day (RouletteSettings), so a day of luck cannot replace a day of work.
+    // There is no limit: the crew may bet all it has and win any sum.
     public sealed class RouletteTable : CashDesk
     {
-        private enum Line : byte { Chips, NoChips, NoBets, Bank, Rolling, Won, Lost, Back, Hello }
+        private enum Line : byte { Chips, NoChips, NoBets, Tray, Rolling, Won, Lost, Back, Hello }
 
         [SerializeField] private RouletteSettings settings;
         [SerializeField] private Transform wheel, ball;
@@ -27,7 +27,7 @@ namespace MineYourBusiness.Economy
         private const int Highest = 5;                       // chips drawn on one field
 
         private NetworkList<int> bets;                       // dollars on each field
-        private readonly NetworkVariable<int> bank = new(), lastWin = new();
+        private readonly NetworkVariable<int> lastWin = new();
         private readonly NetworkVariable<byte> chip = new();
         private readonly NetworkVariable<double> startedAt = new();   // server time, 0 = the wheel stands still
         private readonly NetworkVariable<int> number = new(0);        // where the ball lies or will land
@@ -43,12 +43,12 @@ namespace MineYourBusiness.Economy
         internal static int Forced = -1;                     // the next number, for tests
 
         public bool Spinning => startedAt.Value > 0d;
-        public int Bank => bank.Value;
         public int Number => number.Value;
         public int LastWin => lastWin.Value;
         public override int Holds => Credit + OnTable;
         internal int BetOn(int field) => bets != null && field < bets.Count ? bets[field] : 0;
-        internal int ChipSize => settings.chips[chip.Value % settings.chips.Length];
+        private bool AllIn => chip.Value >= settings.chips.Length;
+        internal int ChipSize => AllIn ? Credit : settings.chips[chip.Value];
 
         internal int OnTable
         {
@@ -67,11 +67,9 @@ namespace MineYourBusiness.Economy
             if (IsServer)
             {
                 for (int i = 0; i < RouletteLayout.Fields; i++) bets.Add(0);
-                bank.Value = settings.bank;
             }
             base.OnNetworkSpawn();
             bets.OnListChanged += BetsChanged;
-            bank.OnValueChanged += SumChanged;
             lastWin.OnValueChanged += SumChanged;
             chip.OnValueChanged += ChipChanged;
             startedAt.OnValueChanged += SpinChanged;
@@ -91,7 +89,6 @@ namespace MineYourBusiness.Economy
         {
             base.OnNetworkDespawn();
             bets.OnListChanged -= BetsChanged;
-            bank.OnValueChanged -= SumChanged;
             lastWin.OnValueChanged -= SumChanged;
             chip.OnValueChanged -= ChipChanged;
             startedAt.OnValueChanged -= SpinChanged;
@@ -118,10 +115,10 @@ namespace MineYourBusiness.Economy
             get
             {
                 if (Spinning) return "The wheel is spinning";
-                if (aim == RouletteLayout.Chip) return "Chips of $" + ChipSize + "  (change)";
+                if (aim == RouletteLayout.Chip) return (AllIn ? "Bet everything" : "Chips of $" + ChipSize) + "  (change)";
                 if (aim == RouletteLayout.Back) return OnTable > 0 ? "Take the bets back  $" + OnTable : "No bets on the table";
                 if (aim == RouletteLayout.Spin) return OnTable > 0 ? "Spin the wheel" : "Place a bet first";
-                if (aim >= 0) return Credit < ChipSize ? "Hand over cash for chips first" : "$" + ChipSize + " on " + RouletteLayout.Name(aim) + "  (pays x" + RouletteLayout.Pays(aim) + ")";
+                if (aim >= 0) return Credit < Mathf.Max(1, ChipSize) ? "Hand over cash for chips first" : (AllIn ? "All $" : "$") + ChipSize + " on " + RouletteLayout.Name(aim) + "  (pays x" + RouletteLayout.Pays(aim) + ")";
                 return Credit > 0 ? "Cash out  $" + Credit : "Talk to the croupier";
             }
         }
@@ -188,11 +185,15 @@ namespace MineYourBusiness.Economy
                 return;
             }
             int field = aimed.TryGetValue(clientId, out int seen) ? seen : RouletteLayout.Nothing;
-            if (field == RouletteLayout.Chip) chip.Value = (byte)((chip.Value + 1) % settings.chips.Length);
+            if (field == RouletteLayout.Chip) chip.Value = (byte)((chip.Value + 1) % (settings.chips.Length + 1));
             else if (field == RouletteLayout.Back) TakeBack();
             else if (field == RouletteLayout.Spin) Spin();
             else if (field >= 0 && field < RouletteLayout.Fields) Bet(field);
-            else Say((byte)(ServerGiveBack() > 0 ? Line.Back : Line.Hello));
+            else
+            {
+                bool paid = ServerGiveBack() > 0;
+                Say((byte)(paid ? Line.Back : Credit > 0 ? Line.Tray : Line.Hello), Credit);
+            }
         }
 
         protected override void ServerPaidIn(int dollars) => Say((byte)Line.Chips, dollars);
@@ -200,35 +201,22 @@ namespace MineYourBusiness.Economy
         private void Bet(int field)
         {
             int dollars = ChipSize;
-            if (Credit < dollars)
+            if (dollars <= 0 || Credit < dollars)
             {
                 Say((byte)Line.NoChips);
-                return;
-            }
-            if (WorstCase(field, dollars) > bank.Value)
-            {
-                Say((byte)Line.Bank, bank.Value);
                 return;
             }
             Credit -= dollars;
             bets[field] += dollars;
         }
 
-        // What the house loses at most with that chip on the felt too.
-        private int WorstCase(int field, int dollars)
-        {
-            int worst = 0, all = OnTable + dollars;
-            for (int n = 0; n < 37; n++)
-                worst = Mathf.Max(worst, Payout(n) + (RouletteLayout.Covers(field, n) ? dollars * RouletteLayout.Pays(field) : 0) - all);
-            return worst;
-        }
-
+        // Never more than the credit can still hold as a number.
         private int Payout(int n)
         {
-            int sum = 0;
+            long sum = 0;
             for (int i = 0; i < bets.Count; i++)
-                if (bets[i] > 0 && RouletteLayout.Covers(i, n)) sum += bets[i] * RouletteLayout.Pays(i);
-            return sum;
+                if (bets[i] > 0 && RouletteLayout.Covers(i, n)) sum += (long)bets[i] * RouletteLayout.Pays(i);
+            return (int)System.Math.Min(sum, int.MaxValue - Credit);
         }
 
         private void TakeBack()
@@ -258,21 +246,19 @@ namespace MineYourBusiness.Economy
         private void Settle()
         {
             int won = Payout(number.Value);
-            bank.Value += OnTable - won;
             Credit += won;
             lastWin.Value = won;
             history.Value = history.Value << 8 | (byte)(number.Value + 1);
             startedAt.Value = 0d;
             ClearBets();
-            Say((byte)(won > 0 ? Line.Won : Line.Lost), number.Value | won << 8);
+            Say((byte)(won > 0 ? Line.Won : Line.Lost), won);
         }
 
-        // A new day, a new bank. A spin that still runs is paid first, chips on the felt go back to the crew.
+        // A new day. A spin that still runs is paid first, chips on the felt go back to the crew.
         protected override void ServerNewDay(DayInfo info)
         {
             if (Spinning) Settle();
             TakeBack();
-            bank.Value = settings.bank;
         }
 
         protected override void ServerNewRun()
@@ -280,7 +266,6 @@ namespace MineYourBusiness.Economy
             base.ServerNewRun();
             startedAt.Value = 0d;
             ClearBets();
-            bank.Value = settings.bank;
             lastWin.Value = 0;
             history.Value = 0;
         }
@@ -292,11 +277,11 @@ namespace MineYourBusiness.Economy
             Line.Chips => "$" + number + " in chips.\nPlace your bets.",
             Line.NoChips => "No chips left.\nCash first.",
             Line.NoBets => "Place your bets first.",
-            Line.Bank => number > 0 ? "Too much for the house.\nI can lose $" + number + " today." : "You cleaned us out.\nCome back tomorrow.",
+            Line.Tray => "Take your money\noff the tray first.",
             Line.Rolling => "No more bets!",
-            Line.Won => Result(number & 255) + "\nThe crew gets $" + (number >> 8) + ".",
-            Line.Lost => Result(number & 255) + "\nThe house wins.",
-            Line.Back => "Here is your money.",
+            Line.Won => Result(Number) + "\nThe crew gets $" + number + ".",
+            Line.Lost => Result(Number) + "\nThe house wins.",
+            Line.Back => number > 0 ? "Here you go.\n$" + number + " is still in chips." : "Here is your money.",
             _ => "Feeling lucky, miner?\nCash buys chips."
         };
 
@@ -367,7 +352,7 @@ namespace MineYourBusiness.Economy
             Row(c, 19, "CREW CHIPS", "$" + Credit, amber.Pale);
             Row(c, 31, "ON THE TABLE", "$" + OnTable, amber.Pale);
             Row(c, 43, "LAST WIN", "$" + lastWin.Value, amber.Pale);
-            Row(c, 55, "HOUSE CAN LOSE", "$" + bank.Value, bank.Value > 0 ? amber.Ink : amber.Bad);
+            Row(c, 55, "TABLE LIMIT", "NONE", amber.Ink);
             c.Box(5, 66, c.W - 10, 1, amber.Mid);
             int x = 5;
             for (int i = 0; i < 8; i++)
@@ -382,7 +367,7 @@ namespace MineYourBusiness.Economy
             }
             c.Frame(0, 0, c.W, c.H, amber.Mid);
             screen.Show();
-            Button(chipPlate, "CHIP $" + ChipSize, !Spinning);
+            Button(chipPlate, AllIn ? "BET ALL" : "CHIP $" + ChipSize, !Spinning);
             Button(backPlate, "TAKE BACK", !Spinning && OnTable > 0);
             Button(spinPlate, "SPIN", !Spinning && OnTable > 0);
         }

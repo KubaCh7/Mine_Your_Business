@@ -10,7 +10,7 @@ namespace MineYourBusiness.Economy
     // the shop sells (NoiseLure), but they stay in the bar: a full one that is carried off goes back, money too.
     public sealed class Bar : CashDesk
     {
-        private enum Line : byte { Tab, Poured, TooPoor, Full, Back, Stays, Hello }
+        private enum Line : byte { Tab, Poured, TooPoor, Full, Back, Stays, Hello, Tray }
 
         private sealed class Glass
         {
@@ -66,7 +66,8 @@ namespace MineYourBusiness.Economy
             Line.Poured => "Cheers!",
             Line.TooPoor => "That's $" + number + ".\nCash only.",
             Line.Full => "Drink up first.\nThe counter is full.",
-            Line.Back => "Here is your money.",
+            Line.Back => number > 0 ? "Here you go.\n$" + number + " is still on the tab." : "Here is your money.",
+            Line.Tray => "Take your money\noff the counter first.",
             Line.Stays => "Hey! The glasses stay here!",
             _ => "Dry throat, miner?\nPut some cash on the counter."
         };
@@ -79,7 +80,8 @@ namespace MineYourBusiness.Economy
         public override void ServerInteract(ulong clientId)
         {
             if (!IsServer || !IsSpawned) return;
-            Say((byte)(ServerGiveBack() > 0 ? Line.Back : Line.Hello));
+            bool paid = ServerGiveBack() > 0;
+            Say((byte)(paid ? Line.Back : Credit > 0 ? Line.Tray : Line.Hello), Credit);
         }
 
         protected override void ServerPaidIn(int dollars) => Say((byte)Line.Tab, Credit);
