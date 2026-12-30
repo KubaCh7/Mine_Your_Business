@@ -661,7 +661,7 @@ Kod: `Economy/Scripts/CashDesk.cs` (wspólna baza), `Bar.cs`, `DrinkCard.cs`, `R
 - **Pieniądze:** tylko stosy gotówki (`ICash`). Oddany stos zamienia się w kredyt przy tym jednym stanowisku, wspólny dla ekipy. E u barmanki albo krupiera z pustymi rękami oddaje resztę w stosach do 500 $. Kredyt przepada na `RunStarted`. Wszystko liczy host.
 - **Bar:** E na karcie z ceną zamawia drink z rachunku, z gotówką w ręce najpierw ją wpłaca. Szklanki to te same `NoiseLure` co w sklepie. Pełna wyniesiona dalej niż 16 m znika, a jej cena wraca na rachunek. Na `DayStarted` bar zabiera wszystko, co podał. Ceny: `Economy/Data/BarSettings.asset`.
 - **Ruletka:** jedno zero, wypłaty 36x numer, 3x tuzin i kolumna, 2x reszta (razem ze stawką). Pole pod celownikiem liczy sam stół i mówi je hostowi przed naciśnięciem E. Numer losuje host, każdy komputer pokazuje ten sam obrót według czasu serwera.
-- **Bank kasyna:** na dzień 500 $ (`RouletteSettings.bank`). Ekipa nie wyjdzie z dnia na większym plusie: zakład, którego bank by nie pokrył, jest odrzucany. Przegrane zasilają bank, `DayStarted` ustawia go od nowa.
+- **Bez limitu** (decyzja Kuby z 30.12): ekipa stawia, ile ma, i wygrywa dowolną kwotę. Przycisk żetonów przechodzi przez kwoty z `RouletteSettings.chips` i dalej do BET ALL (cały kredyt na jedno pole). Wygrana może iść na normę. Na tacy i na ladzie baru leżą naraz najwyżej 4 stosy (2000 $), reszta zostaje w kredycie.
 - Kredyt i żetony na stole liczą się w `Shop.HelpOut` jako pieniądze ekipy.
 - **Test:** `-netsmoke host|client -casino`, działa też z `-batchmode` (bez `-nographics`).
 

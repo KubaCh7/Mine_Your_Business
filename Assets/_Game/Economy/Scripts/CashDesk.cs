@@ -16,6 +16,7 @@ namespace MineYourBusiness.Economy
         [SerializeField] private GameObject speechBubble;
 
         private const int Stack = 500;               // the largest stack that is given back
+        private const int Room = 4;                  // stacks that may lie on the tray
         private readonly NetworkVariable<int> credit = new();
         private float speechUntil;
 
@@ -69,12 +70,17 @@ namespace MineYourBusiness.Economy
 
         protected virtual void ServerPaidIn(int dollars) { }
 
-        // Full stacks first, the rest on top of them.
+        // Full stacks first, the rest on top of them. A fortune does not fit on the tray at once: what is left stays
+        // credit until somebody has made room. Says how much was given.
         protected int ServerGiveBack()
         {
-            int dollars = Credit;
-            Credit = 0;
-            for (int i = 0, left = dollars; left > 0; i++, left -= Stack)
+            int lying = 0;
+            foreach (var thing in NetworkManager.SpawnManager.SpawnedObjectsList)
+                if (thing.TryGetComponent<OreItem>(out var cash) && cash.Amount > 0 && !cash.IsCarried &&
+                    Vector3.Distance(cash.transform.position, changeSpot.position + Vector3.up * .4f) < .8f) lying++;
+            int dollars = Mathf.Min(Credit, Mathf.Max(0, Room - lying) * Stack);
+            Credit -= dollars;
+            for (int i = lying, left = dollars; left > 0; i++, left -= Stack)
             {
                 var stack = Instantiate(cashPrefab, changeSpot.position + Vector3.up * (.12f + .22f * i), changeSpot.rotation);
                 stack.ServerSetupCash(Mathf.Min(left, Stack));

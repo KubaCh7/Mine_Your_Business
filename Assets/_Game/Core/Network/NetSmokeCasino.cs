@@ -10,8 +10,8 @@ namespace MineYourBusiness.Core
     // The bar and the roulette table, used by two instances.
     //     -netsmoke host|client -casino [-port <n>] [-out <folder>] [-shots <folder>]
     // The client pays for a beer with a stack of $200, drinks it, walks off with a vodka and gets its price back, takes
-    // the rest of the money to the table, wins on red and loses on black (the host spins, the numbers are fixed), is
-    // refused a bet the house could not pay, and cashes out. After every step both machines must read the same sums.
+    // the rest of the money to the table, bets all it has on red and 14, wins, loses on black (the host spins, the
+    // numbers are fixed) and cashes out more than fits on the tray. After every step both machines must read the same sums.
     // The players aim and press like real ones, see NetSmokeShop.cs. Works with -batchmode, not with -nographics.
     public sealed partial class NetSmoke
     {
@@ -22,7 +22,7 @@ namespace MineYourBusiness.Core
         private static T DeskPart<T>(CashDesk desk, string field) => (T)typeof(CashDesk).GetField(field, Inside).GetValue(desk);
         private static bool Says(CashDesk desk, string line) => DeskPart<GameObject>(desk, "speechBubble").activeInHierarchy &&
                                                                Shows(DeskPart<PixelPlate>(desk, "speech"), line, 1);
-        private static OreItem CashAt(CashDesk desk) => Cash.FirstOrDefault(c => !c.IsCarried && Vector3.Distance(c.transform.position, DeskPart<Transform>(desk, "changeSpot").position) < .8f);
+        private static OreItem CashAt(CashDesk desk) => Cash.OrderByDescending(c => c.transform.position.y).FirstOrDefault(c => !c.IsCarried && Vector3.Distance(c.transform.position, DeskPart<Transform>(desk, "changeSpot").position) < .8f);
         private static int AllMoney => Cash.Sum(c => c.Amount) + TheBar.Holds + TheTable.Holds;
 
         // Stands at the front of the desk and looks at a point of it. All in the desk's own space.
@@ -61,12 +61,12 @@ namespace MineYourBusiness.Core
         }
 
         // Both machines read the same sums at the same point of the script.
-        private IEnumerator Sums(string point, int tab, int chips, int onTable, int bank, int money)
+        private IEnumerator Sums(string point, int tab, int chips, int onTable, int money)
         {
             yield return Meet(point);
             if (failed) yield break;
-            string Now() => "tab " + TheBar.Credit + " chips " + TheTable.Credit + " bets " + TheTable.OnTable + " bank " + TheTable.Bank + " money " + AllMoney;
-            string wanted = "tab " + tab + " chips " + chips + " bets " + onTable + " bank " + bank + " money " + money;
+            string Now() => "tab " + TheBar.Credit + " chips " + TheTable.Credit + " bets " + TheTable.OnTable + " money " + AllMoney;
+            string wanted = "tab " + tab + " chips " + chips + " bets " + onTable + " money " + money;
             for (float t = 0f; t < 3f && Now() != wanted; t += .1f) yield return Wait(.1f);
             Check(Now() == wanted, "casino " + point + ": this machine reads \"" + Now() + "\"" + (Now() == wanted ? "" : " (expected \"" + wanted + "\")"));
         }
@@ -129,27 +129,27 @@ namespace MineYourBusiness.Core
             stack.NetworkObject.Spawn(true);
             yield return View(TheBar, "bar_1_front", 0f, -3.2f, 1.2f);
 
-            yield return Sums("beer served", 175, 0, 0, 500, all - 25);
+            yield return Sums("beer served", 175, 0, 0, all - 25);
             yield return View(TheBar, "bar_2_served", -.4f, -1.9f, 1.15f);
-            yield return Sums("beer drunk", 175, 0, 0, 500, all - 25);
-            yield return Sums("vodka ordered", 135, 0, 0, 500, all - 65);
-            yield return Sums("vodka came back", 175, 0, 0, 500, all - 25);
-            yield return Sums("tab paid out", 0, 0, 0, 500, all - 25);
+            yield return Sums("beer drunk", 175, 0, 0, all - 25);
+            yield return Sums("vodka ordered", 135, 0, 0, all - 65);
+            yield return Sums("vodka came back", 175, 0, 0, all - 25);
+            yield return Sums("tab paid out", 0, 0, 0, all - 25);
 
             yield return View(TheTable, "casino_1_front", 0f, -2.9f, 1f);
-            yield return Sums("bets placed", 0, 75, 100, 500, all - 25);
-            yield return Sums("bet refused", 0, 75, 100, 500, all - 25);
+            yield return Sums("bets placed", 0, 75, 100, all - 25);
+            yield return Sums("all in", 0, 0, 175, all - 25);
             RouletteTable.Forced = 14;
             yield return View(TheTable, "casino_2_bets", .2f, -1.15f, .86f);
             yield return OnFelt(RouletteLayout.Spin, "Spin the wheel");
             yield return Spun("casino_3_spin");
-            yield return Sums("red won", 0, 275, 0, 400, all + 75);
-            yield return Sums("black placed", 0, 225, 50, 400, all + 75);
+            yield return Sums("14 won", 0, 2900, 0, all + 2700);
+            yield return Sums("black placed", 0, 2850, 50, all + 2700);
             yield return OnFelt(RouletteLayout.Spin, "Spin the wheel");
             yield return Spun(null);
-            yield return Sums("black lost", 0, 225, 0, 450, all + 25);
+            yield return Sums("black lost", 0, 2850, 0, all + 2650);
             yield return View(TheTable, "casino_4_after", -.3f, -1.5f, 1.1f);
-            yield return Sums("cashed out", 0, 0, 0, 450, all + 25);
+            yield return Sums("tray full", 0, 850, 0, all + 2650);
             RouletteTable.Forced = -1;
             yield return Meet("casino done");
             yield return Until(() => Players == 1, 20f, "the client left");
@@ -177,7 +177,7 @@ namespace MineYourBusiness.Core
             yield return Until(() => Served(Beer), 5f, "bar: the beer stands on the counter");
             if (failed) yield break;
             Check(Says(TheBar, "Cheers!"), "bar: the barmaid says cheers");
-            yield return Sums("beer served", 175, 0, 0, 500, start - 25);
+            yield return Sums("beer served", 175, 0, 0, start - 25);
             var beer = Served(Beer);
             yield return TakeGlass(beer, "Pick up beer");
             string says = Press(false, true);
@@ -186,21 +186,21 @@ namespace MineYourBusiness.Core
             yield return Until(() => !Self.GetComponent<PlayerHealth>().Drinking, 8f, "bar: the beer is finished");
             Drop();
             yield return Until(() => !InHand, 3f, "bar: the glass left the hand");
-            yield return Sums("beer drunk", 175, 0, 0, 500, start - 25);
+            yield return Sums("beer drunk", 175, 0, 0, start - 25);
 
             // A vodka from the tab, carried off.
             yield return Offered(TheBar, Card(1).x, Card(1), "Order vodka  $40");
             yield return Until(() => Served(Vodka), 5f, "bar: the vodka stands on the counter");
             if (failed) yield break;
-            yield return Sums("vodka ordered", 135, 0, 0, 500, start - 65);
+            yield return Sums("vodka ordered", 135, 0, 0, start - 65);
             var vodka = Served(Vodka);
             yield return TakeGlass(vodka, "Pick up vodka");
             GameServices.LocalBody.Teleport(Place(1), 0f);
             yield return Until(() => !vodka && !InHand, 4f, "bar: a full glass does not leave the bar");
-            yield return Sums("vodka came back", 175, 0, 0, 500, start - 25);
+            yield return Sums("vodka came back", 175, 0, 0, start - 25);
             yield return Offered(TheBar, .35f, new Vector3(.35f, 1.4f, .85f), "Take $175 back");
             yield return Until(() => TheBar.Credit == 0 && CashAt(TheBar), 4f, "bar: the rest came back");
-            yield return Sums("tab paid out", 0, 0, 0, 500, start - 25);
+            yield return Sums("tab paid out", 0, 0, 0, start - 25);
 
             // To the table with it.
             yield return TakeCash(TheBar, 175);
@@ -216,23 +216,37 @@ namespace MineYourBusiness.Core
                 yield return Until(() => TheTable.BetOn(RouletteLayout.Red) == sum, 3f, "casino: $" + sum + " lie on red");
             }
             yield return Snap("casino_client_bets");
-            yield return Sums("bets placed", 0, 75, 100, 500, start - 25);
-            yield return OnFelt(14, "$50 on 14 red  (pays x36)");
-            yield return Until(() => Says(TheTable, "Too much for the house."), 3f, "casino: the croupier refuses a bet the bank could not pay");
-            yield return Sums("bet refused", 0, 75, 100, 500, start - 25);
+            yield return Sums("bets placed", 0, 75, 100, start - 25);
+            // The rest on one number: no limit stops it.
+            yield return OnFelt(RouletteLayout.Chip, "Chips of $50  (change)");
+            yield return Until(() => TheTable.ChipSize == 100, 3f, "casino: the next chips are worth $100");
+            yield return OnFelt(RouletteLayout.Chip, "Chips of $100  (change)");
+            yield return Until(() => TheTable.ChipSize == 75, 3f, "casino: the next bet is everything");
+            yield return OnFelt(14, "All $75 on 14 red  (pays x36)");
+            yield return Until(() => TheTable.BetOn(14) == 75, 3f, "casino: $75 lie on 14");
+            yield return Sums("all in", 0, 0, 175, start - 25);
             yield return Spun("casino_client_spin");
-            Check(TheTable.Number == 14 && TheTable.LastWin == 200, "casino: 14 red, the crew gets $" + TheTable.LastWin);
+            Check(TheTable.Number == 14 && TheTable.LastWin == 2900, "casino: 14 red, the crew gets $" + TheTable.LastWin);
             yield return Until(() => Says(TheTable, "14 red."), 2f, "casino: the croupier calls the number");
-            yield return Sums("red won", 0, 275, 0, 400, start + 75);
+            yield return Sums("14 won", 0, 2900, 0, start + 2700);
+            yield return OnFelt(RouletteLayout.Chip, "Bet everything  (change)");
+            yield return Until(() => TheTable.ChipSize == 10, 3f, "casino: back to chips of $10");
+            yield return OnFelt(RouletteLayout.Chip, "Chips of $10  (change)");
+            yield return Until(() => TheTable.ChipSize == 50, 3f, "casino: chips of $50 again");
             yield return OnFelt(RouletteLayout.Black, "$50 on black  (pays x2)");
             yield return Until(() => TheTable.OnTable == 50, 3f, "casino: $50 lie on black");
-            yield return Sums("black placed", 0, 225, 50, 400, start + 75);
+            yield return Sums("black placed", 0, 2850, 50, start + 2700);
             yield return Spun(null);
-            yield return Sums("black lost", 0, 225, 0, 450, start + 25);
-            yield return Offered(TheTable, .6f, Croupier, "Cash out  $225");
-            yield return Until(() => TheTable.Credit == 0 && CashAt(TheTable) is { } paid && paid && paid.Amount == 225, 4f, "casino: $225 lie on the tray");
-            yield return Sums("cashed out", 0, 0, 0, 450, start + 25);
-            yield return TakeCash(TheTable, 225);
+            yield return Sums("black lost", 0, 2850, 0, start + 2650);
+            yield return Offered(TheTable, .6f, Croupier, "Cash out  $2850");
+            yield return Until(() => TheTable.Credit == 850 && CashAt(TheTable), 4f, "casino: $2000 lie on the tray, the rest stays in chips");
+            yield return Wait(1f);
+            yield return Offered(TheTable, .6f, Croupier, "Cash out  $850");
+            yield return Until(() => Says(TheTable, "off the tray first."), 3f, "casino: no more fits on the tray");
+            yield return Sums("tray full", 0, 850, 0, start + 2650);
+            yield return Snap("casino_client_tray");
+            // One stack taken, room for one more.
+            yield return TakeCash(TheTable, 500);
             yield return Meet("casino done");
             connection.Leave();
             yield return Wait(1f);
