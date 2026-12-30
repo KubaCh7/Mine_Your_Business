@@ -10,13 +10,13 @@ namespace MineYourBusiness.Economy
         [SerializeField] private int drink;
 
         public string InteractPrompt => bar.OrderPrompt(drink);
-        public void ServerInteract(ulong clientId) => bar.ServerOrder(drink);
+        public void ServerInteract(ulong clientId) => bar.ServerOrder(drink, transform.position);
         public string CashPrompt => bar.PayPrompt(drink);
 
         public void ServerTakeCash(ICash stack)
         {
             bar.ServerTakeCash(stack);
-            bar.ServerOrder(drink);
+            bar.ServerOrder(drink, transform.position);
         }
     }
 }

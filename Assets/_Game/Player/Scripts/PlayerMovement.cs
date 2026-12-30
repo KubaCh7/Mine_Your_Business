@@ -162,6 +162,8 @@ namespace MineYourBusiness.Player
             onFloor = false;
             Stamina = 1;
             exhausted = false;
+            pressed = 0;
+            if (!Everybody.Contains(this)) Everybody.Add(this);
             SetLocal(IsOwner);
         }
 
@@ -260,7 +262,7 @@ namespace MineYourBusiness.Player
             float stride = settings.stepDistance * (quiet ? .68f : .89f);
             if (walked < stride) return;
             walked %= stride;
-            float run = Mathf.InverseLerp(settings.walkSpeed, settings.sprintSpeed, stepSpeed);
+            float run = Mathf.InverseLerp(settings.walkSpeed * Boots, settings.sprintSpeed * Boots, stepSpeed);
             float radius = quiet ? settings.crouchNoiseRadius :
                 Mathf.Lerp(settings.walkNoiseRadius, settings.sprintNoiseRadius, run);
             EmitStep(hit.point, surface, radius, quiet ? .14f : Mathf.Lerp(.55f, .83f, run),
@@ -269,7 +271,7 @@ namespace MineYourBusiness.Player
 
         private void EmitStep(Vector3 point, Footing.MaterialKind surface, float radius, float gain, float pitch)
         {
-            float loudness = health.NoiseMultiplier;
+            float loudness = health.NoiseMultiplier * (1f - CrewUpgrades.Of(Upgrade.Quiet));
             GameEvents.RaiseNoiseMade(new NoiseInfo { Kind = NoiseKind.Footstep, Position = point,
                 Radius = radius * Footing.Loudness(surface) * loudness,
                 SourceClientId = OwnerClientId });
@@ -308,7 +310,11 @@ namespace MineYourBusiness.Player
         }
         public override void OnGainedOwnership() => SetLocal(true);
         public override void OnLostOwnership() => SetLocal(false);
-        public override void OnNetworkDespawn() => SetLocal(false);
+        public override void OnNetworkDespawn()
+        {
+            Everybody.Remove(this);
+            SetLocal(false);
+        }
 
         internal void ResetMotion(Vector3 position)
         {
@@ -457,6 +463,7 @@ namespace MineYourBusiness.Player
                 interactor.TickOwner(false, default);
                 return;
             }
+            if (Sleeping()) return;
             if (!body.enabled) return;
             legs = Mathf.MoveTowards(legs, 1f, Time.deltaTime * .55f);
             Stamina = Mathf.Min(Stamina, MaxStamina);
@@ -485,13 +492,13 @@ namespace MineYourBusiness.Player
             GoLimp(driven);
             if (running && body.isGrounded && new Vector2(moved.x, moved.z).magnitude > dt * .35f)
             {
-                Stamina = Mathf.Max(0, Stamina - dt * (1f + .6f * beer) / settings.sprintSeconds);
+                Stamina = Mathf.Max(0, Stamina - dt * (1f + .6f * beer) / (settings.sprintSeconds * (1f + CrewUpgrades.Of(Upgrade.Stamina))));
                 recoverAt = Time.time + settings.recoveryDelay;
                 if (Stamina <= 0) exhausted = true;
             }
             else if (Time.time >= recoverAt)
             {
-                Stamina = Mathf.Min(MaxStamina, Stamina + dt * health.Recovery / settings.recoverySeconds);
+                Stamina = Mathf.Min(MaxStamina, Stamina + dt * health.Recovery * (1f + CrewUpgrades.Of(Upgrade.Recovery)) / settings.recoverySeconds);
                 if (Stamina >= .25f) exhausted = false;
             }
             // Controller.velocity describes only the last substep.
@@ -516,6 +523,8 @@ namespace MineYourBusiness.Player
                 if (slots[i].WasPressedThisFrame() && !ClickTaken) slot = i + 1;
             interactor.TickOwner(accept, new HandInput
             {
+                Pack = !ClickTaken && Keyboard.current is { } board && board[CaveTest.Binds.Of(Key.G)].wasPressedThisFrame,
+                Pour = mine.IsPressed() && !ClickTaken,
                 Use = use, UseTaken = UseTaken, Click = click, Slot = slot,
                 // The world's own things (lobby toys) use the mouse while they are in the hand.
                 Grab = grab.WasPressedThisFrame() && !ClickTaken, Grip = grab.IsPressed(), Wind = toss.IsPressed(), WindTaken = ClickTaken || ThrowTaken,
@@ -568,13 +577,18 @@ namespace MineYourBusiness.Player
             staminaBox?.Draw();
         }
 
+        private static float Boots => 1f + CrewUpgrades.Of(Upgrade.Speed);
+
         // How much a load slows the player down: an ore as before, a mug not at all, a full barrel almost by half.
         private float Burden
         {
             get
             {
                 float slow = Mathf.Lerp(1f, .55f, Mathf.InverseLerp(6f, 30f, carry.LoadKg));
-                return carry.Holding || carry.Left is OreItem ? Mathf.Min(slow, settings.oreSpeedMultiplier) : slow;
+                // Nothing held in the hands weighs more than 30 kg, but a full backpack does. Pushing a cart stays faster.
+                slow *= Mathf.Lerp(1f, .65f, Mathf.InverseLerp(30f, 60f, carry.LoadKg));
+                if (carry.Holding || carry.Left is OreItem) slow = Mathf.Min(slow, settings.oreSpeedMultiplier);
+                return Mathf.Lerp(slow, 1f, CrewUpgrades.Of(Upgrade.Strength));
             }
         }
 
@@ -582,6 +596,7 @@ namespace MineYourBusiness.Player
         {
             bool grounded = body.isGrounded && verticalSpeed <= 0f;
             float speed = low.Value ? settings.crouchSpeed : running ? settings.sprintSpeed : settings.walkSpeed;
+            if (!low.Value) speed *= Boots;
             speed *= (1f + speedBonus) * health.Mobility * legs;
             if (carry.Dragging) speed *= carry.Heavy.DragSpeed;
             else if (carry.Cart) speed *= carry.Cart.PushSpeed;
@@ -613,6 +628,7 @@ namespace MineYourBusiness.Player
             if (grounded) displacement = -Mathf.Max(.015f, planarVelocity.magnitude * dt);
             // The cart stops at a wall, and so does whoever pushes it.
             if (carry.Cart) planarVelocity = carry.Cart.Clear(planarVelocity, dt);
+            planarVelocity = KeepApart(planarVelocity, desired, grounded, dt);
             CollisionFlags flags = body.Move(planarVelocity * dt + Vector3.up * displacement + vaultImpact.Advance(dt));
             if ((flags & CollisionFlags.Above) != 0 && verticalSpeed > 0f) verticalSpeed = 0;
             grace = Mathf.Max(0, grace - dt);

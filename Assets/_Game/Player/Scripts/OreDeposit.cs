@@ -261,12 +261,12 @@ namespace MineYourBusiness.Player
         public bool ServerHit(Vector3 point, Vector3 direction, bool onOre)
         {
             if (!IsServer || !IsSpawned || Depleted) return false;
-            float radius = settings.biteRadius;
+            float sharp = 1f + CrewUpgrades.Of(Upgrade.Digging), radius = settings.biteRadius * sharp;
             Vector3 spot = transform.InverseTransformPoint(point) - Lift;
             if (wall) spot.y = Mathf.Clamp(spot.y, -.12f, .06f);
             if (!onOre) spot += transform.InverseTransformDirection(direction).normalized * (radius * .25f);
             // OnListChanged runs on the host at once, so the rock is already up to date on the next line.
-            bites.Add(released.Value ? new Vector4(spot.x, spot.y, spot.z, radius) : boulder.Aim(spot, onOre, radius));
+            bites.Add(released.Value ? new Vector4(spot.x, spot.y, spot.z, radius) : boulder.Aim(spot, onOre, radius, sharp));
             Dent(bites[bites.Count - 1], settings.dentRadius * .8f, settings.dentDepth * .8f);
             if (released.Value || boulder.Grip > settings.releaseAt + (wall ? .15f : 0f)) return false;
 

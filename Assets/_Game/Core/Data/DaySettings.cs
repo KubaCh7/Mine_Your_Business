@@ -11,6 +11,11 @@ namespace MineYourBusiness.Core
         [Min(5f)] public float shiftSeconds = 600f;        // from the train's arrival in the cave until its doors close
         [Min(1)] public int daysPerQuota = 3;              // one trip is one day of the quota
         public float[] warningSeconds = { 60f, 10f };      // horn and a line on screen this long before the doors close
+        [Min(0f)] public float leverSeconds = 10f;         // from the pull of the lever until the doors close; 0 = the lever only tells the time
+
+        [Header("Night")]
+        [Min(1f)] public float sleepWaitSeconds = 90f;     // with half of the crew in bed, the others are put to bed after that
+        [Min(1f)] public float lossSeconds = 33f;          // length of the cutscene when the quota was not paid (CaveTest.LossPlan.Seconds)
 
         [Header("Train")]
         [Min(0f)] public float trainWaitSeconds = 15f;     // from the order until the train stands at the platform

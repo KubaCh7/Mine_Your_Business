@@ -576,6 +576,7 @@ namespace MineYourBusiness.Core
 
             // ---------- the next day ----------
             Line.Order(0);
+            yield return Until(() => Stage(TrainStage.Boarding, true), NightOver, "next day: the crew has slept");
             yield return Until(() => Other() != null && Other().IsAlive, 4f, "next day: the client lives again");
             Check(runs == 1 && RackGoods.Count == 4 && Till == "Total $90 / Paid in $0", "next day: the rack and the cash are untouched");
             yield return Meet("rack used");
@@ -734,6 +735,7 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
 
             // ---------- the next day ----------
+            yield return Until(() => Day.DayNumber == 2 && GameServices.Night.Part == NightPart.None, 10f, "next day: the crew has slept");
             yield return Until(() => SelfAlive, 10f, "next day: the client lives again");
             yield return Wait(.3f);
             roll = RackGoods.FirstOrDefault(g => g.ItemId == Bandage);

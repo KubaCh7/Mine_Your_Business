@@ -147,12 +147,13 @@ namespace MineYourBusiness.Player
 
         // Where a hit breaks the stone and how much. Close to the gem the pieces are smaller, and they lean
         // towards the stone that still holds it, so digging around the gem always gets it out.
-        internal Vector4 Aim(Vector3 hit, bool onGem, float bite)
+        // "sharp" = how much bigger than normal the bites are (workshop), or the limit here would swallow the upgrade.
+        internal Vector4 Aim(Vector3 hit, bool onGem, float bite, float sharp = 1f)
         {
             if (onGem || (hit - Gem).magnitude < GemRadius + bite)
             {
                 hit = onGem ? BesideGem(hit) : Vector3.Lerp(hit, BesideGem(hit), .6f);
-                bite = Mathf.Min(bite, Mathf.Max(.13f, GemRadius * .85f));
+                bite = Mathf.Min(bite, Mathf.Max(.13f, GemRadius * .85f) * sharp);
             }
             return new Vector4(hit.x, hit.y, hit.z, bite);
         }

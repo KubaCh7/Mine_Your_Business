@@ -233,6 +233,10 @@ namespace MineYourBusiness.Core
             Cut();
             Check(RackGoods.Count == 2, "film: beer and vodka lie on the rack (" + RackGoods.Count + ")");
 
+            // Sleep first, so that the night does not take the host away from the rack.
+            ((DayManager)Day).ServerSleepNow();
+            yield return Until(() => Day.Phase == DayPhase.Lobby && GameServices.Night.Part == NightPart.None, NightOver, "film: the crew has slept");
+            yield return Wait(.5f);
             Stand(rack.TransformPoint(new Vector3(2.6f, 0f, -3.4f)), shelf);
             Line.Order(0);
             yield return Until(() => Other() != null && Other().IsAlive, 5f, "film: the client lives again");

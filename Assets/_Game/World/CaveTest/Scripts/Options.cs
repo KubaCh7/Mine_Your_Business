@@ -84,7 +84,7 @@ namespace CaveTest
             Row(Key.E, "USE, PICK UP"), Row(Key.T, "HELMET LAMP"), Row(Key.G, "DYNAMITE"), Row(Key.M, "MAP"), Row(Key.Q, "MAP FLOOR")
         };
         /// To samo w grze sieciowej: nie ma tam dynamitu, a jest kucanie, karta zdrowia i wyciaganie klow pajaka; rzeczy trzyma prawy przycisk, a Q rzuca (na mapie dalej zmienia pietro)
-        public static readonly KeyValuePair<Key, string>[] Net = List.Where(b => b.Key != Key.G).Select(b => b.Key == Key.E ? Row(Key.E, "USE") : b.Key == Key.Q ? Row(Key.Q, "THROW, FLOOR") : b).Concat(new[] { Row(Key.LeftCtrl, "CROUCH"), Row(Key.B, "CHECK WOUNDS"), Row(Key.F, "LEFT HAND"), Row(Key.X, "PULL OUT FANG"), Row(Key.V, "TALK, MUTE MIC"), Row(Key.Digit1, "TOOL SLOT 1"), Row(Key.Digit2, "TOOL SLOT 2"), Row(Key.Digit3, "TOOL SLOT 3") }).ToArray();
+        public static readonly KeyValuePair<Key, string>[] Net = List.Where(b => b.Key != Key.G).Select(b => b.Key == Key.E ? Row(Key.E, "USE") : b.Key == Key.Q ? Row(Key.Q, "THROW, FLOOR") : b).Concat(new[] { Row(Key.LeftCtrl, "CROUCH"), Row(Key.B, "CHECK WOUNDS"), Row(Key.F, "LEFT HAND"), Row(Key.G, "BACKPACK"), Row(Key.X, "PULL OUT FANG"), Row(Key.V, "TALK, MUTE MIC"), Row(Key.Digit1, "TOOL SLOT 1"), Row(Key.Digit2, "TOOL SLOT 2"), Row(Key.Digit3, "TOOL SLOT 3") }).ToArray();
         /// Rosnie po kazdej zmianie klawiszy, zeby napisy wiedzialy, kiedy sie odswiezyc
         public static int Stamp { get; private set; }
         static KeyValuePair<Key, string> Row(Key k, string n) { return new KeyValuePair<Key, string>(k, n); }

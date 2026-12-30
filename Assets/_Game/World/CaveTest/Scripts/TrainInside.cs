@@ -15,7 +15,7 @@ namespace CaveTest
 
         class Hung { public Transform t; public float lag; public bool heavy; }
         class Fire { public Light l; public float power, phase; public bool flame; }
-        Train train; TermCanvas screen; readonly List<Object> made = new List<Object>(); readonly List<Hung> hung = new List<Hung>(); readonly List<Fire> fires = new List<Fire>(); readonly List<Transform> signs = new List<Transform>();
+        Train train; TermCanvas screen; readonly List<Object> made = new List<Object>(); readonly List<Hung> hung = new List<Hung>(); readonly List<Fire> fires = new List<Fire>(); readonly List<Transform> signs = new List<Transform>(); readonly List<GameObject> packs = new List<GameObject>();
         float fore, foreV, last, pull, next; bool still;
 
         /// cars = the three bodies of the train; they rock on their springs and carry all of this with them
@@ -35,6 +35,7 @@ namespace CaveTest
                 foreach (var s in car.solid) Train.Box(root, s.p.x, s.p.y, s.p.z, s.s.x, s.s.y, s.s.z);
                 foreach (var h in car.hung) Hang(root, h, strap);
                 foreach (var s in car.signs) signs.Add(Show("Display", root, Keep(Glass(s)), picture).transform);
+                foreach (var p in car.packs) { var g = Show("Backpack", root, BackpackModel.Shape, Props.mat); g.transform.localPosition = p; packs.Add(g); }
                 foreach (var b in car.bulbs)
                 {
                     var l = new GameObject("Light").AddComponent<Light>(); l.transform.SetParent(root, false); l.transform.localPosition = b.p; l.type = LightType.Point; l.color = b.c; l.intensity = b.power; l.range = b.range; l.shadows = LightShadows.None; fires.Add(new Fire { l = l, power = b.power, phase = b.p.x * 3.1f + i, flame = b.fire });
@@ -82,7 +83,8 @@ namespace CaveTest
                 }
             still = rest; bool low = Gfx.Level == GfxLevel.Low;
             foreach (var f in fires) { if (f.l.enabled == low) f.l.enabled = !low; if (!low) f.l.intensity = f.power * (f.flame ? .80f + .30f * Mathf.PerlinNoise(t * 5, f.phase) : power); }
-            if (t < next) return; next = t + .1f; var eye = train.game.player.cam.transform.position; foreach (var s in signs) if ((s.position - eye).sqrMagnitude < SeeSign * SeeSign) { Draw(t); break; }
+            if (t < next) return; next = t + .1f; int left = train.game.Net ? Backpacks.Hanging : packs.Count; for (int i = 0; i < packs.Count; i++) if (packs[i].activeSelf != i < left) packs[i].SetActive(i < left);
+            var eye = train.game.player.cam.transform.position; foreach (var s in signs) if ((s.position - eye).sqrMagnitude < SeeSign * SeeSign) { Draw(t); break; }
         }
 
         // ---------- displays ----------
@@ -96,7 +98,7 @@ namespace CaveTest
                 case Train.Stage.Arriving: small = "NOW ARRIVING"; big = train.inCave ? here : home; break;
                 case Train.Stage.Open when train.inCave:
                     small = here; if (!train.game.Net) { big = "LEVER = HOME"; break; }
-                    int left = Mathf.CeilToInt(Train.Left); big = "LEAVES " + left / 60 + ":" + (left % 60).ToString("00"); if (left <= 60) tone = blink ? Red : Dim; break;
+                    int left = Mathf.CeilToInt(Train.Soon); big = "LEAVES " + left / 60 + ":" + (left % 60).ToString("00"); if (left <= 60) tone = blink ? Red : Dim; break;
                 case Train.Stage.Open when train.hasGoal: small = "DOORS CLOSE IN " + Mathf.CeilToInt(Mathf.Max(0, train.BoardTime - train.inside)) + " S"; big = here; break;
                 default: small = "WELCOME HOME. WIPE YOUR BOOTS"; big = home; break;
             }

@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0b56bf9333902db40b3ac6658b496478, type: 3}
+  m_Name: PetrifiedSettings
+  m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Monsters.PetrifiedSettings
+  most: 2
+  playersEach: 2
+  nearest: 14
+  farthest: 30
+  forget: 40
+  trainRadius: 18
+  halfView: 58
+  sight: 26
+  reaction: 0.4
+  speed: 3.6
+  reach: 1.5
+  windup: 0.6
+  damage: 45
+  push: 2.2
+  rest: 12
+  blows: 8
+  stepRate: 20
+  sounds: {fileID: 11400000, guid: 25a73d06f702dc440ad7504237e8f41a, type: 2}

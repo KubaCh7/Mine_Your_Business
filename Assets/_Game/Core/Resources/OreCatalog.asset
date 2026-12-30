@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Core.OreCatalog
   worstMultiplier: 1.5
   bestMultiplier: 2.2
-  worstPool: 2000
+  worstPool: 1650
   bestPool: 2000
   worstChances:
   - 50

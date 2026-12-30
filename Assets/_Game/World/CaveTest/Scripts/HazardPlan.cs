@@ -43,14 +43,18 @@ namespace CaveTest
         public const float Arrival = .30f, Storm = .60f, Chaos = .75f, Last = .97f;
         const float Shift = 600;      // the gaps below are seconds of a full shift
 
+        /// How long the gaps are in this cave. Rusty Vein is the easy one, so less happens there; the longer list of its deadly
+        /// events is balanced by this and by the weights in HazardPicker. Goes with the danger the ticket terminal shows.
+        static float Gap(CaveType type) { return type == CaveType.RustyVein ? 1.5f : type == CaveType.FungalHollow ? .85f : .8f; }
+
         /// Seconds into the shift at which an event starts. The first one is the arrival of the monster.
-        public static List<float> Beats(int seed, float shift)
+        public static List<float> Beats(int seed, float shift, CaveType type)
         {
             var rnd = new System.Random(unchecked(seed * 486187739 + 71)); var list = new List<float>(); float t = Arrival * Shift;
             while (t < Last * Shift)
             {
                 list.Add(t * shift / Shift); float s = t / Shift, a = s < Storm ? 34 : s < Chaos ? 19 : 9, b = s < Storm ? 48 : s < Chaos ? 27 : 14;
-                t += a + (float)rnd.NextDouble() * (b - a);
+                t += (a + (float)rnd.NextDouble() * (b - a)) * Gap(type);
             }
             return list;
         }
@@ -79,10 +83,10 @@ namespace CaveTest
         void Weights(int phase, List<HazardKind> into)
         {
             void Add(HazardKind k, int w1, int w2, int w3) { int w = phase <= 1 ? w1 : phase == 2 ? w2 : w3; if (k == last || count[(int)k] >= Limit(k)) return; for (int i = 0; i < w; i++) into.Add(k); }
-            Add(HazardKind.Tremor, 3, 2, 2); if (!dark) Add(HazardKind.Blackout, 2, 2, 3); Add(HazardKind.Bats, 0, 1, 1);
-            if (type == CaveType.RustyVein) { Add(HazardKind.CeilingFall, 3, 4, 4); Add(HazardKind.RunawayCart, 3, 4, 6); Add(HazardKind.GasBlast, 2, 4, 6); Add(HazardKind.BridgeTear, 0, 3, 4); }
+            Add(HazardKind.Tremor, type == CaveType.FloodedShaft ? 2 : 3, type == CaveType.FloodedShaft ? 1 : 2, type == CaveType.FloodedShaft ? 1 : 2); if (!dark) Add(HazardKind.Blackout, 2, 2, 3); Add(HazardKind.Bats, 0, 1, 1);
+            if (type == CaveType.RustyVein) { Add(HazardKind.CeilingFall, 2, 2, 2); Add(HazardKind.RunawayCart, 2, 1, 2); Add(HazardKind.GasBlast, 1, 1, 1); Add(HazardKind.BridgeTear, 0, 1, 2); }
             else if (type == CaveType.FungalHollow) { Add(HazardKind.Spores, 4, 6, 9); Add(HazardKind.SuperBounce, 1, 2, 4); }
-            else { Add(HazardKind.Surge, 3, 3, 3); Add(HazardKind.CeilingFall, 2, 3, 3); Add(HazardKind.GasBlast, 0, 2, 3); Add(HazardKind.BridgeTear, 0, 3, 3); }
+            else { Add(HazardKind.Surge, 3, 3, 3); Add(HazardKind.CeilingFall, 3, 4, 4); Add(HazardKind.GasBlast, 2, 3, 4); Add(HazardKind.BridgeTear, 0, 3, 3); }
         }
 
         /// The event that announces the monster

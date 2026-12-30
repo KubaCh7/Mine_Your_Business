@@ -12,8 +12,8 @@ namespace MineYourBusiness.Core
     //     -netsmoke host|client -day [-shift <seconds>] [-days 1] [-port <n>] [-out <folder>]
     //     -netsmoke probe -day [-port <n>] [-out <folder>]      a third instance that tries to join during the shift
     // Day 1: the host orders the train and walks in, the client is pulled in, both ride to the same cave and back.
-    // Day 2: the client orders, stays on the cave platform and is left behind. Day 3: the host orders, the dead
-    // client is alive again, then both die and the day ends at once. Day 4: the client quits in the tunnel and the
+    // Day 2: the client orders, stays on the cave platform, is left behind and wakes up in its quarter when the host
+    // is home. Day 3: the host orders, then both die and the day ends at once. Day 4: the client quits in the tunnel and the
     // host still arrives. With -days 1 both stop after day 1, for a run with a long shift.
     // Before day 1 both ride the lift and watch each other on the platform, with a piece of ore on it. Two pieces of
     // ore travel through the days: one lies on the square of the lobby, one in the train. The storage rack stands for
@@ -48,6 +48,8 @@ namespace MineYourBusiness.Core
         private static void AllCaves() => Part<DaySettings>(Day, "settings").openCaves = new[] { 0, 1, 2 };
         private static ITrain Line => GameServices.Train;
         private static Transform TrainFloor => Platforms.Get(Platforms.Train);
+        // Seconds a run gives the short night of an order after a trip (DayManager.SleepOnOrder).
+        private const float NightOver = 8f;
         private static DaySettings Settings => Resources.FindObjectsOfTypeAll<DaySettings>().FirstOrDefault();
         // The cave that the days of a run go to.
         private static int CaveWanted => Number("-cave", 0);
@@ -136,6 +138,8 @@ namespace MineYourBusiness.Core
             yield return Wait(2.5f);
             yield return Cargo("lobby", 1);
 
+            BuyForDays();
+
             // ---------- day 1: both ride out and back ----------
             float ordered = Time.realtimeSinceStartup;
             Line.Order(CaveWanted);
@@ -155,6 +159,7 @@ namespace MineYourBusiness.Core
             Check(started == 1 && lastStarted.DayNumber == 1 && lastStarted.DayInQuota == 1 && !lastStarted.IsQuotaDay,
                 "day 1: DayStarted raised once for day 1/1, not a quota day (raised " + started + ")");
             yield return InCave(1);
+            yield return Owned("day 1, in the cave", 1);
             yield return RideHome(1, true);
             if (failed) yield break;
             Check(deaths.Count == 0, "day 1: nobody died (" + deaths.Count + ")");
@@ -176,6 +181,7 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             Check(ended == 1 && lastEnded.DayNumber == 1 && lastEnded.DayInQuota == 1, "day 2: DayEnded raised for day 1/1 (raised " + ended + ")");
             Check(Day.Phase == DayPhase.Lobby && Day.DayNumber == 2 && Day.DayInQuota == 2 && runs == 1, "day 2: the next day is 2/2:" + DayText);
+            yield return Owned("day 2", 1);
             yield return Until(() => Stage(TrainStage.Closing, true), Line.BoardSeconds + 4f, "day 2: the doors close");
             yield return Until(() => Platforms.Riding == Platforms.Train, 2f, "day 2: the host was late and was pulled into the train");
             yield return RideOut(2);
@@ -198,17 +204,17 @@ namespace MineYourBusiness.Core
             yield return Until(() => Stage(TrainStage.Waiting, false) && Day.Phase == DayPhase.Settlement, 60f, "day 2: the train is home, settlement");
             if (failed) yield break;
             yield return Wait(2f);
-            Check(Other() != null && !Other().IsAlive, "day 2: the dead client stays dead during settlement");
+            Check(Other() != null && Other().IsAlive && Flat(OtherPosition(), Quarter(1)) < 1f,
+                "day 2: the host came home, so the client woke up in its quarter, seen at " + Text(OtherPosition()));
 
-            // ---------- day 3: the dead come back, then everybody dies ----------
+            // ---------- day 3: everybody dies ----------
             Line.Order(CaveWanted);
-            yield return Until(() => Stage(TrainStage.Boarding, true), 3f, "day 3: the host ordered the next train");
+            yield return Until(() => Stage(TrainStage.Boarding, true), NightOver, "day 3: the host ordered the next train");
             if (failed) yield break;
             Check(ended == 2 && lastEnded.DayNumber == 2, "day 3: DayEnded raised for day 2");
             Check(Day.DayNumber == 3 && Day.DayInQuota == 3, "day 3: the next day is 3/3:" + DayText);
-            yield return Until(() => Other() != null && Other().IsAlive, 3f, "day 3: the client is alive again");
             yield return Wait(1f);
-            Check(Flat(OtherPosition(), Place(1)) < 1f, "day 3: the client came back on its lobby place, seen at " + Text(OtherPosition()));
+            Check(Other() != null && Other().IsAlive && Flat(OtherPosition(), Quarter(1)) < 1f, "day 3: the client slept in its quarter, seen at " + Text(OtherPosition()));
             yield return RideOut(3);
             if (failed) yield break;
             Check(started == 3 && lastStarted.DayNumber == 3 && lastStarted.IsQuotaDay, "day 3: DayStarted raised for day 3/3, a quota day");
@@ -245,7 +251,7 @@ namespace MineYourBusiness.Core
 
             // ---------- day 4: the client quits in the tunnel ----------
             Line.Order(CaveWanted);
-            yield return Until(() => Stage(TrainStage.Boarding, true), 3f, "day 4: the host ordered the next train");
+            yield return Until(() => Stage(TrainStage.Boarding, true), NightOver, "day 4: the host ordered the next train");
             if (failed) yield break;
             Check(ended == 3 && lastEnded.DayNumber == 3 && lastEnded.IsQuotaDay, "day 4: DayEnded raised for day 3, the quota day");
             Check(Day.DayNumber == 4 && Day.DayInQuota == 1, "day 4: a new quota starts, day 4/1:" + DayText);
@@ -264,14 +270,16 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             failQuota = true;
             Line.Order(CaveWanted);
-            yield return Wait(1f);
-            Check(ended == 4 && Day.Phase == DayPhase.GameOver && Stage(TrainStage.Waiting, false),
-                "game over: RunFailed came with DayEnded, the phase is GameOver and no train left:" + DayText);
+            yield return Until(() => Day.Phase == DayPhase.GameOver, NightOver, "game over: RunFailed came with DayEnded, in the night");
+            Check(ended == 4 && GameServices.Night.Part == NightPart.Loss && Stage(TrainStage.Waiting, false), "game over: the cutscene runs and no train left:" + DayText);
             failQuota = false;
+            yield return Until(() => Day.Phase == DayPhase.Lobby && GameServices.Night.Part == NightPart.None, 8f, "game over: a new game started by itself");
+            Check(Stage(TrainStage.Waiting, false), "game over: the order of the lost crew is forgotten");
             Line.Order(CaveWanted);
-            yield return Until(() => Stage(TrainStage.Boarding, true), 3f, "game over: the next order starts a new game");
+            yield return Until(() => Stage(TrainStage.Boarding, true), 3f, "game over: the train can be ordered again");
             Check(Day.Phase == DayPhase.Lobby && Day.DayNumber == 1 && Day.DayInQuota == 1 && runs == 2 && ended == 4,
                 "game over: day 1/1 again, RunStarted raised a second time (" + runs + "), no DayEnded for it (" + ended + ")");
+            yield return Owned("after the lost run", 0);
             if (billRun) Check(Bill.Target == 1000 && Bill.Earned == 0 && Bill.Stash == 0 && Bill.DaysLeft == 3, "bill: the new game asks for the first quota again (" + BillText + ")");
             yield return Wait(2f);
             Step("the host quits now");
@@ -318,6 +326,7 @@ namespace MineYourBusiness.Core
             yield return RideOut(1);
             if (failed) yield break;
             yield return InCave(1);
+            yield return Owned("day 1, in the cave", 1);
             yield return RideHome(1, true);
             if (failed) yield break;
             Check(SelfAlive, "day 1: the client is back and alive");
@@ -327,10 +336,11 @@ namespace MineYourBusiness.Core
             yield return Until(() => Marked("host", "square2"), 20f, "day 2: the host left the train");
             yield return Wait(1f);
             Line.Order(CaveWanted);
-            yield return Until(() => Stage(TrainStage.Boarding, true), 3f, "day 2: the client's order started the countdown");
+            yield return Until(() => Stage(TrainStage.Boarding, true), NightOver, "day 2: the client's order sent the crew to bed and then started the countdown");
             if (failed) yield break;
             Check(Day.Phase == DayPhase.Lobby && Day.DayNumber == 2 && Day.DayInQuota == 2, "day 2: the client reads day 2/2:" + DayText);
-            Check(Platforms.Riding == Platforms.Train, "day 2: the client still stands in the train");
+            yield return Owned("day 2", 1);
+            Check(Platforms.Riding == Platforms.None && Flat(Self.position, Quarter(1)) < 1.2f && Self.position.y > 4f, "day 2: the client woke up in its quarter, " + Text(Self.position));
             yield return RideOut(2);
             if (failed) yield break;
             Check(Platform(out var place), "day 2: found free floor on the cave platform beside the train");
@@ -345,14 +355,15 @@ namespace MineYourBusiness.Core
                 "day 2: the dead client's machine travelled home with the crew");
             if (failed) yield break;
             yield return Wait(1.5f);
-            Check(!SelfAlive && Day.Phase == DayPhase.Settlement, "day 2: still dead during settlement:" + DayText);
+            Check(SelfAlive && Day.Phase == DayPhase.Settlement, "day 2: alive again during settlement:" + DayText);
+            Check(Flat(Self.position, Quarter(1)) < 1f && Self.position.y > 4f, "day 2: the client woke up in its quarter, " + Text(Self.position));
 
             // ---------- day 3 ----------
-            yield return Until(() => SelfAlive, 30f, "day 3: the host's order brought the client back to life");
+            yield return Until(() => Stage(TrainStage.Boarding, true), 30f, "day 3: the host ordered the next train");
             if (failed) yield break;
             Check(Day.DayNumber == 3 && Day.DayInQuota == 3, "day 3: the client reads day 3/3:" + DayText);
             yield return Wait(.8f);
-            Check(Flat(Self.position, Place(1)) < 1f, "day 3: the client stands on its lobby place again, " + Text(Self.position));
+            Check(SelfAlive && Flat(Self.position, Quarter(1)) < 1f, "day 3: the client slept in its quarter, " + Text(Self.position));
             yield return RideOut(3);
             if (failed) yield break;
             yield return Until(() => !SelfAlive, 20f, "day 3: the client died in the cave");
@@ -428,6 +439,7 @@ namespace MineYourBusiness.Core
             Check(Platforms.Riding == Platforms.Train && SelfAlive, "day " + day + ": this player rides it");
             SaySeat(day + "out");
             if (day == 1) StartCoroutine(Cargo("leaving", 2 + Furniture()));
+            if (day == 1) StartCoroutine(Cabin());
             yield return WatchSeat(TrainStage.Leaving, day + "out", "day " + day + " out of the lobby");
             float loading = Time.realtimeSinceStartup;
             yield return Until(() => Stage(TrainStage.Arriving, true) || Stage(TrainStage.Waiting, true), 90f, "day " + day + ": every machine built the cave");
@@ -450,6 +462,39 @@ namespace MineYourBusiness.Core
             yield return Cargo("cave", 1 + Furniture());
             CheckSpots();
         }
+
+        // The inside of the train on the move, as a rider meets it: the cars must not rock against the floor he is placed on,
+        // nobody fits onto a bench with the head in the luggage rack, the aisle is free, and the dust outside is not drawn inside.
+        private IEnumerator Cabin()
+        {
+            var floor = TrainFloor;
+            if (!floor) { Check(false, "cabin: found the train"); yield break; }
+            var car = floor.Find("Wagony/Wagon 1");
+            if (!car) { Check(false, "cabin: found the first car"); yield break; }
+            yield return Wait(4f);
+            float tilt = 0f, slip = 0f;
+            for (float t = 0f; t < 3f && Stage(TrainStage.Leaving, true); t += Time.deltaTime)
+            {
+                tilt = Mathf.Max(tilt, Quaternion.Angle(floor.rotation, car.rotation));
+                slip = Mathf.Max(slip, Mathf.Abs(floor.InverseTransformPoint(car.position).y));
+                yield return null;
+            }
+            Check(tilt < .1f && slip < .003f, "cabin: the car keeps still around its riders, tilt " + tilt.ToString("0.00", Plain) + " degrees, slip " +
+                (slip * 1000f).ToString("0.0", Plain) + " mm");
+            // The eyes of somebody who stands on the bench between the doors, on either side of the car.
+            foreach (float side in new[] { -1f, 1f })
+                Check(Blocked(floor, new Vector3(-3.8f, 3.23f, side * 1.85f), .1f), "cabin: nobody stands on a bench with the head in the rack, side " + side.ToString("0", Plain));
+            Check(Blocked(floor, new Vector3(1.15f, 1.84f, -1.33f), .05f), "cabin: nobody walks through the lever");
+            foreach (float x in new[] { -4f, .4f, -12f, -18f, -24f, -30f })
+                Check(!Blocked(floor, new Vector3(x, 2.1f, 0f), .8f),
+                    "cabin: the aisle is free at " + x.ToString("0.0", Plain));
+            var dry = Shader.GetGlobalVector("_CaveCarD");
+            Check(dry.w - dry.z > 30f, "cabin: dust and mist are kept out of all three cars (" + dry.z.ToString("0.0", Plain) + " to " + dry.w.ToString("0.0", Plain) + ")");
+        }
+
+        // Is there anything solid of the train itself around a point given in the train's space.
+        private static bool Blocked(Transform floor, Vector3 at, float radius) =>
+            Physics.OverlapSphere(floor.TransformPoint(at), radius, ~0, QueryTriggerInteraction.Ignore).Any(c => c is BoxCollider && c.transform.IsChildOf(floor));
 
         private IEnumerator InCave(int day)
         {
@@ -727,7 +772,7 @@ namespace MineYourBusiness.Core
             return prefab;
         }
 
-        // How many network objects stand in the lobby by themselves: the shop, the bar, the roulette table, the rack, the goods, the crew's first cash
+        // How many network objects stand in the lobby by themselves: the shop, the bar, the roulette table, the rack, the ore bay, the goods, the crew's first cash
         // and the pickaxes on the lift.
         private static int Furniture()
         {
@@ -735,6 +780,7 @@ namespace MineYourBusiness.Core
             foreach (var thing in NetworkManager.Singleton.SpawnManager.SpawnedObjectsList)
                 if (thing.GetComponent<ILoose>() == null && (thing.GetComponent<IGoods>() != null ||
                     thing.GetComponentInChildren<IGoodsReceiver>(true) != null || thing.GetComponent<ICashReceiver>() != null ||
+                    thing.GetComponent<IOreBay>() != null ||
                     thing.GetComponent<ICash>() is { Amount: > 0 })) count++;
             return count + Tools();
         }

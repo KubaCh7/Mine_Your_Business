@@ -177,7 +177,7 @@ namespace MineYourBusiness.Core
             yield return Until(() => Stage(TrainStage.Waiting, false) && InLobby(), 90f, "late: the train is home");
             if (failed) yield break;
             yield return Wait(1f);
-            Check(SelfAlive && !Other().IsAlive && !Colony, "late: the host is home, the client was left behind and is dead until the next day");
+            Check(SelfAlive && Other().IsAlive && !Colony, "late: the host is home, so the client that was left behind lives again");
             yield return Until(() => Marked("client", "end"), 20f, "late: the client looked too");
             Step("the host quits now");
         }

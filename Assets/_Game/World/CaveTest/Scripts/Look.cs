@@ -22,6 +22,8 @@ namespace CaveTest
         void PushTunnel() { Shader.SetGlobalVector("_CaveTunP", tunP); Shader.SetGlobalVector("_CaveTunD", tunD); }
         /// ride 0 = gracz na peronie (mgla od samego wlotu), 1 = w wagonie (mgla dalej od oczu, zeby nie wchodzila do srodka)
         public static void Mist(float ride) { Shader.SetGlobalVector("_CaveTunK", new Vector4(Mathf.Lerp(1.5f, 14, ride), Mathf.Lerp(14, 18, ride), 0, 0)); }
+        /// The inside of the train is dry: dust, drops and mist of the place around it are not drawn there (Smoke.shader). at = the middle of its first car on the rail, d = the way it drives, a and b = where the cars begin and end along it; equal = no train
+        public static void Dry(Vector3 at, Vector3 d, float a, float b) { Shader.SetGlobalVector("_CaveCarP", at); Shader.SetGlobalVector("_CaveCarD", new Vector4(d.x, d.z, a, b)); }
         /// Lampa pociagu przebijajaca sie przez mgle; czarny = brak
         public static void Beam(Vector3 p, Color c) { Shader.SetGlobalVector("_CaveTunB", p); Shader.SetGlobalVector("_CaveTunC", c); }
         public void Apply(CaveSpec s) { PushTunnel(); Shader.SetGlobalFloat("_CaveDim", 1 - dim); fog = s.fog; top = s.ambTop; low = s.ambLow; density = s.fogDensity; Shader.SetGlobalVector("_CaveAmbSide", s.ambSide); Air(fog, top, low, density, World.Hex(s.rock[3])); }

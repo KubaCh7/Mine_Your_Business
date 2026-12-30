@@ -86,6 +86,13 @@ namespace MineYourBusiness.Core
             yield return Wait(2f);
             for (int trip = 1; trip <= 2; trip++)
             {
+                if (trip > 1)
+                {
+                    // One ride a day: the terminal sells nothing before the crew has slept.
+                    ((DayManager)Day).ServerSleepNow();
+                    yield return Until(() => Day.Phase == DayPhase.Lobby && GameServices.Night.Part == NightPart.None, NightOver, "trip " + trip + ": the crew has slept");
+                    yield return Wait(.5f);
+                }
                 yield return OrderAtTerminal(cave, "trip " + trip);
                 if (failed) yield break;
                 yield return Until(() => Stage(TrainStage.Boarding, true), Line.WaitSeconds + 8f, "trip " + trip + ": the train stands at the platform");

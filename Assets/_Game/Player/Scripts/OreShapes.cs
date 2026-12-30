@@ -5,8 +5,9 @@ using UnityEngine;
 namespace MineYourBusiness.Player
 {
     // Low poly meshes of ores and rocks, built from a seed, so nothing but the seed goes over the
-    // network. Submeshes: 0 main colour, 1 accent, 2 fresh cracks left by damage.
-    internal static class OreShapes
+    // network. Submeshes: 0 main colour, 1 accent, 2 fresh cracks left by damage,
+    // 3 rock the ore is still stuck to.
+    internal static partial class OreShapes
     {
         private static readonly Dictionary<int, Material[]> Cache = new();
         private static readonly float[] GlowByRarity = { 0f, .07f, .12f, .18f, .26f };
@@ -22,7 +23,8 @@ namespace MineYourBusiness.Player
             {
                 Paint(template, type.main, type.metallic, type.smoothness),
                 Paint(template, type.accent, type.metallic, type.smoothness),
-                Paint(template, Color.Lerp(type.main, Color.black, .62f), 0f, .08f)
+                Paint(template, Color.Lerp(type.main, Color.black, .62f), 0f, .08f),
+                Paint(template, RockColor, 0f, .1f)
             };
             // The rarer, the stronger the ore glows by itself in a dark cave. Metals only shimmer.
             float glow = GlowByRarity[Mathf.Clamp((int)type.rarity, 0, GlowByRarity.Length - 1)] * Mathf.Lerp(1f, .3f, type.metallic * 2f);
@@ -108,7 +110,7 @@ namespace MineYourBusiness.Player
             {
                 var mesh = new Mesh { name = name };
                 mesh.SetVertices(Points);
-                mesh.subMeshCount = split ? 3 : 1;
+                mesh.subMeshCount = split ? 4 : 1;
                 for (int part = 0; part < mesh.subMeshCount; part++)
                 {
                     var triangles = new List<int>();
@@ -123,9 +125,9 @@ namespace MineYourBusiness.Player
             }
         }
 
-        internal static Mesh Build(OreShape shape, int seed, float radius, float damage)
+        internal static Mesh Build(OreShape shape, int seed, float radius, float damage, OreLook look = Look)
         {
-            var draft = Sketch(shape, seed, radius);
+            var draft = Sketch(shape, seed, radius, look);
             if (damage > .001f) draft.Chip(new System.Random(seed ^ 0x5bd1e995), damage, radius);
             return draft.Finish("Ore " + shape, true);
         }
@@ -138,7 +140,7 @@ namespace MineYourBusiness.Player
             var key = (shape, seed, Mathf.RoundToInt(radius * 1000f));
             if (Hulls.TryGetValue(key, out var hull) && hull) return hull;
             if (Hulls.Count > 400) Hulls.Clear();
-            hull = Sketch(shape, seed, radius).Finish("Ore hull", false);
+            hull = Sketch(shape, seed, radius, Look).Finish("Ore hull", false);
             Hulls[key] = hull;
             return hull;
         }

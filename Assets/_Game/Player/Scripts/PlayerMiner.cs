@@ -137,6 +137,7 @@ namespace MineYourBusiness.Player
             reflection = null;
             if (miner) Destroy(miner.gameObject);
             miner = null;
+            ForgetFace();
             if (tinted != null)
                 foreach (var material in tinted) Destroy(material);
             tinted = null;
@@ -163,6 +164,8 @@ namespace MineYourBusiness.Player
             miner.Apply(code);
             arms?.Wear(code);
             reflection?.Miner.Apply(code);
+            face?.Dress();
+            mirrored?.Dress();
             TintPieces();
         }
 
@@ -258,7 +261,7 @@ namespace MineYourBusiness.Player
             float dt = Mathf.Min(Time.deltaTime, .06f);
             if (!IsSpawned || !miner || dt <= 0f) return;
             if (IsOwner) lids.Tick(dt);
-            if (Fall(dt) || Limp(dt)) return;
+            if (Fall(dt) || Limp(dt) || Lie()) return;
             if (after >= 0f) Settle(dt);
             if (!(IsOwner ? rig && rig.gameObject.activeInHierarchy : model.gameObject.activeInHierarchy)) return;
             foreach (var arm in miner.pose.ua) arm.localScale = Vector3.one;
@@ -272,6 +275,7 @@ namespace MineYourBusiness.Player
         {
             float dt = Mathf.Min(Time.deltaTime, .06f);
             if (!IsSpawned || !miner || dt <= 0f) return;
+            Face(dt);
             if (tumble != null)
             {
                 Show(!tumble.Gone);
@@ -285,6 +289,13 @@ namespace MineYourBusiness.Player
                 limp.Fists();
                 GripMiss = limp.Miss;
                 if (IsOwner) arms?.Follow(false, transform.rotation, dt);
+                return;
+            }
+            if (bedded)
+            {
+                Show(true);
+                ShowHead(!IsOwner);
+                if (IsOwner) Rest();
                 return;
             }
             bool on = IsOwner ? rig && rig.gameObject.activeInHierarchy : model.gameObject.activeInHierarchy;
@@ -328,6 +339,7 @@ namespace MineYourBusiness.Player
             reflection.Miner.transform.SetPositionAndRotation(transform.position + Vector3.up * sole, transform.rotation);
             pickaxe.PoseFigure();
             Dress(reflection.Miner, dt);
+            if (carry.Pack) carry.Pack.OnBack(reflection.Miner, miner.pose.BackDepth);
 
             bool shown = visible;
             Show(false);
@@ -342,6 +354,7 @@ namespace MineYourBusiness.Player
                 reflection.Restore();
                 pickaxe.HideGlass();
                 Show(shown);
+                if (carry.Pack) carry.Pack.OnBack(miner, miner.pose.BackDepth);
                 before.Restore();
                 otherBefore.Restore();
             }

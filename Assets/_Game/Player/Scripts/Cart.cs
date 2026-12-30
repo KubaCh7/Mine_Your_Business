@@ -353,7 +353,7 @@ namespace MineYourBusiness.Player
                 fall = 0f;
             }
             transform.position = new Vector3(here.x, y, here.z);
-            if (y < -200f) NetworkObject.Despawn();
+            if (y < -200f && (GameServices.OreBay == null || !GameServices.OreBay.ServerRescue(this))) NetworkObject.Despawn();
         }
 
         public void ServerTeleport(Vector3 position)

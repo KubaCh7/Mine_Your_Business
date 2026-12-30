@@ -28,9 +28,11 @@ namespace MineYourBusiness.Core
     {
         public const string Shop = "Shop";                  // 6.3 x 1.9 m, 2.9 m high, free floor in front of its local -Z side
         public const string StorageRack = "StorageRack";    // 3.46 x 0.45 m, 2.29 m high
+        public const string Upgrades = "Upgrades";          // 4.5 x 1.08 m, 2.45 m high, at the back of the workshop (the house with the UPGRADES sign)
+        public const string OreBay = "OreBay";              // 6 x 3 m, 2.7 m high, by the way from the train to the square
         public const string QuotaBoard = "QuotaBoard";      // the world's own screen, no floor place: the middle of its lower edge, 13.8 m wide, 5.8 m high
-        public const string Bar = "Bar";                    // 4.4 x 2.9 m, 2.9 m high, in the empty hall between the shop side and the casino
-        public const string Casino = "Casino";              // 2.9 x 2.6 m, 2.4 m high, in the empty hall on the far side of the square
+        public const string Bar = "Bar";                    // 17 x 7.6 m with the guests' tables, 2.9 m high, fills the hall next to the casino
+        public const string Casino = "Casino";              // 12 x 5.3 m with the tables beside it, 2.7 m high, in the hall on the far side of the square
     }
 
     // The world as Core sees it. Implemented by World, present in scene Main from scene start.
@@ -38,6 +40,14 @@ namespace MineYourBusiness.Core
     {
         bool Ready { get; }   // lobby is built on this machine
         void GetLobbySpawn(int slot, out Vector3 position, out float yaw);   // slot 0-3, valid before the world is built
+
+        // Free floor in the middle of a crew quarter, looking at its way out. room 0-3: as many are open as there are
+        // players, the first ones first. Valid before the world is built.
+        void GetQuarters(int room, out Vector3 position, out float yaw);
+
+        // The bed of a quarter: the middle of its mattress and the way from the pillow to the feet. room 0-3, valid before
+        // the world is built.
+        void GetBed(int room, out Vector3 position, out float yaw);
 
         // True while the cave stands on this machine and its players can walk in it. False in the lobby and while loading.
         bool CaveReady { get; }

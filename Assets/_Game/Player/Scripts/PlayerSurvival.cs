@@ -42,7 +42,9 @@ namespace MineYourBusiness.Player
         internal bool Down => IsAlive && fall.Value.Start > 0;
         internal bool Injured => wounds.Value != 0;
         internal bool Wrapping => wrapping.Value >= 0;
-        internal bool Busy => Down || Grabbed || Wrapping || Tumbling;
+        internal bool Busy => Down || Grabbed || Wrapping || Tumbling || InBed;
+        // The player lies in a bed of the crew quarters.
+        internal bool InBed => IsSpawned && GameServices.Night != null && GameServices.Night.BedOf(OwnerClientId) >= 0;
         internal bool CanSweep => IsAlive && !Down && !Grabbed && !Tumbling && Time.time >= safeUntil;
         internal bool FallenBy(ulong id) => Down && fall.Value.Attacker == id;
         internal float DownAge => Since(fall.Value.Start);
@@ -220,7 +222,7 @@ namespace MineYourBusiness.Player
                     wrapping.Value = -1;
                     rolls.Value--;
                     wounds.Value = (byte)(wounds.Value & ~(1 << (int)Dressing));
-                    hp.Value = Mathf.Min(settings.maxHealth * NormalUnit, hp.Value + 35 * HealthUnit);
+                    hp.Value = Mathf.Min(FullUnits, hp.Value + 35 * HealthUnit);
                     if (!Injured) return;
                 }
             }
