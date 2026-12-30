@@ -62,15 +62,19 @@ namespace CaveTest
         void Steam() { foreach (var p in new[] { new Vector3(-2.6f, -7, 24), new Vector3(1.2f, -7, 25) }) { var s = EventRunner.Spray(transform, "Para nad targiem", transform.position + p, new Color(.80f, .78f, .74f, .13f), 2, 5, 1.7f, .8f, -.03f, new Vector3(.6f, .1f, .6f)); s.transform.rotation = Quaternion.Euler(-90, 0, 0); } }
         /// Zamienia ludzi z pudelek na postacie z gry
         public System.Collections.IEnumerator People() { return crowd.Fill(transform, paint); }
-        /// Przechodzien chodzi tam i z powrotem po kladce. y = wysokosc na srodku, slope = nachylenie, z = miejsce w glebi
-        void Walk(string n, float t, float y, float slope, float z) { const float L = 11; float d = Mathf.Repeat(t * 1.15f, L * 2), x = (d < L ? d : 2 * L - d) - L / 2; var a = part[n]; a.localPosition = new Vector3(x, y + x * slope, z); a.localRotation = Quaternion.Euler(0, d < L ? 90 : -90, 0); }
+        /// Przechodzien chodzi tam i z powrotem po wolnym kawalku kladki, od x0 do x1, i na koncach zawraca. y = wysokosc na srodku, slope = nachylenie, z = miejsce w glebi
+        void Walk(string n, float t, float y, float slope, float z, float x0, float x1)
+        {
+            const float Round = .35f; float L = x1 - x0, d = Mathf.Repeat(t * 1.15f, L * 2), x = x0 + (d < L ? d : 2 * L - d), back = d > L * 1.5f ? d - 2 * L : d; var a = part[n]; a.localPosition = new Vector3(x, y + x * slope, z);
+            a.localRotation = Quaternion.Euler(0, 90 + 180 * Mathf.SmoothStep(0, 1, (d - L + Round) / (2 * Round)) + (d < L * .5f || d > L * 1.5f ? 180 * Mathf.SmoothStep(0, 1, (back + Round) / (2 * Round)) + (d < L * .5f ? 180 : 0) : 0), 0);
+        }
         void Glow(string n, bool on) { var g = part[n].gameObject; if (g.activeSelf != on) g.SetActive(on); }
         /// Ruch w tle: telewizor migocze, lampa lekko sie kolysze, wagonik sunie nad miastem, ludzie chodza po kladkach, w oknach zapalaja sie swiatla
         public void Live(float t)
         {
             crowd.Live(t);
             tv.i = .55f + .35f * Mathf.PerlinNoise(t * 3.1f, 2) + (Mathf.Repeat(t, 2.7f) < .12f ? .3f : 0); var swing = Quaternion.Euler(Mathf.Sin(t * 1.3f) * 1.6f, 0, Mathf.Cos(t * 1.1f) * 1.2f); part["klosz"].localRotation = part["zarowka"].localRotation = swing; float z = 40 - Mathf.Repeat(t * 1.5f + 8, 34); part["wagonik"].localPosition = new Vector3(-1.6f, 4.6f + (z - 3) / 44 * 1.8f, z);
-            Walk("przechodzien_a", t + 3, -2.52f, -.021f, 10.76f); Walk("przechodzien_b", t + 14, 3.48f, .028f, 19.25f); part["kabina"].localPosition = new Vector3(.25f, -.5f - 6.5f * Mathf.Cos(t * .28f), 29.2f); Glow("okna_a", Mathf.Repeat(t, 7) > 2.6f); Glow("okna_b", Mathf.Repeat(t, 9) < 5);
+            Walk("przechodzien_a", t + .4f, -2.52f, -.021f, 10.76f, .6f, 4.9f); Walk("przechodzien_b", t + .4f, 3.48f, .028f, 19.25f, 1.6f, 5.9f); part["kabina"].localPosition = new Vector3(.25f, -.5f - 6.5f * Mathf.Cos(t * .28f), 29.2f); Glow("okna_a", Mathf.Repeat(t, 7) > 2.6f); Glow("okna_b", Mathf.Repeat(t, 9) < 5);
         }
         /// Ustawia kartke, koperte albo szklanke
         public void Set(string n, IntroPlan.Thing g) { var x = part[n]; if (x.gameObject.activeSelf != g.on) x.gameObject.SetActive(g.on); if (!g.on) return; x.localPosition = g.p; x.localRotation = Quaternion.LookRotation(g.ahead, g.up); }
