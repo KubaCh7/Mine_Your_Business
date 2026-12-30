@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace MineYourBusiness.Economy
 {
-    // Shared rack in the lobby. A dead player's goods and everything the crew brings back
+    // Shared rack in the lobby. A dead player's goods, the pockets of one who leaves the game and everything the crew brings back
     // from a raid end up here. Ore is cargo, not goods, so it never does, and a pickaxe left in the cave is lost. The front is local -Z.
     public sealed class StorageRack : NetworkBehaviour, IInteractable, IInteractPrompt, IGoodsReceiver
     {
@@ -27,6 +27,7 @@ namespace MineYourBusiness.Economy
             GameEvents.DayStarted += BeginRaid;
             GameEvents.DayEnded += EndRaid;
             GameEvents.PlayerDied += StoreFrom;
+            GameEvents.PlayerLeaving += StoreLeaver;
             GameEvents.RunStarted += Clear;
         }
 
@@ -35,6 +36,7 @@ namespace MineYourBusiness.Economy
             GameEvents.DayStarted -= BeginRaid;
             GameEvents.DayEnded -= EndRaid;
             GameEvents.PlayerDied -= StoreFrom;
+            GameEvents.PlayerLeaving -= StoreLeaver;
             GameEvents.RunStarted -= Clear;
         }
 
@@ -69,6 +71,12 @@ namespace MineYourBusiness.Economy
                 if (!InRack(goods) && goods.ItemId != Goods.Pickaxe && goods.LastCarrierId == info.ClientId) Store(goods);
             foreach (var player in PlayerRegistry.All)
                 if (player.ClientId == info.ClientId && player is IPockets pockets) StorePockets(pockets);
+        }
+
+        // What it held in its hands falls to the floor by itself, only the pockets would be lost.
+        private void StoreLeaver(IPlayer player)
+        {
+            if (player is IPockets pockets) StorePockets(pockets);
         }
 
         // Paid goods that somebody has carried and not used up yet.
