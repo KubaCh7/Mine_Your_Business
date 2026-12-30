@@ -677,3 +677,13 @@ Kod: `Economy/Scripts/CashDesk.cs` (wspólna baza), `Bar.cs`, `DrinkCard.cs`, `R
 - **Potwór** słyszy głos przez `PlayerVoice.Report`: właściciel podaje głośność, host robi z niej hałas `NoiseKind.Voice`.
 - **Mikrofon:** V wycisza (klawisz zmienisz w SETTINGS > CONTROLS), tryb i głośność są w SETTINGS > AUDIO.
 - **Testy:** `ConnectionManager.DirectOnly` wyłącza usługi i głos, `-netsmoke` ustawia je zawsze poza `-online`. Test na dwa okna: `-netsmoke host|client -online`, działa z `-batchmode`. Nie otwiera prawdziwego mikrofonu i nic nie puszcza na głośniki.
+
+## Kolizje między graczami
+
+Kod: `Player/Scripts/PlayerContact.cs`, wartości w `PlayerSettings` (Other players).
+
+- Gracze nie przechodzą przez siebie. Każdy właściciel zatrzymuje tylko własne ciało, nikt nie przesuwa innych, więc nie da się nikogo zepchnąć.
+- Kopie innych graczy nadal nie mają collidera. Potwory, kilof i promienie z kamery widzą to samo co wcześniej.
+- Kto przez sekundę idzie w drugiego gracza, powoli się obok niego przeciska. Tunel, drzwi, winda i miejsce startu nie dają się zablokować.
+- Leżący, wiszący na linie, płynący, siedzący w wagoniku, złapani i martwi nie blokują. W skoku nad przepaścią też nikt nie zatrzymuje.
+- Test na dwa okna: `-netsmoke host|client -contact`, działa z `-batchmode`.
