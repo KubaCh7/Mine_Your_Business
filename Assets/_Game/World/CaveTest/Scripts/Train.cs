@@ -23,7 +23,7 @@ namespace CaveTest
         static readonly float[] CarX = { 0, -15, -27.1f };
         Vector3 origin, dir; public float inside; float mouthBack, mouthFront, ride, sway, blink, power = 1, raise, raiseTo, mist, lamp1; int side = -1; Task<Cave> job; int seed; CaveType jobType; bool packed;
         class Door { public Transform l, r; public MeshRenderer lit; public BoxCollider wall; public float x, w; public int side; public bool use; public float open; public Vector3 l0, r0; }
-        readonly List<Door> all = new List<Door>(); readonly List<Transform> wheels = new List<Transform>(), cars = new List<Transform>(); readonly List<Light> inner = new List<Light>(); Transform panto, lever, body, cabDoor; Light head; ParticleSystem sparks; float leverT, cabT; bool cabOpen; BoxCollider cabWall;
+        readonly List<Door> all = new List<Door>(); readonly List<Transform> wheels = new List<Transform>(), cars = new List<Transform>(); readonly List<Light> inner = new List<Light>(); Transform panto, lever, body, cabDoor; Light head; ParticleSystem sparks; float leverT, cabT; bool cabOpen; BoxCollider cabWall; TrainInside fittings;
         public TrainCargo cargo; public Driver driver; public Vector3 LeverAt { get { return lever ? lever.position : Vector3.zero; } }
 
         // ---------- budowa ----------
@@ -68,6 +68,7 @@ namespace CaveTest
                 // jedno swiatlo na wagon, bez cieni: ma dzialac tez na slabych komputerach
                 inner.Add(Lit(c, new Vector3(front ? -3.2f : 0, 3.3f, 0), new Color(1, .70f, .42f), 9, 9.5f));
             }
+            fittings = TrainInside.Create(this, cars);
             panto = Part("tr_panto", cars[1], new Vector3(0, 4.28f, 0)).transform;
             sparks = EventRunner.Spray(cars[1], "Iskry z pantografu", Vector3.zero, new Color(.85f, .92f, 1, 1), 0, .5f, .05f, 3.4f, .9f, new Vector3(.2f, .1f, 1.2f), true, 1); sparks.transform.localPosition = new Vector3(0, 5.2f, 0);
         }
@@ -122,7 +123,7 @@ namespace CaveTest
         public bool Holds(Vector3 p) { var q = Local(p); return body.gameObject.activeSelf && q.y > .9f && q.y < 4.1f && Mathf.Abs(q.z) < Half && q.x < 4.2f && q.x > Floor0; }
         Vector3 Local(Vector3 p) { return transform.InverseTransformPoint(p); }
         /// Network mode: seconds until the doors close in the cave, 0 without a shift clock
-        static float Left { get { var d = GameServices.Day; return d != null ? d.SecondsLeft : 0; } }
+        internal static float Left { get { var d = GameServices.Day; return d != null ? d.SecondsLeft : 0; } }
         public string Hint(Vector3 p, out System.Action act)
         {
             act = null; var c = game.player.cam.transform; if (cabDoor && body.gameObject.activeSelf) { var d = cars[0].TransformPoint(new Vector3(Cab, 2.1f, 0)) - c.position; if (d.magnitude < 1.9f && Vector3.Dot(d.normalized, c.forward) > .75f) { act = () => cabOpen = !cabOpen; return cabOpen ? "[E] Close the cab door" : "[E] Driver's cab"; } }
@@ -279,7 +280,7 @@ namespace CaveTest
             // pantograf sklada sie przed tunelem
             float nose = s + 0; bool low = inCave || (stage != Stage.Open && stage != Stage.Closing) && (nose > mouthFront - 12 || nose < -8); raise = Mathf.MoveTowards(raise, low ? inCave && stage == Stage.Open ? raiseTo : .15f : raiseTo, dt * .8f); panto.localScale = new Vector3(1, raise * (1 + .02f * Mathf.Sin(t * 31) * k), 1);
             // przy ruszaniu przygasa prad
-            bool dip = stage == Stage.Leaving && sp < 5 && Mathf.PerlinNoise(t * 9, 7) > .56f || go && Mathf.PerlinNoise(t * 2.2f, 1) > .86f; power = Mathf.MoveTowards(power, dip ? .15f : 1, dt * 14); foreach (var l in inner) l.intensity = 9 * power;
+            bool dip = stage == Stage.Leaving && sp < 5 && Mathf.PerlinNoise(t * 9, 7) > .56f || go && Mathf.PerlinNoise(t * 2.2f, 1) > .86f; power = Mathf.MoveTowards(power, dip ? .15f : 1, dt * 14); foreach (var l in inner) l.intensity = 9 * power; fittings.Tick(dt, power);
             // reflektory rozjasniaja mgle, zanim widac sam pociag; swiatlo narasta, wiec nic nie zapala sie nagle
             lamp1 = Mathf.MoveTowards(lamp1, go ? 1 : 0, dt * .8f); head.enabled = lamp1 > .01f; head.intensity = 230 * lamp1; Look.Beam(cars[0].TransformPoint(new Vector3(4.6f, 1.6f, 0)), new Color(1.1f, .92f, .66f) * (ab ? 0 : lamp1)); mist = Mathf.MoveTowards(mist, ab ? 1 : 0, dt); Look.Mist(mist);
             float zap = go && raise > .1f && Mathf.PerlinNoise(t * 7, 5) > .70f ? 1 : 0; sparks.transform.localPosition = new Vector3(0, 4.3f + 1.9f * raise, 0); var e = sparks.emission; e.rateOverTime = zap * 90;
