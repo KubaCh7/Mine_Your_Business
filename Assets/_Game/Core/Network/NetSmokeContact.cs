@@ -78,6 +78,24 @@ namespace MineYourBusiness.Core
             Keep();
             Check(Past > 1.2f, "contact: out of the same place it walks freely, " + Past.ToString("0.00", Plain) + " m in 0.6 s");
 
+            // Falls against the other one, gets up next to or inside it, and can still walk on.
+            body.Teleport(there - ContactWay * .9f, ContactYaw);
+            yield return Wait(.6f);
+            Self.GetComponent<Player.PlayerMovement>().Tumble(ContactWay * 3f + Vector3.up);
+            yield return Until(() => body.Down, 3f, "contact: it falls");
+            yield return Until(() => !body.Down, 20f, "contact: it is up again");
+            if (failed) yield break;
+            yield return Wait(1f);
+            Check(Vector3.Distance(OtherPosition(), there) < .06f, "contact: the fall did not move the other one");
+            body.LookAt(ContactYaw, 0f);
+            yield return Grab();
+            var from = Self.position;
+            float apart = Flat(from, OtherPosition());
+            yield return Go(2.8f, seen, Key.W);
+            Keep();
+            Check(Flat(Self.position, from) > 1.2f, "contact: up again, " + apart.ToString("0.00", Plain) + " m from the other one, it walks on, " +
+                Flat(Self.position, from).ToString("0.00", Plain) + " m");
+
             // High up, a little beside the middle, so that sliding round the other one would lead off the beam.
             Mark("beam " + mode);
             yield return Until(() => Marked(mate, "high " + mode) && Vector3.Distance(OtherPosition(), BeamStand) < .3f, 20f, "contact: the other one stands on the beam");
@@ -106,7 +124,7 @@ namespace MineYourBusiness.Core
             yield return Wait(1f);
             var place = Self.position;
             Mark("stands " + mate);
-            yield return Until(() => Marked(mate, "beam " + mate), 60f, "contact: the other one is through on the ground");
+            yield return Until(() => Marked(mate, "beam " + mate), 90f, "contact: the other one is through on the ground");
             if (failed) yield break;
             Check(Vector3.Distance(Self.position, place) < .03f, "contact: this body was not moved by the other one");
             body.Teleport(BeamStand, ContactYaw);
@@ -126,6 +144,10 @@ namespace MineYourBusiness.Core
             if (!hosting.Result) yield break;
             yield return Until(() => InLobby() && Players == 2, 90f, "the host sees 2 players");
             if (failed) yield break;
+            float nearest = float.MaxValue;
+            for (int i = 0; i < 4; i++)
+                for (int j = 0; j < i; j++) nearest = Mathf.Min(nearest, Flat(Place(i), Place(j)));
+            Check(nearest > .7f, "contact: the four starting places are " + nearest.ToString("0.00", Plain) + " m apart or more");
             yield return Wait(1f);
             Beam();
             yield return Walker("client");
