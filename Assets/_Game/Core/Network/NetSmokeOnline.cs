@@ -15,7 +15,7 @@ namespace MineYourBusiness.Core
     // The real microphones are never opened (VoiceChat.ForceSilence) and nothing comes out of the loudspeakers.
     public sealed partial class NetSmoke
     {
-        private static readonly float[] Distances = { 1f, 8f, 20f, 60f };
+        private static readonly float[] Distances = { 1f, 4f, 10f, 25f };
         private bool onlineRun;
 
         // Measures what a Vivox audio tap delivers, and passes on silence.
@@ -166,7 +166,7 @@ namespace MineYourBusiness.Core
                 Mark("heard_" + at);
             }
             Check(levels[0] > .003f, "voice: close by the client is heard");
-            Check(levels[1] < levels[0] * .7f && levels[2] < levels[1], "voice: it gets quieter with the distance");
+            Check(levels[1] < levels[0] * .6f && levels[2] < levels[0] * .15f, "voice: it gets quieter with the distance");
             Check(levels[3] < levels[0] * .05f, "voice: far away there is silence");
             yield return Until(() => Marked("client", "near"), 30f, "voice: the client is close by again");
             yield return Until(() => voice.Voices.Any(), 30f, "voice: and in the channel");
@@ -180,6 +180,26 @@ namespace MineYourBusiness.Core
             Check(near > levels[0] * .5f, "voice: it is as loud as before, loudness " + near.ToString("0.0000", Plain));
             // The loudness is made up here (TestEnergy). That Vivox measures a real microphone, only a person can check.
             Check(heard > 3 && widest > 1f, "voice: the monster hears it, " + heard + " noises, up to " + widest.ToString("0.0", Plain) + " m");
+
+            // ---------- a wall between the two ----------
+            var mouth = Other().Body.position + Vector3.up * 1.55f;
+            var eye = Camera.main.transform.position;
+            Step("voice: between the two " + VoiceWalls.Between(eye, mouth).ToString("0.00", Plain) + " m of wall");
+            Check(VoiceWalls.Between(eye, mouth) <= 0f, "voice: nothing stands between the two");
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.transform.SetPositionAndRotation((eye + mouth) / 2f, Quaternion.LookRotation(mouth - eye));
+            wall.transform.localScale = new Vector3(6f, 6f, .2f);
+            yield return Wait(2f);
+            meter.Take();
+            yield return Wait(3f);
+            float behind = meter.Take();
+            Check(behind < near * .4f, "voice: a wall muffles it, loudness " + behind.ToString("0.0000", Plain));
+            Destroy(wall);
+            yield return Wait(2f);
+            meter.Take();
+            yield return Wait(3f);
+            float open = meter.Take();
+            Check(open > near * .5f, "voice: without the wall it is loud again, loudness " + open.ToString("0.0000", Plain));
 
             // ---------- the dead ----------
             var spot = Other().Body.position;
