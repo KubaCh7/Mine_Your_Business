@@ -96,7 +96,7 @@ namespace CaveTest
                 case Train.Stage.Arriving: small = "NOW ARRIVING"; big = train.inCave ? here : home; break;
                 case Train.Stage.Open when train.inCave:
                     small = here; if (!train.game.Net) { big = "LEVER = HOME"; break; }
-                    int left = Mathf.CeilToInt(Train.Left); big = "LEAVES " + left / 60 + ":" + (left % 60).ToString("00"); if (left <= 60) tone = blink ? Red : Dim; break;
+                    int left = Mathf.CeilToInt(Train.Soon); big = "LEAVES " + left / 60 + ":" + (left % 60).ToString("00"); if (left <= 60) tone = blink ? Red : Dim; break;
                 case Train.Stage.Open when train.hasGoal: small = "DOORS CLOSE IN " + Mathf.CeilToInt(Mathf.Max(0, train.BoardTime - train.inside)) + " S"; big = here; break;
                 default: small = "WELCOME HOME. WIPE YOUR BOOTS"; big = home; break;
             }
