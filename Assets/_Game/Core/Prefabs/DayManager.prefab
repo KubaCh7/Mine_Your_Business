@@ -159,6 +159,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Core.CaveOres
   ShowTopMostFoldoutHeaderGroup: 1
   prefab: {fileID: 2977100239430287568, guid: a4dc930ca441b3446b2a6ee227c18e5c, type: 3}
+  crystalPrefab: {fileID: 8655456917642014046, guid: 4b6eff02ddd0e2a408e70e07ed7d5acb, type: 3}
   settings: {fileID: 11400000, guid: 4189dd1c072c7f54faa41cdec8a04fad, type: 2}
 --- !u!114 &1112166677851657075
 MonoBehaviour:
