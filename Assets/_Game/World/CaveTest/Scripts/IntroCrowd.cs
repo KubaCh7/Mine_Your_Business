@@ -19,16 +19,32 @@ namespace CaveTest
         {
             "Eyes_Normal,Mouth_Smile,Hair_Long,,,,Top_Hoodie,,Bottom_Jeans,Shoes_WorkBoots,,,,;6B3A22;EAB28C;-0.6|Top_Hoodie=2F7F7A|0",
             "Eyes_Normal,Mouth_Grumpy,Hair_Short,Beard_Full,Hat_FlatCap,,Top_WorkJacket,,Bottom_Jeans,Shoes_WorkBoots,,,,;4A3222;D9A07A;0.3||0",
-            "Eyes_Sleepy,Mouth_Smile,Hair_Bun,,,,Top_Flannel,,Bottom_TrackPants,Shoes_DressShoes,,,,Neck_Scarf;1F1A18;8A5A3C;0|Top_Flannel=C98A2E|0",
-            "Eyes_Normal,Mouth_Smile,Hair_Afro,,,,Top_TShirt,,Bottom_Shorts,Shoes_SocksSandals,,,,;1B1614;6E4630;-0.3|Top_TShirt=D8A23A|0",
+            "Eyes_Sleepy,Mouth_Smile,Hair_Bun,,,,Top_Flannel,,Bottom_TrackPants,Shoes_DressShoes,,,,Neck_Scarf;1F1A18;A06E4A;0|Top_Flannel=C98A2E|0",
+            "Eyes_Normal,Mouth_Smile,Hair_Afro,,,,Top_TShirt,,Bottom_Shorts,Shoes_SocksSandals,,,,;1B1614;8A5A3C;-0.3|Top_TShirt=D8A23A|0",
             "Eyes_Angry,Mouth_Grumpy,,Beard_Braided,Hat_Beanie,,Top_WorkJacket,,Bottom_Overalls,Shoes_Wellies,Gloves_Work,,,;8A3F1E;E2A27C;0.6|Top_WorkJacket=47603A|0",
-            "Eyes_Sleepy,Mouth_Grumpy,Hair_Balding,Beard_Handlebar,,,Top_Suit,,Bottom_TrackPants,Shoes_DressShoes,,,,;B8B0A4;EAB28C;0.5||0",
+            "Eyes_Normal,Mouth_Smile,Hair_Short,Beard_Handlebar,,,Top_Suit,,Bottom_TrackPants,Shoes_DressShoes,,,,;B8B0A4;EAB28C;0.5||0",
             "Eyes_Normal,Mouth_GapTooth,Hair_Mullet,,Hat_BucketHat,,Top_Hoodie,,Bottom_Jeans,Shoes_Wellies,,Back_Backpack,,;8C6A3A;C98D64;-0.4|Top_Hoodie=8C2F2C|0",
             "Eyes_Normal,Mouth_Smile,Hair_Long,,Hat_Ushanka,,Top_WorkJacket,,Bottom_TrackPants,Shoes_WorkBoots,,,,Neck_Scarf;C79A4B;F0C09C;-0.2|Top_WorkJacket=34507A|0",
-            "Eyes_Angry,Mouth_Smile,Hair_Short,Beard_Goatee,,Eyewear_Sunglasses,Top_TShirt,,Bottom_Jeans,Shoes_DressShoes,,,,Neck_GoldChain;1F1A18;8A5A3C;0|Top_TShirt=7A2E4E|0",
+            "Eyes_Angry,Mouth_Smile,Hair_Short,Beard_Goatee,,Eyewear_Sunglasses,Top_TShirt,,Bottom_Jeans,Shoes_DressShoes,,,,Neck_GoldChain;1F1A18;A06E4A;0|Top_TShirt=7A2E4E|0",
             "Eyes_Sleepy,Mouth_Grumpy,,Beard_Full,Hat_MinerHelmet,,Top_Flannel,Vest_HiVis,Bottom_Overalls,Shoes_WorkBoots,Gloves_Work,,Belt_ToolBelt,;7A7268;E2A27C;0.4||0",
             "Eyes_Crazy,Mouth_Smile,Hair_Mohawk,,,,Top_Hoodie,,Bottom_Jeans,Shoes_WorkBoots,,,,;3FAE5A;EAB28C;-0.8|Top_Hoodie=3A3550|0",
             "Eyes_Normal,Mouth_Smile,Hair_Bun,,,,Top_Suit,,Bottom_Jeans,Shoes_DressShoes,,,,;8A3F1E;F0C09C;-0.7|Top_Suit=5A3A5E|0",
+        };
+        /// Kolejnosc wygladow: sasiedzi sa rozni, a zielony irokez trafia sie dwa razy rzadziej niz reszta
+        static int Look(int i) { int c = (i * 7 + 4) % 23; return c < 12 ? c : c == 22 ? 11 : c - 12; }
+        static Vector3 V(float x, float y, float z) { return new Vector3(x, y, z); }
+        /// Pudelka staly w ladach, w doniczkach i z glowa w markizie. Postac z gry jest wieksza, wiec idzie na wolne miejsce: skad, dokad
+        static readonly Vector3[] Moves =
+        {
+            V(-5.76f, -1.65f, 7.73f), V(-2.6f, -4.835f, 27.15f), V(-6.83f, 3.52f, 5.67f), V(-2.2f, 1.28f, 37.15f), V(-6.78f, 3.52f, 7.34f), V(-2.5f, -8.6f, 22.4f),
+            V(-7.98f, -7.39f, 17.93f), V(3.1f, -5.025f, 27.15f), V(4.97f, -5.11f, 18.83f), V(-1, 1.28f, 37.15f), V(5.1f, -5.11f, 20.26f), V(2.4f, -8.6f, 22.2f),
+            V(6.11f, -.13f, 20.46f), V(.15f, -4.925f, 27.15f), V(6.35f, -8.6f, 23.22f), V(-.6f, -8.6f, 22.4f), V(-6.39f, .42f, 14.14f), V(-6.6f, .42f, 14.74f),
+            V(-10.64f, 8.66f, 10.71f), V(-10.84f, 8.66f, 10.71f), V(-6.76f, 3.16f, 20.28f), V(-6.76f, 3.16f, 20.38f), V(-7.57f, -4.76f, 26.37f), V(-7.86f, -4.76f, 26.97f),
+            V(5.7f, 8.42f, 14.45f), V(5.7f, 8.42f, 15.15f), V(5.56f, -10.35f, 17.69f), V(5.66f, -10.35f, 17.09f), V(6.61f, 5.27f, 20.25f), V(6.61f, 5.27f, 20.95f),
+            V(1.7f, -8.6f, 42.63f), V(2, -8.6f, 41.93f), V(6.06f, -8.6f, 21.62f), V(5.26f, -8.6f, 21.62f), V(3.87f, -8.6f, 24.11f), V(4.25f, -8.6f, 24.13f),
+            V(-2.87f, -8.6f, 39.67f), V(-2.82f, -8.6f, 39.17f), V(1.12f, -8.6f, 27.8f), V(2.03f, -8.6f, 28.12f), V(-1.39f, -8.6f, 25.35f), V(-1.79f, -8.6f, 26.35f),
+            V(3.85f, -8.6f, 23.15f), V(3.49f, -8.6f, 22.71f), V(.98f, -8.6f, 26.38f), V(.13f, -8.6f, 26.07f), V(3.76f, -8.6f, 23.77f), V(3.53f, -8.6f, 23.68f),
+            V(.78f, -8.6f, 27.18f), V(1.89f, -8.6f, 26.45f), V(1.83f, -8.6f, 27.34f), V(2.74f, -8.6f, 27.76f), V(1.08f, -2.54f, 11.15f), V(-2.05f, -2.48f, 11.15f), V(-.72f, -2.5f, 11.15f), V(-.15f, -2.515f, 11.15f),
         };
         /// Osoby na kladce przed oknem kamera mija z bliska, wiec te zyja: stoja w petli Idle
         static bool Near(Spot s) { return s.parent.name == "miasto" && s.p.z > 11 && s.p.z < 11.4f; }
@@ -60,6 +76,7 @@ namespace CaveTest
         /// Postacie sa szersze od pudelek, wiec sasiadow trzeba odrobine rozsunac i obrocic w strone, w ktora maja na co patrzec
         void Arrange()
         {
+            for (int i = 0; i < spots.Count; i++) if (spots[i].parent.name == "miasto") for (int k = 0; k < Moves.Length; k += 2) if ((Moves[k] - spots[i].p).sqrMagnitude < .01f) { var s = spots[i]; s.p = Moves[k + 1]; spots[i] = s; break; }
             for (int n = 0; n < 6; n++) for (int i = 0; i < spots.Count; i++) for (int j = i + 1; j < spots.Count; j++)
             {
                 var a = spots[i]; var b = spots[j]; if (a.parent != b.parent || Mathf.Abs(a.p.y - b.p.y) > .4f) continue; var d = b.p - a.p; d.y = 0; float far = d.magnitude; if (far > .72f) continue; d = far < .01f ? Vector3.right : d / far; if (Mathf.Abs(d.z) < .3f) d = new Vector3(Mathf.Sign(d.x), 0, 0); d *= (.72f - far) / 2; a.p -= d; b.p += d; spots[i] = a; spots[j] = b;
@@ -80,7 +97,7 @@ namespace CaveTest
             Object.Destroy(model.gameObject);
             for (int i = 0; i < spots.Count; i++)
             {
-                var s = spots[i]; bool walker = s.parent.name.StartsWith("przechodzien", StringComparison.Ordinal); int look = (i * 5 + (int)(Dice(i, 2) * 3)) % Looks.Length; Transform x;
+                var s = spots[i]; bool walker = s.parent.name.StartsWith("przechodzien", StringComparison.Ordinal); int look = Look(i); Transform x;
                 if (walker || Near(s))
                 {
                     var m = Miner.Create("Mieszkaniec " + i, s.parent); m.Apply(Looks[look]); m.Play(walker ? "Walk" : "Idle", walker ? .8f : .85f + Dice(i, 3) * .3f); foreach (var r in m.parts) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; x = m.transform; x.localPosition = s.p; x.localRotation = Quaternion.Euler(0, walker ? 0 : s.yaw, 0);
