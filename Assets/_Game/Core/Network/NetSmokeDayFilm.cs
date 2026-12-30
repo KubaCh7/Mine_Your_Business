@@ -218,16 +218,20 @@ namespace MineYourBusiness.Core
             yield return Wait(.6f);
             Cut();
 
+            // The terminal sells nothing before the crew has slept.
+            ((DayManager)Day).ServerSleepNow();
+            yield return Until(() => Day.Phase == DayPhase.Lobby && GameServices.Night.Part == NightPart.None, NightOver, "film: the crew has slept");
+            yield return Wait(.5f);
             Stand(HostAtTerminal, Terminal);
             yield return Wait(.6f);
-            yield return Say("The next order starts day 2");
+            yield return Say("The crew has slept. The next order is for day 2");
             Roll();
             yield return Face(Terminal);
             yield return Wait(.6f);
             yield return Tap(Key.E);
             yield return Wait(1.9f);
             yield return Tap(Key.E);
-            yield return Until(() => Stage(TrainStage.Boarding, true), 4f, "film: the second order started day 2");
+            yield return Until(() => Stage(TrainStage.Boarding, true), 4f + NightOver, "film: the second order started day 2");
             yield return Wait(2.2f);
             yield return Watch(() => false, 2.4f);
             yield return Snap("etap2_08_day_two");

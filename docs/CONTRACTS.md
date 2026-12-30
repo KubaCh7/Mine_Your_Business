@@ -13,14 +13,14 @@ Zmiana kontraktu wymaga zgody Kuby, bo psuje kod innym.
 
 ## Przebieg gry
 
-`Lobby` → `Expedition` → `Settlement` → następny dzień albo `GameOver`
+`Lobby` → `Expedition` → `Settlement` → noc → następny dzień albo `GameOver`
 
 1. **Lobby:** ktoś używa `TrainLever` i pociąg rusza. DayManager zgłasza `DayStarted`, gracze trafiają do kopalni.
 2. **Expedition:** 10 minut. Potem pociąg wraca z graczami i urobkiem, które są w `TrainZone`.
-3. **Settlement:** gracze kładą urobek w strefie oddawania. Potem ktoś znów używa `TrainLever`, co kończy dzień.
-4. Po powrocie pociągu DayManager ożywia martwych przez `IPlayer.ServerRevive`, a przy następnym zamówieniu zgłasza `DayEnded`. Kod Player usuwa na `DayEnded` urobek pozostawiony w kopalni, a na `DayStarted` odnawia złoża.
+3. **Settlement:** gracze oddają urobek i idą spać do kwater. Pociąg jedzie raz dziennie, dzień kończy dopiero sen (sekcja „Sen i noc”).
+4. Po powrocie pociągu DayManager ożywia martwych przez `IPlayer.ServerRevive`, a gdy ekipa zaśnie, zgłasza `DayEnded`. Kod Player usuwa na `DayEnded` urobek pozostawiony w kopalni, a na `DayStarted` odnawia złoża.
 5. Po 3. dniu normy QuotaManager w odpowiedzi na `DayEnded` od razu zgłasza `QuotaMet` albo `RunFailed`.
-6. `RunFailed` → `GameOver` → ktoś używa `TrainLever` → `RunStarted` i nowa gra od zera.
+6. `RunFailed` → `GameOver` → cutscenka przegranej → `RunStarted` i nowa gra od zera, bez zamawiania pociągu.
 
 ## Kto zgłasza, kto słucha (host)
 
@@ -249,7 +249,7 @@ Kod: `Core/Contracts/IGoods.cs` i `IGoodsReceiver.cs`, prefaby `Economy/Prefabs/
 - **Śmierć:** na `PlayerDied` opłacone przedmioty, które gracz ostatni niósł, i bandaże z kieszeni trafiają na regał. Urobek nie, on zostaje w kopalni.
 - **Wyjście z gry:** na `PlayerLeaving` bandaże z kieszeni wychodzącego gracza trafiają na regał. To, co trzymał w rękach, spada na ziemię.
 - **Koniec rajdu:** gdy faza wyjdzie z `Expedition` albo na pierwsze `DayEnded` po `DayStarted`, na regał trafia wszystko, co ekipa miała. Zakupy zrobione po powrocie zostają u graczy.
-- **`RunStarted`:** wpłata przepada, na ladzie leży nowy stos startowy, regał się opróżnia. W prawdziwej grze przychodzi raz na starcie i potem dopiero przy zamówieniu po `GameOver`.
+- **`RunStarted`:** wpłata przepada, na ladzie leży nowy stos startowy, regał się opróżnia. W prawdziwej grze przychodzi raz na starcie i potem zaraz po cutscence przegranej.
 
 | ItemId | Co to |
 |---|---|
@@ -373,10 +373,10 @@ Lobby i jaskinia powstają w tych samych współrzędnych i na jednym komputerze
 3. W tunelu każdy komputer buduje tę samą jaskinię (typ i seed od hosta) i zgłasza gotowość z sumą kontrolną układu. Host czeka na wszystkich najwyżej 30 s. Komputer, który nie zdążył albo ma inną sumę, jest opisany w logu hosta i dostaje napis na ekranie, a gra jedzie dalej.
 4. **Expedition.** Pociąg staje w jaskini, host zgłasza `DayStarted` i rusza zegar zmiany. Dźwignia w pociągu nie działa w grze sieciowej, tylko mówi, kiedy odjazd. 60 s i 10 s przed odjazdem każdy dostaje napis i `LocalSounds.Play(TrainHorn)`, tak samo przy każdym zamknięciu drzwi.
 5. Po czasie drzwi się zamykają. Kto nie stoi w wagonie, ginie (`ServerKill(DeathCause.LeftBehind)`). Gdy nikt nie żyje, zmiana kończy się od razu i pusty pociąg wraca.
-6. **Settlement.** Pociąg stoi w lobby. Martwi z wyprawy budzą się w kwaterach, jeśli ktoś wrócił żywy. Następne zamówienie zgłasza `DayEnded` i zaczyna kolejny dzień. Jedna wyprawa to jeden dzień normy, po trzecim dniu licznik `DayInQuota` wraca do 1.
-7. `RunFailed` (zgłasza Economy, na razie nikt) przełącza fazę na `GameOver`. Następne zamówienie zeruje dni, zgłasza `RunStarted` i zaczyna nową grę.
+6. **Settlement.** Pociąg stoi w lobby. Martwi z wyprawy budzą się w kwaterach, jeśli ktoś wrócił żywy. Zamówienia są zamknięte. `DayEnded` i kolejny dzień przychodzą, gdy ekipa zaśnie. Jedna wyprawa to jeden dzień normy, po trzecim dniu licznik `DayInQuota` wraca do 1.
+7. `RunFailed` (zgłasza Economy) przełącza fazę na `GameOver`. Po `lossSeconds` host zeruje dni, zgłasza `RunStarted` i zaczyna nową grę.
 
-Jeżeli po powrocie do lobby nikt nie żyje, host wskrzesza wszystkich od razu na placu, bo inaczej nie miałby kto zamówić następnego pociągu.
+Jeżeli po powrocie do lobby nikt nie żyje, host wskrzesza wszystkich od razu na placu, bo inaczej nie miałby kto pójść spać.
 
 ### Nowe typy w `Core/Contracts`
 
@@ -661,9 +661,22 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **Reszta** wypada z rury (`GetCashPipe`) na windę, gdy platforma stoi na dole: stosy po 500 $ i jeden mniejszy.
 - **Stos gotówki** to `OreItem` z `ICash.Amount` > 0. Nosi się go i rzuca jak rudę, ale `ICargo.Value` = 0 i nic go nie niszczy.
 - **Sklep** przyjmuje te same stosy (`ICashReceiver`), zasady są w "Sklep i magazyn".
-- **Koniec gry.** Zamówienie pociągu bez spłaty wywołuje `RunFailed`. Nowa gra usuwa z lobby rudy i gotówkę.
+- **Koniec gry.** Sen bez spłaty po trzecim wyjeździe wywołuje `RunFailed`. Nowa gra usuwa z lobby rudy i gotówkę.
 - Miejsce ekranu: `LobbyPlaces.QuotaBoard` w `Lobby.cs`. Ekran wisi nad balkonem baru, a punkt to środek jego dolnej krawędzi, nie podłoga.
 - Test na dwa okna: `-netsmoke host|client -quota`. W innych testach spłata jest wyłączona (`QuotaManager.Off`, argument `-noquota`).
+
+## Sen i noc
+
+Decyzja Kuby z 30.12: jeden przejazd pociągiem dziennie, potem wszyscy śpią w kwaterach nad barem, a kto nie spłacił kwoty do końca 3. dnia, ginie w nocy z 3. na 4. dzień.
+
+- Kod: `Core/Day/DayManager.Night.cs`, dostęp przez `GameServices.Night` (`INight`). O nocy decyduje host.
+- **Łóżko:** E przy łóżku w kwaterze (`IWorldService.GetBed`), tylko w `Settlement`. Każde łóżko mieści jedną osobę. E jeszcze raz: wstajesz, dopóki noc nie zapadła. To, co było w rękach, spada na podłogę, sloty zostają.
+- **Kiedy zapada noc:** gdy leżą wszyscy w grze. Gdy leży co najmniej połowa, reszta ma `DaySettings.sleepWaitSeconds` (90 s) i potem host sam kładzie ją do wolnych łóżek. Kto wyszedł z gry, nie liczy się.
+- Zegar stoi, dopóki kwota jest do spłaty i ekipa ma na nią dość rudy. Nikt nie przegra przez kolegę, który poszedł spać za wcześnie. Gdy położą się wszyscy, noc zapada mimo to.
+- **Części nocy (`NightPart`):** `Falling` (oczy się zamykają, 4,5 s), potem `DayEnded`, potem `Rising` (pobudka, 3,2 s) albo `Loss`.
+- **Przegrana:** `Loss` trwa `DaySettings.lossSeconds`, potem nowa gra i `Rising`. Cutscenkę wpina się w `Game.Loss`. Czas liczy się z `INight.LossAge`, żeby wszyscy widzieli to samo. Bez cutscenki jest czarny ekran z GAME OVER.
+- W nocy nikt nie dołączy do gry („Crew is asleep”).
+- Test na dwa okna: `-netsmoke host|client -sleep`. Inne testy mają włączone `DayManager.SleepOnOrder`: zamówienie po wyprawie robi krótką noc i dopiero potem woła pociąg. W prawdziwej grze jest zawsze wyłączone.
 
 ## Liny, wózek i woda w jaskini
 

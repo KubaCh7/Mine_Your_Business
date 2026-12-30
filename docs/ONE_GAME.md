@@ -5,7 +5,7 @@ Tu jest wszystko, co zrobiliśmy do tej pory, w jednej grze. Ten branch jest do 
 ## Co tu jest
 
 - Lobby, pociąg, winda i trzy jaskinie (Rusty Vein, Fungal Hollow, Flooded Shaft) dla 2 do 4 graczy.
-- Dzień pracy: zamówienie pociągu, zmiana 10 minut, powrót do lobby.
+- Dzień pracy: zamówienie pociągu, zmiana 10 minut, powrót do lobby, sen w kwaterach.
 - Menu główne z Januszem w jadącym pociągu, ustawienia, pauza i intro (mieszkanie, list, umowa, winda).
 - Nowe lobby Gabulozy: pociąg z nowymi wagonami, pociąg towarowy, bilard, pianino, garderoba, lustra, pył.
 - Postać z garderoby. Kto nic nie wybrał, jest Januszem. Inni widzą Twoje ubranie, a Ty swoje rękawy i dłonie. W lustrze widać całą postać z kilofem.
@@ -82,7 +82,7 @@ Przy drodze z pociągu na plac stoi duża zagroda ORE BAY. Wrzuć tam wszystkie 
 2. Po trzecim wyjeździe zjedź windą do szefa i upuść rudy do szuflady przy ladzie.
 3. Gdy starczy, naciśnij E przy szufladzie. Reszta wypada z rury na windę jako gotówka.
 4. Stosami gotówki płacisz w sklepie.
-5. Zamówienie pociągu bez spłaty kończy grę. Następne zamówienie zaczyna nową od zera.
+5. Sen bez spłaty kończy grę. Po cutscence nowa zaczyna się sama od zera.
 
 ## Czego jeszcze nie ma
 

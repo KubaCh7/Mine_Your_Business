@@ -176,6 +176,9 @@ namespace MineYourBusiness.Core
             smoke.liftRun = Array.IndexOf(args, "-lift") >= 0;
             smoke.quartersRun = Array.IndexOf(args, "-quarters") >= 0;
             smoke.homeRun = Array.IndexOf(args, "-home") >= 0;
+            smoke.sleepRun = Array.IndexOf(args, "-sleep") >= 0;
+            // Every other run is about something else: there an order after a trip brings a short night first.
+            DayManager.SleepOnOrder = !smoke.sleepRun && role != "manual";
             if (int.TryParse(Arg(args, "-seat"), out int seat)) smoke.seat = seat;
             smoke.wallsRun = Array.IndexOf(args, "-walls") >= 0;
             smoke.casinoRun = Array.IndexOf(args, "-casino") >= 0;
@@ -209,7 +212,7 @@ namespace MineYourBusiness.Core
             smoke.bayRun = Array.IndexOf(args, "-bay") >= 0;
             smoke.leaveRun = Array.IndexOf(args, "-leave") >= 0;
             smoke.voyageRun = Array.IndexOf(args, "-voyage") >= 0;
-            if (!smoke.quotaRun && !smoke.billRun && !smoke.cartRun && !smoke.packRun && role != "manual") QuotaManager.Off = true;
+            if (!smoke.quotaRun && !smoke.billRun && !smoke.cartRun && !smoke.packRun && !smoke.sleepRun && role != "manual") QuotaManager.Off = true;
             // The sums in these runs were made for ore at five times the price: a few pieces pay a whole quota.
             if (smoke.quotaRun || smoke.billRun)
                 for (int i = 0; i < OreCatalog.Main.types.Length; i++) OreCatalog.Main.types[i].pricePerKg *= 5f;
@@ -301,6 +304,7 @@ namespace MineYourBusiness.Core
                 else if (packRun) yield return Host ? PackHost() : PackClient();
                 else if (quartersRun) yield return Host ? QuartersHost() : QuartersClient();
                 else if (homeRun) yield return Host ? HomeHost() : HomeClient();
+                else if (sleepRun) yield return Host ? SleepHost() : SleepClient();
                 else if (wallsRun) yield return Host ? WallsHost() : WallsClient();
                 else if (casinoRun) yield return Host ? CasinoHost() : CasinoClient();
                 else if (facesRun) yield return Host ? FacesHost() : FacesClient();

@@ -19,6 +19,8 @@ namespace CaveTest
         public bool cut;
         /// Intro po kliknieciu Play. Dostaje gre i funkcje, ktora ma wywolac raz na koncu. Gdy puste, gra zaczyna sie od razu
         public static System.Action<Game, System.Action> Intro;
+        /// Cutscene of a crew that did not pay the quota. Called once on every machine, with a black screen and the player in bed. The function given to it ends it on this machine alone; the new game starts for all at once (INight.LossSeconds). Empty: a black screen that says GAME OVER
+        public static System.Action<Game, System.Action> Loss;
         public int seed = 1, runs, sticks = 3, cash;
         public Lobby lobby; public Train train; public FreightTrain freight; public float fade; CaveType loadType; bool loadHome; string note = ""; float noteT; Bloom bloom; ColorAdjustments ca; Vignette vig; MapView view; Color tint = Color.white; Font font, big;
         public float WaterY { get { return world ? world.water : -999; } }
@@ -136,6 +138,7 @@ namespace CaveTest
         System.Action act; string hint;
         void Update()
         {
+            if (net != null) Night();
             // network mode: the train does not wait for a film or a menu, the world is swapped with the crew anyway
             if (cut) { if (net != null && !busy) Swap(); return; }
             haze = Mathf.MoveTowards(haze, 0, Time.deltaTime * .25f); if (Inp.Esc) { if (menu || map) menu = map = false; else if (net == null) Lock(false); } if (net == null && Inp.Click && !menu && !lobby.screens.dress && !(lobby.lift && lobby.lift.Busy) && Cursor.lockState != CursorLockMode.Locked) Lock(true); if (busy) return; if (net != null && Swap()) return; if (train.stage != Train.Stage.Leaving) fade = Mathf.MoveTowards(fade, 0, Time.deltaTime * .8f); var p = player.transform.position; act = null; hint = null; bool live = Alive;
@@ -143,7 +146,8 @@ namespace CaveTest
             {
                 if (live && lobby.Lost(p) && !train.Aboard && !player.fly) { player.Teleport(home, homeYaw); Note("That was close. Mind the gap.", 3); }
                 // network mode: the order goes to the host, and until its timetable has arrived on this machine the desk stays quiet
-                bool near = live && (p - Lobby.Desk).magnitude < 2.9f, ask = (train.stage == Train.Stage.Away || train.stage == Train.Stage.Open && !train.hasGoal) && (net == null || GameServices.Train != null); if (near && ask) { var bill = GameServices.Quota; hint = over ? "[E] Order a train  (STARTS A NEW GAME)" : bill != null && bill.Open ? "[E] Order a train  (QUOTA NOT PAID: GAME OVER)" : "[E] Order a train"; act = () => { menu = true; }; if (menu) hint = null; } else { menu = false; if (near) hint = train.Status; }
+                bool near = live && (p - Lobby.Desk).magnitude < 2.9f, ask = (train.stage == Train.Stage.Away || train.stage == Train.Stage.Open && !train.hasGoal) && (net == null || GameServices.Train != null); bool tired = net != null && GameServices.Night != null && (GameServices.Night.Tired || abed); if (near && ask && !tired) { hint = "[E] Order a train"; act = () => { menu = true; }; if (menu) hint = null; } else { menu = false; if (near) hint = tired ? "One ride a day. Sleep in the crew quarters above the bar" : train.Status; }
+                if (net != null && live && !abed && act == null && !menu && !lobby.screens.dress && lobby.quarters) { string x = lobby.quarters.Hint(p, player.cam.transform, out act); if (x != null) hint = x; }
                 if (act == null && !menu && !lobby.screens.dress && !train.Aboard && !(lobby.lift && lobby.lift.Busy) && !(lobby.parlor && lobby.parlor.Busy)) { string x = lobby.lift ? lobby.lift.Hint(out act) : null; if (x == null && lobby.parlor && !lobby.life.hand) x = lobby.parlor.Hint(out act); if (x == null && lobby.lift) x = lobby.lift.room.Hint(out act); if (x == null) x = lobby.life.Hint(out act); if (x != null) hint = x; }
                 if (act == null && !menu) { System.Action rig; string y = CaveRig.Hint(p, out rig); if (y != null) { hint = y; act = rig; } }
                 if (menu) { act = null; hint = null; int k = lobby.screens.Keys(); if (k >= 0 && train.CanOrder((CaveType)k)) { menu = false; train.Order((CaveType)k); } }
@@ -157,11 +161,27 @@ namespace CaveTest
                 if (Inp.Map) { map = !map; if (map) view.Auto(); } if (map && Inp.Floor) view.Switch();
             }
             if (!live) { act = null; hint = null; menu = map = false; }
-            if (net != null) { net.UseTaken = act != null; net.ClickTaken = world ? world.hand : lobby.life.hand; net.ThrowTaken = map; Missed(); } if (Inp.Use && act != null) act(); if (world) Mist(); ca.colorFilter.Override(tint); vig.intensity.Override(.42f + .30f * (1 - player.health / 100));
+            if (abed) { var n = GameServices.Night; bool up = n.Part == NightPart.None; menu = map = false; act = null; hint = null; if (up) { act = n.GetUp; hint = "[E] Get up      IN BED " + n.InBed + "/" + PlayerRegistry.All.Count + (n.Countdown >= 0 ? "      NIGHT IN " + Mathf.CeilToInt(n.Countdown) + " S" : ""); } }
+            if (net != null) { net.UseTaken = act != null; net.ClickTaken = world ? world.hand : lobby.life.hand; net.ThrowTaken = map; } if (Inp.Use && act != null) act(); if (world) Mist(); ca.colorFilter.Override(tint); vig.intensity.Override(.42f + .30f * (1 - player.health / 100));
         }
-        /// Network mode: the crew has not paid the quota. Said once, and the train desk then offers a new game.
-        bool over;
-        void Missed() { var d = GameServices.Day; bool now = d != null && d.Phase == DayPhase.GameOver; if (now && !over) Note("GAME OVER. The quota was not paid. Order a train to start again.", 8); over = now; }
+        /// Network mode: the player lies in a bed of the crew quarters
+        bool abed, losing; readonly Eyelids sleep = new Eyelids();
+        /// Network mode, every frame, also under a film: beds, closed eyes and the cutscene of a lost game (INight). The body goes to the bed by itself (PlayerMovement).
+        void Night()
+        {
+            var n = GameServices.Night; int bed = -1; if (n != null) foreach (var o in PlayerRegistry.All) if (o.Body == net.Root) bed = n.BedOf(o.ClientId); bool was = abed; abed = bed >= 0;
+            if (abed && !was) { CloseScreens(); if (lobby && lobby.parlor) lobby.parlor.Leave(); fade = 1; }
+            if (abed && !cut) player.locked = true; else if (was && !abed) { if (!cut && !busy) player.locked = false; fade = 1; }
+            var part = n != null ? n.Part : NightPart.None; float t = n != null ? n.PartAge : 0;
+            sleep.shut = part == NightPart.Loss ? 1 : part == NightPart.Falling ? Mathf.Lerp(.16f, 1, Shut(t / Mathf.Max(.1f, n.FallSeconds - .6f))) : part == NightPart.Rising ? 1 - Shut((t - .4f) / 1.8f) : abed ? .16f : 0;
+            bool loss = part == NightPart.Loss && abed; if (loss == losing) return; losing = loss;
+            if (!loss) { if (film) Over(); return; } if (Loss == null) return; film = cut = true;
+            int turn = ++filmed; try { Loss(this, () => { if (turn == filmed && film) Over(); }); } catch (System.Exception e) { Debug.LogException(e); Over(); }
+        }
+        bool film; int filmed;
+        void Over() { film = cut = false; filmed++; player.locked = abed; Lock(true); }
+        /// Eyes that get heavy: one long blink, then they stay shut
+        static float Shut(float k) { k = Mathf.Clamp01(k); float s = k < .35f ? Mathf.Sin(k / .35f * Mathf.PI) * .6f : (k - .35f) / .65f; s = Mathf.Clamp01(s); return s * s * (3 - 2 * s); }
         /// Zarodniki i woda zmieniaja powietrze
         public static readonly Color Murk = new Color(.006f, .046f, .054f);
         void Mist()
@@ -179,6 +199,7 @@ namespace CaveTest
             if (title == null) { title = new GUIStyle(GUI.skin.label) { font = big, fontSize = 38, alignment = TextAnchor.MiddleCenter }; mid = new GUIStyle(title) { font = font, fontSize = 23 }; small = new GUIStyle(mid) { fontSize = 18, alignment = TextAnchor.UpperLeft, richText = true }; tiny = new GUIStyle(small) { fontSize = 15 }; }
             if (!busy && !world && lobby.parlor && lobby.parlor.Gui(W, H)) return;
             if (busy) { Loading(W, H, cream, dim); return; } if (!world && (lobby.screens.Gui(W, H) || lobby.lift && lobby.lift.Gui(W, H))) return; if (fade > .003f) Box(new Rect(0, 0, W, H), new Color(0, 0, 0, fade));
+            if (sleep.Draw(W, H)) { if (losing && Loss == null) { Txt(new Rect(0, H / 2 - 60, W, 60), "GAME OVER", title, new Color(1, .42f, .30f)); Txt(new Rect(0, H / 2, W, 40), "The quota was not paid.", mid, cream); } return; }
             if (lobby.body && lobby.body.lids.Draw(W, H)) return;
             if (map && view != null) { view.Draw(W, H, font, big); return; } if (net != null && !Alive) return;
             Box(new Rect(W / 2 - 1.5f, H / 2 - 1.5f, 3, 3), new Color(1, 1, 1, .6f)); if (hint != null && !menu) { hint = Binds.Fix(hint); float w = Wide(hint) + 44; Box(new Rect(W / 2 - w / 2, H - 214, w, 44), new Color(.05f, .04f, .035f, .78f)); Txt(new Rect(W / 2 - w / 2, H - 214, w, 44), hint, mid, cream); } if (Time.time < noteT) Txt(new Rect(0, H - 290, W, 50), note, mid, cream);

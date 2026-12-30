@@ -75,7 +75,7 @@ namespace MineYourBusiness.Core
             {
                 page.Clock = "GAME OVER";
                 page.Mood = TermTone.Bad;
-                page.Line = "ORDER A NEW TRAIN";
+                page.Line = "";
                 return;
             }
             if (stage == TrainStage.Waiting && day.ToCave)
@@ -100,8 +100,13 @@ namespace MineYourBusiness.Core
                     page.Mood = TermTone.Warn;
                     break;
                 case TrainStage.Waiting:
-                    page.Line = GameServices.Quota is { Open: true } ? "PAY THE BOSS FIRST" : "TRAIN WAITS";
-                    if (GameServices.Quota is { Open: true }) page.Mood = TermTone.Warn;
+                    INight night = day;
+                    bool due = GameServices.Quota is { Open: true };
+                    page.Line = night.Countdown >= 0f ? "NIGHT IN " + Mathf.CeilToInt(night.Countdown) + " S" :
+                        due ? "PAY THE BOSS FIRST" :
+                        night.InBed > 0 ? "IN BED " + night.InBed + "/" + PlayerRegistry.All.Count :
+                        night.Tired ? "SLEEP IN QUARTERS" : "TRAIN WAITS";
+                    if (due || night.Tired) page.Mood = TermTone.Warn;
                     break;
                 default:
                     page.Line = "ON THE RAILS";

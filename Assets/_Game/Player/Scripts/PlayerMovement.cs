@@ -463,6 +463,7 @@ namespace MineYourBusiness.Player
                 interactor.TickOwner(false, default);
                 return;
             }
+            if (Sleeping()) return;
             if (!body.enabled) return;
             legs = Mathf.MoveTowards(legs, 1f, Time.deltaTime * .55f);
             Stamina = Mathf.Min(Stamina, MaxStamina);

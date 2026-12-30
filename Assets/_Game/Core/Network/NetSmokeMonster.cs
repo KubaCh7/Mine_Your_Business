@@ -1019,7 +1019,7 @@ namespace MineYourBusiness.Core
 
             // ---------- day 2: another one, somewhere else ----------
             Line.Order(0);
-            yield return Until(() => Stage(TrainStage.Boarding, true), 6f, "film: the next order started day 2");
+            yield return Until(() => Stage(TrainStage.Boarding, true), 6f + NightOver, "film: the next order started day 2");
             Check(Seat(HostSeat), "film: the host stands in the first car again");
             yield return Until(() => Stage(TrainStage.Waiting, true) && Day.Phase == DayPhase.Expedition && world.CaveReady, 150f, "film: day 2 has begun in a new cave");
             if (failed) yield break;
