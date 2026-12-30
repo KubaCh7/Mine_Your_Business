@@ -641,6 +641,15 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **Na plecach** to `PlayerCarry.Pack`, w rękach `PlayerCarry.HeldPack`. Waga liczy się do `LoadKg`, powyżej 30 kg zwalnia dodatkowo (`PlayerMovement`), więc pełny wózek jest szybszy.
 - **Śmierć:** plecak zostaje obok ciała z rudami i może go wziąć ktoś inny. Przewrócenie zabiera go tylko z rąk.
 - Test na dwa okna: `-netsmoke host|client -pack -nomonster -shift 130`.
+## Zagroda na rudy (ORE BAY)
+
+- Otwarta zagroda 6 x 3 m przy drodze z pociągu na plac (`LobbyPlaces.OreBay`). Kod: `Economy/Scripts/OreBay.cs`, prefab buduje Mine Your Business > Build ore bay, potem Build Main scene. Inni widzą ją przez `GameServices.OreBay` (`IOreBay`).
+- Ruda leży w niej normalnie, na kupie, i każdy może ją wyjąć ręką. Ekran pokazuje wartość i liczbę sztuk w zagrodzie. Do kłoty liczy się tak jak każda ruda w lobby (`Stash`).
+- **Nic się tam nie niszczy:** `OreItem` nie liczy uszkodzeń, gdy `Holds` mówi, że leży w zagrodzie.
+- **Nic stamtąd nie ucieka:** co w niej leżało, wychodzi tylko w czyichś rękach. Gdy się wyturla, host odkłada je z powrotem.
+- **Ruda, która wypadła poza lobby** (peron, szyb windy), nie znika, tylko wraca do zagrody (`ServerRescue`). Wózek też.
+- W czasie wyprawy pilnuje jej `CargoKeeper`, jak wszystkiego w lobby. Nowa gra po przegranej dalej zabiera wszystkie rudy.
+- Test na dwa okna: `-netsmoke host|client -bay` (host z `-nomonster`).
 
 ## Kłota (norma)
 

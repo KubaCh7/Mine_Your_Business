@@ -62,6 +62,8 @@ namespace MineYourBusiness.Core
     //         a day with the cart is played for the camera: see NetSmokeCartFilm.cs.
     //     -netsmoke host|client -pack -nomonster -shift 130
     //         The ore backpack: taken in the mine, filled, ridden home, poured out, left by a death: see NetSmokePack.cs.
+    //     -netsmoke host|client -bay
+    //         The ore bay in the lobby: see NetSmokeBay.cs.
     //     -netsmoke host|client -leave
     //         The host quits while both stand in the cave: see NetSmokeLeave.cs.
     //     -netsmoke host|client -day -spiders [-shift <seconds>]
@@ -204,6 +206,7 @@ namespace MineYourBusiness.Core
             smoke.billRun = Array.IndexOf(args, "-bill") >= 0;
             smoke.cartRun = Array.IndexOf(args, "-cart") >= 0;
             smoke.packRun = Array.IndexOf(args, "-pack") >= 0;
+            smoke.bayRun = Array.IndexOf(args, "-bay") >= 0;
             smoke.leaveRun = Array.IndexOf(args, "-leave") >= 0;
             smoke.voyageRun = Array.IndexOf(args, "-voyage") >= 0;
             if (!smoke.quotaRun && !smoke.billRun && !smoke.cartRun && !smoke.packRun && role != "manual") QuotaManager.Off = true;
@@ -285,6 +288,7 @@ namespace MineYourBusiness.Core
                     recording = false;
                 }
                 else if (voyageRun) yield return Host ? VoyageHost() : VoyageClient();
+                else if (bayRun) yield return Host ? BayHost() : BayClient();
                 else if (leaveRun) yield return Host ? LeaveHost() : LeaveClient();
                 else if (cartRun && film == null) yield return Host ? CartHost() : CartClient();
                 else if (cartRun)
