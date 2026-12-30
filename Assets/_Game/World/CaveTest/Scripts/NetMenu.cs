@@ -18,7 +18,7 @@ namespace CaveTest
         public MainMenu Front { get; private set; }
         public ConnectionManager Connection { get { if (!connection) connection = GameServices.Connection as ConnectionManager; return connection; } }
         public MenuStage Stage { get { return stage; } }
-        /// The address a player of this game types in: the own one for a host, for the others the one they called
+        /// The address or code a player of this game types in: the own one for a host, for the others the one they called
         public string Address { get { return !Connection || !connection.Hosting ? Joined : string.IsNullOrEmpty(SampleAddress) ? connection.JoinCode : SampleAddress; } }
         public string Joined { get; private set; } = "";
 

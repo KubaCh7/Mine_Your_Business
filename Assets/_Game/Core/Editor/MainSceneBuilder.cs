@@ -76,6 +76,7 @@ namespace MineYourBusiness.Core.EditorTools
             if (!AssetDatabase.IsValidFolder(CoreFolder + "/Prefabs")) AssetDatabase.CreateFolder(CoreFolder, "Prefabs");
             BuildPickaxe();
             BuildLoosePrefab();
+            BuildVoiceSettings();
             var day = BuildDayPrefab(BuildSettings());
             CompletePlayer();
             var prefab = BuildManagerPrefab(day);
@@ -104,6 +105,13 @@ namespace MineYourBusiness.Core.EditorTools
             settings = ScriptableObject.CreateInstance<CaveMonsterSettings>();
             AssetDatabase.CreateAsset(settings, MonsterSettingsPath);
             return settings;
+        }
+
+        // How far voices carry. An existing asset is left alone.
+        private static void BuildVoiceSettings()
+        {
+            const string path = CoreFolder + "/Resources/VoiceSettings.asset";
+            if (!AssetDatabase.LoadAssetAtPath<VoiceSettings>(path)) AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<VoiceSettings>(), path);
         }
 
         // How the ores of a cave are spread. An existing asset is left alone.
