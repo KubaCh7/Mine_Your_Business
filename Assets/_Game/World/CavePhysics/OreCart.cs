@@ -112,11 +112,30 @@ namespace CaveTest
                 if (!o || o.IsPlayerObject || !Inside(o.transform.position)) continue; bool have = false; foreach (var l in load) if (l.thing == o) { have = true; break; } if (have) continue;
                 var c = o.GetComponent<ICargo>(); var e = o.GetComponent<ILoose>(); var b = o.GetComponent<Rigidbody>(); if (c == null && e == null || !b) continue;
                 // somebody else holds it still: a thing of the lobby, which has the same coordinates as the cave
-                if (b.isKinematic) continue; if (rolling && (transform.InverseTransformPoint(o.transform.position).y > Rim + .15f || b.linearVelocity.y > .5f)) continue;
+                if (b.isKinematic) continue; if (rolling && !FallsIn(o.transform.position, b.linearVelocity)) continue;
                 var x = new Load { thing = o, cargo = c, loose = e, body = b, rest = o.GetComponent<IResting>() }; if (!x.Carried) load.Add(x);
             }
             Cargo = load.Count;
         }
+        // On its way down into the rolling cart. What merely flies past over the rim is left alone.
+        bool FallsIn(Vector3 p, Vector3 v)
+        {
+            if (v.y > .5f || Mathf.Abs(Vector3.Dot(v, ahead)) > Mathf.Abs(Sim.V) + 3) return false; var q = transform.InverseTransformPoint(p); float high = q.y - Rim; if (high < .15f) return true;
+            float t = (v.y + Mathf.Sqrt(v.y * v.y + 19.62f * high)) / 9.81f; return Mathf.Abs(q.x + Vector3.Dot(v, transform.right) * t) < Wide * .5f;
+        }
+        // Somebody at the cart looks into it: ore let go now goes in, and with the cart if that rolls. hand: where it would be let go otherwise.
+        internal bool Takes(Vector3 eyes, Vector3 look, Vector3 hand, float r, out Vector3 at, out Vector3 speed)
+        {
+            at = speed = Vector3.zero; if (Tipping) return false; Vector3 e = transform.InverseTransformPoint(eyes), d = transform.InverseTransformDirection(look), q = transform.InverseTransformPoint(hand);
+            if (!Over(q) || q.y < Rim - .3f || q.y > Rim + .7f) { if (d.y > -.05f || e.y < Rim) return false; q = e + d * ((Rim - e.y) / d.y); if (!Over(q) || (q - e).sqrMagnitude > 4) return false; }
+            // a wall or a post between the eyes and the cart
+            var there = transform.TransformPoint(new Vector3(q.x, Rim + .05f, q.z)); foreach (var h in Physics.RaycastAll(eyes, there - eyes, (there - eyes).magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) if (!h.rigidbody && !(h.collider is CharacterController) && !h.transform.IsChildOf(transform)) return false;
+            q.x = Mathf.Clamp(q.x, -Mathf.Max(0, .42f - r), Mathf.Max(0, .42f - r)); q.z = Mathf.Clamp(q.z, -Mathf.Max(0, .66f - r), Mathf.Max(0, .66f - r)); q.y = Rim + r + .03f;
+            // on top of a heap
+            foreach (var l in load) if (l.held && new Vector2(l.at.x - q.x, l.at.z - q.z).magnitude < r + .2f) q.y = Mathf.Max(q.y, l.at.y + r + .25f);
+            at = transform.TransformPoint(q); speed = ahead * Sim.V; return true;
+        }
+        static bool Over(Vector3 q) { return Mathf.Abs(q.x) < Wide * .5f + .05f && Mathf.Abs(q.z) < Long * .5f + .05f; }
         // Host, every frame: who has left it, and what lies still enough to be held.
         void Keep(float dt)
         {
