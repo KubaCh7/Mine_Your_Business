@@ -70,7 +70,9 @@ namespace MineYourBusiness.Core
         private readonly Dictionary<ulong, Item> items = new();
         private readonly Dictionary<ulong, Cover> covers = new();
         private readonly List<ulong> gone = new();
-        private readonly HashSet<ulong> ignored = new();
+        // The things themselves, not their ids: Netcode gives the id of a thing that is gone to a new one after a while
+        // (NetworkIdRecycleDelay). An ore that got the id of yesterday's rock was left behind by the train.
+        private readonly HashSet<NetworkObject> ignored = new();
         private TrainStage seen;
         private float lookAt, hideAt;
         private int lookCount;
@@ -115,7 +117,7 @@ namespace MineYourBusiness.Core
         public void Ignore(NetworkObject thing)
         {
             if (!thing || !IsServer) return;
-            ignored.Add(thing.NetworkObjectId);
+            ignored.Add(thing);
             if (items.Remove(thing.NetworkObjectId)) Forget(thing.NetworkObjectId);
         }
 
@@ -167,11 +169,17 @@ namespace MineYourBusiness.Core
         {
             var spawned = NetworkManager.SpawnManager.SpawnedObjects;
             lookCount = spawned.Count;
+            ignored.RemoveWhere(thing => !thing || !thing.IsSpawned);
             foreach (var pair in spawned)
             {
                 var thing = pair.Value;
-                if (items.ContainsKey(pair.Key) || ignored.Contains(pair.Key) || !thing || thing.IsPlayerObject || thing == NetworkObject ||
-                    thing.transform.parent) continue;
+                if (!thing || ignored.Contains(thing) || thing.IsPlayerObject || thing == NetworkObject || thing.transform.parent) continue;
+                if (items.TryGetValue(pair.Key, out var known))
+                {
+                    if (known.Thing == thing) continue;
+                    // The id is the same, the thing is not.
+                    Forget(pair.Key);
+                }
                 items[pair.Key] = new Item
                 {
                     Thing = thing, Cargo = thing.GetComponent<ICargo>(), Goods = thing.GetComponent<IGoods>(), Loose = thing.GetComponent<ILoose>(),
