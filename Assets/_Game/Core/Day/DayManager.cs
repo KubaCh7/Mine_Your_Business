@@ -24,6 +24,7 @@ namespace MineYourBusiness.Core
         private const string ShiftArgument = "-shift";
         // The train rolls into the next place a moment after the host says so, so all machines see it start together.
         private const double Lead = .3;
+        private const float LobbyDeathSeconds = 6f;   // on the floor of the lobby before the player comes back
         private const byte SlowLoad = 1, OtherCave = 2;
         private const int MaxRefusalLines = 5;   // log lines about lift requests that were not taken, per game
 
@@ -68,6 +69,7 @@ namespace MineYourBusiness.Core
         private float shift;
         private int warned;
         private bool running, lost;
+        private float fallenAt = -1f;   // Time.time at which the lobby first had a dead player it must not wait with
 
         // ---------- IDayState ----------
         public DayPhase Phase => day.Value.Phase;
@@ -169,6 +171,7 @@ namespace MineYourBusiness.Core
             // The first game starts as soon as everything in the lobby stands, so what the crew buys before its first
             // train is not wiped by the start of the game. The next one starts with the order after a GameOver.
             if (!running) StartRun();
+            Awaken();
             var r = rail.Value;
             float age = (float)(Now - r.Start);
             var world = GameServices.World;
@@ -178,7 +181,10 @@ namespace MineYourBusiness.Core
                     if (age >= settings.trainWaitSeconds) Go(TrainStage.Boarding);
                     break;
                 case TrainStage.Boarding:
-                    if (age >= settings.boardingSeconds) Go(TrainStage.Closing);
+                    if (age < settings.boardingSeconds) break;
+                    // Nobody starts a shift dead.
+                    if (!Everyone()) ReviveAll();
+                    Go(TrainStage.Closing);
                     break;
                 case TrainStage.Closing:
                     if (age < Seconds(world, TrainStage.Closing)) break;
@@ -406,6 +412,30 @@ namespace MineYourBusiness.Core
             foreach (var player in PlayerRegistry.All)
                 if (player.IsAlive) return true;
             return false;
+        }
+
+        private static bool Everyone()
+        {
+            foreach (var player in PlayerRegistry.All)
+                if (!player.IsAlive) return false;
+            return true;
+        }
+
+        // A death in the lobby. Before the shift nobody has to be dead, so the player comes back after a moment.
+        // After it the dead of the cave wait for the next order, but somebody has to be left to give it.
+        private void Awaken()
+        {
+            bool before = day.Value.Phase == DayPhase.Lobby;
+            bool home = CrewInLobby || rail.Value.Stage == TrainStage.Boarding;
+            if (!home || (before ? Everyone() : AnyoneAlive()) || PlayerRegistry.All.Count == 0)
+            {
+                fallenAt = -1f;
+                return;
+            }
+            if (fallenAt < 0f) fallenAt = Time.time;
+            if (Time.time - fallenAt < LobbyDeathSeconds) return;
+            fallenAt = -1f;
+            ReviveAll();
         }
 
         private void EndDay()

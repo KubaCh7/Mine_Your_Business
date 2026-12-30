@@ -78,6 +78,8 @@ namespace MineYourBusiness.Core
     //     -netsmoke host|client -rig [-port <n>] [-out <folder>] [-shots <folder>]
     //         Ropes, a descent, the ore cart, a railing and water in an arena of their own (NetSmokeRig.cs). Works
     //         with -batchmode too, so no window opens. Not with -nographics: the lobby needs a graphics card.
+    //     -netsmoke host|client -casino [-port <n>] [-out <folder>] [-shots <folder>]
+    //         Drinks at the bar and bets at the roulette table (NetSmokeCasino.cs). Works with -batchmode too.
     //     -netsmoke host|client -voyage [-cave <0 to 2>]
     //         Two trips ordered at the terminal, drowning, a fall under the map: see NetSmokeVoyage.cs. -cave also
     //         sends the runs -day, -ores, -monster and -spiders to that cave.
@@ -157,15 +159,18 @@ namespace MineYourBusiness.Core
             smoke.monsterRun = Array.IndexOf(args, "-monster") >= 0;
             smoke.modelRun = Array.IndexOf(args, "-model") >= 0;
             smoke.oreRun = Array.IndexOf(args, "-ores") >= 0;
+            if (smoke.oreRun) CaveOres.CrystalAlways = true;
+            smoke.crystalRun = Array.IndexOf(args, "-crystal") >= 0;
             smoke.handsRun = Array.IndexOf(args, "-hands") >= 0;
             smoke.liftRun = Array.IndexOf(args, "-lift") >= 0;
             smoke.quartersRun = Array.IndexOf(args, "-quarters") >= 0;
             if (int.TryParse(Arg(args, "-seat"), out int seat)) smoke.seat = seat;
             smoke.wallsRun = Array.IndexOf(args, "-walls") >= 0;
+            smoke.casinoRun = Array.IndexOf(args, "-casino") >= 0;
             smoke.rigRun = Array.IndexOf(args, "-rig") >= 0;
             // Every other run is about something else and digs from the first second, so there each player gets a
             // pickaxe of its own in slot 1. In the game itself, and in this run, they lie in the lobby.
-            MineYourBusiness.Player.PlayerCarry.BuiltInPickaxe = !smoke.liftRun && !smoke.shopRun && role != "manual";
+            MineYourBusiness.Player.PlayerCarry.BuiltInPickaxe = !smoke.liftRun && !smoke.shopRun && !smoke.casinoRun && role != "manual";
             smoke.onlineRun = Array.IndexOf(args, "-online") >= 0;
             smoke.quotaRun = Array.IndexOf(args, "-quota") >= 0;
             smoke.spiderRun = Array.IndexOf(args, "-spiders") >= 0;
@@ -174,7 +179,7 @@ namespace MineYourBusiness.Core
                 CaveMonster.Wanted = CaveMonster.Encounter.Spiders;
                 Player.PlayerLook.Unattended = Application.isBatchMode;
             }
-            if (!smoke.oreRun && !smoke.wallsRun && !smoke.spiderRun && role != "frames" && role != "manual") CaveOres.Off = true;
+            if (!smoke.oreRun && !smoke.crystalRun && !smoke.wallsRun && !smoke.spiderRun && role != "frames" && role != "manual") CaveOres.Off = true;
             smoke.billRun = Array.IndexOf(args, "-bill") >= 0;
             smoke.cartRun = Array.IndexOf(args, "-cart") >= 0;
             smoke.leaveRun = Array.IndexOf(args, "-leave") >= 0;
@@ -269,6 +274,7 @@ namespace MineYourBusiness.Core
                 }
                 else if (quartersRun) yield return Host ? QuartersHost() : QuartersClient();
                 else if (wallsRun) yield return Host ? WallsHost() : WallsClient();
+                else if (casinoRun) yield return Host ? CasinoHost() : CasinoClient();
                 else if (rigRun) yield return Host ? RigHost() : RigClient();
                 else if (liftRun)
                 {
@@ -295,6 +301,7 @@ namespace MineYourBusiness.Core
                     yield return Host ? SpiderHost() : SpiderClient();
                     recording = false;
                 }
+                else if (dayRun && crystalRun) yield return Host ? CrystalHost() : CrystalClient();
                 else if (dayRun && oreRun) yield return Host ? OreHost() : OreClient();
                 else if (dayRun && monsterRun && film == null) yield return Host ? MonsterHost() : MonsterClient();
                 else if (dayRun && film != null)

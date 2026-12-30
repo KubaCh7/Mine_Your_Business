@@ -111,13 +111,15 @@ namespace MineYourBusiness.Player
         private void LayPickaxes()
         {
             if (GameServices.World.CaveReady || GameServices.Train is { Stage: not (TrainStage.Away or TrainStage.Waiting or TrainStage.Coming or TrainStage.Boarding) }) return;
-            // Never into the shaft: the platform has to stand upstairs.
-            if (Mathf.Abs(GameServices.World.LiftLevel) > .02f || GameServices.Lift is { } lift && Mathf.Abs(lift.Goal) > .02f) return;
+            // Never into the shaft: the platform has to stand still, upstairs or below. Waiting for it to come up could last
+            // until the crew has left without its pickaxes.
+            float level = GameServices.World.LiftLevel;
+            if (GameServices.Lift is { } lift && Mathf.Abs(lift.Goal - level) > .02f) return;
             laid = true;
             var turn = Quaternion.Euler(0f, rowYaw, 0f);
             // Flat on the floor, the handle towards the square.
             for (int i = 0; i < pickaxes; i++)
-                ServerSpawnPickaxe(rowStart + turn * Vector3.right * (rowStep * i), turn * Quaternion.Euler(0f, 0f, 90f) * Quaternion.Euler(90f, 0f, 0f));
+                ServerSpawnPickaxe(rowStart + Vector3.up * level + turn * Vector3.right * (rowStep * i), turn * Quaternion.Euler(0f, 0f, 90f) * Quaternion.Euler(90f, 0f, 0f));
         }
 
         // ---------- walking into things ----------

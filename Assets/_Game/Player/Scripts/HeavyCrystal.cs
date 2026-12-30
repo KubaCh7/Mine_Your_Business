@@ -1,14 +1,17 @@
 using MineYourBusiness.Core;
 using Unity.Netcode;
+using Unity.Netcode.Components;
 using UnityEngine;
 
 namespace MineYourBusiness.Player
 {
     // OreItem owns the first grip, ground checks, impacts and the ICargo lifecycle.
     [RequireComponent(typeof(OreItem))]
-    public sealed class HeavyCrystal : NetworkBehaviour
+    public sealed class HeavyCrystal : NetworkBehaviour, ICrystal
     {
         private const ulong Empty = ulong.MaxValue;
+        private const float Patience = .75f;   // seconds two carriers may be too far apart, one of them may just have been moved
+        private const float Jump = 4f;         // metres to the hands from which it is put there at once
         [SerializeField] private CrystalSettings settings;
         private readonly NetworkVariable<ulong> partnerId = new(Empty);
         private readonly RaycastHit[] hits = new RaycastHit[12];
@@ -16,7 +19,7 @@ namespace MineYourBusiness.Player
         private OreItem ore;
         private Rigidbody body;
         private Vector3 previous;
-        private float dragged;
+        private float dragged, apart;
         private AudioSource scrape;
         private AudioSource reflectedDrag;
         private float nextTrace, reflectionGain, directGain = 1;
@@ -33,7 +36,23 @@ namespace MineYourBusiness.Player
             body = GetComponent<Rigidbody>();
             scrape = GetComponent<AudioSource>();
             debris = GetComponentInChildren<ParticleSystem>();
+            Colour();
         }
+
+        // The model was made in blue. It gets the two colours of its ore, the grey stone parts stay.
+        private void Colour()
+        {
+            var model = ore.Visual.GetComponent<MeshRenderer>();
+            var parts = model.sharedMaterials;
+            if (parts.Length != 6) return;
+            var own = OreShapes.Materials(OreCatalog.Main.HeavyTypeId, parts[0]);
+            parts[0] = parts[3] = own[0];
+            parts[1] = own[1];
+            model.sharedMaterials = parts;
+            debris.GetComponent<ParticleSystemRenderer>().sharedMaterial = own[0];
+        }
+
+        public void ServerSetup(float kg) => ore.ServerSetup(OreCatalog.Main.HeavyTypeId, kg, 1);
 
         public override void OnNetworkSpawn()
         {
@@ -66,6 +85,7 @@ namespace MineYourBusiness.Player
             if (!IsServer || Paired || !ore.Carrier || player.Loose || player.Left != null ||
                 Vector3.Distance(ore.Carrier.transform.position, player.transform.position) > settings.maxSeparation)
                 return false;
+            apart = 0f;
             partnerId.Value = player.NetworkObjectId;
             return true;
         }
@@ -95,7 +115,9 @@ namespace MineYourBusiness.Player
         // Use the replicated positions on each client. No per-frame audio RPCs.
         private void LateUpdate()
         {
-            if (!IsSpawned || !IsClient || Time.deltaTime <= 0) return;
+            if (!IsSpawned) return;
+            Ride();
+            if (!IsClient || Time.deltaTime <= 0) return;
             var solo = !Paired && ore.IsCarried ? ore.Carrier : null;
             var rock = transform.position;
             var player = solo ? solo.transform.position : Vector3.zero;
@@ -199,34 +221,22 @@ namespace MineYourBusiness.Player
                 previous = body.position;
                 return;
             }
-            var first = ore.Carrier.transform;
-            if (Paired && (!partner || !partner.IsSpawned ||
-                Vector3.Distance(first.position, partner.transform.position) > settings.maxSeparation))
-                ClearPartner();
-
-            var start = first.position + Vector3.up;
-            var target = first.position + first.forward * 1.12f + Vector3.up * .52f;
-            if (partner)
+            if (Paired) Together();
+            // Whoever rides on the train or the lift has it placed every frame, see Ride.
+            if (FloorOf(ore.Carrier) != Platforms.None)
             {
-                target = (first.position + partner.transform.position) * .5f + Vector3.up * 1.05f;
-                // Side by side, hold it out in front. Facing each other, hold it between players.
-                target += (first.forward + partner.transform.forward) * .43f;
+                dragged = 0f;
+                previous = body.position;
+                return;
             }
-            var offset = target - start;
-            float distance = offset.magnitude;
-            int count = Physics.SphereCastNonAlloc(start, .48f, offset.normalized, hits, distance,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < count; i++)
+            var target = InHands(ore.Carrier, partner);
+            // Its carriers were moved to another place.
+            if (Vector3.Distance(body.position, target) > Jump)
             {
-                if (hits[i].collider is CharacterController) continue;
-                distance = Mathf.Min(distance, Mathf.Max(0, hits[i].distance - .02f));
+                body.position = previous = target;
+                GetComponent<NetworkTransform>().Teleport(target, body.rotation, transform.localScale);
             }
-            target = start + offset.normalized * distance;
-            if (!partner && Physics.Raycast(target + Vector3.up * .4f, Vector3.down, out var floor,
-                    1.6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                target.y = floor.point.y + .51f;
-
-            body.position = Vector3.MoveTowards(body.position, target, 10f * Time.fixedDeltaTime);
+            else body.position = Vector3.MoveTowards(body.position, target, 10f * Time.fixedDeltaTime);
             if (!partner)
             {
                 dragged += Vector3.ProjectOnPlane(body.position - previous, Vector3.up).magnitude;
@@ -239,6 +249,68 @@ namespace MineYourBusiness.Player
             }
             else dragged = 0;
             previous = body.position;
+        }
+
+        // Host: a partner who walked off lets go. On the way to a cave and back the two machines may stand in different
+        // places for a while, that does not count.
+        private void Together()
+        {
+            bool moving = GameServices.Train is { Stage: TrainStage.Leaving or TrainStage.Loading or TrainStage.Arriving };
+            if (partner && partner.IsSpawned && (moving ||
+                Vector3.Distance(ore.Carrier.transform.position, partner.transform.position) <= settings.maxSeparation))
+            {
+                apart = 0f;
+                return;
+            }
+            apart += Time.fixedDeltaTime;
+            if (!partner || !partner.IsSpawned || apart > Patience)
+            {
+                apart = 0f;
+                ClearPartner();
+            }
+        }
+
+        private static int FloorOf(PlayerCarry player) =>
+            player && player.TryGetComponent<PlatformRider>(out var rider) && Platforms.Get(rider.Platform) ? rider.Platform : Platforms.None;
+
+        // On a moving floor the crystal would lag behind, so every machine puts it into the hands of its own copies of the
+        // carriers, after PlatformRider has placed those.
+        private void Ride()
+        {
+            int floor = FloorOf(ore.Carrier);
+            if (floor == Platforms.None) return;
+            Physics.SyncTransforms();
+            var target = InHands(ore.Carrier, FloorOf(partner) == floor ? partner : null);
+            transform.position = target;
+            if (IsServer) body.position = target;
+        }
+
+        // Where it hangs between two carriers, or lies in front of one who drags it. Never behind a wall.
+        private Vector3 InHands(PlayerCarry one, PlayerCarry two)
+        {
+            var first = one.transform;
+            var start = first.position + Vector3.up;
+            var target = first.position + first.forward * 1.12f + Vector3.up * .52f;
+            if (two)
+            {
+                target = (first.position + two.transform.position) * .5f + Vector3.up * 1.05f;
+                // Side by side, hold it out in front. Facing each other, hold it between players.
+                target += (first.forward + two.transform.forward) * .43f;
+            }
+            var offset = target - start;
+            float distance = offset.magnitude;
+            int count = Physics.SphereCastNonAlloc(start, .48f, offset.normalized, hits, distance,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                if (hits[i].collider is CharacterController) continue;
+                distance = Mathf.Min(distance, Mathf.Max(0, hits[i].distance - .02f));
+            }
+            target = start + offset.normalized * distance;
+            if (!two && Physics.Raycast(target + Vector3.up * .4f, Vector3.down, out var floor,
+                    1.6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                target.y = floor.point.y + .51f;
+            return target;
         }
     }
 }

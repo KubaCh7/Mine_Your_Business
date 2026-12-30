@@ -725,14 +725,15 @@ namespace MineYourBusiness.Core
             return prefab;
         }
 
-        // How many network objects stand in the lobby by themselves: the shop, the rack, the goods, the crew's first cash
+        // How many network objects stand in the lobby by themselves: the shop, the bar, the roulette table, the rack, the goods, the crew's first cash
         // and the pickaxes on the lift.
         private static int Furniture()
         {
             int count = 0;
             foreach (var thing in NetworkManager.Singleton.SpawnManager.SpawnedObjectsList)
                 if (thing.GetComponent<ILoose>() == null && (thing.GetComponent<IGoods>() != null ||
-                    thing.GetComponentInChildren<IGoodsReceiver>(true) != null || thing.GetComponent<ICash>() is { Amount: > 0 })) count++;
+                    thing.GetComponentInChildren<IGoodsReceiver>(true) != null || thing.GetComponent<ICashReceiver>() != null ||
+                    thing.GetComponent<ICash>() is { Amount: > 0 })) count++;
             return count + Tools();
         }
 

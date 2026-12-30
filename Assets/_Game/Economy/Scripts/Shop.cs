@@ -115,7 +115,7 @@ namespace MineYourBusiness.Economy
         }
 
         // The bubble is as large as the line. Its bottom edge stays on the tail.
-        private void PaintSpeech(string line)
+        internal static void PaintSpeech(PixelPlate speech, string line)
         {
             const float pixel = .0095f;
             var rows = Wrap(line, 28);
@@ -219,6 +219,8 @@ namespace MineYourBusiness.Economy
         // Stacks that somebody let go of over the counter, but only while there is something to pay.
         private void TakeCash()
         {
+            // The cave has the same coordinates as the lobby: cash that lies there is not on this counter.
+            if (GameServices.World is { CaveReady: true }) return;
             stacks.Clear();
             given.RemoveWhere(s => !s || !s.IsSpawned);
             foreach (var thing in NetworkManager.SpawnManager.SpawnedObjectsList)
@@ -294,6 +296,8 @@ namespace MineYourBusiness.Economy
                 if (thing.TryGetComponent<IGoods>(out var goods) && goods.ItemId == Goods.Pickaxe && goods.IsPaid) return;
                 if (thing.TryGetComponent<OreItem>(out var stack)) money += stack.Amount;
                 else if (thing.TryGetComponent<Player.Cart>(out var cart)) money += cart.Dollars;
+                // Money that lies in the bar or at the roulette table is not lost.
+                else if (thing.TryGetComponent<CashDesk>(out var desk)) money += desk.Holds;
             }
             TickCounter();
             int free = System.Array.IndexOf(counter, null);
@@ -429,7 +433,7 @@ namespace MineYourBusiness.Economy
         private void SayRpc(Line line, int dollars = 0)
         {
             speechBubble.SetActive(true);
-            PaintSpeech(line switch
+            PaintSpeech(speech, line switch
             {
                 Line.Next => "Anything else?",
                 Line.Thanks => "Thanks. No refunds." + (dollars > 0 ? "\n$" + dollars + " change." : ""),

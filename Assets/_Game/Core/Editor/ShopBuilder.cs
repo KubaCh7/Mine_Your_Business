@@ -18,7 +18,7 @@ namespace MineYourBusiness.Core.EditorTools
     // Builds Shop.prefab, StorageRack.prefab, Cart.prefab, Clerk.prefab, their materials and settings, and the scene Test_Kuba.
     // Run it again after changing the layout below. Prices live in ShopSettings.asset and are kept.
     // Menu: Mine Your Business > Build shop. Front of both prefabs is local -Z, pivot on the floor.
-    public static class ShopBuilder
+    public static partial class ShopBuilder
     {
         private const string Root = "Assets/_Game/Economy/", Models = "Assets/_Game/World/Models/";
         private const string GoodsPath = "Assets/_Game/Player/Prefabs/NoiseLure.prefab";
@@ -33,6 +33,21 @@ namespace MineYourBusiness.Core.EditorTools
         public static void Build()
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            Materials();
+
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var cart = BuildCart();
+            var clerk = BuildClerk();
+            var settings = Settings(cart);
+            var shop = BuildShop(settings, clerk);
+            var rack = BuildRack(settings.goodsPrefab);
+            BuildScene(shop, rack, settings);
+            AssetDatabase.SaveAssets();
+            Debug.Log("ShopBuilder: done");
+        }
+
+        private static void Materials()
+        {
             foreach (var folder in new[] { "Prefabs", "Data", "Materials", "Animations" }) Directory.CreateDirectory(Root + folder);
             AssetDatabase.Refresh();
             wood = Paint("ShopWood", new Color(.50f, .31f, .16f));
@@ -45,16 +60,6 @@ namespace MineYourBusiness.Core.EditorTools
             lamp = Paint("ShopLamp", LampColor, 1.6f);
             screen = Screen();
             floor = Paint("ShopTestFloor", new Color(.33f, .31f, .29f));
-
-            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            var cart = BuildCart();
-            var clerk = BuildClerk();
-            var settings = Settings(cart);
-            var shop = BuildShop(settings, clerk);
-            var rack = BuildRack(settings.goodsPrefab);
-            BuildScene(shop, rack, settings);
-            AssetDatabase.SaveAssets();
-            Debug.Log("ShopBuilder: done");
         }
 
         private static ShopSettings Settings(Cart cart)

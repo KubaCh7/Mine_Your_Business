@@ -45,6 +45,26 @@ namespace MineYourBusiness.Core.EditorTools
             Debug.Log("OreTools: names updated");
         }
 
+        // Writes all ores of the code into the asset: new ones, prices and looks. Everything tuned by hand in the list is
+        // lost. An ore keeps its number as long as new ones go to the end of the list in the code.
+        [MenuItem("Mine Your Business/Ores/Copy all ores from the code")]
+        public static void CopyOres()
+        {
+            var catalog = AssetDatabase.LoadAssetAtPath<OreCatalog>(CatalogPath);
+            if (!catalog)
+            {
+                Debug.LogError("OreTools: no catalog at " + CatalogPath);
+                return;
+            }
+            var defaults = ScriptableObject.CreateInstance<OreCatalog>();
+            int before = catalog.types.Length;
+            catalog.types = defaults.types;
+            EditorUtility.SetDirty(catalog);
+            AssetDatabase.SaveAssetIfDirty(catalog);
+            Object.DestroyImmediate(defaults);
+            Debug.Log("OreTools: " + catalog.types.Length + " ores in the catalog, " + before + " before");
+        }
+
         // Writes the prices, the pools of the caves and the quotas of the code into the two assets. They belong together:
         // three caves have to be worth more than a quota.
         [MenuItem("Mine Your Business/Ores/Reset prices and quotas")]

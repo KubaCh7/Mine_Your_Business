@@ -65,6 +65,13 @@ namespace MineYourBusiness.Player
                 else Add(a, b, c, part);
             }
 
+            // The same, facing "inside".
+            public void In(Vector3 a, Vector3 b, Vector3 c, Vector3 inside, int part)
+            {
+                if (Vector3.Dot(Vector3.Cross(b - a, c - a), (a + b + c) / 3f - inside) > 0f) Add(a, c, b, part);
+                else Add(a, b, c, part);
+            }
+
             public void Fit(float radius)
             {
                 float far = .001f;
@@ -157,6 +164,12 @@ namespace MineYourBusiness.Player
                 case OreShape.Slab: Heap(draft, random, 5, .5f, .14f); break;
                 case OreShape.Cut: Fan(draft, random, 5, 1.7f, .8f); break;
                 case OreShape.Shard: Fan(draft, random, 3, 1.15f, .55f); break;
+                case OreShape.Cubes: Cubes(draft, random, 7); break;
+                case OreShape.Needles: Needles(draft, random, 13); break;
+                case OreShape.Plates: Plates(draft, random, 7); break;
+                case OreShape.Grapes: Grapes(draft, random, 12); break;
+                case OreShape.Geode: Geode(draft, random, 8); break;
+                case OreShape.Star: Star(draft, random); break;
                 default: Fan(draft, random, 8, 1f, .95f); break;
             }
             draft.Fit(radius);
@@ -252,6 +265,162 @@ namespace MineYourBusiness.Player
                 Piece(draft, OreModels.CrystalOf(random.Next(OreModels.Crystals)), root - way * .08f,
                     Quaternion.FromToRotation(Vector3.up, way) * Quaternion.Euler(0f, Range(random, 0f, 360f), 0f),
                     new Vector3(thick, 1f, thick) * length, random, .3f);
+            }
+        }
+
+        // A pillar from a to b with flat sides. The end can be wider or narrower than the start, 0 = a tip.
+        private static void Pillar(Draft draft, Vector3 a, Vector3 b, float start, float end, int sides, float turn, int part, int caps)
+        {
+            var way = (b - a).normalized;
+            var x = Vector3.Cross(way, Mathf.Abs(way.y) < .9f ? Vector3.up : Vector3.right).normalized;
+            var y = Vector3.Cross(way, x);
+            var middle = (a + b) * .5f;
+            Vector3 At(Vector3 end, float r, int i)
+            {
+                float angle = turn + i * Mathf.PI * 2f / sides;
+                return end + (x * Mathf.Cos(angle) + y * Mathf.Sin(angle)) * r;
+            }
+            for (int i = 0; i < sides; i++)
+            {
+                Vector3 a0 = At(a, start, i), a1 = At(a, start, i + 1), b0 = At(b, end, i), b1 = At(b, end, i + 1);
+                draft.Out(a0, a1, b0, middle, part);
+                if (end > 0f)
+                {
+                    draft.Out(a1, b1, b0, middle, part);
+                    draft.Out(b, b0, b1, middle, caps);
+                }
+                draft.Out(a, a0, a1, middle, caps);
+            }
+        }
+
+        // Cubes grown into each other, all turned nearly the same way, like pyrite or salt.
+        private static void Cubes(Draft draft, System.Random random, int count)
+        {
+            var turn = Quaternion.Euler(Range(random, -14f, 14f), Range(random, 0f, 90f), Range(random, -14f, 14f));
+            for (int i = 0; i < count; i++)
+            {
+                float half = i == 0 ? .56f : Range(random, .22f, .4f);
+                var place = Vector3.zero;
+                if (i > 0)
+                {
+                    // On one of the faces of the big one, off its middle.
+                    float side = random.Next(2) * 2 - 1, u = Range(random, -.45f, .45f), v = Range(random, -.45f, .45f);
+                    place = (i % 3) switch { 0 => new Vector3(side * .55f, u, v), 1 => new Vector3(u, Mathf.Abs(side) * .55f, v), _ => new Vector3(u, v, side * .55f) };
+                }
+                var own = turn * Quaternion.Euler(0f, i == 0 ? 0f : Range(random, -9f, 9f), 0f);
+                for (int face = 0; face < 6; face++)
+                {
+                    // Two triangles for each side of the box.
+                    var way = Vector3.zero;
+                    way[face % 3] = face < 3 ? 1f : -1f;
+                    var u = Vector3.zero;
+                    u[(face + 1) % 3] = 1f;
+                    var v = Vector3.zero;
+                    v[(face + 2) % 3] = 1f;
+                    Vector3 At(float x, float y) => turn * place + own * ((way + u * x + v * y) * half);
+                    int part = i % 3 == 2 ? 1 : 0;
+                    draft.Out(At(-1f, -1f), At(1f, -1f), At(1f, 1f), turn * place, part);
+                    draft.Out(At(-1f, -1f), At(1f, 1f), At(-1f, 1f), turn * place, part);
+                }
+            }
+        }
+
+        // A tuft of thin needles.
+        private static void Needles(Draft draft, System.Random random, int count)
+        {
+            var root = Vector3.down * .6f;
+            for (int i = 0; i < count; i++)
+            {
+                float a = i * 2.39996f + Range(random, -.3f, .3f), tilt = .95f * Mathf.Sqrt(i / (float)count) * Range(random, .85f, 1.1f);
+                var way = new Vector3(Mathf.Cos(a) * Mathf.Sin(tilt), Mathf.Cos(tilt), Mathf.Sin(a) * Mathf.Sin(tilt));
+                float length = Range(random, 1.05f, 1.6f), thick = Range(random, .075f, .13f);
+                var neck = root + way * (length * .82f);
+                int part = random.NextDouble() < .3 ? 1 : 0;
+                Pillar(draft, root + way * .05f, neck, thick, thick * .9f, 4, a, part, part);
+                Pillar(draft, neck, root + way * length, thick * .9f, 0f, 4, a, 1, 1);
+            }
+        }
+
+        // Thin discs that cut through each other, like a desert rose.
+        private static void Plates(Draft draft, System.Random random, int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                float a = i * 2.39996f, lean = Range(random, .35f, 1.35f), wide = i == 0 ? .95f : Range(random, .55f, .85f);
+                var way = new Vector3(Mathf.Cos(a) * Mathf.Sin(lean), Mathf.Cos(lean), Mathf.Sin(a) * Mathf.Sin(lean));
+                var middle = i == 0 ? Vector3.zero : new Vector3(Mathf.Cos(a + 1f), Range(random, -.3f, .6f), Mathf.Sin(a + 1f)) * .28f;
+                Pillar(draft, middle - way * .075f, middle + way * .075f, wide * .92f, wide, 6, Range(random, 0f, 1f), 0, i % 3 == 0 ? 1 : 0);
+            }
+        }
+
+        // A bunch of round beads.
+        private static void Grapes(Draft draft, System.Random random, int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                // Spread evenly over a flat dome, the last ones on its top.
+                float y = Mathf.Lerp(-.25f, .95f, (i + .5f) / count), a = i * 2.39996f + Range(random, -.2f, .2f), r = Mathf.Sqrt(1f - y * y);
+                var place = new Vector3(r * Mathf.Cos(a), y * .75f, r * Mathf.Sin(a)) * .62f;
+                Piece(draft, OreModels.NuggetOf(random.Next(OreModels.Nuggets)), place, Quaternion.Euler(Range(random, 0f, 360f), Range(random, 0f, 360f), 0f),
+                    Vector3.one * Range(random, .3f, .46f), random, .1f);
+            }
+        }
+
+        // Half of a hollow stone with crystals inside. The rind has the second colour, the hollow side is up.
+        private static void Geode(Draft draft, System.Random random, int crystals)
+        {
+            const int Sides = 9, Rings = 3;
+            var rough = new float[Sides * (Rings + 1)];
+            for (int i = 0; i < rough.Length; i++) rough[i] = Range(random, .9f, 1.06f);
+            Vector3 Wall(int ring, int side, float r)
+            {
+                float down = ring * Mathf.PI * .5f / Rings - .12f, a = (side % Sides) * Mathf.PI * 2f / Sides;
+                return new Vector3(Mathf.Cos(down) * Mathf.Cos(a), -Mathf.Sin(down) * .85f, Mathf.Cos(down) * Mathf.Sin(a)) * (r * rough[ring * Sides + side % Sides]);
+            }
+            var above = Vector3.up * 9f;
+            for (int side = 0; side < Sides; side++)
+            {
+                for (int ring = 0; ring < Rings; ring++)
+                    foreach (float r in new[] { 1f, .8f })
+                    {
+                        Vector3 a = Wall(ring, side, r), b = Wall(ring, side + 1, r), c = Wall(ring + 1, side, r), d = Wall(ring + 1, side + 1, r);
+                        // The inner side looks to the middle.
+                        if (r == 1f)
+                        {
+                            draft.Out(a, b, c, Vector3.zero, 1);
+                            draft.Out(b, d, c, Vector3.zero, 1);
+                        }
+                        else
+                        {
+                            draft.In(a, b, c, Vector3.zero, 0);
+                            draft.In(b, d, c, Vector3.zero, 0);
+                        }
+                    }
+                draft.In(Wall(0, side, 1f), Wall(0, side + 1, 1f), Wall(0, side, .8f), above, 1);
+                draft.In(Wall(0, side + 1, 1f), Wall(0, side + 1, .8f), Wall(0, side, .8f), above, 1);
+            }
+            for (int i = 0; i < crystals; i++)
+            {
+                float a = i * 2.39996f, far = .6f * Mathf.Sqrt(i / (float)crystals);
+                var foot = new Vector3(Mathf.Cos(a) * far, -.62f + far * far * .7f, Mathf.Sin(a) * far);
+                var way = (Vector3.up * .75f - new Vector3(foot.x, 0f, foot.z) * .8f).normalized;
+                float length = Range(random, .5f, .8f), thick = Range(random, .13f, .2f);
+                Pillar(draft, foot, foot + way * (length * .6f), thick, thick, 5, a, 0, 0);
+                Pillar(draft, foot + way * (length * .6f), foot + way * length, thick, 0f, 5, a, 0, 0);
+            }
+        }
+
+        // Spikes to all sides.
+        private static void Star(Draft draft, System.Random random)
+        {
+            Sphere();
+            var turn = Quaternion.Euler(Range(random, 0f, 360f), Range(random, 0f, 360f), 0f);
+            for (int i = 0; i < 12; i++)
+            {
+                var way = turn * corners[i];
+                float length = Range(random, .72f, 1f), thick = Range(random, .17f, .24f);
+                Pillar(draft, way * .05f, way * (length * .45f), thick * .6f, thick, 4, i, i % 3 == 0 ? 1 : 0, 0);
+                Pillar(draft, way * (length * .45f), way * length, thick, 0f, 4, i, i % 3 == 0 ? 1 : 0, 0);
             }
         }
 

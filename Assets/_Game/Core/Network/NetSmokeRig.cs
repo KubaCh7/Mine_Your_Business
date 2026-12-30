@@ -141,6 +141,9 @@ namespace MineYourBusiness.Core
         {
             yield return Until(() => Marked("client", "dying"), 180f, "death: the client is ready");
             if (failed) yield break;
+            // Before a shift the day brings back whoever dies in the lobby (-lift checks that). Here the body has to lie longer.
+            var clock = (MonoBehaviour)Day;
+            clock.enabled = false;
             yield return To(Spot(-7f, 0f, 75.5f), 45f);
             yield return Until(() => Marked("client", "dead"), 30f, "death: the client lies dead");
             if (failed) yield break;
@@ -157,6 +160,7 @@ namespace MineYourBusiness.Core
             miner.GetComponent<PlayerHealth>().ServerRevive(Spot(-6f, .1f, 78f));
             yield return Wait(1f);
             Check(miner.Tumble == null, "death: whoever comes back takes the body along");
+            clock.enabled = true;
         }
 
         private bool Upright => !MyHealth.Tumbling && MyHealth.IsAlive;
