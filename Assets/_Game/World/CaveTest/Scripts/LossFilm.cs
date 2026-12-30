@@ -17,7 +17,7 @@ namespace CaveTest
     {
         const float Hold = .7f, Bars = 62;
         /// Trwajacy film albo null. Stan dla testu
-        public static LossFilm Now { get; private set; } public LossShot shot { get; private set; } public float t { get; private set; } public bool Ready { get; private set; }
+        public static LossFilm Now { get; private set; } public LossShot shot { get; private set; } public float t { get; private set; } public bool Ready { get; private set; } public Camera Eye => cam;
         /// Ile kwestii i efektow zagralo w ostatnim filmie. Dla testu
         public static int Heard { get; private set; } public static int Played { get; private set; }
         /// Ile klatek mial ostatni film i w ilu z nich obraz stal w miejscu, bo zegar nie poszedl do przodu. Dla testu

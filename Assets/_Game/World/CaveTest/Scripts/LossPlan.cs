@@ -13,12 +13,12 @@ namespace CaveTest
         public struct Stand { public Vector3 p, ahead; public bool walk; public float turn; }
         public struct Bulb { public LossShot shot; public Vector3 p; public Color c; public float i, range; }
 
-        /// Czern na poczatku: w tym czasie powstaja aktorzy
-        public const float Lead = 1;
+        /// Czern na poczatku: w tym czasie powstaja aktorzy. Na wolnym PC trwa to poltorej sekundy, a zegar jest wspolny dla wszystkich, wiec film nie moze na nich czekac
+        public const float Lead = 2;
         static readonly float[] time = { 5, 6.5f, 5, 3.5f, 4, 7 };
         public static float Length(LossShot s) { return time[(int)s]; }
         /// Dlugosc calosci. Tyle trzyma ekipe host (DaySettings.lossSeconds)
-        public const float Seconds = 32;
+        public const float Seconds = 33;
         /// Ktore ujecie trwa w tej sekundzie filmu i ile juz trwa. false = koniec
         public static bool At(float age, out LossShot s, out float t) { t = age - Lead; s = LossShot.Walk; if (t < 0) { t = 0; return true; } for (int i = 0; i < time.Length; i++) { s = (LossShot)i; if (t < time[i]) return true; t -= time[i]; } t = time[time.Length - 1]; return false; }
         /// Sekunda filmu, w ktorej zaczyna sie ujecie
@@ -40,12 +40,12 @@ namespace CaveTest
             switch (s)
             {
                 // z podlogi galerii: ida prosto na kamere
-                case LossShot.Walk: return Move(V(20.72f, 4.52f, 3.5f), V(20.72f, 4.60f, 3.5f), V(21.1f, 5.0f, -3), V(21.15f, 5.55f, 0), 44, e);
+                case LossShot.Walk: return Move(V(21.12f, 4.52f, 3.6f), V(21.12f, 4.60f, 3.6f), V(21.05f, 5.0f, -3), V(21.12f, 5.5f, 0), 46, e);
                 case LossShot.Sleep: return Move(V(30.3f, 6.5f, 4.9f), V(29.75f, 6.05f, 5.45f), V(29.2f, 4.9f, 6.95f), V(28.95f, 5.0f, 6.95f), 42, e);
                 case LossShot.Door: return Move(V(30.9f, 5.75f, 7.35f), V(30.5f, 5.72f, 7.2f), V(24.6f, 5.0f, 3), V(24.4f, 5.05f, 2.8f), 44, k);
                 case LossShot.Face: return Move(V(29.12f, 5.66f, 6.4f), V(28.98f, 5.58f, 6.5f), V(28.55f, 5.16f, 7.02f), V(28.55f, 5.16f, 7.02f), 44, e);
                 // oczami spiacego
-                case LossShot.Gun: { float h = Hurt(t); return Move(V(28.6f, 5.12f, 7.18f), V(28.66f, 5.07f, 7.22f), V(28.6f, 5.66f, 6.1f), V(28.86f, 5.86f, 6.2f), 72 - 7 * Jolt(t), h); }
+                case LossShot.Gun: { float h = Hurt(t); return Move(V(28.62f, 5.24f, 7.18f), V(28.68f, 5.20f, 7.22f), V(28.62f, 5.78f, 6.1f), V(28.88f, 5.98f, 6.2f), 72 - 7 * Jolt(t), h); }
                 default: return Move(V(29.75f, 5.85f, 5.0f), V(29.95f, 6.15f, 4.35f), V(29.45f, 5.02f, 6.95f), V(29.45f, 5.10f, 6.95f), 44, e);
             }
         }
@@ -63,7 +63,7 @@ namespace CaveTest
         /// 1 = blysk z lufy na cala klatke
         public static float Flash(LossShot s, float t) { if (s != LossShot.Gun) return 0; float a = Mathf.Min(Since(t, Shot1), Since(t, Shot2)); return Mathf.Clamp01(1 - a / .10f); }
         /// Czerwien na oczach i krople na obrazie
-        public static float Red(LossShot s, float t) { return s != LossShot.Gun || t < Shot1 ? 0 : .20f + .40f * Mathf.Exp(-(t - Shot1) * 3.5f); }
+        public static float Red(LossShot s, float t) { return s != LossShot.Gun || t < Shot1 ? 0 : (.20f + .40f * Mathf.Exp(-(t - Shot1) * 3.5f)) * (1 - Flash(s, t)); }
         public static bool Splat(LossShot s, float t) { return s == LossShot.Gun && t > Shot1 + .05f; }
 
         /// Pistolet z klockow: srodek, wymiary, pochylenie w stopniach i kolor. Uklad: z = lufa, y = gora, zero = chwyt
@@ -81,7 +81,7 @@ namespace CaveTest
         /// Celuje w twarz lezacego, czyli w kamere. Po strzale lufa skacze w gore
         public static IntroPlan.Thing Pistol(LossShot s, float t)
         {
-            float k = Go(t, .2f, .95f), j = Jolt(t); var p = Vector3.Lerp(V(28.50f, 5.02f, 6.42f), V(28.60f, 5.33f, 6.60f), k); var ahead = Vector3.Lerp(V(.1f, -.9f, .45f), V(28.63f, 5.17f, 7.18f) - p, k).normalized;
+            float k = Go(t, .2f, .95f), j = Jolt(t); var p = Vector3.Lerp(V(28.50f, 5.02f, 6.42f), V(28.61f, 5.43f, 6.60f), k); var ahead = Vector3.Lerp(V(.1f, -.9f, .45f), V(28.65f, 5.29f, 7.18f) - p, k).normalized;
             p += V(0, .05f, -.08f) * j; ahead = (ahead + V(0, .32f, 0) * j).normalized; return new IntroPlan.Thing { on = s == LossShot.Gun, p = p, ahead = ahead, up = Vector3.up };
         }
         /// Wylot lufy: tam jest blysk
@@ -99,7 +99,7 @@ namespace CaveTest
         public static bool Drop(int i, LossShot s, float t, out Vector3 p, out float size)
         {
             bool second = i % 3 == 2; float a = Since(t, second ? Shot2 : Shot1); p = Vector3.zero; size = .008f + .022f * Mathf.Pow(Chance(i, 3), 3); if (s != LossShot.Gun || a > .9f) return false;
-            float x = Chance(i, 0) * 2 - 1, z = Chance(i, 1); p = V(28.6f + .10f * x, 5.0f, 6.80f) + V(1.15f * x, 1.5f + 1.6f * Chance(i, 2), -.9f * z) * a + V(0, -4.9f * a * a, 0); return p.y > 4.95f;
+            float x = Chance(i, 0) * 2 - 1, z = Chance(i, 1); p = V(28.6f + .10f * x, 5.10f, 6.80f) + V(1.15f * x, 1.5f + 1.6f * Chance(i, 2), -.9f * z) * a + V(0, -4.9f * a * a, 0); return p.y > 4.95f;
         }
         /// Ten sam los na kazdej maszynie i w podgladzie
         public static float Chance(int i, int k) { float a = Mathf.Sin(i * 12.9898f + k * 78.233f + 1.7f) * 437.585f; return a - Mathf.Floor(a); }
@@ -124,7 +124,7 @@ namespace CaveTest
         /// Drzwi sa szerokie na metr (z od 1.7 do 2.8), wiec wchodza gesiego srodkiem i dopiero w pokoju sie rozchodza. Na lewo od drzwi stoi automat (x od 24.3, z do 1.6)
         static readonly Vector2[][] way =
         {
-            new[] { new Vector2(21.9f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(24.7f, 2.65f) },
+            new[] { new Vector2(21.9f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(24.9f, 3.3f) },
             new[] { new Vector2(21.1f, 1.95f), new Vector2(21.7f, 2.25f), new Vector2(23.05f, 2.25f), new Vector2(23.65f, 1.4f) },
             new[] { new Vector2(20.95f, 1.0f), new Vector2(21.6f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(23.65f, 3.7f) },
         };
@@ -132,7 +132,7 @@ namespace CaveTest
         static float Long(Vector2[] w) { float d = 0; for (int i = 1; i < w.Length; i++) d += Vector2.Distance(w[i - 1], w[i]); return d; }
         static Vector2 Along(Vector2[] w, float d) { d = Mathf.Max(0, d); for (int i = 1; i < w.Length; i++) { float l = Vector2.Distance(w[i - 1], w[i]); if (d <= l) return Vector2.Lerp(w[i - 1], w[i], d / l); d -= l; } return w[w.Length - 1]; }
         static readonly Vector2[] face = { new Vector2(28, 5.75f), new Vector2(29.7f, 5.7f), new Vector2(27, 5.2f) }, over = { new Vector2(27.85f, 6.05f), new Vector2(28.6f, 6.05f), new Vector2(29.4f, 6.05f) };
-        static readonly float[] lane = { 21.2f, 20.85f, 21.45f }, behind = { 0, 1.25f, 2.3f }, late = { 0, .05f, .2f };
+        static readonly float[] lane = { 21.12f, 20.74f, 21.6f }, behind = { 0, 1.1f, 1.5f }, late = { 0, .05f, .2f };
         public static bool Crew(LossShot s) { return s != LossShot.Sleep && s != LossShot.Helmets; }
         public static Stand Man(LossShot s, float t, int i)
         {
@@ -158,7 +158,7 @@ namespace CaveTest
         static Bulb Lamp(LossShot s, float x, float y, float z, Color c, float i, float range) { return new Bulb { shot = s, p = V(x, y, z), c = c, i = i, range = range }; }
         public static readonly Bulb[] Lamps =
         {
-            Lamp(LossShot.Walk, 21, 7, -8.5f, Warm, 20, 16), Lamp(LossShot.Walk, 20.6f, 5.2f, 3.9f, Cold, .5f, 6),
+            Lamp(LossShot.Walk, 21, 7, -8.5f, Warm, 20, 16), Lamp(LossShot.Walk, 20.9f, 5.3f, 4.2f, Cold, 1, 7),
             Lamp(LossShot.Sleep, 23.2f, 6.5f, 2.2f, Warm, 5.6f, 14), Lamp(LossShot.Sleep, 28, 7.3f, 4, Cold, 1.9f, 9),
             Lamp(LossShot.Door, 20.9f, 6.4f, 2, Warm, 26, 16), Lamp(LossShot.Door, 28.5f, 7.3f, 5, Cold, .9f, 9), Lamp(LossShot.Door, 27, 6.4f, 3.4f, Cold, .3f, 6),
             Lamp(LossShot.Face, 28.6f, 6.9f, 4.9f, Warm, 1.9f, 8), Lamp(LossShot.Face, 29.6f, 5.9f, 6.2f, Cold, .55f, 5),
@@ -175,7 +175,7 @@ namespace CaveTest
         /// 0 = widac, 1 = czern. Drugi strzal gasi obraz i juz nie jest jasno az do rana
         public static float Dark(LossShot s, float t)
         {
-            if (s == LossShot.Walk) return 1 - Mathf.Clamp01(t / .9f); if (s == LossShot.Gun) return t > Shot2 + .10f ? 1 : .5f * Go(t, Shot1 + .15f, Shot2); if (s == LossShot.Helmets) return Mathf.Max(1 - Mathf.Clamp01((t - 1) / .5f), Mathf.Clamp01((t - 6.4f) / .5f)); return 0;
+            if (s == LossShot.Walk) return 1 - Mathf.Clamp01(t / .9f); if (s == LossShot.Gun) return t > Shot2 + .10f ? 1 : .5f * Go(t, Shot1 + .15f, Shot2) * (1 - Flash(s, t)); if (s == LossShot.Helmets) return Mathf.Max(1 - Mathf.Clamp01((t - 1) / .5f), Mathf.Clamp01((t - 6.4f) / .5f)); return 0;
         }
 
         // ---------- lektor, efekty, napis koncowy ----------
