@@ -15,6 +15,7 @@ namespace CaveTest
         /// Network game: floor kept free for things other systems stand in the lobby (MineYourBusiness.Core.LobbyPlaces). The shop and the rack stand on the north side of the square and face the lift. The quota board is no floor place: it hangs above the balcony of the bar, its point is the middle of its lower edge. To move one, run the "places" self-test with -placesearch: it lists every spot where a thing of that size fits. For each name: the middle of the footprint on the floor (x, y, z), the way the thing faces in degrees, the footprint along its own x and z, its height, and the depth of free floor kept in front of its -Z side.
         static readonly Dictionary<string, float[]> Kept = new Dictionary<string, float[]> {
             { MineYourBusiness.Core.LobbyPlaces.Shop, new[] { 1f, .02f, 15f, 0f, 6.3f, 1.9f, 2.9f, 1.6f } },
+            { MineYourBusiness.Core.LobbyPlaces.OreBay, new[] { -24.75f, .02f, 4.7f, 0f, 6f, 3f, 2.7f, 1.6f } },
             { MineYourBusiness.Core.LobbyPlaces.QuotaBoard, new[] { 19.1f, 8.45f, 0f, 90f, 13.8f, .3f, 5.8f, 2f } },
             { MineYourBusiness.Core.LobbyPlaces.StorageRack, new[] { 11f, 0f, 15.5f, 0f, 3.46f, .45f, 2.29f, 1f } },
             { MineYourBusiness.Core.LobbyPlaces.Bar, new[] { 21.5f, .05f, -21.5f, 135f, 4.4f, 2.9f, 2.9f, 1.6f } },

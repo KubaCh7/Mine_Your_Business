@@ -158,6 +158,8 @@ namespace MineYourBusiness.Player
                 // Out of the world, like a LooseItem: nobody can reach it, and it would fall and count as money for ever.
                 if (IsServer && !body.isKinematic && transform.position.y < -20f && LooseKeeper.World && LooseKeeper.World.Fallen(transform.position))
                 {
+                    // Off the platform or down the shaft in the lobby: it turns up in the ore bay.
+                    if (GameServices.OreBay != null && GameServices.OreBay.ServerRescue(this)) return;
                     NetworkObject.Despawn();
                     return;
                 }
