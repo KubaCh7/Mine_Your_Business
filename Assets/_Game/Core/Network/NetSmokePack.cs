@@ -153,7 +153,7 @@ namespace MineYourBusiness.Core
             Check(pack.Count == 0 && OresOnNetwork == 10, "pour: all ten ores are back in the world");
             Check(OreWorth == worth, "pour: nothing broke on the way out ($" + OreWorth + ")");
             yield return SamePack("empty", pack);
-            foreach (var ore in Spawned<OreItem>().Take(3).ToList())
+            foreach (var ore in Spawned<OreItem>().Where(o => o.Amount == 0).Take(3).ToList())
             {
                 ore.ServerTeleport(pack.transform.position + Vector3.up * 1.1f);
                 yield return Wait(.8f);
