@@ -428,6 +428,7 @@ namespace MineYourBusiness.Core
             Check(Platforms.Riding == Platforms.Train && SelfAlive, "day " + day + ": this player rides it");
             SaySeat(day + "out");
             if (day == 1) StartCoroutine(Cargo("leaving", 2 + Furniture()));
+            if (day == 1) StartCoroutine(Cabin());
             yield return WatchSeat(TrainStage.Leaving, day + "out", "day " + day + " out of the lobby");
             float loading = Time.realtimeSinceStartup;
             yield return Until(() => Stage(TrainStage.Arriving, true) || Stage(TrainStage.Waiting, true), 90f, "day " + day + ": every machine built the cave");
@@ -450,6 +451,39 @@ namespace MineYourBusiness.Core
             yield return Cargo("cave", 1 + Furniture());
             CheckSpots();
         }
+
+        // The inside of the train on the move, as a rider meets it: the cars must not rock against the floor he is placed on,
+        // nobody fits onto a bench with the head in the luggage rack, the aisle is free, and the dust outside is not drawn inside.
+        private IEnumerator Cabin()
+        {
+            var floor = TrainFloor;
+            if (!floor) { Check(false, "cabin: found the train"); yield break; }
+            var car = floor.Find("Wagony/Wagon 1");
+            if (!car) { Check(false, "cabin: found the first car"); yield break; }
+            yield return Wait(4f);
+            float tilt = 0f, slip = 0f;
+            for (float t = 0f; t < 3f && Stage(TrainStage.Leaving, true); t += Time.deltaTime)
+            {
+                tilt = Mathf.Max(tilt, Quaternion.Angle(floor.rotation, car.rotation));
+                slip = Mathf.Max(slip, Mathf.Abs(floor.InverseTransformPoint(car.position).y));
+                yield return null;
+            }
+            Check(tilt < .1f && slip < .003f, "cabin: the car keeps still around its riders, tilt " + tilt.ToString("0.00", Plain) + " degrees, slip " +
+                (slip * 1000f).ToString("0.0", Plain) + " mm");
+            // The eyes of somebody who stands on the bench between the doors, on either side of the car.
+            foreach (float side in new[] { -1f, 1f })
+                Check(Blocked(floor, new Vector3(-3.8f, 3.23f, side * 1.85f), .1f), "cabin: nobody stands on a bench with the head in the rack, side " + side.ToString("0", Plain));
+            Check(Blocked(floor, new Vector3(1.15f, 1.84f, -1.33f), .05f), "cabin: nobody walks through the lever");
+            foreach (float x in new[] { -4f, .4f, -12f, -18f, -24f, -30f })
+                Check(!Blocked(floor, new Vector3(x, 2.1f, 0f), .8f),
+                    "cabin: the aisle is free at " + x.ToString("0.0", Plain));
+            var dry = Shader.GetGlobalVector("_CaveCarD");
+            Check(dry.w - dry.z > 30f, "cabin: dust and mist are kept out of all three cars (" + dry.z.ToString("0.0", Plain) + " to " + dry.w.ToString("0.0", Plain) + ")");
+        }
+
+        // Is there anything solid of the train itself around a point given in the train's space.
+        private static bool Blocked(Transform floor, Vector3 at, float radius) =>
+            Physics.OverlapSphere(floor.TransformPoint(at), radius, ~0, QueryTriggerInteraction.Ignore).Any(c => c is BoxCollider && c.transform.IsChildOf(floor));
 
         private IEnumerator InCave(int day)
         {
