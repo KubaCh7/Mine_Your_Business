@@ -202,7 +202,7 @@ namespace MineYourBusiness.Player.Fakes
 
                 var tip = eyes.InverseTransformPoint(tool.TransformPoint(Tip));
                 // The head has to stop where the crosshair points.
-                if (phase >= .40f && phase < .47f)
+                if (phase >= .385f && phase < .60f)
                 {
                     var seen = eyes.GetComponent<Camera>().WorldToViewportPoint(tool.TransformPoint(Tip)) - new Vector3(.5f, .5f, 0);
                     miss = Mathf.Min(miss, new Vector2(seen.x * Width / Height, seen.y).magnitude);
@@ -217,8 +217,8 @@ namespace MineYourBusiness.Player.Fakes
                 float close = Nearest();
                 near = Mathf.Min(near, close);
                 stretch = Mathf.Max(stretch, Mathf.Max(leftSleeve.localScale.z, rightSleeve.localScale.z));
-                // The blow and the stop in the rock are meant to be abrupt.
-                if (phase < .29f || phase > .56f)
+                // The stab and the jerk that tears the stone out are meant to be abrupt.
+                if (phase < .27f || phase > .84f)
                 {
                     change = Mathf.Max(change, Mathf.Abs(distance - step));
                 }
@@ -364,6 +364,13 @@ namespace MineYourBusiness.Player.Fakes
             view.transform.position = miner.transform.position + new Vector3(1.1f, 1.7f, -3.4f);
             view.transform.LookAt(miner.transform.position + new Vector3(.35f, .95f, 0));
             typeof(Pickaxe).GetField("swingDuration", Any).SetValue(other, .66f);
+            // The others see the old swing. It starts later, so its blow falls on the moment the stone gives way.
+            typeof(Pickaxe).GetField("figureStart", Any).SetValue(other, Time.time + .66f * .20f);
+            float asked = Time.time, limit = asked + 2f;
+            while (((float)Read(other, "phase") >= 1f || (float)Read(other, "phase") < .40f) && Time.time < limit) yield return null;
+            Check(Mathf.Abs(Time.time - asked - .66f * .60f) < .04f, "remote: the blow of the figure falls " +
+                (Time.time - asked).ToString("0.000") + " s after the click, the stone gives way after 0.396 s");
+            for (int i = 0; i < 40; i++) yield return null;
             for (int swing = 0, frame = 0; swing < 2; swing++)
             {
                 typeof(Pickaxe).GetField("phase", Any).SetValue(other, 0f);

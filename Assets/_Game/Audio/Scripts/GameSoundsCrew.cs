@@ -56,6 +56,12 @@ namespace MineYourBusiness.Audio
             }
         }
 
+        // The own pickaxe goes in with a dull knock, the hit itself is heard when the stone comes out.
+        private void Stuck(Vector3 point)
+        {
+            if (game) At("hit_wall", point, .4f, 20, .9f, .05f, 2.5f);
+        }
+
         private void TickCrew(float dt)
         {
             var all = PlayerRegistry.All;

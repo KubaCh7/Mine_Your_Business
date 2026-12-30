@@ -67,12 +67,14 @@ namespace MineYourBusiness.Audio
         {
             LocalSounds.Requested += Heard;
             MineYourBusiness.Player.Pickaxe.SurfaceHit += Struck;
+            MineYourBusiness.Player.Pickaxe.Stuck += Stuck;
         }
 
         private void OnDisable()
         {
             LocalSounds.Requested -= Heard;
             MineYourBusiness.Player.Pickaxe.SurfaceHit -= Struck;
+            MineYourBusiness.Player.Pickaxe.Stuck -= Stuck;
         }
 
         private void LateUpdate()
