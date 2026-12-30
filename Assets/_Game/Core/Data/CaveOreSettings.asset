@@ -14,6 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Core.CaveOreSettings
   tolerance: 0.02
   nearestWalk: 10
+  farthestInWorst: 220
+  farthestInBest: 420
   spacing: 3.4
   mixing: 0.45
   spawnsPerFrame: 2
