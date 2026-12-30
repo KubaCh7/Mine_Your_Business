@@ -4,7 +4,8 @@ using UnityEngine;
 namespace MineYourBusiness.Core
 {
     public enum OreRarity : byte { Common, Uncommon, Rare, Epic, Legendary }
-    public enum OreShape : byte { Lump, Nugget, Slab, Cluster, Cut, Shard }
+    // Saved as a number in the catalog asset: new shapes go to the end.
+    public enum OreShape : byte { Lump, Nugget, Slab, Cluster, Cut, Shard, Cubes, Needles, Plates, Grapes, Geode, Star }
 
     [Serializable]
     public struct OreType
@@ -52,7 +53,7 @@ namespace MineYourBusiness.Core
         private static void Reset() => main = null;
 
         // The big two-person crystal.
-        public int HeavyTypeId => types.Length > 25 ? 25 : types.Length;
+        public int HeavyTypeId => Mathf.Min(25, types.Length);
 
         public OreType Get(int typeId) => types[Mathf.Clamp(typeId, 1, types.Length) - 1];
 
@@ -145,7 +146,84 @@ namespace MineYourBusiness.Core
                 Ore("Meteorite", l, 5, 30, 26, .1f, OreShape.Lump, 0x3A3436, 0xFF6A1E, .6f, .5f),
                 Ore("Diamond", l, 1, 6, 124, .75f, OreShape.Cut, 0xE8FAFF, 0xA8E4FF, .1f, .97f),
                 Ore("Black Diamond", l, 1, 6, 140, .75f, OreShape.Cut, 0x15151C, 0x4A3A6A, .3f, .97f),
-                Ore("Heart of the Mountain", l, 8, 35, 24, .6f, OreShape.Cluster, 0xFF3A5A, 0xFFB0A0, 0, .9f)
+                Ore("Heart of the Mountain", l, 20, 35, 24, .6f, OreShape.Cluster, 0xFF3A5A, 0xFFB0A0, 0, .9f),
+
+                // New ones only after this line: the number of an ore is its place in this list.
+                Ore("Galena", c, 4, 24, 1.4f, .2f, OreShape.Cubes, 0x7D8794, 0xA9B4C2, .8f, .7f),
+                Ore("Fool's Gold", c, 3, 18, 2.2f, .2f, OreShape.Cubes, 0xD9B64A, 0xA8843A, .85f, .7f),
+                Ore("Rock Salt", c, 2, 16, 1.4f, .9f, OreShape.Cubes, 0xF2D9D2, 0xE7AFA6, 0, .7f),
+                Ore("Gypsum", c, 2, 16, 1.5f, .9f, OreShape.Plates, 0xEDE8DC, 0xCFC6B2, 0, .4f),
+                Ore("Mica", c, 2, 12, 2.2f, .95f, OreShape.Plates, 0x8F7A5C, 0xC9B48C, .3f, .75f),
+                Ore("Hematite", c, 4, 24, 1.3f, .15f, OreShape.Grapes, 0x5A2A28, 0x8E4038, .5f, .65f),
+                Ore("Limonite", c, 4, 24, .9f, .4f, OreShape.Lump, 0xB07A2A, 0x7A4E1C, 0, .2f),
+                Ore("Bauxite", c, 4, 25, .9f, .4f, OreShape.Lump, 0xA6492C, 0xD08A5C, 0, .15f),
+                Ore("Graphite", c, 2, 15, 1.9f, .7f, OreShape.Slab, 0x34363C, 0x5A5E68, .4f, .45f),
+                Ore("Sulfur", c, 2, 14, 2.1f, .9f, OreShape.Cluster, 0xE8D22E, 0xB8A020, 0, .45f),
+                Ore("Flint", c, 3, 18, 1.3f, .6f, OreShape.Shard, 0x4A4640, 0x8A8274, 0, .35f),
+                Ore("Calcite", c, 2, 16, 1.9f, .85f, OreShape.Cut, 0xF0E2B8, 0xD9BE7C, 0, .7f),
+                Ore("Feldspar", c, 3, 20, 1.3f, .6f, OreShape.Slab, 0xD9A08C, 0xF0D2C4, 0, .3f),
+                Ore("Zinc", c, 3, 20, 1.8f, .1f, OreShape.Nugget, 0x98A6B4, 0x6A7884, .7f, .5f),
+                Ore("Lead", c, 5, 30, 1.1f, .05f, OreShape.Lump, 0x5C6470, 0x7E8894, .6f, .35f),
+                Ore("Magnetite", c, 4, 24, 1.4f, .15f, OreShape.Cubes, 0x2E3036, 0x4C505A, .6f, .4f),
+                Ore("Serpentine", c, 3, 18, 1.7f, .5f, OreShape.Slab, 0x4E7A4A, 0x2C4A30, 0, .5f),
+                Ore("Talc", c, 2, 15, 1.4f, 1, OreShape.Slab, 0xC8DCC8, 0xA2BCA4, 0, .2f),
+                Ore("Jasper", c, 2, 15, 2.6f, .4f, OreShape.Nugget, 0xA83A28, 0xD88A4A, 0, .55f),
+                Ore("Desert Rose", c, 2, 14, 2.7f, .95f, OreShape.Plates, 0xD8A878, 0xB07E54, 0, .2f),
+                Ore("Cobalt", u, 3, 18, 4, .1f, OreShape.Nugget, 0x3E5CA8, 0x7A90C8, .7f, .55f),
+                Ore("Titanium", u, 2, 16, 5.2f, .05f, OreShape.Slab, 0xA8AEB8, 0x6E7684, .8f, .7f),
+                Ore("Tungsten", u, 4, 24, 3.1f, .05f, OreShape.Lump, 0x4A4E50, 0x7C8488, .75f, .5f),
+                Ore("Chromite", u, 3, 20, 3.1f, .1f, OreShape.Grapes, 0x6E7470, 0xA4B0AA, .75f, .75f),
+                Ore("Cinnabar", u, 2, 14, 5, .8f, OreShape.Cluster, 0xC42A1E, 0x7E1814, 0, .6f),
+                Ore("Obsidian", u, 2, 14, 4.3f, 1, OreShape.Shard, 0x1C1A22, 0x4A3E5C, 0, .9f),
+                Ore("Azurite", u, 1, 10, 8.4f, .75f, OreShape.Cluster, 0x1E3EB4, 0x3E78D8, 0, .7f),
+                Ore("Fluorite", u, 2, 12, 5.7f, .9f, OreShape.Cubes, 0x7E4AC8, 0x4AC89A, 0, .85f),
+                Ore("Carnelian", u, 1, 9, 8.3f, .6f, OreShape.Nugget, 0xD8501E, 0xF28A3A, 0, .8f),
+                Ore("Onyx", u, 1, 10, 8.4f, .6f, OreShape.Cut, 0x1A1A1E, 0xE8E4DC, 0, .85f),
+                Ore("Agate", u, 2, 14, 5, .7f, OreShape.Geode, 0x7AA6C8, 0x8A5A3C, 0, .75f),
+                Ore("Moonstone", u, 1, 8, 11, .8f, OreShape.Nugget, 0xD8E0F0, 0x9AB4E8, 0, .85f),
+                Ore("Rose Quartz", u, 1, 12, 5.9f, .8f, OreShape.Cut, 0xF0A8B8, 0xF8D0D8, 0, .8f),
+                Ore("Smoky Quartz", u, 1, 12, 5.2f, .8f, OreShape.Cluster, 0x6A5040, 0xA08468, 0, .8f),
+                Ore("Citrine", u, 1, 9, 9.1f, .85f, OreShape.Shard, 0xF0A81E, 0xFAD470, 0, .85f),
+                Ore("Rhodonite", u, 2, 13, 4.8f, .6f, OreShape.Lump, 0xD8567A, 0x3A2A30, 0, .5f),
+                Ore("Sodalite", u, 2, 13, 4.5f, .6f, OreShape.Slab, 0x2E4A9A, 0xE0E4F0, 0, .45f),
+                Ore("Tiger's Eye", u, 1, 10, 8.7f, .5f, OreShape.Slab, 0xB8781E, 0x5A3414, .2f, .75f),
+                Ore("Bismuth", u, 2, 14, 6.1f, .4f, OreShape.Cubes, 0xD86AA8, 0x5AC8C0, .6f, .8f),
+                Ore("Grape Agate", u, 1, 9, 9.5f, .8f, OreShape.Grapes, 0x8A5AB8, 0xC4A0DC, 0, .6f),
+                Ore("Lapis Lazuli", r, 1, 10, 17, .6f, OreShape.Slab, 0x1C3AA0, 0xE8C04A, 0, .55f),
+                Ore("Jade", r, 1, 10, 20, .3f, OreShape.Nugget, 0x3EA46A, 0xA8DCB0, 0, .7f),
+                Ore("Peridot", r, 1, 8, 20, .85f, OreShape.Cut, 0x9ACC2E, 0xD0EE7A, 0, .9f),
+                Ore("Zircon", r, 1, 8, 17, .8f, OreShape.Cut, 0xC87A3A, 0xF4C48A, 0, .92f),
+                Ore("Tourmaline", r, 1, 8, 21, .9f, OreShape.Needles, 0xE0487E, 0x4AB87A, 0, .88f),
+                Ore("Spinel", r, 1, 7, 26, .75f, OreShape.Cut, 0xE0305A, 0xFF8AA0, 0, .92f),
+                Ore("Kunzite", r, 1, 9, 18, .95f, OreShape.Shard, 0xD49AE8, 0xF0D0FA, 0, .9f),
+                Ore("Rhodochrosite", r, 1, 10, 16, .8f, OreShape.Geode, 0xF0647E, 0x7A4A44, 0, .75f),
+                Ore("Sunstone", r, 1, 8, 18, .7f, OreShape.Nugget, 0xF07A2E, 0xFFCB6A, .1f, .82f),
+                Ore("Labradorite", r, 1, 11, 13, .6f, OreShape.Plates, 0x4A6478, 0x4AB4E0, .1f, .85f),
+                Ore("Iolite", r, 1, 8, 18, .8f, OreShape.Cut, 0x4E48B8, 0x9A94E8, 0, .88f),
+                Ore("Morganite", r, 1, 8, 21, .85f, OreShape.Shard, 0xF8B49A, 0xFFDCCB, 0, .88f),
+                Ore("Rutile", r, 1, 9, 16, .7f, OreShape.Needles, 0xC8862A, 0xF2C860, .4f, .8f),
+                Ore("Electrum", r, 2, 14, 12, .05f, OreShape.Nugget, 0xE8D48A, 0xC4AA5A, .9f, .72f),
+                Ore("Palladium", r, 2, 13, 13, .05f, OreShape.Slab, 0xD8D4CC, 0xA8A49C, .9f, .8f),
+                Ore("Amazonite", r, 1, 11, 12, .6f, OreShape.Cluster, 0x3EC4A8, 0xC8F0E0, 0, .6f),
+                Ore("Celestite", r, 1, 10, 17, .95f, OreShape.Geode, 0x8AC4F0, 0x8A7E70, 0, .88f),
+                Ore("Tanzanite", e, 1, 7, 47, .9f, OreShape.Cut, 0x4438D8, 0x8E6AF0, 0, .93f),
+                Ore("Alexandrite", e, 1, 6, 57, .75f, OreShape.Cut, 0x1E9A72, 0xC83A8A, 0, .93f),
+                Ore("Red Beryl", e, 1, 7, 47, .85f, OreShape.Needles, 0xE01E3A, 0xFF7A7A, 0, .92f),
+                Ore("Imperial Topaz", e, 1, 8, 34, .9f, OreShape.Shard, 0xFF8A3A, 0xFFC48A, 0, .92f),
+                Ore("Fire Opal", e, 1, 8, 34, 1, OreShape.Nugget, 0xFF5A1E, 0xFFD23A, 0, .9f),
+                Ore("Star Sapphire", e, 1, 7, 49, .7f, OreShape.Star, 0x3A62E0, 0xBCD0FF, 0, .92f),
+                Ore("Benitoite", e, 1, 6, 50, .85f, OreShape.Star, 0x2A5AF0, 0x7ADCFF, 0, .93f),
+                Ore("Black Opal", e, 1, 8, 46, 1, OreShape.Nugget, 0x1E2438, 0x3AE0B0, 0, .92f),
+                Ore("Rhodium", e, 2, 11, 28, .05f, OreShape.Cubes, 0xE8ECF4, 0xB8C0D0, .95f, .92f),
+                Ore("Neon Tourmaline", e, 1, 6, 57, .9f, OreShape.Needles, 0x1EE0D8, 0x8AFFF0, 0, .92f),
+                Ore("Iridium", e, 2, 12, 25, .05f, OreShape.Grapes, 0xC8CCDC, 0xF4F0E4, .95f, .88f),
+                Ore("Pink Diamond", l, 1, 6, 135, .75f, OreShape.Cut, 0xFFA8D0, 0xFFE0F0, .1f, .97f),
+                Ore("Blue Diamond", l, 1, 6, 141, .75f, OreShape.Cut, 0x4A9AFF, 0xC0E4FF, .1f, .97f),
+                Ore("Painite", l, 1, 7, 110, .8f, OreShape.Star, 0xA82A1E, 0xFF8A4A, 0, .93f),
+                Ore("Star Glass", l, 1, 9, 76, .95f, OreShape.Plates, 0x5AE06A, 0xC8FFB0, 0, .95f),
+                Ore("Void Shard", l, 2, 10, 74, .7f, OreShape.Needles, 0x1A1030, 0xA03AFF, .1f, .93f),
+                Ore("Frozen Lightning", l, 1, 8, 99, 1, OreShape.Star, 0xBCE8FF, 0xFFF6A0, 0, .95f),
+                Ore("Phoenix Geode", l, 2, 12, 58, .85f, OreShape.Geode, 0xFF6A1E, 0x4A2A28, 0, .93f)
             };
         }
 

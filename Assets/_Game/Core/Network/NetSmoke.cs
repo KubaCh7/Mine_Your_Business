@@ -159,6 +159,8 @@ namespace MineYourBusiness.Core
             smoke.monsterRun = Array.IndexOf(args, "-monster") >= 0;
             smoke.modelRun = Array.IndexOf(args, "-model") >= 0;
             smoke.oreRun = Array.IndexOf(args, "-ores") >= 0;
+            if (smoke.oreRun) CaveOres.CrystalAlways = true;
+            smoke.crystalRun = Array.IndexOf(args, "-crystal") >= 0;
             smoke.handsRun = Array.IndexOf(args, "-hands") >= 0;
             smoke.liftRun = Array.IndexOf(args, "-lift") >= 0;
             smoke.quartersRun = Array.IndexOf(args, "-quarters") >= 0;
@@ -176,7 +178,7 @@ namespace MineYourBusiness.Core
                 CaveMonster.Wanted = CaveMonster.Encounter.Spiders;
                 Player.PlayerLook.Unattended = Application.isBatchMode;
             }
-            if (!smoke.oreRun && !smoke.wallsRun && !smoke.spiderRun && role != "frames" && role != "manual") CaveOres.Off = true;
+            if (!smoke.oreRun && !smoke.crystalRun && !smoke.wallsRun && !smoke.spiderRun && role != "frames" && role != "manual") CaveOres.Off = true;
             smoke.gnomeRun = Array.IndexOf(args, "-gnomes") >= 0;
             if (smoke.gnomeRun) CaveMonster.Wanted = CaveMonster.Encounter.Briars;
             smoke.billRun = Array.IndexOf(args, "-bill") >= 0;
@@ -306,6 +308,7 @@ namespace MineYourBusiness.Core
                     yield return Host ? GnomeHost() : GnomeClient();
                     recording = false;
                 }
+                else if (dayRun && crystalRun) yield return Host ? CrystalHost() : CrystalClient();
                 else if (dayRun && oreRun) yield return Host ? OreHost() : OreClient();
                 else if (dayRun && monsterRun && film == null) yield return Host ? MonsterHost() : MonsterClient();
                 else if (dayRun && film != null)

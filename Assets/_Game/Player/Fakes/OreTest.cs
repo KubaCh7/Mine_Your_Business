@@ -73,7 +73,9 @@ namespace MineYourBusiness.Player.Fakes
         {
             var catalog = OreCatalog.Main;
             Check(Resources.Load<OreCatalog>("OreCatalog"), "catalog asset exists");
-            Check(catalog.types.Length == 25, "25 ores, got " + catalog.types.Length);
+            Check(catalog.types.Length == 100, "100 ores, got " + catalog.types.Length);
+            Check(catalog.types.Select(type => type.name).Distinct().Count() == catalog.types.Length, "every ore has its own name");
+            Check(catalog.Get(catalog.HeavyTypeId).name == "Heart of the Mountain", "the big crystal is the Heart of the Mountain");
             var random = new System.Random(7);
             foreach (float multiplier in new[] { 1f, 1.8f, 2.2f })
             {
@@ -168,7 +170,9 @@ namespace MineYourBusiness.Player.Fakes
             var plan = new[]
             {
                 ("Coal", 20f), ("Meteorite", 30f), ("Diamond", 1f), ("Ruby", 7f), ("Emerald", 8f), ("Quartz", 14f), ("Gold", 14f),
-                ("Topaz", 1.5f), ("Tin", 15f), ("Amethyst", 10f), ("Silver", 2f), ("Garnet", 4f), ("Iron", 25f), ("Opal", 3f), ("Sapphire", 5f)
+                ("Topaz", 1.5f), ("Tin", 15f), ("Amethyst", 10f), ("Silver", 2f), ("Garnet", 4f), ("Iron", 25f), ("Opal", 3f), ("Sapphire", 5f),
+                // One of every new shape.
+                ("Galena", 24f), ("Rutile", 6f), ("Desert Rose", 9f), ("Hematite", 18f), ("Agate", 8f), ("Star Sapphire", 5f)
             };
             var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
             var deposits = new OreDeposit[plan.Length];
@@ -294,6 +298,9 @@ namespace MineYourBusiness.Player.Fakes
                 deposit.NetworkObject.Despawn();
                 var ore = Drop(plan[i].Item1, plan[i].Item2, place + Vector3.up * .5f);
                 yield return new WaitForSeconds(.7f);
+                // A small one rolls on for a moment, and then the camera would look beside it.
+                var fallen = ore.GetComponent<Rigidbody>();
+                for (float wait = 0f; wait < 4f && fallen.linearVelocity.magnitude + fallen.angularVelocity.magnitude > .02f; wait += Time.deltaTime) yield return null;
                 Look(eye, ore.transform.position);
                 yield return new WaitForSeconds(.8f);
                 yield return new WaitForEndOfFrame();
