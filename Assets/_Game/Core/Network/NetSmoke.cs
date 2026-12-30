@@ -78,6 +78,9 @@ namespace MineYourBusiness.Core
     //     -netsmoke host|client -rig [-port <n>] [-out <folder>] [-shots <folder>]
     //         Ropes, a descent, the ore cart, a railing and water in an arena of their own (NetSmokeRig.cs). Works
     //         with -batchmode too, so no window opens. Not with -nographics: the lobby needs a graphics card.
+    //     -netsmoke host|client -voyage [-cave <0 to 2>]
+    //         Two trips ordered at the terminal, drowning, a fall under the map: see NetSmokeVoyage.cs. -cave also
+    //         sends the runs -day, -ores, -monster and -spiders to that cave.
     //     -netsmoke host|client -walls [-cave <0 to 2>] [-seed <n>] [-alone]
     //         Thousands of blows into bare cave walls (NetSmokeWalls.cs).
     //     -fps <n>   with any of the runs above
@@ -171,6 +174,7 @@ namespace MineYourBusiness.Core
             smoke.billRun = Array.IndexOf(args, "-bill") >= 0;
             smoke.cartRun = Array.IndexOf(args, "-cart") >= 0;
             smoke.leaveRun = Array.IndexOf(args, "-leave") >= 0;
+            smoke.voyageRun = Array.IndexOf(args, "-voyage") >= 0;
             if (!smoke.quotaRun && !smoke.billRun && !smoke.cartRun && role != "manual") QuotaManager.Off = true;
             // The sums in these runs were made for ore at five times the price: a few pieces pay a whole quota.
             if (smoke.quotaRun || smoke.billRun)
@@ -197,6 +201,9 @@ namespace MineYourBusiness.Core
 
         private IEnumerator Start()
         {
+            // No test plays out loud, only a run that records the sound (-soundrec) looks after that by itself.
+            CaveTest.Options.Silent = Array.IndexOf(Environment.GetCommandLineArgs(), "-soundrec") < 0;
+            CaveTest.Options.Hear();
             Application.logMessageReceived += OnLog;
             Directory.CreateDirectory(folder);
             path = Path.Combine(folder, mode + (seat > 0 ? seat.ToString() : "") + ".txt");
@@ -243,6 +250,7 @@ namespace MineYourBusiness.Core
                     else yield return Host ? QuotaHost() : QuotaClient();
                     recording = false;
                 }
+                else if (voyageRun) yield return Host ? VoyageHost() : VoyageClient();
                 else if (leaveRun) yield return Host ? LeaveHost() : LeaveClient();
                 else if (cartRun && film == null) yield return Host ? CartHost() : CartClient();
                 else if (cartRun)
@@ -1233,7 +1241,7 @@ namespace MineYourBusiness.Core
             string file = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Logs/CaveTest/net_" + selfTest + ".txt");
             if (File.Exists(file)) File.Delete(file);
             world.SendMessage("SelfTest", selfTest, SendMessageOptions.RequireReceiver);
-            yield return Until(() => Shared(file).Contains("END errors"), selfTest == "ores" || selfTest == "pits" ? 7200f : 90f, "the world finished its self-test \"" + selfTest + "\"");
+            yield return Until(() => Shared(file).Contains("END errors"), selfTest == "ores" || selfTest == "pits" || selfTest == "routes" ? 7200f : 90f, "the world finished its self-test \"" + selfTest + "\"");
             string text = Shared(file);
             Check(text.Contains("END errors 0"), "the world's self-test \"" + selfTest + "\" ended with no errors");
             foreach (string line in text.Split('\n'))
@@ -1351,7 +1359,7 @@ namespace MineYourBusiness.Core
 
         private void OnLog(string message, string stack, LogType type)
         {
-            if (dayRun) DayLog(message);
+            if (dayRun || voyageRun) DayLog(message);
             if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
             if (expected != null && message.Contains(expected))
             {
