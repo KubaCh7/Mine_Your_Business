@@ -219,6 +219,8 @@ namespace MineYourBusiness.Economy
         // Stacks that somebody let go of over the counter, but only while there is something to pay.
         private void TakeCash()
         {
+            // The cave has the same coordinates as the lobby: cash that lies there is not on this counter.
+            if (GameServices.World is { CaveReady: true }) return;
             stacks.Clear();
             given.RemoveWhere(s => !s || !s.IsSpawned);
             foreach (var thing in NetworkManager.SpawnManager.SpawnedObjectsList)

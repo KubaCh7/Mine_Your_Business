@@ -298,6 +298,7 @@ Puste obiekty o dokładnie takich nazwach. Kuba podpina je w `Main`.
 - **Głos a hałas:** głośność mikrofonu zna tylko klient. Wysyła ją RPC do hosta kilka razy na sekundę, host ogranicza wartość i zgłasza `NoiseMade` z `Kind = Voice`.
 - **Teleport gracza:** ruchem steruje właściciel, więc `ServerTeleport` wysyła RPC do właściciela, a ten wyłącza `CharacterController`, zmienia pozycję i włącza go z powrotem.
 - **Śmierć:** gracz upuszcza wszystko tam, gdzie zginął.
+- **Śmierć w lobby:** przed zmianą (`Lobby`) gracz wraca po 6 sekundach, najpóźniej gdy zamykają się drzwi pociągu. Po powrocie z jaskini martwi czekają na zamówienie pociągu, chyba że nie żyje nikt: wtedy po 6 sekundach wracają wszyscy.
 - **Oddanie rudy:** `DeliveryZone` przyjmuje `ICargo` tylko, gdy `IsCarried` jest false. Najpierw dolicza wartość, potem woła `ServerConsume()`, każdy obiekt tylko raz.
 
 ## Atrapy
@@ -553,7 +554,10 @@ Host rozstawia rudy na każdą zmianę. Robi to `CaveOres` (Core, komponent na p
 - Liczby są w `Core/Data/CaveOreSettings.asset`: odstęp głazów, najbliższy głaz od pociągu, jak mocno głębokość decyduje o wartości.
 - Host uruchomiony z `-noores` zostawia jaskinie bez rud. Testy `NetSmoke` też ich nie stawiają, bo same używają wolnych punktów. Wyjątek to `-ores`.
 - Testy: `-netsmoke host|client -day -ores` (dwa okna, dwa dni) i `-netsmoke world -selftest ores -caves 100` (wiele jaskiń każdego typu: suma i dojście pieszo do każdej rudy).
-- Dużego kryształu na 2 osoby ten system jeszcze nie stawia.
+- **Wielki kryształ na 2 osoby** (`Player/Prefabs/HeavyCrystal.prefab`, ruda nr 25, Heart of the Mountain) stoi luzem na podłodze w mniej więcej co drugiej jaskini, 25-60 m od pociągu. Waży 20-35 kg, jest wart 480-840 $, a ta kwota mieści się w 2000 $ jaskini, więc zwykłych rud jest wtedy mniej. Liczby: `crystalChance`, `crystalNearest`, `crystalFarthest` w `CaveOreSettings`. Miejsce wybiera `CaveOres.PlanCrystal`, Core zna kryształ tylko jako `ICargo` i `ICrystal`. Zostawiony w jaskini przepada.
+- Kryształ jedzie pociągiem i windą w rękach: na ruchomej podłodze każdy komputer sam kładzie go między swoimi kopiami graczy (`HeavyCrystal.Ride`). Gdy nosiciele zostaną przeniesieni w inne miejsce, kryształ przeskakuje za nimi, a para rozpada się dopiero po 0,75 s za dużej odległości.
+- Test kryształu: `-netsmoke host|client -day -crystal -nomonster` (dwa okna). Samo `-crystal` u hosta stawia kryształ w każdej jaskini.
+- Jest 100 rud (`OreCatalog.Defaults`). Nowe dopisuje się tylko na końcu listy, bo numer rudy to jej miejsce. Potem w Unity: Mine Your Business > Ores > Copy all ores from the code. Nowe kształty (`OreShape`) też tylko na końcu.
 
 ## Postać gracza: górnik z garderoby
 

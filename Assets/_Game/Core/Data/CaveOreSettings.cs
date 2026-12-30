@@ -13,5 +13,10 @@ namespace MineYourBusiness.Core
         [Min(1f)] public float spacing = 3.4f;              // metres between two rocks
         [Range(0f, 1f)] public float mixing = .45f;         // 0 = strictly the deeper the better, 1 = depth hardly counts
         [Min(1)] public int spawnsPerFrame = 2;             // building a rock costs time on every machine
+
+        // The big crystal for two people. What it is worth comes out of the cave's pool.
+        [Range(0f, 1f)] public float crystalChance = .5f;   // how many caves have one
+        [Min(0f)] public float crystalNearest = 25f;        // metres of walking from the train stop
+        [Min(0f)] public float crystalFarthest = 60f;
     }
 }

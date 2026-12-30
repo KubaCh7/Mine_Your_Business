@@ -88,7 +88,11 @@ namespace MineYourBusiness.Core
             }
             if (dayManager && dayManager.TryGetComponent<CaveMonster>(out var cave))
                 foreach (var monster in cave.Prefabs) Register(monster);
-            if (dayManager && dayManager.TryGetComponent<CaveOres>(out var ores)) Register(ores.Prefab);
+            if (dayManager && dayManager.TryGetComponent<CaveOres>(out var ores))
+            {
+                Register(ores.Prefab);
+                Register(ores.CrystalPrefab);
+            }
             if (dayManager && dayManager.TryGetComponent<QuotaManager>(out var quota) && quota.CashPrefab)
                 Register(quota.CashPrefab.GetComponent<NetworkObject>());
             manager.ConnectionApprovalCallback = Approve;

@@ -13,4 +13,12 @@ namespace MineYourBusiness.Core
         void ServerTeleport(Vector3 position);
         void ServerConsume();         // Economy woła po oddaniu; obiekt znika
     }
+
+    // The big crystal two people carry. Implemented by Player (HeavyCrystal), placed in the caves by Core (CaveOres).
+    // Its prefab is an ICargo as well.
+    public interface ICrystal
+    {
+        void ServerSetup(float kg);   // host only, between Instantiate and Spawn
+        bool Paired { get; }          // two players hold it
+    }
 }

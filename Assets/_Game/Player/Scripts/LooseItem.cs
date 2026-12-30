@@ -378,7 +378,8 @@ namespace MineYourBusiness.Player
                 foreach (var part in hull) inside |= part.bounds.Intersects(formerOwner.bounds);
                 if (!inside) RestoreCollision();
             }
-            if (IsServer && LooseKeeper.World && LooseKeeper.World.Fallen(transform.position)) NetworkObject.Despawn();
+            // Kinematic: CargoKeeper holds it still. A thing that waits in the room below the lobby lies deeper than most caves.
+            if (IsServer && !body.isKinematic && LooseKeeper.World && LooseKeeper.World.Fallen(transform.position)) NetworkObject.Despawn();
         }
 
         // The lamp of a lantern belongs to the original and goes where it goes.
