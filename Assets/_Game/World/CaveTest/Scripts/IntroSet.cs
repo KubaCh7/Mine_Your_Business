@@ -70,7 +70,7 @@ namespace CaveTest
         {
             crowd.Live(t);
             tv.i = .55f + .35f * Mathf.PerlinNoise(t * 3.1f, 2) + (Mathf.Repeat(t, 2.7f) < .12f ? .3f : 0); var swing = Quaternion.Euler(Mathf.Sin(t * 1.3f) * 1.6f, 0, Mathf.Cos(t * 1.1f) * 1.2f); part["klosz"].localRotation = part["zarowka"].localRotation = swing; float z = 40 - Mathf.Repeat(t * 1.5f + 8, 34); part["wagonik"].localPosition = new Vector3(-1.6f, 4.6f + (z - 3) / 44 * 1.8f, z);
-            Walk("przechodzien_a", t + 3, -2.52f, -.021f, 10.76f); Walk("przechodzien_b", t + 14, 3.48f, .028f, 19.3f); part["kabina"].localPosition = new Vector3(.25f, -.5f - 6.5f * Mathf.Cos(t * .28f), 29.2f); Glow("okna_a", Mathf.Repeat(t, 7) > 2.6f); Glow("okna_b", Mathf.Repeat(t, 9) < 5);
+            Walk("przechodzien_a", t + 3, -2.52f, -.021f, 10.76f); Walk("przechodzien_b", t + 14, 3.48f, .028f, 19.25f); part["kabina"].localPosition = new Vector3(.25f, -.5f - 6.5f * Mathf.Cos(t * .28f), 29.2f); Glow("okna_a", Mathf.Repeat(t, 7) > 2.6f); Glow("okna_b", Mathf.Repeat(t, 9) < 5);
         }
         /// Ustawia kartke, koperte albo szklanke
         public void Set(string n, IntroPlan.Thing g) { var x = part[n]; if (x.gameObject.activeSelf != g.on) x.gameObject.SetActive(g.on); if (!g.on) return; x.localPosition = g.p; x.localRotation = Quaternion.LookRotation(g.ahead, g.up); }

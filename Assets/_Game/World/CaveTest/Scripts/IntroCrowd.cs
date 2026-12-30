@@ -68,7 +68,7 @@ namespace CaveTest
             {
                 var s = spots[i]; float r = Dice(i, 1), wide = (r - .5f) * 2; bool city = s.parent.name == "miasto";
                 // targ na dole: kazdy patrzy gdzie indziej. Balkony patrza na ulice, kladki i kabina w strone okna Janusza
-                if (city && s.p.y < -8) s.yaw = r * 360; else if (city && Mathf.Abs(s.p.x) > 4.5f) s.yaw = (s.p.x < 0 ? 90 : -90) + (s.p.x < 0 ? 1 : -1) * 35 + wide * 35; else s.yaw = 180 + wide * 40; if (Near(s)) s.p.z += .1f; spots[i] = s;
+                if (city && s.p.y < -8) s.yaw = r * 360; else if (city && Mathf.Abs(s.p.x) > 4.5f) s.yaw = (s.p.x < 0 ? 90 : -90) + (s.p.x < 0 ? 1 : -1) * 35 + wide * 35; else s.yaw = 180 + wide * 40; if (Near(s) || city && s.p.z > 19.6f && s.p.z < 19.7f) s.p.z += .1f; spots[i] = s;
             }
         }
         /// Tworzy postacie. Trwa kilkanascie klatek czerni przed filmem
