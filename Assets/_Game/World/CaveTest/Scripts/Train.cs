@@ -124,9 +124,17 @@ namespace CaveTest
         Vector3 Local(Vector3 p) { return transform.InverseTransformPoint(p); }
         /// Network mode: seconds until the doors close in the cave, 0 without a shift clock
         internal static float Left { get { var d = GameServices.Day; return d != null ? d.SecondsLeft : 0; } }
+        /// The ore backpacks on their hooks. They are handed out in the mine only, one to each player
+        public Vector3 PackHooks { get { return cars[0].TransformPoint(TrainInsidePlan.PackSpot); } }
+        string Packs(Transform eyes, out System.Action act)
+        {
+            act = null; if (!game.Net || !body.gameObject.activeSelf || Backpacks.Hanging == 0) return null; var d = PackHooks - eyes.position; if (d.magnitude > 2 || Vector3.Dot(d.normalized, eyes.forward) < .8f) return null;
+            var mine = Backpacks.Mine; if (mine == null || !mine.CanTakeBackpack) return null; if (!inCave || stage != Stage.Open) return "Backpacks for ore. Take one at the mine"; act = mine.TakeBackpack; return "[E] Take a backpack";
+        }
         public string Hint(Vector3 p, out System.Action act)
         {
             act = null; var c = game.player.cam.transform; if (cabDoor && body.gameObject.activeSelf) { var d = cars[0].TransformPoint(new Vector3(Cab, 2.1f, 0)) - c.position; if (d.magnitude < 1.9f && Vector3.Dot(d.normalized, c.forward) > .75f) { act = () => cabOpen = !cabOpen; return cabOpen ? "[E] Close the cab door" : "[E] Driver's cab"; } }
+            string pack = Packs(c, out act); if (pack != null) return pack;
             if (stage != Stage.Open || !inCave || !lever || (p + Vector3.up * 1.3f - lever.position).magnitude > 1.9f) return null;
             // network mode: the train keeps to the shift clock, so the lever only tells the time
             if (game.Net) { int left = Mathf.CeilToInt(Left); return "The train leaves in " + left / 60 + ":" + (left % 60).ToString("00"); }

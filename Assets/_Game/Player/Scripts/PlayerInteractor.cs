@@ -13,6 +13,8 @@ namespace MineYourBusiness.Player
         public bool Wind, WindTaken;    // Q held down, and whether the world has its own use for Q right now
         public bool Other, OtherHeld;   // F, the left hand: just pressed, held down
         public int Slot;                // 1-3, or 0
+        public bool Pack;               // G, the backpack: just pressed
+        public bool Pour;               // left button held down, for the backpack in the hands
     }
 
     [RequireComponent(typeof(PlayerCarry))]
@@ -29,7 +31,9 @@ namespace MineYourBusiness.Player
         private TermScreen barScreen;
         private const float WindSeconds = 1.2f, AskAgain = .25f;
         private float windStart = -1f, askAt;
-        private bool wound, windLeft;
+        private bool wound, windLeft, pours;
+        private float packHint = -1f;
+        private bool hadPack;
         // For tests: the hand stays closed without the mouse button.
         internal bool GripLocked { get; set; }
         // How far a throw is wound up, 0-1.
@@ -43,7 +47,7 @@ namespace MineYourBusiness.Player
 
         // Right button: hold a thing in the right hand, let go and it drops. Left button: use the tool.
         // F: the held thing goes to the left hand and stays there. Q: wind up a throw, with F down for the left hand.
-        // 1, 2, 3: tool slots. E: levers, counters, the cashier.
+        // 1, 2, 3: tool slots. E: levers, counters, the cashier. G: the backpack, from the back into the hands and back.
         internal void TickOwner(bool active, HandInput input)
         {
             Tick(active, input);
@@ -59,9 +63,11 @@ namespace MineYourBusiness.Player
             {
                 windStart = -1f;
                 wound = true;   // a key still held from a screen of the world does not start a throw
+                if (pours && IsSpawned && IsOwner) PourRpc(pours = false);
                 return;
             }
             if (input.Slot > 0) SlotRpc(input.Slot - 1);
+            if (TickPack(input)) return;
             // The host may give a thing into the hand after the button was let go, so this asks until the hand is empty.
             if (carry.Loose && !input.Grip && !GripLocked)
             {
@@ -89,6 +95,36 @@ namespace MineYourBusiness.Player
             {
                 key = "RMB";
                 prompt = cart.Count < Cart.Room ? "Let go to load  " + cart.Load : "Cart is full";
+                return;
+            }
+            if (carry.Holding && !carry.Heavy && carry.Held.Amount == 0 && target && target.TryGetComponent<Backpack>(out var bag))
+            {
+                key = "RMB";
+                prompt = bag.Count < bag.Room ? "Let go to drop it in  " + bag.Load : "Backpack is full";
+                return;
+            }
+            if (!carry.Loose && target && target.TryGetComponent<Backpack>(out bag))
+            {
+                bool free = !carry.Pack && carry.Left == null;
+                key = free ? "G" : "RMB";
+                prompt = free ? "Pick up backpack" + (bag.Count > 0 ? "  /  RMB: Take ore out  " + bag.Load : "") : bag.Count > 0 ? "Take ore out  " + bag.Load : null;
+                if (input.Pack && free) PackRpc(target.NetworkObjectId, eyes.forward);
+                else if (input.Pack && carry.Pack) PackRpc(0, eyes.forward);
+                else if (input.Grab && bag.Count > 0) InteractRpc(target.NetworkObjectId, eyes.forward);
+                return;
+            }
+            if (input.Pack && carry.Pack && !carry.Loose && carry.Left == null)
+            {
+                PackRpc(0, eyes.forward);
+                return;
+            }
+            // Fresh from the hook: say once how it is used.
+            if (carry.Pack && !hadPack) packHint = Time.time + PackHintSeconds;
+            hadPack = carry.Pack;
+            if (carry.Pack && !carry.Loose && !target && !thing && Time.time < packHint)
+            {
+                key = "G";
+                prompt = "Take off backpack";
                 return;
             }
             if (Cash && spot is ICashReceiver { CashPrompt: not null } till)
@@ -149,6 +185,54 @@ namespace MineYourBusiness.Player
                 prompt = (carry.HasDrink ? "Throw glass" : "Throw rattle") + keep + pass;
             }
             if (carry.Lure.Cracked) prompt += "  (cracked)";
+        }
+
+        private const float PackHintSeconds = 8f;
+
+        // With the backpack in both hands there is nothing else to do: G puts it on, Q sets it down, the left button
+        // pours the ore out. It stays in the hands without the right button.
+        private bool TickPack(HandInput input)
+        {
+            var pack = carry.HeldPack;
+            bool pour = pack && input.Pour && pack.Count > 0;
+            if (pour != pours) PourRpc(pours = pour);
+            if (!pack) return false;
+            hadPack = true;
+            packHint = -1f;
+            windStart = -1f;
+            bool down = input.Wind && !input.WindTaken && !wound;
+            wound = input.Wind;
+            key = "Q";
+            prompt = "Put down  /  G: Put on" + (pack.Count > 0 ? "  /  LMB: Pour out  " + pack.Load : "");
+            if (down) SetPackDownRpc();
+            else if (input.Pack) PackRpc(0, eyes.forward);
+            return true;
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void PackRpc(ulong onFloor, Vector3 direction)
+        {
+            if (!HandsFree) return;
+            Backpack bag = null;
+            if (onFloor != 0)
+            {
+                if (!Mathf.Approximately(direction.sqrMagnitude, 1f) || Vector3.Dot(direction, transform.forward) < 0f) return;
+                var target = Target(direction, out _);
+                if (!target || target.NetworkObjectId != onFloor || !target.TryGetComponent(out bag)) return;
+            }
+            carry.ServerSwapPack(bag);
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void SetPackDownRpc()
+        {
+            if (HandsFree) carry.ServerSetPackDown();
+        }
+
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void PourRpc(bool on)
+        {
+            if (carry.HeldPack) carry.HeldPack.ServerPour(on && HandsFree);
         }
 
         // What the thing under the crosshair offers to a hand that holds nothing. A tool from a slot may stay out.
@@ -228,6 +312,7 @@ namespace MineYourBusiness.Player
             OreItem ore => !ore.Heavy,
             NoiseLure lure => lure.IsPaid && !lure.Recalling,
             LooseItem prop => prop.IsPaid,
+            Backpack => false,
             _ => item != null
         };
 
@@ -392,12 +477,13 @@ namespace MineYourBusiness.Player
             return true;
         }
 
-        // Puts the carried ore or cash into the cart the player looks at.
+        // Puts the carried ore or cash into the cart the player looks at, or the ore into the backpack on the floor.
         private bool ServerFill(Vector3 direction)
         {
             if (carry.Heavy || !Mathf.Approximately(direction.sqrMagnitude, 1f) || Vector3.Dot(direction, transform.forward) < 0f) return false;
             var target = Target(direction, out _);
-            return target && target.TryGetComponent<Cart>(out var cart) && cart.ServerLoad(carry.Held);
+            return target && (target.TryGetComponent<Cart>(out var cart) && cart.ServerLoad(carry.Held) ||
+                target.TryGetComponent<Backpack>(out var bag) && bag.ServerLoad(carry.Held));
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
@@ -501,13 +587,14 @@ namespace MineYourBusiness.Player
             else plate.Draw(Chosen(key), Named(prompt), top);
         }
 
-        private static string Named(string text) => text.Replace("  F: ", "  " + Chosen("F") + ": ").Replace("  Q: ", "  " + Chosen("Q") + ": ").Replace("1-3: ", Slots + ": ");
+        private static string Named(string text) => text.Replace("  F: ", "  " + Chosen("F") + ": ").Replace("  Q: ", "  " + Chosen("Q") + ": ").Replace("  G: ", "  " + Chosen("G") + ": ").Replace("1-3: ", Slots + ": ");
 
-        // The name of the key the player chose for E, F or Q in the settings.
+        // The name of the key the player chose for E, F, G or Q in the settings.
         private static string Chosen(string button) =>
             button == "F + Q" ? Chosen("F") + " + " + Chosen("Q") :
             button == "E" ? CaveTest.Binds.Name(UnityEngine.InputSystem.Key.E) :
             button == "F" ? CaveTest.Binds.Name(UnityEngine.InputSystem.Key.F) :
+            button == "G" ? CaveTest.Binds.Name(UnityEngine.InputSystem.Key.G) :
             button == "Q" ? CaveTest.Binds.Name(UnityEngine.InputSystem.Key.Q) : button;
 
         // The three slot keys: "1-3", or their names one after another once the player has changed them.

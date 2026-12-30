@@ -328,6 +328,7 @@ namespace MineYourBusiness.Player
             reflection.Miner.transform.SetPositionAndRotation(transform.position + Vector3.up * sole, transform.rotation);
             pickaxe.PoseFigure();
             Dress(reflection.Miner, dt);
+            if (carry.Pack) carry.Pack.OnBack(reflection.Miner, miner.pose.BackDepth);
 
             bool shown = visible;
             Show(false);
@@ -342,6 +343,7 @@ namespace MineYourBusiness.Player
                 reflection.Restore();
                 pickaxe.HideGlass();
                 Show(shown);
+                if (carry.Pack) carry.Pack.OnBack(miner, miner.pose.BackDepth);
                 before.Restore();
                 otherBefore.Restore();
             }

@@ -30,7 +30,7 @@ namespace MineYourBusiness.Player
 
         // Too heavy or too big for one hand. It takes both when the left one is free.
         internal const float BothKg = 12f, BothSize = .6f;
-        internal static bool Big(IHandItem item) => item is LooseItem { IsPickaxe: false } thing &&
+        internal static bool Big(IHandItem item) => item is Backpack || item is LooseItem { IsPickaxe: false } thing &&
             (thing.Kg >= BothKg || Mathf.Max(thing.Size.x, thing.Size.y, thing.Size.z) > BothSize);
 
         // Metres from the middle of a thing, turned like this, to its surface. A thing counts as an egg in its box.

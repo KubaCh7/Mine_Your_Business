@@ -516,6 +516,8 @@ namespace MineYourBusiness.Player
                 if (slots[i].WasPressedThisFrame() && !ClickTaken) slot = i + 1;
             interactor.TickOwner(accept, new HandInput
             {
+                Pack = !ClickTaken && Keyboard.current is { } board && board[CaveTest.Binds.Of(Key.G)].wasPressedThisFrame,
+                Pour = mine.IsPressed() && !ClickTaken,
                 Use = use, UseTaken = UseTaken, Click = click, Slot = slot,
                 // The world's own things (lobby toys) use the mouse while they are in the hand.
                 Grab = grab.WasPressedThisFrame() && !ClickTaken, Grip = grab.IsPressed(), Wind = toss.IsPressed(), WindTaken = ClickTaken || ThrowTaken,
@@ -574,6 +576,8 @@ namespace MineYourBusiness.Player
             get
             {
                 float slow = Mathf.Lerp(1f, .55f, Mathf.InverseLerp(6f, 30f, carry.LoadKg));
+                // Nothing held in the hands weighs more than 30 kg, but a full backpack does. Pushing a cart stays faster.
+                slow *= Mathf.Lerp(1f, .65f, Mathf.InverseLerp(30f, 60f, carry.LoadKg));
                 return carry.Holding || carry.Left is OreItem ? Mathf.Min(slow, settings.oreSpeedMultiplier) : slow;
             }
         }
