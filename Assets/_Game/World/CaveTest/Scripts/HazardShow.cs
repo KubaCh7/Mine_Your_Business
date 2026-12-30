@@ -218,10 +218,10 @@ namespace CaveTest
         {
             if (o.way > 0) gone = true; int me = ++outs; var rnd = new System.Random(o.seed); if (Age(o) < 6 && !w.dark)
             {
-                var buzz = sound.Around("buzz", .4f, 1, true); float t = Age(o); bool on = true; while (t < 2.6f) { float k = Mathf.Clamp01(t / 2.6f); buzz.level = .3f + .7f * k; buzz.Pitch = 1 + .25f * k; if (rnd.NextDouble() < .75) { on = !on; w.Power(on); if (!on) Spit(); } yield return new WaitForSeconds(R(rnd, .05f, .32f) * (1.25f - k * .7f)); t = Age(o); }
-                buzz.End(.05f); Spit();
+                float t = Age(o); bool on = true; while (t < 2.6f) { float k = Mathf.Clamp01(t / 2.6f); if (rnd.NextDouble() < .75) { on = !on; w.Power(on); if (!on) { Spit(); sound.Around("buzz", .2f + .15f * k, Random.Range(.85f, 1.1f)); } } yield return new WaitForSeconds(R(rnd, .05f, .32f) * (1.25f - k * .7f)); t = Age(o); }
+                Spit();
             }
-            if (outs != me) yield break; if (Age(o) < 6) sound.Around("down", .75f); w.Power(false); if (gone) yield break;
+            if (outs != me) yield break; if (Age(o) < 6) sound.Around("down", .6f); w.Power(false); if (gone) yield break;
             while (Age(o) < OutFor) { if (gone || outs != me) yield break; yield return null; }
             // it comes back, not at the first try
             sound.Around("up", .5f); for (int i = 0; i < 5; i++) { if (gone || outs != me) yield break; w.Power(i % 2 == 0); yield return new WaitForSeconds(i == 1 ? .7f : R(rnd, .05f, .18f)); } if (!gone && outs == me) w.Power(true);
