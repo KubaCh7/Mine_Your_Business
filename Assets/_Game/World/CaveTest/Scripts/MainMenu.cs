@@ -34,9 +34,9 @@ namespace CaveTest
         }
         void Setup(Transform t)
         {
-            var m = this; Inp.shut = false; m.voice = new GameObject("Dzwiek menu").AddComponent<AudioSource>(); m.voice.transform.SetParent(t, false); m.voice.playOnAwake = false; m.tick = Synth.Knock("Menu ruch", 900, .008f, .4f); m.press = Synth.Knock("Menu wybor", 320, .03f, .3f);
+            var m = this; Inp.shut = false; m.voice = new GameObject("Dzwiek menu").AddComponent<AudioSource>(); m.voice.transform.SetParent(t, false); m.voice.playOnAwake = false; m.tick = Resources.Load<AudioClip>("GameSounds/screen_off_1"); m.press = Resources.Load<AudioClip>("GameSounds/screen_on_1");
         }
-        void OnDestroy() { Typing(false); Inp.shut = false; Options.End(); if (shade) Destroy(shade); if (plate) Destroy(plate); if (link) Destroy(link); if (hat) Destroy(hat); if (scene) Destroy(scene.gameObject); Destroy(tick); Destroy(press); }
+        void OnDestroy() { Typing(false); Inp.shut = false; Options.End(); if (shade) Destroy(shade); if (plate) Destroy(plate); if (link) Destroy(link); if (hat) Destroy(hat); if (scene) Destroy(scene.gameObject); }
 
         // ---------- otwieranie i zamykanie ----------
         /// Ekran startowy. Gracz czeka w lobby, a jego kamera oglada scenke z pociagiem
@@ -157,7 +157,7 @@ namespace CaveTest
         /// Zaznacza wiersz po nazwie; false, gdy go nie ma
         public bool Find(string name) { int i = rows.FindIndex(r => r.name == name); if (i >= 0) pick = i; return i >= 0; }
         public string Value { get { var r = rows[pick]; return r.value != null ? r.value() : r.name; } }
-        void Sound(AudioClip c) { voice.PlayOneShot(c, .35f * Options.Effects); }
+        void Sound(AudioClip c) { if (c) voice.PlayOneShot(c, (c == tick ? .1f : .25f) * Options.Effects); }
 
         void Update()
         {

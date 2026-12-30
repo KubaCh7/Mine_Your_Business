@@ -28,8 +28,7 @@ Przycięte, czasem zwolnione albo złożone z kilku i wyrównane głośnością.
 |  | 06-2011 Freight Train Pass #2.wav | lonemonk | https://freesound.org/people/lonemonk/sounds/122067/ | CC BY 3.0, z ESC-50 |
 | `rail_joint_1.wav` | On a train in Argentina, between two wagons. Metal pieces are squeaking | felix.blume | https://freesound.org/people/felix.blume/sounds/165845/ | CC0, z ESC-50 |
 | `train_brake_1.wav` | 06-2011 Freight Train Pass #1.wav | lonemonk | https://freesound.org/people/lonemonk/sounds/122066/ | CC BY 3.0, z ESC-50 |
-| `door_open_1.wav` | steam hisses - Marker #1.wav | bart | https://opengameart.org/content/steam-release-sounds | CC0 |
-|  | old_elevator_door.mp3 | sinny | https://opengameart.org/content/old-elevator-door | CC0 |
+| `door_open_1.wav` | old_elevator_door.mp3 | sinny | https://opengameart.org/content/old-elevator-door | CC0 |
 | `door_close_1.wav` | elevator_door.wav | PagDev | https://opengameart.org/content/elevatordoor | CC0 |
 |  | iron_door_0.ogg | themightyglider | https://opengameart.org/content/iron-door | CC0 |
 | `cave_rusty_1.wav` | Air Vent.wav | Abstraction | https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds | CC0 |
@@ -44,8 +43,19 @@ Przycięte, czasem zwolnione albo złożone z kilku i wyrównane głośnością.
 | `beams_1.wav` | kast_extreem_kraken.mp3 | stijnjobse | https://freesound.org/people/stijnjobse/sounds/103401/ | CC0, z ESC-50 |
 | `bubbles_1.wav` | bubble_01.ogg | rubberduck | https://opengameart.org/content/40-cc0-water-splash-slime-sfx | CC0 |
 |  | bubble_02.ogg | rubberduck | https://opengameart.org/content/40-cc0-water-splash-slime-sfx | CC0 |
-| `hit_ore_1.wav` | sfx100v2_stones_02.ogg | rubberduck | https://opengameart.org/content/100-cc0-sfx-2 | CC0 |
-|  | mining_1.ogg | jordan4ibanez | https://opengameart.org/content/mining-sample | CC0 |
+| `hit_ore_1.wav` | bfh1_rock_breaking_01.ogg | rubberduck | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | CC0 |
+|  | sfx100v2_stones_01.ogg | rubberduck | https://opengameart.org/content/100-cc0-sfx-2 | CC0 |
+|  | impactMining_000.ogg | Kenney | https://kenney.nl/assets/impact-sounds | CC0 |
+| `hit_ore_2.wav` | bfh1_rock_breaking_03.ogg | rubberduck | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | CC0 |
+|  | sfx100v2_stones_02.ogg | rubberduck | https://opengameart.org/content/100-cc0-sfx-2 | CC0 |
+|  | impactMining_002.ogg | Kenney | https://kenney.nl/assets/impact-sounds | CC0 |
+| `hit_ore_3.wav` | bfh1_rock_breaking_02.ogg | rubberduck | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | CC0 |
+|  | sfx100v2_stones_03.ogg | rubberduck | https://opengameart.org/content/100-cc0-sfx-2 | CC0 |
+|  | impactMining_004.ogg | Kenney | https://kenney.nl/assets/impact-sounds | CC0 |
+| `blackout_buzz_1.wav` | crackleelectricityloop.wav | faxcorp | https://opengameart.org/content/electricity-game-sound-pack | CC0 |
+| `blackout_1.wav` | switch off.wav | CleytonKauffman | https://opengameart.org/content/sfx-circuit-breaker | CC0 |
+|  | DOORMetl_HatchClose_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `power_back_1.wav` | switch on.wav | CleytonKauffman | https://opengameart.org/content/sfx-circuit-breaker | CC0 |
 | `hit_wall_1.wav` | bfh1_rock_falling_09.ogg | rubberduck | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | CC0 |
 |  | impactMining_003.ogg | Kenney | https://kenney.nl/assets/impact-sounds | CC0 |
 | `hit_blocked_1.wav` | workshop - clink3.wav | bart | https://opengameart.org/content/68-workshop-sounds | CC0 |
