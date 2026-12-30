@@ -44,7 +44,7 @@ namespace MineYourBusiness.Audio
             ["beams"] = 1,
             ["spores"] = 1,
             ["bubbles"] = 1,
-            ["hit_ore"] = 1,
+            ["hit_ore"] = 3,
             ["hit_wall"] = 1,
             ["hit_blocked"] = 1,
             ["ore_loose"] = 1,

@@ -119,17 +119,41 @@ namespace CaveTest
             public Twin(Lift l)
             {
                 lift = l; deck = Instantiate(l.deck.gameObject, l.transform).transform; deck.name = "Platforma windy (film)"; foreach (var c in deck.GetComponentsInChildren<Collider>(true)) DestroyImmediate(c); foreach (var b in deck.GetComponentsInChildren<Rigidbody>(true)) DestroyImmediate(b); beams = deck.Find(l.beams.name);
-                foreach (var r in l.deck.GetComponentsInChildren<Renderer>(true)) if (!r.forceRenderingOff) { r.forceRenderingOff = true; veiled.Add(r); } Put(false);
+                foreach (var r in l.deck.GetComponentsInChildren<Renderer>(true)) if (!r.forceRenderingOff) { r.forceRenderingOff = true; veiled.Add(r); } Carried = 0; Put(false);
             }
             public void Put(bool down) { go = false; v = 0; Y = down ? BossRoom.Floor : 0; Set(Y); }
             public void Send(bool down) { goal = down ? BossRoom.Floor : 0; go = Mathf.Abs(goal - Y) > .01f; }
             public void Tick(float dt)
             {
                 if (go) { float left = Mathf.Abs(goal - Y); v = Mathf.Min(Mathf.MoveTowards(v, Speed, Acc * dt), Mathf.Max(.12f, Mathf.Sqrt(2 * Acc * left))); float step = Mathf.Min(left, v * dt); Y += Mathf.Sign(goal - Y) * step; if (left - step < .001f) { Y = goal; go = false; v = 0; } }
-                bars = Mathf.MoveTowards(bars, go ? 1 : 0, dt * 2.5f); if (beams) { beams.gameObject.SetActive(bars > 0); beams.localScale = new Vector3(1, Mathf.Max(.02f, bars), 1); } Set(Y);
+                bars = Mathf.MoveTowards(bars, go ? 1 : 0, dt * 2.5f); if (beams) { beams.gameObject.SetActive(bars > 0); beams.localScale = new Vector3(1, Mathf.Max(.02f, bars), 1); } Set(Y); Load();
             }
             void Set(float at) { deck.localPosition = new Vector3(0, at, 0); lift.Hang(at); }
-            public void Free() { if (deck) Destroy(deck.gameObject); if (!lift) return; foreach (var r in veiled) if (r) r.forceRenderingOff = false; lift.Hang(lift.y); }
+            // What lies on the real platform (the crew's pickaxes, ore, cash) belongs to the network and is no part of the deck. Without the deck it would hang in the air, so the film
+            // draws it on its own platform instead. Nothing is moved: when the film ends, everything is seen where it always was.
+            static readonly Collider[] near = new Collider[256]; readonly Dictionary<Component, MeshRenderer[]> load = new Dictionary<Component, MeshRenderer[]>(); readonly HashSet<Component> seen = new HashSet<Component>(); readonly List<Component> left = new List<Component>();
+            /// How many things rode along in the last film at most. For the test
+            public static int Carried { get; private set; }
+            readonly MaterialPropertyBlock props = new MaterialPropertyBlock();
+            void Load()
+            {
+                if (!lift || !lift.deck) return; seen.Clear(); int n = Physics.OverlapBoxNonAlloc(lift.deck.position + Vector3.up * 1.1f, new Vector3(R, 1.3f, R), near, lift.deck.rotation, ~0, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < n; i++)
+                {
+                    var c = near[i].GetComponentInParent<ILoose>() as Component; if (!c) c = near[i].GetComponentInParent<ICargo>() as Component; near[i] = null; if (!c || c is ILoose l && l.IsCarried || c is ICargo o && o.IsCarried) continue;
+                    var q = lift.deck.InverseTransformPoint(c.transform.position); if (q.x * q.x + q.z * q.z > R * R || !seen.Add(c) || load.ContainsKey(c)) continue;
+                    var own = Array.FindAll(c.GetComponentsInChildren<MeshRenderer>(true), r => !r.forceRenderingOff); foreach (var r in own) r.forceRenderingOff = true; load.Add(c, own);
+                }
+                left.Clear(); foreach (var c in load.Keys) if (!c || !seen.Contains(c)) left.Add(c); foreach (var c in left) { Show(load[c]); load.Remove(c); }
+                Carried = Mathf.Max(Carried, load.Count); var by = Matrix4x4.Translate(deck.position - lift.deck.position);
+                foreach (var own in load.Values) foreach (var r in own)
+                    {
+                        if (!r || !r.enabled || !r.gameObject.activeInHierarchy) continue; var f = r.GetComponent<MeshFilter>(); var m = f ? f.sharedMesh : null; if (!m) continue; var mats = r.sharedMaterials; r.GetPropertyBlock(props);
+                        for (int k = 0; k < m.subMeshCount && k < mats.Length; k++) if (mats[k]) Graphics.DrawMesh(m, by * r.localToWorldMatrix, mats[k], r.gameObject.layer, null, k, props, r.shadowCastingMode, r.receiveShadows);
+                    }
+            }
+            static void Show(MeshRenderer[] own) { foreach (var r in own) if (r) r.forceRenderingOff = false; }
+            public void Free() { foreach (var own in load.Values) Show(own); load.Clear(); if (deck) Destroy(deck.gameObject); if (!lift) return; foreach (var r in veiled) if (r) r.forceRenderingOff = false; lift.Hang(lift.y); }
         }
         void Hang(float at) { for (int i = 0; i < weights.Count; i++) if (weights[i]) weights[i].localPosition = home[i] + Vector3.up * -at * .5f; }
 
