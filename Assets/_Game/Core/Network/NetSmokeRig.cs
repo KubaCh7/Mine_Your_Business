@@ -341,11 +341,17 @@ namespace MineYourBusiness.Core
             Check(OtherHolds.Kind == HoldKind.Swim, "water: the host sees it swim");
             yield return ViewOther("rig_host_5_swim", new Vector3(2.4f, 1.4f, -2.6f));
             yield return Until(() => Marked("client", "rigdone"), 90f, "rig: the client is through");
-            // Hit by another cart: it stands at the end of the rails and rolls back up.
+            // Hit by another cart: it stands at the end of the rails and is shoved back up a little.
             float stood = cart.Sim.S;
             cart.Struck(-cart.transform.forward * 5f);
-            yield return Wait(1f);
-            Check(stood - cart.Sim.S > 1.2f, "cart: struck, it rolls away, " + (stood - cart.Sim.S).ToString("0.0", Plain) + " m");
+            yield return Wait(2f);
+            Check(stood - cart.Sim.S is > .4f and < 2f && cart.Sim.V == 0f, "cart: struck, it is shoved a little and stands, " + (stood - cart.Sim.S).ToString("0.0", Plain) + " m");
+            // The same downhill, where nothing but the brake can hold it.
+            cart.Sim.S = stood = 14f;
+            yield return Wait(.5f);
+            cart.Struck(cart.transform.forward * 9f);
+            yield return Wait(2.5f);
+            Check(cart.Sim.S - stood is > .4f and < 2f && cart.Sim.V == 0f, "cart: struck hard downhill it stands again after " + (cart.Sim.S - stood).ToString("0.0", Plain) + " m");
             foreach (var o in ores) if (o) o.GetComponent<NetworkObject>().Despawn();
             yield return HeapedCart(cart, prefab);
             Mark("end");

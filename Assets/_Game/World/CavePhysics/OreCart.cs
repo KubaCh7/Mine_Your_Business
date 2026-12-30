@@ -13,7 +13,7 @@ namespace CaveTest
     public sealed class OreCart : MonoBehaviour
     {
         public const float Wide = 1.12f, Long = 1.64f, Rim = 1.14f, Deck = .52f; const float Stand = 1.44f, Axle = .36f, Wheel = .17f, Hit = 3, TipTime = 1.7f, Out = .6f;
-        const float Walk = 2.7f, Run = 4.1f, Seat = Deck + .06f, Kick = 1.1f;   // Kick: how fast a rider gets it going alone, with one foot
+        const float Walk = 2.7f, Run = 4.1f, Seat = Deck + .06f, Shove = .4f, MostShove = 2.4f, Kick = 1.1f;   // Kick: how fast a rider gets it going alone, with one foot
 
         internal struct Pin { public ulong id; public Vector3 at; public Quaternion turn; }
         sealed class Load { public NetworkObject thing; public Rigidbody body; public ICargo cargo; public ILoose loose; public IResting rest; public Vector3 at; public Quaternion turn; public float quiet; public bool held, home; public bool Carried { get { return cargo != null && cargo.IsCarried || loose != null && loose.IsCarried; } } }
@@ -87,12 +87,12 @@ namespace CaveTest
         void Blow(float v) { if (Mathf.Abs(v) > 1.2f) GameEvents.RaiseNoiseMade(new NoiseInfo { Kind = NoiseKind.ItemDrop, Position = transform.position, Radius = Mathf.Lerp(8, 22, Mathf.Abs(v) / 5.5f), SourceClientId = 0 }); Crash(v); }
         void Crash(float v) { var c = Crashed; if (c != null) c(v); }
 
-        // Host: something heavy hit it (another cart). It rolls off along its rails and throws out whoever sits in it; hit from the
+        // Host: something heavy hit it (another cart). Shoved along its rails it scrapes to a stop after a metre or so, and it throws out whoever sits in it; hit from the
         // side it tips over with what is in it.
         public void Struck(Vector3 velocity)
         {
-            if (!RigNet.Host || Sim == null) return; velocity.y = 0; float v = Mathf.Clamp(Vector3.Dot(velocity, ahead) * .85f, -6, 6), across = Vector3.Dot(velocity, transform.right);
-            Sim.Braked = false; Sim.Blow = Mathf.Abs(v) > 1 ? v : 1; Sim.Blows++; if (Mathf.Abs(v) > .3f) Sim.V = v; else if (!Moving && Mathf.Abs(across) > 1.5f) AskTip(across > 0 ? 1 : -1);
+            if (!RigNet.Host || Sim == null) return; velocity.y = 0; float blow = Mathf.Clamp(Vector3.Dot(velocity, ahead) * .85f, -6, 6), v = Mathf.Clamp(Vector3.Dot(velocity, ahead) * Shove, -MostShove, MostShove), across = Vector3.Dot(velocity, transform.right);
+            Sim.Blow = Mathf.Abs(blow) > 1 ? blow : 1; Sim.Blows++; if (Mathf.Abs(v) > .3f) { Sim.V = v; Sim.Braked = false; Sim.Scraping = true; } else if (!Moving && Mathf.Abs(across) > 1.5f) AskTip(across > 0 ? 1 : -1);
         }
 
         // What the host says
