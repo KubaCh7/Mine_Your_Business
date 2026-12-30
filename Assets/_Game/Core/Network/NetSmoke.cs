@@ -168,6 +168,7 @@ namespace MineYourBusiness.Core
             if (ushort.TryParse(Arg(args, "-port"), out ushort wanted)) smoke.port = wanted;
             smoke.film = Arg(args, "-film");
             smoke.CleanOptions(args);
+            smoke.TrailerOptions(args);
             smoke.menuShow = Array.IndexOf(args, "-menu") >= 0;
             smoke.wholeIntro = Array.IndexOf(args, "-whole") >= 0;
             smoke.dayRun = Array.IndexOf(args, "-day") >= 0;
@@ -206,7 +207,7 @@ namespace MineYourBusiness.Core
                 CaveMonster.Wanted = CaveMonster.Encounter.Spiders;
                 Player.PlayerLook.Unattended = Application.isBatchMode;
             }
-            if (!smoke.oreRun && !smoke.crystalRun && !smoke.wallsRun && !smoke.spiderRun && role != "frames" && role != "manual") CaveOres.Off = true;
+            if (!smoke.trailerRun && !smoke.oreRun && !smoke.crystalRun && !smoke.wallsRun && !smoke.spiderRun && role != "frames" && role != "manual") CaveOres.Off = true;
             smoke.gnomeRun = Array.IndexOf(args, "-gnomes") >= 0;
             if (smoke.gnomeRun) CaveMonster.Wanted = CaveMonster.Encounter.Briars;
             smoke.petrifiedRun = Array.IndexOf(args, "-petrified") >= 0;
@@ -265,7 +266,8 @@ namespace MineYourBusiness.Core
                 connection.DirectOnly = !onlineRun;
                 StartCoroutine(Ticker());
                 if (runtimePrefab) yield return RuntimePrefab();
-                if (mode == "manual")
+                if (trailerRun) yield return TrailerRun();
+                else if (mode == "manual")
                 {
                     menu = FindFirstObjectByType<CaveTest.NetMenu>();
                     Application.quitting += () => Write("END errors " + errors);

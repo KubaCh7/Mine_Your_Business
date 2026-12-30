@@ -65,6 +65,8 @@ namespace MineYourBusiness.Player
         internal float ToolOffset { get; private set; }
         internal string Code => miner ? miner.Code : "";
         internal Miner Body => miner;
+        // Trailer: the clothes of a miner nobody plays.
+        internal void Dress(string code) => Wear(code);
         internal bool Shown => miner && visible;
         // The owner holds up its left forearm to look at it. Whoever wants that says so in every frame.
         internal bool HoldForearm { get; set; }

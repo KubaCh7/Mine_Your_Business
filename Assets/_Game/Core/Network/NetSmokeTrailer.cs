@@ -1,0 +1,830 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using CaveTest;
+using MineYourBusiness.Economy;
+using MineYourBusiness.Monsters;
+using MineYourBusiness.Player;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace MineYourBusiness.Core
+{
+    // The shots of the trailer. One window, no second game:
+    //     -netsmoke host -trailer <scenes> -film <folder> -fps 1000 -screen-width 1920 -screen-height 1080
+    // scenes: any of lobby, casino, boss, night, cave, monster, gnomes, joined with commas. cave needs -nomonster,
+    // monster needs -encounter vesper, gnomes needs -cave 1. Only one of the last three in a run.
+    // The game counts every picture as exactly 1/60 s, however long the computer needs for it (TrailerStage.cs), so the
+    // film cannot stutter. The crew are real player bodies on the host that belong to nobody: TrailerCast moves them.
+    // Each shot becomes a folder of its own: <folder>/<shot>/host/f_<number>.jpg and <folder>/<shot>/sound.wav.
+    // FilmEncoder.Shots makes one film of each. A shot that finds no place in this cave is skipped and says so in the log.
+    public sealed partial class NetSmoke
+    {
+        private bool trailerRun;
+        private string trailerScenes = "";
+        private TrailerStage studio;
+        private Game trailerGame;
+        private readonly List<TrailerActor> crew = new List<TrailerActor>();
+
+        private void TrailerOptions(string[] args)
+        {
+            trailerScenes = Arg(args, "-trailer") ?? "";
+            trailerRun = trailerScenes.Length > 0 && film != null;
+            if (!trailerRun) return;
+            clean = true;
+            Options.Film = true;
+            CaveOres.CrystalAlways = true;
+            Player.PlayerLook.Unattended = true;
+            if (Wants("gnomes")) CaveMonster.Wanted = CaveMonster.Encounter.Briars;
+            if (Wants("monster")) CaveMonster.Wanted = CaveMonster.Encounter.Vesper;
+        }
+
+        private bool Wants(string scene) => trailerScenes.Split(',').Contains(scene);
+
+        // ---------- time of the film ----------
+
+        // Seconds of the film, not of the computer.
+        private static IEnumerator Beat(float seconds)
+        {
+            for (float t = 0f; t < seconds; t += Time.deltaTime) yield return null;
+        }
+
+        private bool came;
+
+        // Waits at most so many seconds of the film. A shot can do without what does not come.
+        private IEnumerator Await(Func<bool> condition, float seconds, string what)
+        {
+            came = false;
+            for (float t = 0f; t < seconds; t += Time.deltaTime)
+            {
+                if (condition()) { came = true; break; }
+                yield return null;
+            }
+            Step((came ? "ok: " : "NOT: ") + what);
+        }
+
+        // Films while view shows where the camera is. The first half second is not kept: bodies and camera get going.
+        private IEnumerator Shoot(string name, float seconds, Func<float, TrailerView> view, Func<bool> until = null, bool rigid = false, float after = 0f)
+        {
+            float t = -.5f;
+            if (view != null) studio.Eye(() => view(t), rigid);
+            for (; t < 0f; t += Time.deltaTime) yield return null;
+            studio.Roll(name);
+            float end = seconds;
+            for (; t < end; t += Time.deltaTime)
+            {
+                yield return null;
+                if (until != null && until()) { end = Mathf.Min(end, t + after); until = null; }
+            }
+            Step("SHOT " + name + " " + studio.Cut() + " pictures");
+        }
+
+        // ---------- the crew ----------
+
+        private TrailerActor Enter(int look, Vector3 at, float yaw)
+        {
+            var body = Instantiate(NetworkManager.Singleton.NetworkConfig.PlayerPrefab, at, Quaternion.Euler(0f, yaw, 0f));
+            ulong id = 700ul + (ulong)crew.Count + (ulong)Time.frameCount % 1000ul * 10ul;
+            body.GetComponent<NetworkObject>().SpawnWithOwnership(id);
+            var actor = new TrailerActor(body, id, look, at, yaw);
+            crew.Add(actor);
+            studio.Cast.Actors.Add(actor);
+            return actor;
+        }
+
+        private void Exit(TrailerActor actor)
+        {
+            crew.Remove(actor);
+            studio.Cast.Actors.Remove(actor);
+            if (!actor.Body) return;
+            var thing = actor.Body.GetComponent<NetworkObject>();
+            if (thing && thing.IsSpawned) thing.Despawn();
+        }
+
+        private void ExitAll() { foreach (var actor in crew.ToArray()) Exit(actor); }
+
+        // ---------- places ----------
+
+        private static bool Clear(Vector3 from, Vector3 to, float radius) =>
+            !Physics.SphereCastAll(from, radius, (to - from).normalized, (to - from).magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                .Any(h => !h.collider.GetComponentInParent<PlayerMovement>());
+
+        // A straight, level and wide way through the cave: the points of its floor, about a metre apart.
+        private List<Vector3> Lane(IEnumerable<Vector3> starts, float length, float half)
+        {
+            List<Vector3> best = null;
+            float score = 0f;
+            foreach (var start in starts)
+                for (int i = 0; i < 24; i++)
+                {
+                    var way = Quaternion.Euler(0f, i * 15f, 0f) * Vector3.forward;
+                    var side = new Vector3(way.z, 0f, -way.x) * half;
+                    var points = new List<Vector3> { start };
+                    var at = start;
+                    float steps = 0f;
+                    for (int k = 1; k <= Mathf.CeilToInt(length); k++)
+                    {
+                        if (!TrailerActor.Ground(at + way, .7f, out var floor) || Mathf.Abs(floor.y - at.y) > .4f) break;
+                        if (!Clear(at + Vector3.up * 1.05f, floor + Vector3.up * 1.05f, .38f)) break;
+                        bool wide = true;
+                        foreach (float s in new[] { -1f, 1f })
+                            wide &= Clear(floor + Vector3.up * 1.1f, floor + side * s + Vector3.up * 1.1f, .25f) && TrailerActor.Ground(floor + side * s, .8f, out _);
+                        if (!wide) break;
+                        steps += Mathf.Abs(floor.y - at.y);
+                        points.Add(at = floor);
+                    }
+                    float worth = points.Count - steps * 2f;
+                    if (worth <= score) continue;
+                    score = worth;
+                    best = points;
+                }
+            if (best != null) Step("trailer: a way of " + best.Count + " m from " + Numbers(best[0]) + " to " + Numbers(best[best.Count - 1]));
+            return best != null && best.Count >= length * .6f ? best : null;
+        }
+
+        private static IEnumerable<Vector3> Floors(int most, float nearest = 8f, float farthest = 400f)
+        {
+            var all = GameServices.World.CaveSpots.Where(s => s.Distance >= nearest && s.Distance <= farthest).ToArray();
+            int step = Mathf.Max(1, all.Length / most);
+            for (int i = 0; i < all.Length; i += step) yield return all[i].Position;
+        }
+
+        private static Vector3 On(List<Vector3> lane, float metres)
+        {
+            metres = Mathf.Clamp(metres, 0f, lane.Count - 1.001f);
+            return Vector3.Lerp(lane[(int)metres], lane[(int)metres + 1], metres % 1f);
+        }
+
+        // The side from which a point is seen best: yaw of the direction towards the camera.
+        private static float BestSide(Vector3 target, float wanted, float away, float height, float sweep = 0f)
+        {
+            float best = wanted, cost = float.MaxValue;
+            for (int i = 0; i < 24; i++)
+            {
+                float yaw = wanted + i * 15f, price = Mathf.Abs(Mathf.DeltaAngle(yaw, wanted)) / 60f;
+                foreach (float turn in new[] { -sweep, 0f, sweep })
+                {
+                    var way = (Quaternion.Euler(0f, yaw + turn, 0f) * Vector3.forward * away + Vector3.up * height).normalized;
+                    float whole = new Vector2(away, height).magnitude;
+                    float free = Physics.SphereCastAll(target, .22f, way, whole, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                        .Where(h => h.distance > 0f && !h.collider.GetComponentInParent<PlayerMovement>()).Select(h => h.distance).DefaultIfEmpty(whole).Min();
+                    price += (1f - free / whole) * 6f;
+                }
+                if (price >= cost) continue;
+                cost = price;
+                best = yaw;
+            }
+            return best;
+        }
+
+        private static Vector3 Round(Vector3 target, float yaw, float away, float height) =>
+            target + Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * away + Vector3.up * height;
+
+        // ---------- the run ----------
+
+        private IEnumerator TrailerRun()
+        {
+            Devices();
+            var hosting = connection.HostAsync();
+            yield return new WaitUntil(() => hosting.IsCompleted);
+            Check(hosting.Result, "the host started on port " + port);
+            if (!hosting.Result) yield break;
+            yield return Until(() => InLobby() && Day != null && Line != null, 90f, "trailer: the host stands in the lobby");
+            if (failed) yield break;
+            yield return Wait(2f);
+            trailerGame = FindFirstObjectByType<Game>();
+            studio = TrailerStage.Open(trailerGame, film, Write);
+            yield return Beat(.5f);
+            if (Wants("casino")) yield return Safely(SceneCasino());
+            ExitAll();
+            if (Wants("boss")) yield return Safely(SceneBoss());
+            ExitAll();
+            if (Wants("night")) yield return Safely(SceneNight());
+            ExitAll();
+            if (Wants("lobby")) yield return Safely(SceneLobby());
+            if (!Wants("cave") && !Wants("monster") && !Wants("gnomes"))
+            {
+                if (Wants("lobby")) yield return Safely(SceneRide());
+                ExitAll();
+                studio.Close();
+                yield break;
+            }
+            yield return Safely(SceneRide());
+            studio.Eye(null);
+            yield return Await(() => Stage(TrainStage.Waiting, true) && Day.Phase == DayPhase.Expedition && GameServices.World.CaveReady, 300f, "trailer: the train stands in the cave");
+            ExitAll();
+            if (!came) { studio.Close(); yield break; }
+            // Nobody has to hurry home while the camera is running.
+            EndShiftIn(3000f);
+            // The world sets its air and colours only while no film runs.
+            trailerGame.cut = false;
+            yield return Beat(1.5f);
+            trailerGame.cut = true;
+            if (Wants("cave")) yield return Safely(SceneCave());
+            if (Wants("monster")) yield return Safely(SceneMonster());
+            if (Wants("gnomes")) yield return Safely(SceneGnomes());
+            ExitAll();
+            studio.Close();
+        }
+
+        // A scene that breaks says so in the log and ends. The next one is filmed all the same.
+        private IEnumerator Safely(IEnumerator scene)
+        {
+            var open = new Stack<IEnumerator>();
+            open.Push(scene);
+            while (open.Count > 0)
+            {
+                object next = null;
+                bool more = false;
+                try
+                {
+                    more = open.Peek().MoveNext();
+                    if (more) next = open.Peek().Current;
+                }
+                catch (Exception e)
+                {
+                    Debug.LogException(e);
+                    studio.Cut();
+                    yield break;
+                }
+                if (!more) open.Pop();
+                else if (next is IEnumerator inner) open.Push(inner);
+                else yield return next;
+            }
+        }
+
+        // ---------- the lobby and the train ----------
+
+        private IEnumerator SceneLobby()
+        {
+            // Side by side towards the platform, straight at the camera.
+            float lane = 0f, most = -1f;
+            for (float z = -7f; z <= 7f; z += .5f)
+            {
+                float free = new[] { -1.9f, 0f, 1.9f }.Min(s =>
+                {
+                    var from = new Vector3(-17.5f, 1.1f, z + s);
+                    return Physics.SphereCast(from, .45f, Vector3.left, out var hit, 17f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? hit.distance : 17f;
+                }) - Mathf.Abs(z) * .15f;
+                if (free <= most) continue;
+                most = free;
+                lane = z;
+            }
+            Step("trailer: the way to the platform at z " + lane.ToString("0.0", Plain) + ", " + most.ToString("0.0", Plain) + " m free");
+            Stand(new Vector3(-12f, 0f, lane + 6f), new Vector3(-20f, 0f, lane));
+            float[] beside = { -.55f, .75f, -1.75f, 1.95f }, behind = { 0f, .55f, .9f, 1.5f };
+            for (int i = 0; i < 4; i++)
+            {
+                var actor = Enter(i, new Vector3(-17.2f + behind[i], .1f, lane + beside[i]), -90f);
+                actor.Speed = 1.75f + .05f * i;
+            }
+            yield return Beat(.6f);
+            foreach (var actor in crew) actor.Go(actor.At + Vector3.left * (most - 1f));
+            var lead = crew[0];
+            yield return Shoot("01_crew", 6f, t => new TrailerView(
+                new Vector3(lead.At.x - Mathf.Lerp(3.1f, 2.5f, t / 6f), Mathf.Lerp(.55f, .95f, t / 6f), lane + Mathf.Lerp(1.1f, -.5f, t / 6f)),
+                new Vector3(lead.At.x + .4f, 1.15f, lane + .1f), 48f, -2f));
+
+            // One of them stands where he should not.
+            var place = new Vector3(-40f, 0f, -5f);
+            var victim = crew[3];
+            victim.Put(TrailerActor.Ground(new Vector3(-40f, -.4f, -5f), 1.2f, out var rail) ? rail : new Vector3(-40f, -.7f, -5f), 90f);
+            for (int i = 0; i < 3; i++)
+            {
+                crew[i].Put(Floor(new Vector3(-36.5f + .3f * i, 0f, -5.6f + 1.5f * i)), -90f);
+                crew[i].Look = victim.Body.position;
+            }
+            Line.Order(CaveWanted);
+            yield return Await(() => Stage(TrainStage.Coming, true), 20f, "trailer: the train is coming");
+            var train = TrainFloor;
+            Func<float> nose = () => train ? train.TransformPoint(new Vector3(4.7f, 1f, 0f)).z : -99f;
+            var trainScript = trailerGame.train;
+            yield return Await(() => trainScript.v > 1f && nose() > victim.At.z - 27f, 40f, "trailer: the train is near");
+            bool hit = false;
+            StartCoroutine(Struck());
+            IEnumerator Struck()
+            {
+                for (float t = 0f; t < 8f && nose() < victim.At.z - .75f; t += Time.deltaTime)
+                {
+                    if (nose() > victim.At.z - 13f) victim.Look = new Vector3(-40f, 1f, victim.At.z - 12f);
+                    yield return null;
+                }
+                hit = true;
+                victim.Fly(new Vector3(3.6f, 6.5f, Mathf.Max(9f, trainScript.v * 1.15f)));
+                yield return Beat(.35f);
+                foreach (var actor in crew.Take(3)) actor.Look = new Vector3(-37f, 1f, 6f);
+                yield return Beat(1.2f);
+                foreach (var actor in crew.Take(3)) actor.Look = new Vector3(-33f, 1.5f, -2f);
+            }
+            yield return Shoot("02_train", 6f, t => new TrailerView(new Vector3(-33.1f, 1.45f, -1.9f + .25f * t), new Vector3(-39.4f, .75f, -4.4f), 52f), () => hit, false, 2.6f);
+            Exit(victim);
+        }
+
+        // The crew rides: they stand in the first car and are thrown about a little.
+        private IEnumerator SceneRide()
+        {
+            if (!Stage(TrainStage.Coming, true) && !Stage(TrainStage.Boarding, true)) Line.Order(CaveWanted);
+            yield return Await(() => Stage(TrainStage.Boarding, true), 60f, "trailer: the train stands at the platform");
+            yield return Beat(1f);
+            while (crew.Count < 4) Enter(crew.Count, Self.position, 0f);
+            var seats = new[] { new Vector3(-1.5f, 1.13f, -.75f), new Vector3(-2.2f, 1.13f, .8f), new Vector3(-3.4f, 1.13f, -.55f), new Vector3(-4.2f, 1.13f, .6f) };
+            var turns = new[] { 60f, 125f, 85f, 100f };
+            for (int i = 0; i < 4; i++) crew[i].Ride(Platforms.Train, seats[i], turns[i]);
+            Seat(new Vector3(-7.4f, 1.13f, 0f));
+            yield return Await(() => Stage(TrainStage.Leaving, true) && Age > 1f, 60f, "trailer: the train leaves");
+            if (!came) yield break;
+            var floor = TrainFloor;
+            yield return Shoot("03_ride", 4.5f, t => new TrailerView(
+                floor.TransformPoint(new Vector3(.75f, 2.35f + .02f * Mathf.Sin(t * 9f), .15f)), floor.TransformPoint(new Vector3(-3f, 2.15f, .05f)), 62f, 1.5f * Mathf.Sin(t * 2.1f)), null, true);
+            studio.Eye(null);
+        }
+
+        // ---------- roulette ----------
+
+        private IEnumerator SceneCasino()
+        {
+            yield return Await(() => TheTable && TheTable.IsSpawned, 20f, "trailer: the roulette table stands");
+            if (!came) yield break;
+            var table = TheTable;
+            var at = table.transform;
+            Stand(at.TransformPoint(new Vector3(0f, 0f, -5f)), at.position);
+            var places = new[] { new Vector3(-.95f, .05f, -1.35f), new Vector3(0f, .05f, -1.45f), new Vector3(.95f, .05f, -1.35f) };
+            for (int i = 0; i < 3; i++)
+            {
+                var actor = Enter(i, at.TransformPoint(places[i]), at.eulerAngles.y);
+                actor.EmptyHands();
+                actor.Look = at.TransformPoint(new Vector3(RouletteLayout.Wheel.x, .8f, RouletteLayout.Wheel.y));
+            }
+            var bets = (NetworkList<int>)typeof(RouletteTable).GetField("bets", Inside).GetValue(table);
+            bets[RouletteLayout.Red] = 1000;
+            RouletteTable.Forced = 26;
+            yield return Beat(1.2f);
+            typeof(RouletteTable).GetMethod("Spin", Inside).Invoke(table, null);
+            var wheel = at.TransformPoint(new Vector3(RouletteLayout.Wheel.x, RouletteLayout.Felt + .1f, RouletteLayout.Wheel.y));
+            yield return Shoot("40_roulette", 3.4f, t => new TrailerView(
+                at.TransformPoint(new Vector3(.5f - .22f * t, 1.55f, 1.75f)), at.TransformPoint(new Vector3(.05f, 1.2f, -1.2f)), 55f));
+            yield return Shoot("41_wheel", 8f, t => new TrailerView(
+                wheel + at.rotation * Quaternion.Euler(0f, -20f + 7f * t, 0f) * new Vector3(0f, .62f - .03f * t, -.85f + .04f * t), wheel, 42f), () => !table.Spinning, false, 1.4f);
+            RouletteTable.Forced = -1;
+        }
+
+        // ---------- the boss ----------
+
+        private IEnumerator SceneBoss()
+        {
+            var room = FindFirstObjectByType<BossRoom>(FindObjectsInactive.Include);
+            if (!room) { Step("NOT: trailer: no room of the boss"); yield break; }
+            var at = room.transform;
+            Vector3 In(float x, float y, float z) => at.TransformPoint(new Vector3(x, y, z));
+            for (int i = 0; i < 4; i++)
+            {
+                var actor = Enter(i, In(-2.1f + 1.4f * i, .05f, 21.6f - .5f * Mathf.Abs(i - 1.5f)), at.eulerAngles.y);
+                actor.EmptyHands();
+                actor.Speed = 1.5f;
+                actor.Go(In(-1.8f + 1.2f * i, .05f, 25.2f - .5f * Mathf.Abs(i - 1.5f)));
+            }
+            GameServices.LocalBody.Teleport(In(0f, .1f, 8f), at.eulerAngles.y);
+            yield return Beat(.4f);
+            yield return Shoot("50_boss", 5f, t => new TrailerView(In(.5f, 1.15f + .1f * t, 18.4f + .5f * t), In(0f, 3.1f, 33f), 50f));
+            yield return Shoot("51_crew_small", 4f, t => new TrailerView(In(-1.6f + .2f * t, 4.6f, 32.2f), In(0f, 1f, 24.6f), 45f));
+            GameServices.LocalBody.Teleport(Place(0), -90f);
+            yield return Beat(1f);
+        }
+
+        // ---------- the night after the last day ----------
+
+        private IEnumerator SceneNight()
+        {
+            Stand(new Vector3(-17f, 0f, 0f), new Vector3(-25f, 0f, 0f));
+            studio.Eye(null);
+            trailerGame.cut = true;
+            bool over = false;
+            Game.Loss(trailerGame, () => over = true);
+            yield return Await(() => LossNow && LossNow.Ready && LossNow.shot == LossShot.Door, 60f, "trailer: somebody comes in");
+            if (came)
+            {
+                yield return Shoot("60_night", 25f, null, () => over);
+            }
+            yield return Await(() => over, 60f, "trailer: the night is over");
+            trailerGame.cut = true;
+        }
+
+        // ---------- the cave ----------
+
+        private NetworkObject Rock(Vector3 at, int type, float kg, int seed)
+        {
+            var ore = Instantiate(OrePrefab(), at, Quaternion.Euler(0f, seed * 47f, 0f));
+            ore.GetComponent<OreItem>().ServerSetup(type, kg, seed);
+            var thing = ore.GetComponent<NetworkObject>();
+            thing.Spawn(true);
+            return thing;
+        }
+
+        private IEnumerator SceneCave()
+        {
+            yield return Await(() => Veins && Veins.Placed, 60f, "trailer: the ores stand");
+            if (!came) yield break;
+            yield return Safely(SceneDigging());
+            ExitAll();
+            yield return Safely(SceneCart());
+            ExitAll();
+            yield return Safely(SceneRun());
+            ExitAll();
+            yield return Safely(SceneCrystal());
+            ExitAll();
+        }
+
+        private IEnumerator SceneDigging()
+        {
+            // ---------- through the own eyes ----------
+            var rocks = Veins.Places.Where(p => Vector3.Distance(p.Stand, p.Spot.Position) < 2.2f && p.Spot.Position.y - p.Stand.y is > .5f and < 1.7f).ToArray();
+            int shots = 0;
+            foreach (var rock in rocks.Take(3))
+            {
+                studio.Eye(null);
+                StandAt(rock.Stand, rock.Spot.Position);
+                GameServices.LocalBody.InputLocked = false;
+                trailerGame.player.locked = false;
+                yield return Beat(.8f);
+                var aim = rock.Spot.Position;
+                float t0 = Time.time;
+                bool digging = true;
+                StartCoroutine(Aim());
+                IEnumerator Aim()
+                {
+                    while (digging)
+                    {
+                        float t = Time.time - t0;
+                        var sway = Self.right * (.10f * Mathf.Sin(t * 1.3f)) + Vector3.up * (.05f * Mathf.Sin(t * 1.9f + 1f));
+                        LookAt(aim + sway);
+                        yield return null;
+                    }
+                }
+                Buttons(false, true);
+                var deposit = Spawned<OreDeposit>().OrderBy(d => Vector3.Distance(d.transform.position, aim)).FirstOrDefault();
+                yield return Shoot("1" + shots + "_my_eyes", 9f, null, () => !deposit || deposit.Depleted, false, 1.6f);
+                Buttons(false);
+                digging = false;
+                shots++;
+            }
+            Seat(HostSeat);
+            yield return Beat(.3f);
+
+            // ---------- two at one rock ----------
+            int made = 0;
+            foreach (var rock in rocks.Skip(3).Concat(rocks.Take(3)))
+            {
+                var outward = Vector3.ProjectOnPlane(rock.Stand - rock.Spot.Position, Vector3.up).normalized;
+                var along = new Vector3(outward.z, 0f, -outward.x);
+                Vector3 one = rock.Stand + along * .72f, two = rock.Stand - along * .72f;
+                if (!TrailerActor.Ground(one, .7f, out one) || !TrailerActor.Ground(two, .7f, out two)) continue;
+                var middle = rock.Stand + Vector3.up * 1.15f;
+                float side = BestSide(middle, Quaternion.LookRotation(outward + along * .9f).eulerAngles.y, 2.7f, .25f, 12f);
+                if (!Clear(middle, Round(middle, side, 2.4f, .2f), .2f)) continue;
+                Enter(made * 2 % 4, one, 0f).Look = rock.Spot.Position;
+                Enter((made * 2 + 1) % 4, two, 0f).Look = rock.Spot.Position;
+                bool on = true;
+                for (int i = 0; i < 2; i++) StartCoroutine(Swings(crew[i], rock.Spot.Position, .36f * i, () => on));
+                yield return Beat(.8f);
+                yield return Shoot("2" + made + "_two_dig", 6f, t => new TrailerView(
+                    Round(middle, side - 12f + 4f * t, 2.75f - .12f * t, -.1f + .1f * t), Vector3.Lerp(middle, rock.Spot.Position, .45f), 50f));
+                on = false;
+                yield return Beat(.8f);
+                ExitAll();
+                if (++made == 2) break;
+            }
+            Step("trailer: " + made + " shots of two at one rock");
+        }
+
+        // One swing after another. The blow lands on what is really there.
+        private IEnumerator Swings(TrailerActor actor, Vector3 at, float late, Func<bool> on)
+        {
+            const float swing = .72f;
+            yield return Beat(late);
+            while (on() && actor.Body)
+            {
+                actor.Axe.StageSwing(swing);
+                yield return Beat(swing * .40f);
+                if (actor.Body) actor.Axe.StageStrike(at);
+                yield return Beat(swing * .72f);
+            }
+        }
+
+        private IEnumerator SceneCart()
+        {
+            var rig = CaveRig.On;
+            if (!rig || rig.carts.Count == 0) { Step("NOT: trailer: no cart on rails in this cave"); yield break; }
+            var cart = rig.carts[0];
+            var track = cart.Sim.Track;
+            Step("trailer: the track is " + track.Length.ToString("0", Plain) + " m long" + (track.Closed ? ", a loop" : ""));
+            // ---------- ore in, and a push ----------
+            for (int i = 0; i < 6; i++)
+            {
+                Rock(cart.transform.TransformPoint(new Vector3(.22f * (i % 2 == 0 ? 1 : -1), 1.35f + .3f * (i / 2), -.45f + .45f * (i % 3))), 2 + i % 4, 8f, 11 + i);
+                yield return Beat(.25f);
+            }
+            yield return Beat(1.2f);
+            var pusher = Enter(0, cart.StandAt(false, 0f, cart.transform.position.y), cart.transform.eulerAngles.y);
+            var friend = Enter(2, cart.StandAt(false, .3f, cart.transform.position.y) - cart.Ahead * 1.2f, cart.transform.eulerAngles.y);
+            friend.Speed = 3.6f;
+            bool pushing = true;
+            StartCoroutine(Push());
+            IEnumerator Push()
+            {
+                pusher.Hold(new Hold(HoldKind.CartPush, cart.Id, 1, true));
+                while (pushing && pusher.Body)
+                {
+                    pusher.Turn(Quaternion.LookRotation(cart.Ahead).eulerAngles.y);
+                    friend.Go(cart.transform.position - cart.Ahead * 2.6f + cart.transform.right * .9f);
+                    yield return null;
+                }
+            }
+            float side = Clear(cart.transform.position + Vector3.up, cart.transform.position + Vector3.up + cart.transform.right * 2.6f, .3f) ? 1f : -1f;
+            yield return Beat(.8f);
+            yield return Shoot("12_push", 5f, t => new TrailerView(
+                cart.transform.position + cart.transform.right * (side * 2.3f) + cart.Ahead * (2.4f - .35f * t) + Vector3.up * 1.05f, cart.transform.position - cart.Ahead * .6f + Vector3.up * 1.05f, 56f));
+            pushing = false;
+            pusher.Hold(default);
+            Exit(friend);
+
+            // ---------- the friend rides ----------
+            var rider = Enter(1, cart.SeatAt, 0f);
+            rider.Hold(new Hold(HoldKind.CartRide, cart.Id));
+            rider.Low(true);
+            pusher.Put(cart.StandAt(false, 0f, cart.transform.position.y), cart.transform.eulerAngles.y);
+            float from = Mathf.Clamp(track.Length * .35f, cart.Sim.First, track.Length);
+            if (!track.Closed) from = Mathf.Max(cart.Sim.First, Mathf.Min(from, cart.Sim.Last - 26f));
+            cart.Sim.S = from;
+            int blows = cart.Sim.Blows;
+            bool driving = true, crashed = false;
+            StartCoroutine(Drive());
+            IEnumerator Drive()
+            {
+                float v = 2f;
+                while (driving)
+                {
+                    if (cart.Sim.Blows != blows)
+                    {
+                        crashed = true;
+                        rider.Hold(default);
+                        rider.Fly(cart.Ahead * 7.5f + Vector3.up * 5.2f);
+                        yield break;
+                    }
+                    v = Mathf.Min(7.2f, v + 2.6f * Time.deltaTime);
+                    cart.Sim.Braked = false;
+                    cart.Sim.V = v;
+                    rider.Turn(Quaternion.LookRotation(cart.Ahead).eulerAngles.y);
+                    yield return null;
+                }
+            }
+            yield return Beat(.4f);
+            yield return Shoot("13_ride", 4.2f, t => new TrailerView(
+                cart.transform.position + cart.Ahead * 2.5f + cart.transform.right * (.55f * side) + Vector3.up * 1.5f, cart.transform.position - cart.Ahead * .3f + Vector3.up * 1.35f, 66f), () => crashed, true, .2f);
+            if (!crashed && !track.Closed)
+            {
+                cart.Sim.S = Mathf.Max(cart.Sim.First, cart.Sim.Last - 13f);
+                yield return null;
+                Vector3 end = track.At(cart.Sim.Last), way = track.Along(cart.Sim.Last - .5f);
+                float look = BestSide(end + Vector3.up * 1.2f, Quaternion.LookRotation(-way + Vector3.Cross(Vector3.up, way) * .9f).eulerAngles.y, 4f, .3f);
+                yield return Shoot("14_crash", 5f, t => new TrailerView(Round(end + Vector3.up * 1.2f, look, 4.2f, .15f), Vector3.Lerp(cart.transform.position + Vector3.up, end + Vector3.up * .9f, .6f), 58f), () => crashed, false, 2.4f);
+            }
+            driving = false;
+            cart.Sim.V = 0f;
+        }
+
+        // Everybody runs home with a rock in the arms.
+        private IEnumerator SceneRun()
+        {
+            var lane = Lane(Floors(60), 16f, 1.3f);
+            if (lane == null) { Step("NOT: trailer: no way to run"); yield break; }
+            var way = (lane[lane.Count - 1] - lane[0]).normalized;
+            var side = new Vector3(way.z, 0f, -way.x);
+            float yaw = Quaternion.LookRotation(way).eulerAngles.y;
+            for (int i = 0; i < 3; i++)
+            {
+                var actor = Enter(i, On(lane, 2.6f - 1.2f * i) + side * new[] { 0f, .85f, -.75f }[i], yaw);
+                actor.Speed = 4.9f;
+                actor.Take(Rock(actor.At + Vector3.up, 3 + i * 3, 14f, 21 + i).GetComponent<OreItem>());
+            }
+            yield return Beat(.7f);
+            foreach (var actor in crew) actor.Go(lane[lane.Count - 1] + (actor.At - On(lane, 0f)) * .05f + side * new[] { 0f, .85f, -.75f }[crew.IndexOf(actor)]);
+            var lead = crew[0];
+            yield return Shoot("15_run", 3.4f, t => new TrailerView(lead.At + way * 2.9f + side * (.7f - .3f * t) + Vector3.up * .75f, lead.At + Vector3.up * 1.15f, 60f, 2f));
+        }
+
+        private IEnumerator SceneCrystal()
+        {
+            var big = Veins.Crystal;
+            var lane = Lane(Floors(60), 12f, 1.5f);
+            if (!big || lane == null) { Step("NOT: trailer: no crystal or no way for it"); yield break; }
+            var way = (lane[lane.Count - 1] - lane[0]).normalized;
+            var side = new Vector3(way.z, 0f, -way.x);
+            float yaw = Quaternion.LookRotation(way).eulerAngles.y;
+            // The one in front walks backwards.
+            var back = Enter(0, On(lane, .5f), yaw);
+            var front = Enter(3, On(lane, 2.7f), yaw + 180f);
+            big.GetComponent<ICargo>().ServerTeleport(On(lane, 1.6f) + Vector3.up * .9f);
+            yield return Beat(.3f);
+            var ore = big.GetComponent<OreItem>();
+            front.EmptyHands();
+            back.Take(ore);
+            yield return Beat(.3f);
+            Check(ore.Heavy && ore.Heavy.TryJoin(front.Carry), "trailer: two hold the crystal");
+            yield return Beat(1f);
+            back.Speed = front.Speed = 1.25f;
+            front.Fixed = yaw + 180f;
+            back.Fixed = yaw;
+            back.Go(On(lane, 9f));
+            front.Go(On(lane, 11.2f));
+            float seen = Clear(On(lane, 4f) + Vector3.up, On(lane, 4f) + Vector3.up + side * 2.4f, .3f) ? 1f : -1f;
+            Func<Vector3> middle = () => (back.At + (front.Limp ? back.At + way * 2.2f : front.At)) * .5f;
+            StartCoroutine(Trip());
+            IEnumerator Trip()
+            {
+                yield return Beat(5.1f);
+                front.Fly(way * 3.4f + Vector3.up * 3.2f + side * (1.2f * seen));
+                back.Stop();
+                yield return Beat(.7f);
+                back.Speed = .8f;
+                back.Go(On(lane, 10.5f));
+            }
+            yield return Shoot("16_crystal", 7.6f, t => new TrailerView(middle() + side * (seen * (2.75f - .05f * t)) + way * (.9f - .2f * t) + Vector3.up * .95f, middle() + Vector3.up * 1f, 55f));
+        }
+
+        // ---------- the monster ----------
+
+        private IEnumerator SceneMonster()
+        {
+            if (Lairs) Lairs.AtOnce = true;
+            yield return Await(() => Lairs && Lairs.Current, 120f, "trailer: the monster is in the cave");
+            if (!came) yield break;
+            var beast = Lairs.Current;
+            Func<Vector3> body = () => beast ? beast.transform.position : Vector3.zero;
+            void Crash(Vector3 at) => GameEvents.RaiseNoiseMade(new NoiseInfo { Kind = NoiseKind.ItemDrop, Radius = 30f, Position = at + Vector3.up * .2f, SourceClientId = NetworkManager.Singleton.LocalClientId });
+
+            for (int take = 0; take < 2; take++)
+            {
+                var near = GameServices.World.CaveSpots.OrderBy(s => Vector3.Distance(s.Position, body())).Take(160).Where((s, i) => i % 3 == 0).Select(s => s.Position);
+                var lane = Lane(near, 14f, 1.4f);
+                if (lane == null) { Step("NOT: trailer: no way near the monster"); yield break; }
+                if (Vector3.Distance(lane[0], body()) < Vector3.Distance(lane[lane.Count - 1], body())) lane.Reverse();
+                var way = (lane[lane.Count - 1] - lane[0]).normalized;
+                var side = new Vector3(way.z, 0f, -way.x);
+                float yaw = Quaternion.LookRotation(-way).eulerAngles.y;
+
+                // ---------- nobody moves ----------
+                var one = Enter(take, On(lane, 2.2f) + side * .5f, yaw);
+                var two = Enter(take + 2, On(lane, 2.7f) - side * .55f, yaw);
+                one.Low(true);
+                two.Low(true);
+                studio.Eye(() => new TrailerView(On(lane, .2f) + Vector3.up * .8f, On(lane, 5f) + Vector3.up * 1.1f, 50f));
+                for (float t = 0f; t < 40f && Vector3.Distance(body(), On(lane, 6f)) > 6f; t += 2f)
+                {
+                    Crash(On(lane, 6.5f));
+                    yield return Beat(2f);
+                }
+                Step("trailer: the monster is " + Vector3.Distance(body(), On(lane, 6f)).ToString("0.0", Plain) + " m from the crew's back");
+                StartCoroutine(Lure());
+                IEnumerator Lure()
+                {
+                    yield return Beat(2f);
+                    one.Look = On(lane, 0f) + side * 2f + Vector3.up * 1.4f;
+                    yield return Beat(1.2f);
+                    one.Look = null;
+                    if (Vector3.Distance(body(), On(lane, 5.5f)) > 4f) Crash(On(lane, 5f));
+                }
+                yield return Shoot("3" + take + "_still", 9f, t => new TrailerView(On(lane, .15f) + side * (.3f - .05f * t) + Vector3.up * .75f, On(lane, 4.5f) + Vector3.up * 1.15f, 48f - t));
+
+                // ---------- run ----------
+                one.Low(false);
+                two.Low(false);
+                var run = new List<Vector3>(lane);
+                run.Reverse();
+                var on = Lane(new[] { lane[0], lane[1] }, 18f, 1f);
+                if (on != null && Vector3.Dot((on[on.Count - 1] - on[0]).normalized, -way) > -.2f) run = on;
+                var ahead = (run[run.Count - 1] - run[0]).normalized;
+                one.Put(On(run, 4f), Quaternion.LookRotation(ahead).eulerAngles.y);
+                two.Put(On(run, 2.8f) + new Vector3(ahead.z, 0f, -ahead.x) * .7f, Quaternion.LookRotation(ahead).eulerAngles.y);
+                one.Speed = 5.4f;
+                two.Speed = 5.2f;
+                for (int i = 0; i < 6 && Vector3.Distance(body(), On(run, 0f)) > 5f; i++)
+                {
+                    Crash(On(run, 1.5f));
+                    yield return Beat(1f);
+                }
+                one.Go(run[run.Count - 1]);
+                two.Go(On(run, run.Count - 2.5f));
+                Crash(On(run, 3f));
+                yield return Shoot("3" + (take + 2) + "_chase", 3.6f, t => new TrailerView(one.At + ahead * 2.8f + Vector3.up * .95f, one.At - ahead * .8f + Vector3.up * 1.25f, 64f, -2f));
+
+                // ---------- caught ----------
+                Exit(two);
+                int before = deaths.Count;
+                Action<PlayerDiedInfo> died = info => deaths.Add(info);
+                GameEvents.PlayerDied += died;
+                bool noisy = true;
+                StartCoroutine(Noisy());
+                IEnumerator Noisy()
+                {
+                    while (noisy && one.Body && !one.Limp)
+                    {
+                        one.Axe.StageSwing(.72f);
+                        Crash(one.At);
+                        yield return Beat(1.1f);
+                    }
+                }
+                yield return Await(() => Vector3.Distance(body(), one.At) < 6f, 25f, "trailer: the monster comes for him");
+                float angle = BestSide(one.At + Vector3.up * 1.2f, Quaternion.LookRotation(Vector3.Cross(Vector3.up, body() - one.At)).eulerAngles.y, 3.6f, .3f);
+                yield return Shoot("3" + (take + 4) + "_caught", 14f, t => new TrailerView(Round(one.At + Vector3.up * 1.2f, angle + 1.5f * t, 3.7f, .2f), Vector3.Lerp(one.At + Vector3.up * 1.2f, body(), .35f), 55f), () => deaths.Count > before, false, 1.8f);
+                noisy = false;
+                GameEvents.PlayerDied -= died;
+                ExitAll();
+                yield return Beat(2f);
+            }
+        }
+
+        // ---------- the gnomes ----------
+
+        private IEnumerator SceneGnomes()
+        {
+            if (Lairs) Lairs.AtOnce = true;
+            yield return Await(() => Ring, 60f, "trailer: the ring is in the cave");
+            if (!came) yield break;
+            var ring = Ring;
+            var place = Clearing();
+            var one = Enter(1, place, 0f);
+            studio.Eye(() => new TrailerView(place + new Vector3(2f, 2f, 2f), place + Vector3.up * .5f, 55f));
+            yield return Await(() => ring.Count >= ring.rules.minCount, 60f, "trailer: the gnomes came");
+            if (!came) yield break;
+            yield return Beat(2f);
+            var two = Enter(2, TrailerActor.Ground(place + Vector3.right * 1.1f, .7f, out var next) ? next : place + Vector3.right * .8f, 0f);
+            two.Low(true);
+            Vector3 Nearest() => Enumerable.Range(0, ring.Count).Select(i => ring.At(i).feet).OrderBy(f => Vector3.Distance(f, one.At)).First();
+            bool watching = true;
+            StartCoroutine(Watch());
+            IEnumerator Watch()
+            {
+                while (watching)
+                {
+                    var small = Nearest();
+                    one.Look = small + Vector3.up * .3f;
+                    two.Look = small + Vector3.up * .3f;
+                    yield return Beat(.5f);
+                }
+            }
+            float side = BestSide(place + Vector3.up * .6f, 30f, 3.4f, .1f, 20f);
+            yield return Shoot("30_gnomes", 6f, t => new TrailerView(Round(place + Vector3.up * .6f, side - 15f + 6f * t, 3.4f, -.05f + .06f * t), place + Vector3.up * .65f, 52f));
+
+            // ---------- somebody touches one ----------
+            bool angry = false;
+            StartCoroutine(Hit());
+            IEnumerator Hit()
+            {
+                yield return Beat(1.2f);
+                for (int i = 0; i < 12 && !angry; i++)
+                {
+                    var small = Nearest();
+                    if (Vector3.Distance(small, one.At) > 1.5f)
+                    {
+                        one.Look = null;
+                        one.Speed = 2.6f;
+                        one.Go(small + (one.At - small).normalized * 1f);
+                        yield return Beat(.6f);
+                    }
+                    one.Look = Nearest() + Vector3.up * .3f;
+                    one.Axe.StageSwing(.72f);
+                    yield return Beat(.29f);
+                    var eyes = one.At + Vector3.up * 1.6f;
+                    var target = Nearest() + Vector3.up * .34f;
+                    one.Look = target;
+                    angry = ring.Strike(one.Id, eyes, (target - eyes).normalized, 3f, out _);
+                    yield return Beat(.5f);
+                }
+            }
+            yield return Shoot("31_touched", 14f, t => new TrailerView(Round(one.At + Vector3.up * .8f, side + 20f - 2f * t, 3.1f, .3f), one.At + Vector3.up * .6f, 50f), () => angry, false, 1.6f);
+            watching = false;
+            one.Look = two.Look = null;
+            if (!angry) { Step("NOT: trailer: no gnome was hit"); yield break; }
+            two.Low(false);
+            var away = Quaternion.Euler(0f, side, 0f) * Vector3.forward;
+            one.Look = one.At + away * 4f + Vector3.up * 1.5f;
+            two.Look = two.At + away * 4f + Vector3.up * 1.5f;
+            yield return Await(() => Large(ring), 90f, "trailer: the gnomes grow");
+            if (!came) yield break;
+            yield return Shoot("32_large", 5.5f, t => new TrailerView(Round(one.At + Vector3.up * .9f, side, 3.9f, .05f + .05f * t), one.At + Vector3.up * 1.35f, 58f));
+            var lane = Lane(new[] { one.At, two.At }, 14f, .9f);
+            if (lane != null)
+            {
+                one.Look = two.Look = null;
+                one.Speed = 5.4f;
+                two.Speed = 5.1f;
+                var way = (lane[lane.Count - 1] - lane[0]).normalized;
+                one.Go(lane[lane.Count - 1]);
+                two.Go(On(lane, lane.Count - 2.2f));
+                yield return Shoot("33_away", 3.2f, t => new TrailerView(one.At + way * 3f + Vector3.up * .9f, one.At - way * .5f + Vector3.up * 1.2f, 62f, 2f));
+            }
+        }
+    }
+}

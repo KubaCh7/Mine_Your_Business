@@ -166,7 +166,7 @@ namespace CaveTest
             // spozniona maszyna (doczytuje modele) opuszcza to, co juz minelo
             while (!early && cue < says.Length && LossPlan.Start(LossPlan.Voice[cue].shot) + LossPlan.Voice[cue].at <= age) { if (age - LossPlan.Start(LossPlan.Voice[cue].shot) - LossPlan.Voice[cue].at < .5f) { talk = cue; said = 0; voice.Stop(); if (says[cue]) { voice.clip = says[cue]; voice.Play(); Heard++; } } cue++; }
             while (!early && hit < hits.Length && LossPlan.Start(LossPlan.Sounds[hit].shot) + LossPlan.Sounds[hit].at <= age) { if (age - LossPlan.Start(LossPlan.Sounds[hit].shot) - LossPlan.Sounds[hit].at < .3f && hits[hit]) { ear.PlayOneShot(hits[hit], LossPlan.Sounds[hit].loud * Options.Effects); Played++; } hit++; }
-            bool speaks = talk >= 0 && said < LossPlan.Voice[talk].length; float under = speaks ? .5f : 1; voice.volume = Options.Effects * open; ear.volume = open; Bed(clock, early ? 0 : LossPlan.Clock(shot, t) * under * open, dt); Bed(hum, early ? 0 : LossPlan.Hum(shot, t) * under * open, dt);
+            bool speaks = talk >= 0 && said < LossPlan.Voice[talk].length; float under = speaks ? .5f : 1; voice.volume = Options.Film ? 0 : Options.Effects * open; ear.volume = open; Bed(clock, early ? 0 : LossPlan.Clock(shot, t) * under * open, dt); Bed(hum, early ? 0 : LossPlan.Hum(shot, t) * under * open, dt);
         }
         /// Strzal ucisza wszystko od razu, reszta zmienia sie lagodnie
         void Bed(AudioSource a, float to, float dt) { a.volume = Mathf.MoveTowards(a.volume, to * Options.Effects, dt * (to <= 0 && shot == LossShot.Gun ? 12 : 1.4f)); if (a.volume > 0 && !a.isPlaying && a.clip) a.Play(); else if (a.volume <= 0 && a.isPlaying) a.Stop(); }
@@ -214,15 +214,15 @@ namespace CaveTest
         {
             if (ended || Event.current.type != EventType.Repaint) return; float k = Screen.height / 900f, W = Screen.width / k; const float H = 900; var scale = Matrix4x4.Scale(new Vector3(k, k, 1)); GUI.matrix = scale;
             if (say == null) { var a = Resources.Load<Font>("CaveTest/MapFont"); var b = Resources.Load<Font>("CaveTest/MapTitle"); say = new GUIStyle(GUI.skin.label) { font = a, fontSize = 27, alignment = TextAnchor.MiddleCenter, wordWrap = false }; small = new GUIStyle(say) { fontSize = 17, alignment = TextAnchor.MiddleRight }; head = new GUIStyle(say) { font = b, fontSize = 96, clipping = TextClipping.Overflow }; sum = new GUIStyle(say) { fontSize = 30 }; }
-            float dark = !Ready ? 1 : Mathf.Max(LossPlan.Dark(shot, t), leaveAt / .35f); if (Ready && leaveAt < 0) Wound(W, H); if (dark > .003f) Box(new Rect(0, 0, W, H), new Color(0, 0, 0, Mathf.Clamp01(dark))); Box(new Rect(0, 0, W, Bars), Color.black); Box(new Rect(0, H - Bars, W, Bars), Color.black); if (leaveAt >= 0) return;
+            float dark = !Ready ? 1 : Mathf.Max(LossPlan.Dark(shot, t), leaveAt / .35f); if (Ready && leaveAt < 0) Wound(W, H); if (dark > .003f) Box(new Rect(0, 0, W, H), new Color(0, 0, 0, Mathf.Clamp01(dark))); if (!Options.Film) { Box(new Rect(0, 0, W, Bars), Color.black); Box(new Rect(0, H - Bars, W, Bars), Color.black); } if (leaveAt >= 0) return;
             float end = LossPlan.Length(LossShot.Helmets); if (Ready && shot == LossShot.Helmets && t > LossPlan.Stamp)
             {
                 // przybite jak pieczatka: najpierw duze, potem na swoim miejscu
                 float q = t - LossPlan.Stamp, big = 1 + 1.4f * Mathf.Pow(1 - Mathf.Clamp01(q / .09f), 2), x = Mathf.Sin(q * 60) * 5 * Mathf.Exp(-q * 14), a = Mathf.Clamp01((end - t) / .5f); GUI.matrix = scale * Matrix4x4.TRS(new Vector3(W / 2 + x, 235, 0), Quaternion.Euler(0, 0, -4), new Vector3(big, big, 1)); var c = Red; c.a = a; Put(new Rect(-500, -60, 1000, 120), "GAME OVER", head, c); float half = head.CalcSize(new GUIContent("GAME OVER")).x / 2 + 30; foreach (float y in new[] { -66f, 60f }) Box(new Rect(-half, y, half * 2, 6), c); Box(new Rect(-half, -66, 6, 132), c); Box(new Rect(half - 6, -66, 6, 132), c); GUI.matrix = scale;
                 if (q > .5f && target > 0) { var d = Parlor.Cream; d.a *= a * Mathf.Clamp01((q - .5f) / .3f); Put(new Rect(0, 330, W, 44), "Quota $" + target + ".  Paid $" + paid + ".", sum, d); }
             }
-            if (talk >= 0 && said < LossPlan.Voice[talk].length) Put(new Rect(0, H - Bars - 62, W, 44), LossPlan.Voice[talk].text, say, Parlor.Cream);
-            if (Ready && !(shot == LossShot.Helmets && t > LossPlan.Stamp)) { Put(new Rect(W - 400, H - 50, 370, 30), "[Space] Hold to skip", small, Parlor.Faint); if (held > 0) Box(new Rect(W - 30 - 160 * Mathf.Clamp01(held / Hold), H - 18, 160 * Mathf.Clamp01(held / Hold), 3), Parlor.Amber); }
+            if (!Options.Film && talk >= 0 && said < LossPlan.Voice[talk].length) Put(new Rect(0, H - Bars - 62, W, 44), LossPlan.Voice[talk].text, say, Parlor.Cream);
+            if (Ready && !Options.Film && !(shot == LossShot.Helmets && t > LossPlan.Stamp)) { Put(new Rect(W - 400, H - 50, 370, 30), "[Space] Hold to skip", small, Parlor.Faint); if (held > 0) Box(new Rect(W - 30 - 160 * Mathf.Clamp01(held / Hold), H - 18, 160 * Mathf.Clamp01(held / Hold), 3), Parlor.Amber); }
         }
         /// Postrzelony widzi na czerwono, a blysk na chwile oslepia
         void Wound(float W, float H)

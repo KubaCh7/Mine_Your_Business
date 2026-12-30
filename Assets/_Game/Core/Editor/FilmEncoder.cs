@@ -40,6 +40,31 @@ namespace MineYourBusiness.Core.EditorTools
             }
         }
 
+        // The trailer (NetSmoke -trailer): one film for every shot, with its sound beside it.
+        //     -executeMethod MineYourBusiness.Core.EditorTools.FilmEncoder.Shots -filmIn <folder> -filmOut <folder> -filmFps 60 -filmSide host -filmRate 40000000
+        public static void Shots()
+        {
+            try
+            {
+                fps = int.TryParse(Arg("-filmFps"), out int wanted) && wanted > 0 ? wanted : 60;
+                int rate = int.TryParse(Arg("-filmRate"), out int asked) && asked > 0 ? asked : 40000000;
+                string to = Arg("-filmOut");
+                Directory.CreateDirectory(to);
+                foreach (string shot in Directory.GetDirectories(Arg("-filmIn")))
+                {
+                    string name = Path.GetFileName(shot), sound = Path.Combine(shot, "sound.wav");
+                    if (Frames(Path.Combine(shot, "host")).Count == 0) continue;
+                    Run(shot, Path.Combine(to, name + ".mp4"), rate);
+                    if (File.Exists(sound)) File.Copy(sound, Path.Combine(to, name + ".wav"), true);
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("Film: failed. " + e);
+                if (Application.isBatchMode) EditorApplication.Exit(1);
+            }
+        }
+
         private static void Run(string input, string output, int rate)
         {
             if (input == null || output == null) throw new ArgumentException("needs -filmIn <folder> and -filmOut <file.mp4>");
