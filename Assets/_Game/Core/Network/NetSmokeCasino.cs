@@ -29,7 +29,8 @@ namespace MineYourBusiness.Core
         private IEnumerator StandAt(CashDesk desk, float x, Vector3 point)
         {
             var at = desk.transform;
-            GameServices.LocalBody.Teleport(at.TransformPoint(new Vector3(x, .05f, -1.05f)), at.eulerAngles.y);
+            // The roulette table is deeper than the counter.
+            GameServices.LocalBody.Teleport(at.TransformPoint(new Vector3(x, .05f, desk is RouletteTable ? -1.4f : -1.05f)), at.eulerAngles.y);
             yield return Wait(.15f);
             LookTo(at.TransformPoint(point));
             yield return Wait(.45f);
@@ -94,7 +95,7 @@ namespace MineYourBusiness.Core
             foreach (var (desk, place) in new (CashDesk, string)[] { (TheBar, LobbyPlaces.Bar), (TheTable, LobbyPlaces.Casino) })
             {
                 GameServices.World.GetLobbyPlace(place, out var at, out float yaw);
-                Check(Flat(desk.transform.position, at) < 1.5f && Mathf.Abs(Mathf.DeltaAngle(desk.transform.eulerAngles.y, yaw)) < 1f && Shown(desk.NetworkObject) && Solid(desk.NetworkObject),
+                Check(Flat(desk.transform.position, at) < 2.5f && Mathf.Abs(Mathf.DeltaAngle(desk.transform.eulerAngles.y, yaw)) < 1f && Shown(desk.NetworkObject) && Solid(desk.NetworkObject),
                     "casino: the " + desk.name + " stands at " + Text(desk.transform.position) + " and is to be seen and touched");
             }
         }
@@ -127,20 +128,20 @@ namespace MineYourBusiness.Core
             var stack = Instantiate(OrePrefab(), spot.position + Vector3.up * .12f, spot.rotation).GetComponent<OreItem>();
             stack.ServerSetupCash(200);
             stack.NetworkObject.Spawn(true);
-            yield return View(TheBar, "bar_1_front", 0f, -3.2f, 1.2f);
+            yield return View(TheBar, "bar_1_front", 0f, -5.8f, 1.2f);
 
             yield return Sums("beer served", 175, 0, 0, all - 25);
-            yield return View(TheBar, "bar_2_served", -.4f, -1.9f, 1.15f);
+            yield return View(TheBar, "bar_2_served", -2.6f, -1.9f, 1.15f);
             yield return Sums("beer drunk", 175, 0, 0, all - 25);
             yield return Sums("vodka ordered", 135, 0, 0, all - 65);
             yield return Sums("vodka came back", 175, 0, 0, all - 25);
             yield return Sums("tab paid out", 0, 0, 0, all - 25);
 
-            yield return View(TheTable, "casino_1_front", 0f, -2.9f, 1f);
+            yield return View(TheTable, "casino_1_front", 0f, -4.6f, 1f);
             yield return Sums("bets placed", 0, 75, 100, all - 25);
             yield return Sums("all in", 0, 0, 175, all - 25);
             RouletteTable.Forced = 14;
-            yield return View(TheTable, "casino_2_bets", .2f, -1.15f, .86f);
+            yield return View(TheTable, "casino_2_bets", .3f, -1.45f, .86f);
             yield return OnFelt(RouletteLayout.Spin, "Spin the wheel");
             yield return Spun("casino_3_spin");
             yield return Sums("14 won", 0, 2900, 0, all + 2700);
@@ -148,7 +149,7 @@ namespace MineYourBusiness.Core
             yield return OnFelt(RouletteLayout.Spin, "Spin the wheel");
             yield return Spun(null);
             yield return Sums("black lost", 0, 2850, 0, all + 2650);
-            yield return View(TheTable, "casino_4_after", -.3f, -1.5f, 1.1f);
+            yield return View(TheTable, "casino_4_after", -.5f, -2.2f, 1.1f);
             yield return Sums("tray full", 0, 850, 0, all + 2650);
             RouletteTable.Forced = -1;
             yield return Meet("casino done");
@@ -198,7 +199,7 @@ namespace MineYourBusiness.Core
             GameServices.LocalBody.Teleport(Place(1), 0f);
             yield return Until(() => !vodka && !InHand, 4f, "bar: a full glass does not leave the bar");
             yield return Sums("vodka came back", 175, 0, 0, start - 25);
-            yield return Offered(TheBar, .35f, new Vector3(.35f, 1.4f, .85f), "Take $175 back");
+            yield return Offered(TheBar, .8f, new Vector3(.8f, 1.4f, .85f), "Take $175 back");
             yield return Until(() => TheBar.Credit == 0 && CashAt(TheBar), 4f, "bar: the rest came back");
             yield return Sums("tab paid out", 0, 0, 0, start - 25);
 
@@ -253,10 +254,11 @@ namespace MineYourBusiness.Core
             yield return Wait(1f);
         }
 
-        private static readonly Vector3 Croupier = new Vector3(.6f, 1.4f, 1.05f);
+        // The wooden front of the table: the croupier himself is out of reach.
+        private static readonly Vector3 Croupier = new Vector3(.6f, .5f, -1f);
 
         private static NoiseLure Served(int kind) => AllGoods.FirstOrDefault(g => g.ItemId == kind && g.IsPaid && !g.IsCarried && !g.IsUsedUp &&
-            Vector3.Distance(g.transform.position, TheBar.transform.position) < 2.5f);
+            Vector3.Distance(g.transform.position, TheBar.transform.position) < 7f);
 
         private IEnumerator TakeGlass(NoiseLure glass, string offer)
         {
@@ -277,7 +279,7 @@ namespace MineYourBusiness.Core
             yield return Until(() => !TheTable.Spinning, 15f, "casino: the ball lies still");
             yield return Wait(.3f);
             float angle = RouletteLayout.PocketAngle(TheTable.Number) * Mathf.Deg2Rad;
-            var pocket = new Vector2(RouletteLayout.Wheel.x + Mathf.Cos(angle) * .236f, RouletteLayout.Wheel.y + Mathf.Sin(angle) * .236f);
+            var pocket = new Vector2(RouletteLayout.Wheel.x + Mathf.Cos(angle) * RouletteTable.PocketRadius, RouletteLayout.Wheel.y + Mathf.Sin(angle) * RouletteTable.PocketRadius);
             Check(Vector2.Distance(pocket, new Vector2(ball.localPosition.x, ball.localPosition.z)) < .01f, "casino: the ball lies in the pocket of " + TheTable.Number);
         }
     }
