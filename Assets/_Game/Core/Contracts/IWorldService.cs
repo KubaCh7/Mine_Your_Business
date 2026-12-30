@@ -28,6 +28,7 @@ namespace MineYourBusiness.Core
     {
         public const string Shop = "Shop";                  // 6.3 x 1.9 m, 2.9 m high, free floor in front of its local -Z side
         public const string StorageRack = "StorageRack";    // 3.46 x 0.45 m, 2.29 m high
+        public const string Upgrades = "Upgrades";          // 4.5 x 1.08 m, 2.45 m high, at the back of the workshop (the house with the UPGRADES sign)
         public const string QuotaBoard = "QuotaBoard";      // the world's own screen, no floor place: the middle of its lower edge, 13.8 m wide, 5.8 m high
         public const string Bar = "Bar";                    // 17 x 7.6 m with the guests' tables, 2.9 m high, fills the hall next to the casino
         public const string Casino = "Casino";              // 12 x 5.3 m with the tables beside it, 2.7 m high, in the hall on the far side of the square

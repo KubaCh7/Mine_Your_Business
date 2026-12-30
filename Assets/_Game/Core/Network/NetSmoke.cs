@@ -87,6 +87,8 @@ namespace MineYourBusiness.Core
     //         with -batchmode too, so no window opens. Not with -nographics: the lobby needs a graphics card.
     //     -netsmoke host|client -casino [-port <n>] [-out <folder>] [-shots <folder>]
     //         Drinks at the bar and bets at the roulette table (NetSmokeCasino.cs). Works with -batchmode too.
+    //     -netsmoke host|client -upgrades [-port <n>] [-out <folder>] [-shots <folder>]
+    //         Buys upgrades in the workshop and measures what they do (NetSmokeUpgrades.cs). Works with -batchmode too.
     //     -netsmoke host|client -voyage [-cave <0 to 2>]
     //         Two trips ordered at the terminal, drowning, a fall under the map: see NetSmokeVoyage.cs. -cave also
     //         sends the runs -day, -ores, -monster and -spiders to that cave.
@@ -176,11 +178,12 @@ namespace MineYourBusiness.Core
             smoke.wallsRun = Array.IndexOf(args, "-walls") >= 0;
             smoke.casinoRun = Array.IndexOf(args, "-casino") >= 0;
             smoke.facesRun = Array.IndexOf(args, "-faces") >= 0;
+            smoke.upgradesRun = Array.IndexOf(args, "-upgrades") >= 0;
             smoke.rigRun = Array.IndexOf(args, "-rig") >= 0;
             smoke.contactRun = Array.IndexOf(args, "-contact") >= 0;
             // Every other run is about something else and digs from the first second, so there each player gets a
             // pickaxe of its own in slot 1. In the game itself, and in this run, they lie in the lobby.
-            MineYourBusiness.Player.PlayerCarry.BuiltInPickaxe = !smoke.liftRun && !smoke.shopRun && !smoke.casinoRun && role != "manual";
+            MineYourBusiness.Player.PlayerCarry.BuiltInPickaxe = !smoke.liftRun && !smoke.shopRun && !smoke.casinoRun && !smoke.upgradesRun && role != "manual";
             smoke.onlineRun = Array.IndexOf(args, "-online") >= 0;
             smoke.quotaRun = Array.IndexOf(args, "-quota") >= 0;
             smoke.spiderRun = Array.IndexOf(args, "-spiders") >= 0;
@@ -297,6 +300,7 @@ namespace MineYourBusiness.Core
                 else if (wallsRun) yield return Host ? WallsHost() : WallsClient();
                 else if (casinoRun) yield return Host ? CasinoHost() : CasinoClient();
                 else if (facesRun) yield return Host ? FacesHost() : FacesClient();
+                else if (upgradesRun) yield return Host ? UpgradesHost() : UpgradesClient();
                 else if (rigRun) yield return Host ? RigHost() : RigClient();
                 else if (contactRun) yield return Host ? ContactHost() : ContactClient();
                 else if (liftRun)

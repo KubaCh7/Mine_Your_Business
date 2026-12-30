@@ -56,7 +56,8 @@ Ludzkość żyje pod ziemią. Górnicy jadą pociągiem do kopalni, kopią rudy 
 **Wersja 1:** małe lobby, pociąg, 1 kopalnia, 2 rudy, 1 potwór, norma, głos.
 **Sklep i magazyn** (decyzja Kuby z 27.12): bierzesz towar z półki, kładziesz na ladzie i płacisz kasjerowi. Po śmierci i po rajdzie przedmioty trafiają do wspólnego magazynu w lobby.
 **Bar i kasyno** (decyzja Kuby z 29.12): drinki i ruletka za gotówkę z gry, zasady w `docs/CONTRACTS.md`. Bez prawdziwych pieniędzy.
-**Na później, NIE robić teraz:** ulepszenia, bilety.
+**Ulepszenia** (decyzja Kuby z 30.12): w warsztacie w lobby, za gotówkę z gry, wspólne dla całej ekipy, zasady w `docs/CONTRACTS.md`.
+**Na później, NIE robić teraz:** bilety.
 
 **Wersja Unity:** 6000.3.31f1 (źródło: `ProjectSettings/ProjectVersion.txt`). Wszyscy mają identyczną. Nigdy nie aktualizuj Unity ani pakietów bez zgody Kuby.
 

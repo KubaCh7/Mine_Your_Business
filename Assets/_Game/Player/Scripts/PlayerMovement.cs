@@ -262,7 +262,7 @@ namespace MineYourBusiness.Player
             float stride = settings.stepDistance * (quiet ? .68f : .89f);
             if (walked < stride) return;
             walked %= stride;
-            float run = Mathf.InverseLerp(settings.walkSpeed, settings.sprintSpeed, stepSpeed);
+            float run = Mathf.InverseLerp(settings.walkSpeed * Boots, settings.sprintSpeed * Boots, stepSpeed);
             float radius = quiet ? settings.crouchNoiseRadius :
                 Mathf.Lerp(settings.walkNoiseRadius, settings.sprintNoiseRadius, run);
             EmitStep(hit.point, surface, radius, quiet ? .14f : Mathf.Lerp(.55f, .83f, run),
@@ -271,7 +271,7 @@ namespace MineYourBusiness.Player
 
         private void EmitStep(Vector3 point, Footing.MaterialKind surface, float radius, float gain, float pitch)
         {
-            float loudness = health.NoiseMultiplier;
+            float loudness = health.NoiseMultiplier * (1f - CrewUpgrades.Of(Upgrade.Quiet));
             GameEvents.RaiseNoiseMade(new NoiseInfo { Kind = NoiseKind.Footstep, Position = point,
                 Radius = radius * Footing.Loudness(surface) * loudness,
                 SourceClientId = OwnerClientId });
@@ -491,13 +491,13 @@ namespace MineYourBusiness.Player
             GoLimp(driven);
             if (running && body.isGrounded && new Vector2(moved.x, moved.z).magnitude > dt * .35f)
             {
-                Stamina = Mathf.Max(0, Stamina - dt * (1f + .6f * beer) / settings.sprintSeconds);
+                Stamina = Mathf.Max(0, Stamina - dt * (1f + .6f * beer) / (settings.sprintSeconds * (1f + CrewUpgrades.Of(Upgrade.Stamina))));
                 recoverAt = Time.time + settings.recoveryDelay;
                 if (Stamina <= 0) exhausted = true;
             }
             else if (Time.time >= recoverAt)
             {
-                Stamina = Mathf.Min(MaxStamina, Stamina + dt * health.Recovery / settings.recoverySeconds);
+                Stamina = Mathf.Min(MaxStamina, Stamina + dt * health.Recovery * (1f + CrewUpgrades.Of(Upgrade.Recovery)) / settings.recoverySeconds);
                 if (Stamina >= .25f) exhausted = false;
             }
             // Controller.velocity describes only the last substep.
@@ -576,6 +576,8 @@ namespace MineYourBusiness.Player
             staminaBox?.Draw();
         }
 
+        private static float Boots => 1f + CrewUpgrades.Of(Upgrade.Speed);
+
         // How much a load slows the player down: an ore as before, a mug not at all, a full barrel almost by half.
         private float Burden
         {
@@ -584,7 +586,8 @@ namespace MineYourBusiness.Player
                 float slow = Mathf.Lerp(1f, .55f, Mathf.InverseLerp(6f, 30f, carry.LoadKg));
                 // Nothing held in the hands weighs more than 30 kg, but a full backpack does. Pushing a cart stays faster.
                 slow *= Mathf.Lerp(1f, .65f, Mathf.InverseLerp(30f, 60f, carry.LoadKg));
-                return carry.Holding || carry.Left is OreItem ? Mathf.Min(slow, settings.oreSpeedMultiplier) : slow;
+                if (carry.Holding || carry.Left is OreItem) slow = Mathf.Min(slow, settings.oreSpeedMultiplier);
+                return Mathf.Lerp(slow, 1f, CrewUpgrades.Of(Upgrade.Strength));
             }
         }
 
@@ -592,6 +595,7 @@ namespace MineYourBusiness.Player
         {
             bool grounded = body.isGrounded && verticalSpeed <= 0f;
             float speed = low.Value ? settings.crouchSpeed : running ? settings.sprintSpeed : settings.walkSpeed;
+            if (!low.Value) speed *= Boots;
             speed *= (1f + speedBonus) * health.Mobility * legs;
             if (carry.Dragging) speed *= carry.Heavy.DragSpeed;
             else if (carry.Cart) speed *= carry.Cart.PushSpeed;
