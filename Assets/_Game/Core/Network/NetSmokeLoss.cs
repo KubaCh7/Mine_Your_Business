@@ -33,6 +33,8 @@ namespace MineYourBusiness.Core
             yield return Until(() => !LossNow, 8f, "loss: the film is over");
             Check(CaveTest.LossFilm.Heard == CaveTest.LossPlan.Voice.Length, "loss: every line was said (" + CaveTest.LossFilm.Heard + " of " + CaveTest.LossPlan.Voice.Length + ")");
             Check(CaveTest.LossFilm.Played == CaveTest.LossPlan.Sounds.Length, "loss: every sound was played (" + CaveTest.LossFilm.Played + " of " + CaveTest.LossPlan.Sounds.Length + ")");
+            // The picture follows the clock of the host: a clock that stands for a frame is a film that stutters.
+            Check(CaveTest.LossFilm.Still < CaveTest.LossFilm.Frames * .05f, "loss: the picture moved in every frame (" + CaveTest.LossFilm.Frames + " frames, " + (CaveTest.LossFilm.Frames / CaveTest.LossPlan.Seconds).ToString("0", Plain) + " a second, " + CaveTest.LossFilm.Still + " stood still)");
         }
 
         private IEnumerator LossRun()
