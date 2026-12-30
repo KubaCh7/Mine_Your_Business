@@ -27,6 +27,7 @@ namespace MineYourBusiness.Core
         private const string LobbyFull = "Lobby is full";
         // The crew is away with the train. A new player waits for it to come back.
         private const string Away = "Shift in progress";
+        private const string Asleep = "Crew is asleep";
         public const string Lost = "Disconnected";
         private const string Failed = "Could not connect";
 
@@ -286,6 +287,13 @@ namespace MineYourBusiness.Core
             {
                 response.Approved = false;
                 response.Reason = Away;
+                return;
+            }
+            // A night takes seconds. Nobody appears in the middle of it, or of the cutscene.
+            if (GameServices.Night is { Part: not NightPart.None })
+            {
+                response.Approved = false;
+                response.Reason = Asleep;
                 return;
             }
             slots[slot] = true;

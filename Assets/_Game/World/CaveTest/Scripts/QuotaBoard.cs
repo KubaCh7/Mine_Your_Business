@@ -49,13 +49,13 @@ namespace CaveTest
             // the number counts up and down instead of jumping
             shown = shown < 0 || Mathf.Abs(all - shown) < 2 ? all : Mathf.Lerp(shown, all, .28f); int sum = Mathf.RoundToInt(shown); var main = lost ? Red : enough ? Green : due ? Amber : Green;
             c.Clear(Off); for (int y = 0; y < PH; y += 4) c.Box(0, y, PW, 1, Faint); c.Frame(0, 0, PW, PH, Dim); c.Box(0, 0, PW, 18, Faint); c.Text(8, 2, "QUOTA", Pale, 2); c.Right(PW - 8, 2, "SHAFT 09", Dim, 2);
-            if (lost) { c.Mid(42, "QUOTA MISSED", blink ? Red : Ember, 4); c.Mid(94, "ORDER A TRAIN TO RESTART", Pale, 2); return; }
+            if (lost) { c.Mid(42, "QUOTA MISSED", blink ? Red : Ember, 4); c.Mid(94, "THE BOSS IS ON HIS WAY", Pale, 2); return; }
             // three columns: the days, the money, the percentage
             c.Center(39, 24, days == 1 ? "DAY" : "DAYS", Dim, 2); c.Center(39, 44, days.ToString(), due && !blink ? Dim : due ? Amber : Pale, 4); c.Center(39, 75, "LEFT", Dim, 2); c.Box(76, 24, 1, 63, Dim); c.Box(240, 24, 1, 63, Dim);
             string s = "$" + sum; int z = TermCanvas.Wide(s, 5) <= 150 ? 5 : TermCanvas.Wide(s, 4) <= 150 ? 4 : 3; c.Center(158, 26 + (35 - 7 * z) / 2, s, main, z); c.Center(158, 70, "OF $" + q.Target, Pale, 2);
             float k = shown / Mathf.Max(1, q.Target); int pc = Mathf.FloorToInt(k * 100 + .001f); c.Center(279, 44, (pc > 999 ? 999 : pc) + "%", main, 3);
             c.Frame(8, 92, PW - 16, 14, Dim); int cells = Mathf.Clamp(Mathf.FloorToInt(k * 50 + .001f), 0, 50); for (int i = 0; i < 50; i++) c.Box(10 + i * 6, 94, 5, 10, i < cells ? main : Faint);
-            string line; var tone = Pale; if (due) { line = enough ? "TAKE THE ORE TO THE BOSS" : "NO TRAIN BEFORE YOU PAY"; tone = blink ? enough ? Green : Amber : Dim; } else if (q.Paid) { line = q.Change > 0 ? "PAID. CASH IS ON THE LIFT" : "PAID. NEXT QUOTA IS UP"; tone = Green; } else line = "ONE TRIP IS ONE DAY"; c.Mid(110, line, tone, 2);
+            string line; var tone = Pale; if (due) { line = enough ? "TAKE THE ORE TO THE BOSS" : "PAY BEFORE YOU SLEEP"; tone = blink ? enough ? Green : Amber : Dim; } else if (q.Paid) { line = q.Change > 0 ? "PAID. CASH IS ON THE LIFT" : "PAID. NEXT QUOTA IS UP"; tone = Green; } else line = "ONE TRIP IS ONE DAY"; c.Mid(110, line, tone, 2);
         }
     }
 }

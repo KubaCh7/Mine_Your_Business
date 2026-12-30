@@ -34,6 +34,21 @@ namespace CaveTest
             var o = Order[Mathf.Clamp(i, 0, Count - 1)]; float a = o.x * Mathf.Deg2Rad, half = o.y * 4.2f; const float Out = 25.6f, Floor = 4.4f;
             p = new Vector3(Mathf.Cos(a) * Out - Mathf.Sin(a) * half, Floor, Mathf.Sin(a) * Out + Mathf.Cos(a) * half); yaw = Mathf.Atan2(-Mathf.Cos(a), -Mathf.Sin(a)) * Mathf.Rad2Deg;
         }
+        /// The bed of a quarter that can open (L_S09.Lozko of the lobby model): the middle of its mattress, and the way from the pillow at the inner end to the feet
+        public static void Bed(int i, out Vector3 p, out float yaw)
+        {
+            var o = Order[Mathf.Clamp(i, 0, Count - 1)]; float a = o.x * Mathf.Deg2Rad, half = o.y > 0 ? 6.99f : -1.01f; const float Out = 29.35f, Top = 4.86f;
+            p = new Vector3(Mathf.Cos(a) * Out - Mathf.Sin(a) * half, Top, Mathf.Sin(a) * Out + Mathf.Cos(a) * half); yaw = Mathf.Atan2(Mathf.Cos(a), Mathf.Sin(a)) * Mathf.Rad2Deg;
+        }
+        /// Network mode: what somebody who stands beside a bed and looks at it can do. null = no bed here
+        public string Hint(Vector3 p, Transform eyes, out System.Action act)
+        {
+            act = null; var night = GameServices.Night; int i = At(p + Vector3.up * .5f); if (night == null || i < 0 || i >= Count || !rooms[i].open) return null;
+            Bed(i, out var bed, out _); var to = bed - eyes.position; if (new Vector2(bed.x - p.x, bed.z - p.z).magnitude > 2.4f || Vector3.Angle(eyes.forward, to) > 38) return null;
+            if (!night.Tired) return "You are not tired. One ride with the train first";
+            foreach (var o in PlayerRegistry.All) if (night.BedOf(o.ClientId) == i) return "This bed is taken";
+            var bill = GameServices.Quota; act = () => night.LieDown(i); return bill != null && bill.Open ? "[E] Go to sleep  (QUOTA NOT PAID: YOU WILL NOT WAKE UP)" : "[E] Go to sleep";
+        }
         /// Is it a thing in a quarter (not its walls or its way in), and in which one
         public static int Holds(string model, Vector3 middle) { return model.StartsWith(Shell) || model == Entry || model.StartsWith("L_N9.Okna") || model.StartsWith("L_Dom_") || model.StartsWith("L_Klin_") || model.StartsWith("L_Naroznik_") ? None : At(middle); }
 

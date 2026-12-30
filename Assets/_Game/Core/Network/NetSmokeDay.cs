@@ -48,6 +48,8 @@ namespace MineYourBusiness.Core
         private static void AllCaves() => Part<DaySettings>(Day, "settings").openCaves = new[] { 0, 1, 2 };
         private static ITrain Line => GameServices.Train;
         private static Transform TrainFloor => Platforms.Get(Platforms.Train);
+        // Seconds a run gives the short night of an order after a trip (DayManager.SleepOnOrder).
+        private const float NightOver = 8f;
         private static DaySettings Settings => Resources.FindObjectsOfTypeAll<DaySettings>().FirstOrDefault();
         // The cave that the days of a run go to.
         private static int CaveWanted => Number("-cave", 0);
@@ -203,12 +205,12 @@ namespace MineYourBusiness.Core
 
             // ---------- day 3: everybody dies ----------
             Line.Order(CaveWanted);
-            yield return Until(() => Stage(TrainStage.Boarding, true), 3f, "day 3: the host ordered the next train");
+            yield return Until(() => Stage(TrainStage.Boarding, true), NightOver, "day 3: the host ordered the next train");
             if (failed) yield break;
             Check(ended == 2 && lastEnded.DayNumber == 2, "day 3: DayEnded raised for day 2");
             Check(Day.DayNumber == 3 && Day.DayInQuota == 3, "day 3: the next day is 3/3:" + DayText);
             yield return Wait(1f);
-            Check(Other() != null && Other().IsAlive && Flat(OtherPosition(), Quarter(1)) < 1f, "day 3: the order did not move the client, seen at " + Text(OtherPosition()));
+            Check(Other() != null && Other().IsAlive && Flat(OtherPosition(), Quarter(1)) < 1f, "day 3: the client slept in its quarter, seen at " + Text(OtherPosition()));
             yield return RideOut(3);
             if (failed) yield break;
             Check(started == 3 && lastStarted.DayNumber == 3 && lastStarted.IsQuotaDay, "day 3: DayStarted raised for day 3/3, a quota day");
@@ -245,7 +247,7 @@ namespace MineYourBusiness.Core
 
             // ---------- day 4: the client quits in the tunnel ----------
             Line.Order(CaveWanted);
-            yield return Until(() => Stage(TrainStage.Boarding, true), 3f, "day 4: the host ordered the next train");
+            yield return Until(() => Stage(TrainStage.Boarding, true), NightOver, "day 4: the host ordered the next train");
             if (failed) yield break;
             Check(ended == 3 && lastEnded.DayNumber == 3 && lastEnded.IsQuotaDay, "day 4: DayEnded raised for day 3, the quota day");
             Check(Day.DayNumber == 4 && Day.DayInQuota == 1, "day 4: a new quota starts, day 4/1:" + DayText);
@@ -264,12 +266,13 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             failQuota = true;
             Line.Order(CaveWanted);
-            yield return Wait(1f);
-            Check(ended == 4 && Day.Phase == DayPhase.GameOver && Stage(TrainStage.Waiting, false),
-                "game over: RunFailed came with DayEnded, the phase is GameOver and no train left:" + DayText);
+            yield return Until(() => Day.Phase == DayPhase.GameOver, NightOver, "game over: RunFailed came with DayEnded, in the night");
+            Check(ended == 4 && GameServices.Night.Part == NightPart.Loss && Stage(TrainStage.Waiting, false), "game over: the cutscene runs and no train left:" + DayText);
             failQuota = false;
+            yield return Until(() => Day.Phase == DayPhase.Lobby && GameServices.Night.Part == NightPart.None, 8f, "game over: a new game started by itself");
+            Check(Stage(TrainStage.Waiting, false), "game over: the order of the lost crew is forgotten");
             Line.Order(CaveWanted);
-            yield return Until(() => Stage(TrainStage.Boarding, true), 3f, "game over: the next order starts a new game");
+            yield return Until(() => Stage(TrainStage.Boarding, true), 3f, "game over: the train can be ordered again");
             Check(Day.Phase == DayPhase.Lobby && Day.DayNumber == 1 && Day.DayInQuota == 1 && runs == 2 && ended == 4,
                 "game over: day 1/1 again, RunStarted raised a second time (" + runs + "), no DayEnded for it (" + ended + ")");
             if (billRun) Check(Bill.Target == 1000 && Bill.Earned == 0 && Bill.Stash == 0 && Bill.DaysLeft == 3, "bill: the new game asks for the first quota again (" + BillText + ")");
@@ -327,10 +330,10 @@ namespace MineYourBusiness.Core
             yield return Until(() => Marked("host", "square2"), 20f, "day 2: the host left the train");
             yield return Wait(1f);
             Line.Order(CaveWanted);
-            yield return Until(() => Stage(TrainStage.Boarding, true), 3f, "day 2: the client's order started the countdown");
+            yield return Until(() => Stage(TrainStage.Boarding, true), NightOver, "day 2: the client's order sent the crew to bed and then started the countdown");
             if (failed) yield break;
             Check(Day.Phase == DayPhase.Lobby && Day.DayNumber == 2 && Day.DayInQuota == 2, "day 2: the client reads day 2/2:" + DayText);
-            Check(Platforms.Riding == Platforms.Train, "day 2: the client still stands in the train");
+            Check(Platforms.Riding == Platforms.None && Flat(Self.position, Quarter(1)) < 1.2f && Self.position.y > 4f, "day 2: the client woke up in its quarter, " + Text(Self.position));
             yield return RideOut(2);
             if (failed) yield break;
             Check(Platform(out var place), "day 2: found free floor on the cave platform beside the train");
@@ -353,7 +356,7 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             Check(Day.DayNumber == 3 && Day.DayInQuota == 3, "day 3: the client reads day 3/3:" + DayText);
             yield return Wait(.8f);
-            Check(SelfAlive && Flat(Self.position, Quarter(1)) < 1f, "day 3: the order did not move the client, " + Text(Self.position));
+            Check(SelfAlive && Flat(Self.position, Quarter(1)) < 1f, "day 3: the client slept in its quarter, " + Text(Self.position));
             yield return RideOut(3);
             if (failed) yield break;
             yield return Until(() => !SelfAlive, 20f, "day 3: the client died in the cave");

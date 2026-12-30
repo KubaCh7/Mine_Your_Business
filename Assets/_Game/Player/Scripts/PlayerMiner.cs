@@ -258,7 +258,7 @@ namespace MineYourBusiness.Player
             float dt = Mathf.Min(Time.deltaTime, .06f);
             if (!IsSpawned || !miner || dt <= 0f) return;
             if (IsOwner) lids.Tick(dt);
-            if (Fall(dt) || Limp(dt)) return;
+            if (Fall(dt) || Limp(dt) || Lie()) return;
             if (after >= 0f) Settle(dt);
             if (!(IsOwner ? rig && rig.gameObject.activeInHierarchy : model.gameObject.activeInHierarchy)) return;
             foreach (var arm in miner.pose.ua) arm.localScale = Vector3.one;
@@ -285,6 +285,13 @@ namespace MineYourBusiness.Player
                 limp.Fists();
                 GripMiss = limp.Miss;
                 if (IsOwner) arms?.Follow(false, transform.rotation, dt);
+                return;
+            }
+            if (bedded)
+            {
+                Show(true);
+                ShowHead(!IsOwner);
+                if (IsOwner) Rest();
                 return;
             }
             bool on = IsOwner ? rig && rig.gameObject.activeInHierarchy : model.gameObject.activeInHierarchy;

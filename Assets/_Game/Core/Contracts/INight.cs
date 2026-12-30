@@ -1,0 +1,27 @@
+namespace MineYourBusiness.Core
+{
+    // One night in the crew quarters. None: nobody sleeps yet. Falling: everybody lies down and the eyes close.
+    // Loss: the quota was due and is not paid, so the crew does not wake up (the cutscene plays here). Rising: morning.
+    public enum NightPart : byte { None, Falling, Loss, Rising }
+
+    // The night as every machine sees it. Implemented by DayManager, changed only by the host.
+    // One trip a day: after the trip the train takes no order until the crew has slept. The night begins when every
+    // player lies in a bed, or a while after half of the crew does, so nobody can hold the others up.
+    public interface INight
+    {
+        NightPart Part { get; }
+        float PartAge { get; }        // seconds since this part began, in server time
+        bool Tired { get; }           // the trip of this day is over: beds are open, the train is not
+        int InBed { get; }            // players who lie down
+        float Countdown { get; }      // seconds until the others are put to bed too, negative while nobody waits
+        int BedOf(ulong clientId);    // quarter 0-3 in whose bed that player lies, or -1
+
+        // From any machine, for its own player; the host decides.
+        void LieDown(int room);
+        void GetUp();
+
+        float FallSeconds { get; }
+        float LossAge { get; }        // seconds since the loss cutscene began, 0 outside it
+        float LossSeconds { get; }    // the host starts the new game after that, whatever a machine still shows
+    }
+}

@@ -11,15 +11,16 @@ namespace MineYourBusiness.Core
     //
     // A day: somebody orders the train at the platform terminal (Lobby) -> the train takes the whole crew to the cave
     // -> DayStarted, the shift clock runs (Expedition) -> the doors close, who is not aboard dies, the train goes
-    // home -> Settlement in the lobby: the dead wake up in the crew quarters if anybody came home alive -> the next
-    // order raises DayEnded and starts the next day.
+    // home -> Settlement in the lobby: the dead wake up in the crew quarters if anybody came home alive -> the crew
+    // sleeps in the quarters, which raises DayEnded and starts the next day (DayManager.Night.cs). Until then the train
+    // takes no order: one trip a day.
     //
     // The lobby and the cave are built at the same coordinates and a machine holds only one of them, so the crew
     // always travels together, the dead included (they watch the living).
     // The world on each machine plays its own train and lift from the state kept here (ITrain, ILift) and answers
     // through IWorldService. Numbers come from DaySettings.
     [DisallowMultipleComponent]
-    public sealed class DayManager : NetworkBehaviour, IDayState, ITrain, ILift
+    public sealed partial class DayManager : NetworkBehaviour, IDayState, ITrain, ILift, INight
     {
         // For tests only: the host's shift length in seconds, in place of DaySettings.shiftSeconds.
         private const string ShiftArgument = "-shift";
@@ -142,6 +143,7 @@ namespace MineYourBusiness.Core
             GameServices.Day = this;
             GameServices.Train = this;
             GameServices.Lift = this;
+            GameServices.Night = this;
             if (!IsServer) return;
             shift = settings.shiftSeconds;
             string[] args = Environment.GetCommandLineArgs();
@@ -162,6 +164,7 @@ namespace MineYourBusiness.Core
             if (ReferenceEquals(GameServices.Day, this)) GameServices.Day = null;
             if (ReferenceEquals(GameServices.Train, this)) GameServices.Train = null;
             if (ReferenceEquals(GameServices.Lift, this)) GameServices.Lift = null;
+            if (ReferenceEquals(GameServices.Night, this)) GameServices.Night = null;
             GameEvents.RunFailed -= OnRunFailed;
             GameEvents.PlayerDied -= OnPlayerDied;
         }
@@ -172,9 +175,10 @@ namespace MineYourBusiness.Core
         {
             if (!IsSpawned || !IsServer) return;
             // The first game starts as soon as everything in the lobby stands, so what the crew buys before its first
-            // train is not wiped by the start of the game. The next one starts with the order after a GameOver.
+            // train is not wiped by the start of the game. The next one starts after the night of a GameOver.
             if (!running) StartRun();
             Awaken();
+            TickNight();
             var r = rail.Value;
             float age = (float)(Now - r.Start);
             var world = GameServices.World;
@@ -245,19 +249,11 @@ namespace MineYourBusiness.Core
             bool standing = r.Stage == TrainStage.Waiting && !r.ToCave;
             if (r.Stage != TrainStage.Away && !standing || !CanOrder(caveType)) return;
 
-            var d = day.Value;
-            if (d.Phase == DayPhase.GameOver)
+            // One trip a day: the crew has to sleep first.
+            if (night.Value.Part != NightPart.None || day.Value.Phase != DayPhase.Lobby)
             {
-                // The quota was missed. This order starts a new game from zero.
-                lost = false;
-                day.Value = new Day { Phase = DayPhase.Lobby, Number = 1, InQuota = 1 };
-                StartRun();
-            }
-            else if (d.Phase == DayPhase.Settlement)
-            {
-                EndDay();
-                // RunFailed came back: this order only ended the day, the next one starts the new game.
-                if (day.Value.Phase == DayPhase.GameOver) return;
+                if (SleepOnOrder) SleepThenOrder(caveType);
+                return;
             }
             r.Cave = caveType;
             r.Seed = UnityEngine.Random.Range(1, 99999);
@@ -362,7 +358,7 @@ namespace MineYourBusiness.Core
                 GameEvents.RaiseDayStarted(Info(d));
                 return;
             }
-            d.Phase = lost ? DayPhase.GameOver : DayPhase.Settlement;
+            d.Phase = DayPhase.Settlement;
             d.ShiftEnd = 0d;
             day.Value = d;
             // Somebody came home, so the dead wake up in the quarters (Awaken). With nobody alive the crew starts over
@@ -479,8 +475,12 @@ namespace MineYourBusiness.Core
             // On the last day of a quota the quota manager answers at once with QuotaMet or RunFailed.
             GameEvents.RaiseDayEnded(Info(d));
             ReviveAll();
-            d = day.Value;
-            if (d.Phase == DayPhase.GameOver) return;
+            if (lost)
+            {
+                d.Phase = DayPhase.GameOver;
+                day.Value = d;
+                return;
+            }
             d.Phase = DayPhase.Lobby;
             d.Number++;
             d.InQuota = d.InQuota >= settings.daysPerQuota ? 1 : d.InQuota + 1;
@@ -516,16 +516,9 @@ namespace MineYourBusiness.Core
             DayNumber = d.Number, DayInQuota = d.InQuota, IsQuotaDay = d.InQuota >= settings.daysPerQuota
         };
 
-        // The quota manager answers DayEnded with this, in the lobby. Should it ever come during a trip, the game
-        // is over once the train is home again: the timetable of the running trip is left alone.
-        private void OnRunFailed(QuotaResultInfo result)
-        {
-            lost = true;
-            var d = day.Value;
-            if (d.Phase != DayPhase.Lobby && d.Phase != DayPhase.Settlement) return;
-            d.Phase = DayPhase.GameOver;
-            day.Value = d;
-        }
+        // The quota manager answers DayEnded with this, in the night (EndDay). Should it ever come at another time, the
+        // crew does not survive its next night.
+        private void OnRunFailed(QuotaResultInfo result) => lost = true;
 
         // Nothing to do at once: the shift clock sees every frame whether anybody is still alive.
         private void OnPlayerDied(PlayerDiedInfo info)

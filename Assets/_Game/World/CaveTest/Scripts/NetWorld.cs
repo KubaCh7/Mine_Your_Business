@@ -34,6 +34,7 @@ namespace CaveTest
         }
 
         public void GetQuarters(int room, out Vector3 position, out float yaw) { Quarters.Middle(room, out position, out yaw); }
+        public void GetBed(int room, out Vector3 position, out float yaw) { Quarters.Bed(room, out position, out yaw); }
 
         // ---------- stage 2: the train, the lift and places for other systems ----------
 

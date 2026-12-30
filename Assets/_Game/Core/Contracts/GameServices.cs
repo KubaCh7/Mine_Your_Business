@@ -13,6 +13,8 @@ namespace MineYourBusiness.Core
         // The train timetable and the lift, kept by the host (DayManager). Null until that object has spawned.
         public static ITrain Train { get; set; }
         public static ILift Lift { get; set; }
+        // Beds, sleep and the end of the day (DayManager). Null until that object has spawned, and in the solo scene.
+        public static INight Night { get; set; }
         // Breaks stone off the cave walls. Null while no DayManager has spawned.
         public static IWallDigger Digger { get; set; }
 
@@ -42,6 +44,7 @@ namespace MineYourBusiness.Core
             World = null;
             Train = null;
             Lift = null;
+            Night = null;
             Digger = null;
             localBody = null;
             LocalBodyChanged = null;

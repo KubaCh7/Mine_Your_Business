@@ -242,11 +242,10 @@ namespace MineYourBusiness.Core
             PutOre(GoldType, Weighing(GoldType, 600), OreOnSquare);
             yield return SameBill("the second quota is due", "target 2000 earned 0 stash 600 days 0 open True paid False change 0");
             Line.Order(0);
-            yield return Wait(1f);
-            Check(missed == 1 && Day.Phase == DayPhase.GameOver && Stage(TrainStage.Waiting, false), "game over: the order without paying ended the game:" + DayText);
-            yield return LookAtBoard("board_missed");
             int before = runsNow;
-            Line.Order(0);
+            yield return Until(() => Day.Phase == DayPhase.GameOver, NightOver, "game over: the crew slept without paying");
+            Check(missed == 1 && Stage(TrainStage.Waiting, false), "game over: raised once, and no train left:" + DayText);
+            yield return Until(() => Day.Phase == DayPhase.Lobby && GameServices.Night.Part == NightPart.None, 8f, "new game: it started by itself");
             yield return Wait(1f);
             Check(runsNow == before + 1 && Day.Phase == DayPhase.Lobby && Day.DayNumber == 1 && Spawned<ICargo>().Count == 1 && Cash.Count == 1 && Cash[0].Amount == 200, "new game: day 1, only the first $200 are there (" + Spawned<ICargo>().Count + " things)");
             yield return SameBill("in the new game", "target 1000 earned 0 stash 0 days 3 open False paid False change 0");

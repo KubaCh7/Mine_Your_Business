@@ -12,6 +12,10 @@ namespace MineYourBusiness.Core
         [Min(1)] public int daysPerQuota = 3;              // one trip is one day of the quota
         public float[] warningSeconds = { 60f, 10f };      // horn and a line on screen this long before the doors close
 
+        [Header("Night")]
+        [Min(1f)] public float sleepWaitSeconds = 90f;     // with half of the crew in bed, the others are put to bed after that
+        [Min(1f)] public float lossSeconds = 28f;          // length of the cutscene when the quota was not paid
+
         [Header("Train")]
         [Min(0f)] public float trainWaitSeconds = 15f;     // from the order until the train stands at the platform
         [Min(1f)] public float boardingSeconds = 10f;      // doors open in the lobby after that; who is late is pulled in
