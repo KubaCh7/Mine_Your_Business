@@ -892,6 +892,7 @@ namespace MineYourBusiness.Core
                         yield return null;
                     }
                 }
+                Check(CaveTest.IntroFilm.Heard == CaveTest.IntroPlan.Voice.Length, "the narrator said every line (" + CaveTest.IntroFilm.Heard + " of " + CaveTest.IntroPlan.Voice.Length + ")");
                 Check(!game.cut, "the intro ends by itself, " + (Time.time - until + 6f).ToString("0", Plain) + " s");
                 Check(moved < .001f, "the real lift stood still during the ride of the intro (" + moved.ToString("0.000", Plain) + ")");
             }
