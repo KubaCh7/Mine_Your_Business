@@ -108,6 +108,7 @@ Do podania graczom (opis wydania i napisy w grze):
 | Plik | Co | Skąd |
 |---|---|---|
 | `Assets/_Game/World/CaveTest/Resources/CaveTest/Intro/01_home.mp3` do `13_nobody.mp3` | Lektor w intro (po angielsku) | ElevenLabs, model `eleven_v4`, głos „Sterling - Warm, Wry British Narrator” z biblioteki głosów, https://elevenlabs.io, 30.12.2026. ElevenLabs daje licencję komercyjną na planach płatnych. Przed sprzedażą gry sprawdź, czy obejmuje konto, na którym powstały nagrania. |
+| `Assets/_Game/World/CaveTest/Resources/CaveTest/Loss/1_unpaid.mp3` do `4_beds.mp3` | Lektor w cutscence przegranej (po angielsku) | Ten sam głos, model i warunki co wyżej, 30.12.2026. |
 
 ## Efekty w intro
 
