@@ -183,13 +183,13 @@ namespace CaveTest
             if (map && view != null) { view.Draw(W, H, font, big); return; } if (net != null && !Alive) return;
             Box(new Rect(W / 2 - 1.5f, H / 2 - 1.5f, 3, 3), new Color(1, 1, 1, .6f)); if (hint != null && !menu) { hint = Binds.Fix(hint); float w = Wide(hint) + 44; Box(new Rect(W / 2 - w / 2, H - 214, w, 44), new Color(.05f, .04f, .035f, .78f)); Txt(new Rect(W / 2 - w / 2, H - 214, w, 44), hint, mid, cream); } if (Time.time < noteT) Txt(new Rect(0, H - 290, W, 50), note, mid, cream);
             float hints = Gfx.Counter ? Mathf.Min(900, W / 2 - 150) : 900; // podpowiedzi zawijaja sie przed licznikiem FPS
-            string st = net == null ? train.Status : null; if (st != null && !menu) Txt(new Rect(0, 58, W, 40), st, mid, new Color(1, .80f, .46f)); if (!world) { if (Options.Hints) { Keys(); Txt(new Rect(26, 22, hints, 120), keysHome, small, dim); } return; }
+            string st = net == null ? train.Status : null; if (st != null && !menu) Txt(new Rect(0, 58, W, 40), st, mid, new Color(1, .80f, .46f)); if (!world) { if (Options.Hints && !Options.Film) { Keys(); Txt(new Rect(26, 22, hints, 120), keysHome, small, dim); } return; }
             var ev = world.events; Txt(new Rect(26, 20, 640, 30), "<b>" + world.cave.spec.title + "</b>   #" + seed, small, cream);
             // network mode: health, dynamite and cash belong to other systems there, so the solo bars and counters stay away
-            if (net != null) { if (Options.Hints) { Keys(); Txt(new Rect(26, 46, hints, 40), keysCave, tiny, dim); } }
+            if (net != null) { if (Options.Hints && !Options.Film) { Keys(); Txt(new Rect(26, 46, hints, 40), keysCave, tiny, dim); } }
             else
             {
-                if (Options.Hints) { Keys(); Txt(new Rect(26, 46, hints, 170), keysCave + "\nTest events:   <b>1</b> " + ev.names[0] + "   <b>2</b> " + ev.names[1] + "   <b>3</b> " + ev.names[2], tiny, dim); }
+                if (Options.Hints && !Options.Film) { Keys(); Txt(new Rect(26, 46, hints, 170), keysCave + "\nTest events:   <b>1</b> " + ev.names[0] + "   <b>2</b> " + ev.names[1] + "   <b>3</b> " + ev.names[2], tiny, dim); }
                 Box(new Rect(26, H - 46, 224, 14), new Color(0, 0, 0, .55f)); Box(new Rect(28, H - 44, 220 * Mathf.Clamp01(player.health / 100), 10), new Color(.72f, .24f, .17f)); if (player.air < .99f) { Box(new Rect(26, H - 66, 224, 12), new Color(0, 0, 0, .55f)); Box(new Rect(28, H - 64, 220 * player.air, 8), new Color(.4f, .75f, .95f)); }
                 MapView.Icon("tnt", new Rect(W - 86, H - 104, 48, 48)); Txt(new Rect(W - 132, H - 98, 44, 40), sticks.ToString(), mid, sticks > 0 ? cream : dim); if (cash > 0) Txt(new Rect(W - 330, 20, 304, 30), "$" + cash, new GUIStyle(small) { alignment = TextAnchor.UpperRight }, new Color(1, .82f, .45f));
             }
