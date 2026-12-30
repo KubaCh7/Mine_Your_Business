@@ -170,6 +170,7 @@ namespace MineYourBusiness.Core
             smoke.wallsRun = Array.IndexOf(args, "-walls") >= 0;
             smoke.casinoRun = Array.IndexOf(args, "-casino") >= 0;
             smoke.rigRun = Array.IndexOf(args, "-rig") >= 0;
+            smoke.contactRun = Array.IndexOf(args, "-contact") >= 0;
             // Every other run is about something else and digs from the first second, so there each player gets a
             // pickaxe of its own in slot 1. In the game itself, and in this run, they lie in the lobby.
             MineYourBusiness.Player.PlayerCarry.BuiltInPickaxe = !smoke.liftRun && !smoke.shopRun && !smoke.casinoRun && role != "manual";
@@ -280,6 +281,7 @@ namespace MineYourBusiness.Core
                 else if (wallsRun) yield return Host ? WallsHost() : WallsClient();
                 else if (casinoRun) yield return Host ? CasinoHost() : CasinoClient();
                 else if (rigRun) yield return Host ? RigHost() : RigClient();
+                else if (contactRun) yield return Host ? ContactHost() : ContactClient();
                 else if (liftRun)
                 {
                     yield return Host ? LiftHost() : LiftClient();

@@ -162,6 +162,8 @@ namespace MineYourBusiness.Player
             onFloor = false;
             Stamina = 1;
             exhausted = false;
+            pressed = 0;
+            if (!Everybody.Contains(this)) Everybody.Add(this);
             SetLocal(IsOwner);
         }
 
@@ -308,7 +310,11 @@ namespace MineYourBusiness.Player
         }
         public override void OnGainedOwnership() => SetLocal(true);
         public override void OnLostOwnership() => SetLocal(false);
-        public override void OnNetworkDespawn() => SetLocal(false);
+        public override void OnNetworkDespawn()
+        {
+            Everybody.Remove(this);
+            SetLocal(false);
+        }
 
         internal void ResetMotion(Vector3 position)
         {
@@ -613,6 +619,7 @@ namespace MineYourBusiness.Player
             if (grounded) displacement = -Mathf.Max(.015f, planarVelocity.magnitude * dt);
             // The cart stops at a wall, and so does whoever pushes it.
             if (carry.Cart) planarVelocity = carry.Cart.Clear(planarVelocity, dt);
+            planarVelocity = KeepApart(planarVelocity, desired, grounded, dt);
             CollisionFlags flags = body.Move(planarVelocity * dt + Vector3.up * displacement + vaultImpact.Advance(dt));
             if ((flags & CollisionFlags.Above) != 0 && verticalSpeed > 0f) verticalSpeed = 0;
             grace = Mathf.Max(0, grace - dt);
