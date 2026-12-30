@@ -39,6 +39,14 @@ namespace MineYourBusiness.Audio
                 Missing += takes;
                 for (int i = 0; recorded && i < takes; i++) files.Enqueue((recipe.Name, i));
             }
+            // recordings that no recipe stands behind
+            foreach (var recording in SoundFiles.Takes)
+            {
+                if (sounds.ContainsKey(recording.Key)) continue;
+                sounds[recording.Key] = new Sound { Clips = new AudioClip[recording.Value] };
+                Missing += recording.Value;
+                for (int i = 0; i < recording.Value; i++) files.Enqueue((recording.Key, i));
+            }
             Compute(computed);
         }
 
@@ -89,7 +97,7 @@ namespace MineYourBusiness.Audio
                 SoundCheck.Write("loaded " + current.name, Vector3.zero, 0, true);
                 return;
             }
-            Debug.LogError("There is no recording " + SoundFiles.Path(current.name, current.take) + ". The computed sound plays instead.");
+            Debug.LogError("There is no recording " + SoundFiles.Path(current.name, current.take) + ". The computed or the old sound plays instead.");
             if (current.take > 0) return;
             foreach (var recipe in SoundTones.All)
                 if (recipe.Name == current.name)
@@ -121,6 +129,10 @@ namespace MineYourBusiness.Audio
             sound.Last = take;
             return sound.Clips[take];
         }
+
+        // One certain take, counted from 1. Null while it is not ready.
+        internal static AudioClip Take(string name, int number) =>
+            sounds != null && sounds.TryGetValue(name, out var sound) && number > 0 && number <= sound.Clips.Length ? sound.Clips[number - 1] : null;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset() { sounds = null; waiting = null; files = null; loading = null; Missing = 0; }

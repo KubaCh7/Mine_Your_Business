@@ -1,6 +1,6 @@
 # Dźwięki: skąd są
 
-Część dźwięków to prawdziwe nagrania (`Resources/GameSounds`, lista w `Scripts/SoundFiles.cs`), wybrane przez Kubę 30.12.2026. Pliki `hazard_<nazwa>_1` (zdarzenia w jaskini) gra `HazardSound.cs`. Resztę liczy kod (`Scripts/SoundTones.cs`), ona nie ma cudzych licencji.
+Część dźwięków to prawdziwe nagrania (`Resources/GameSounds`, lista w `Scripts/SoundFiles.cs`), wybrane przez Kubę 30.12.2026. Pliki `hazard_<nazwa>_1` (zdarzenia w jaskini) gra `HazardSound.cs`. Kroki, szkło, upuszczanie, bilard, ruletkę, pianino, plecak, łóżko, bar i warsztat dobrano bez Kuby; Kuba może je podmienić po odsłuchu. Resztę liczy kod (`Scripts/SoundTones.cs`), ona nie ma cudzych licencji.
 
 ## Nagrania
 
@@ -112,6 +112,64 @@ Przycięte, czasem zwolnione albo złożone z kilku i wyrównane głośnością.
 | `hazard_groan_1.wav` | WOODFric_CreaksCreepyReverb_OS_02.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
 | `hazard_surge_1.wav` | waterfall_760050.mp3 | Colonnades | https://freesound.org/s/760050/ | CC0 |
 |  | long_rumble_483287.mp3 | craigsmith | https://freesound.org/s/483287/ | CC0 |
+| `bed_1.wav` do `_2` | 320138__owlstorm__blanket-movement-2.wav, 320142__owlstorm__blanket-movement-4.wav | owlstorm | https://freesound.org/s/320138/ | CC0 |
+|  | 320138__owlstorm__blanket-movement-2.wav, 320142__owlstorm__blanket-movement-4.wav | owlstorm | https://freesound.org/s/320142/ | CC0 |
+|  | impactSoft_heavy_002.ogg | Kenney | https://kenney.nl/assets/impact-sounds | CC0 |
+| `chip_lay_1.wav` do `_4` | chipLay1.ogg, chipLay2.ogg, chipLay3.ogg, chipsStack1.ogg | Kenney | https://kenney.nl/assets/casino-audio | CC0 |
+| `chips_win_1.wav` do `_2` | chipsHandle1.ogg, chipsStack3.ogg, chipsStack5.ogg, chipsHandle5.ogg, chipsStack6.ogg | Kenney | https://kenney.nl/assets/casino-audio | CC0 |
+| `drop_cash_1.wav` do `_2` | Softcover Tap 1.wav, Softcover Tap 2.wav | Abstraction | https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds | CC0 |
+|  | paper_02.ogg, paper_03.ogg | rubberduck | https://opengameart.org/content/100-cc0-sfx | CC0 |
+| `drop_metal_1.wav` do `_3` | METLImpt_MetalObjDrop_OS_01.ogg, METLImpt_MetalObjDrop_OS_02.ogg, METLImpt_MetalObjDrop_OS_03.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `drop_ore_1.wav` do `_4` | impactMining_000.ogg, impactMining_001.ogg, impactMining_002.ogg, impactMining_003.ogg | Kenney | https://kenney.nl/assets/impact-sounds | CC0 |
+|  | bfh1_rock_falling_05.ogg, bfh1_rock_falling_08.ogg, bfh1_rock_falling_02.ogg, bfh1_rock_falling_06.ogg | rubberduck | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | CC0 |
+| `drop_soft_1.wav` do `_3` | dropLeather.ogg, bookPlace1.ogg, bookPlace2.ogg | Kenney | https://kenney.nl/assets/rpg-audio | CC0 |
+| `drop_wood_1.wav` do `_3` | impactWood_medium_000.ogg, impactWood_medium_002.ogg, impactWood_medium_004.ogg | Kenney | https://kenney.nl/assets/impact-sounds | CC0 |
+|  | bfh1_wood_hit_01.ogg, bfh1_wood_hit_03.ogg, bfh1_wood_hit_02.ogg | rubberduck | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | CC0 |
+| `glass_chip_1.wav` do `_2` | bfh1_glass_hit_01.ogg, bfh1_glass_hit_02.ogg | rubberduck | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | CC0 |
+| `glass_clink_1.wav` do `_3` | impactGlass_light_000.ogg, impactGlass_light_002.ogg, impactGlass_light_004.ogg | Kenney | https://kenney.nl/assets/impact-sounds | CC0 |
+| `glass_smash_1.wav` do `_3` | bfh1_glass_breaking_01.ogg, bfh1_glass_falling_02.ogg, bfh1_glass_breaking_04.ogg, bfh1_glass_falling_04.ogg, bfh1_glass_breaking_06.ogg | rubberduck | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | CC0 |
+| `glass_snap_1.wav` do `_3` | snap_of_the_fingers3.wav, snap_of_the_fingers5.wav, snap_of_the_fingers6.wav | Vinrax | https://opengameart.org/content/snap-of-the-fingers-sounds | CC0 |
+| `jump_1.wav` do `_3` | CLOTHMvmt_ClothingMovement_OS_01.ogg, CLOTHMvmt_ClothingMovement_OS_02.ogg, CLOTHMvmt_ClothingMovement_OS_04.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `land_carpet_1.wav` do `_2` | footstep_carpet_000.ogg, footstep_carpet_001.ogg, footstep_carpet_003.ogg | Kenney | https://kenney.nl/assets/impact-sounds | CC0 |
+| `land_dirt_1.wav` do `_2` | FEETHmn_ShoeDirtLand_OS_01.ogg, FEETHmn_ShoeDirtLand_OS_02.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `land_metal_1.wav` do `_2` | FEETHmn_ShoeMetalLand_OS_01.ogg, FEETHmn_ShoeMetalLand_OS_02.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `land_stone_1.wav` do `_2` | FEETHmn_ShoeConcreteLand_OS_01.ogg, FEETHmn_ShoeConcreteLand_OS_02.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+|  | stap_grind_0.ogg, stap_grind_1.ogg | Nox_Sound | https://freesound.org/s/530589/ | CC0 |
+|  | stap_grind_0.ogg, stap_grind_1.ogg | monte32 | https://freesound.org/s/353799/ | CC0 |
+| `land_wood_1.wav` do `_2` | FEETHmn_ShoeWoodLand_OS_01.ogg, FEETHmn_ShoeWoodLand_OS_02.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `pack_off_1.wav` do `_2` | dropLeather.ogg, impactSoft_heavy_001.ogg | Kenney | https://kenney.nl/assets/rpg-audio | CC0 |
+|  | dropLeather.ogg, impactSoft_heavy_001.ogg | Kenney | https://kenney.nl/assets/impact-sounds | CC0 |
+|  | CLOTHMvmt_MovementWithGear_OS_02.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `pack_on_1.wav` do `_3` | CLOTHMvmt_MovementWithGear_OS_01.ogg, CLOTHMvmt_MovementWithGear_OS_03.ogg, CLOTHMvmt_MovementWithGear_OS_04.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `pack_pour_1.wav` | CLOTHMvmt_ClothingMovement_OS_03.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+|  | bfh1_rock_falling_01.ogg, stones_01.ogg | rubberduck | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | CC0 |
+|  | bfh1_rock_falling_01.ogg, stones_01.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 |
+| `piano_1.wav` do `_15` | C3.mp3, Ds3.mp3, Fs3.mp3, A3.mp3, C4.mp3, Ds4.mp3, Fs4.mp3, A4.mp3, C5.mp3, Ds5.mp3, Fs5.mp3, A5.mp3, C6.mp3, Ds6.mp3, Fs6.mp3 | Alexander Holm (Salamander Grand Piano) | https://github.com/Tonejs/audio/tree/master/salamander | CC BY 3.0 |
+| `pool_cue_1.wav` do `_3` | cue-1.wav, cue-2.wav, cue-3.wav | craigsmith | https://freesound.org/s/675330/ | CC0 |
+| `pool_hit_1.wav` do `_5` | ball_hit_hard_1.wav, ball_hit_hard_2.wav, ball_hit_med_1.wav, ball_hit_med_3.wav, ball_hit_soft_1.wav | Za-Games | https://freesound.org/s/539854/ | CC0 |
+|  | ball_hit_hard_1.wav, ball_hit_hard_2.wav, ball_hit_med_1.wav, ball_hit_med_3.wav, ball_hit_soft_1.wav | Cymeon | https://freesound.org/s/245397/ | CC0 |
+|  | ball_hit_hard_1.wav, ball_hit_hard_2.wav, ball_hit_med_1.wav, ball_hit_med_3.wav, ball_hit_soft_1.wav | csaszi | https://freesound.org/s/350918/ | CC0 |
+| `pool_pocket_1.wav` do `_3` | pocket_drop_1.wav, pocket_drop_2.wav, pocket_drop_3.wav | Yarmonics | https://freesound.org/s/441857/ | CC0 |
+|  | pocket_drop_1.wav, pocket_drop_2.wav, pocket_drop_3.wav | Caitlin_100 | https://freesound.org/s/365525/ | CC0 |
+| `pool_rail_1.wav` do `_3` | cushion_1.wav, cushion_2.wav, cushion_3.wav | craigsmith | https://freesound.org/s/675330/ | CC0 |
+| `pour_1.wav` | bar_pour_0.ogg | njjjjjjjjjjjjjjjjjjjjjjjj | https://freesound.org/s/654242/ | CC0 |
+| `roulette_spin_1.wav` | roulette-ball-soft.mp3 | f_ilippo | https://freesound.org/s/59194/ | CC0 |
+| `run_carpet_1.wav` do `_3` | footstep_carpet_000.ogg, footstep_carpet_001.ogg, footstep_carpet_003.ogg | Kenney | https://kenney.nl/assets/impact-sounds | CC0 |
+| `run_dirt_1.wav` do `_5` | FEETHmn_ShoeDirtRun_OS_01.ogg, FEETHmn_ShoeDirtRun_OS_02.ogg, FEETHmn_ShoeDirtRun_OS_03.ogg, FEETHmn_ShoeDirtRun_OS_04.ogg, FEETHmn_ShoeDirtRun_OS_05.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `run_metal_1.wav` do `_5` | FEETHmn_ShoeMetalRun_OS_01.ogg, FEETHmn_ShoeMetalRun_OS_02.ogg, FEETHmn_ShoeMetalRun_OS_03.ogg, FEETHmn_ShoeMetalRun_OS_04.ogg, FEETHmn_ShoeMetalRun_OS_05.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `run_stone_1.wav` do `_5` | FEETHmn_ShoeConcreteRun_OS_01.ogg, FEETHmn_ShoeConcreteRun_OS_02.ogg, FEETHmn_ShoeConcreteRun_OS_03.ogg, FEETHmn_ShoeConcreteRun_OS_04.ogg, FEETHmn_ShoeConcreteRun_OS_05.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+|  | stap_grind_5.ogg, stap_grind_0.ogg, stap_grind_1.ogg, stap_grind_3.ogg, stap_grind_4.ogg | Nox_Sound | https://freesound.org/s/530589/ | CC0 |
+|  | stap_grind_5.ogg, stap_grind_0.ogg, stap_grind_1.ogg, stap_grind_3.ogg, stap_grind_4.ogg | monte32 | https://freesound.org/s/353799/ | CC0 |
+| `run_wood_1.wav` do `_5` | FEETHmn_ShoeWoodRun_OS_01.ogg, FEETHmn_ShoeWoodRun_OS_02.ogg, FEETHmn_ShoeWoodRun_OS_03.ogg, FEETHmn_ShoeWoodRun_OS_04.ogg, FEETHmn_ShoeWoodRun_OS_05.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `step_carpet_1.wav` do `_3` | footstep_carpet_000.ogg, footstep_carpet_001.ogg, footstep_carpet_003.ogg | Kenney | https://kenney.nl/assets/impact-sounds | CC0 |
+| `step_dirt_1.wav` do `_5` | FEETHmn_ShoeDirtWalk_OS_01.ogg, FEETHmn_ShoeDirtWalk_OS_02.ogg, FEETHmn_ShoeDirtWalk_OS_03.ogg, FEETHmn_ShoeDirtWalk_OS_04.ogg, FEETHmn_ShoeDirtWalk_OS_05.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `step_metal_1.wav` do `_5` | FEETHmn_ShoeMetalWalk_OS_01.ogg, FEETHmn_ShoeMetalWalk_OS_02.ogg, FEETHmn_ShoeMetalWalk_OS_03.ogg, FEETHmn_ShoeMetalWalk_OS_04.ogg, FEETHmn_ShoeMetalWalk_OS_05.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `step_stone_1.wav` do `_5` | FEETHmn_ShoeConcreteWalk_OS_01.ogg, FEETHmn_ShoeConcreteWalk_OS_02.ogg, FEETHmn_ShoeConcreteWalk_OS_03.ogg, FEETHmn_ShoeConcreteWalk_OS_04.ogg, FEETHmn_ShoeConcreteWalk_OS_05.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+|  | stap_grind_0.ogg, stap_grind_1.ogg, stap_grind_3.ogg, stap_grind_4.ogg, stap_grind_5.ogg | Nox_Sound | https://freesound.org/s/530589/ | CC0 |
+|  | stap_grind_0.ogg, stap_grind_1.ogg, stap_grind_3.ogg, stap_grind_4.ogg, stap_grind_5.ogg | monte32 | https://freesound.org/s/353799/ | CC0 |
+| `step_wood_1.wav` do `_5` | FEETHmn_ShoeWoodWalk_OS_01.ogg, FEETHmn_ShoeWoodWalk_OS_02.ogg, FEETHmn_ShoeWoodWalk_OS_03.ogg, FEETHmn_ShoeWoodWalk_OS_04.ogg, FEETHmn_ShoeWoodWalk_OS_05.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `tired_1.wav` | HMNBrth_MaleBreathing_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `upgrade_1.wav` do `_2` | Pipe Wrench 2.wav, Ratchet Muted 3.wav, Pipe Wrench 7.wav, Ratchet Muted 4.wav | Abstraction | https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds | CC0 |
 
 Wiersze z dopiskiem „z ESC-50”: plik wzięty z paczki [ESC-50: Dataset for Environmental Sound Classification](https://github.com/karolpiczak/ESC-50) (Karol J. Piczak), która jako całość jest na licencji [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/), a każde nagranie ma w niej własną licencję, podaną w tabeli. Dotyczy: `train_inside_1.wav`, `lift_motor_1.wav`, `lift_start_1.wav`, `freight_1.wav`, `cave_fungal_1.wav`, `beams_1.wav`. Przed sprzedażą gry podmień je na oryginały spod linków.
 
@@ -121,6 +179,7 @@ Do podania graczom (opis wydania i napisy w grze):
 > "06-2011 Freight Train Pass #1.wav" and "#2.wav" by lonemonk (https://freesound.org/s/122066, https://freesound.org/s/122067), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), edited.
 > "Sound of passing train.wav" by arundasstp (https://freesound.org/s/403930), CC BY 4.0, edited.
 > "Money Collect 1.wav" by mitchanary (https://freesound.org/s/522711), CC BY 4.0, edited.
+> Piano: "Salamander Grand Piano" by Alexander Holm (https://github.com/Tonejs/audio/tree/master/salamander), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), edited.
 > Other recordings: Assets/_Game/Audio/CREDITS.md.
 
 ## Lektor w intro
