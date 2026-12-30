@@ -72,8 +72,8 @@ namespace MineYourBusiness.Audio
             {
                 stage = t.stage;
                 braked = false;
-                if (stage == Train.Stage.Closing)
-                    for (int i = 0; i < 3; i++) After(i * .27f, () => At("door_beep", OnTrain(line, TrainNose, TrainTail, 2.4f), .28f, 28, 1, 0, 4));
+                // the recording holds the whole row of beeps
+                if (stage == Train.Stage.Closing) At("door_beep", OnTrain(line, TrainNose, TrainTail, 2.4f), .28f, 28, 1, 0, 4);
             }
             // off the rails of this place, or not there yet
             if (stage == Train.Stage.Away || stage == Train.Stage.Ordered) { doorsKnown = false; TickFreight(); return; }
