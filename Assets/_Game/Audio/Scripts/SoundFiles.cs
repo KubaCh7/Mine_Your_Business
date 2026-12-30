@@ -94,7 +94,7 @@ namespace MineYourBusiness.Audio
             ["pool_hit"] = 5,
             ["pool_cue"] = 3,
             ["pool_rail"] = 3,
-            ["pool_pocket"] = 3,
+            ["pool_pocket"] = 5,
             ["roulette_spin"] = 1,
             ["chip_lay"] = 4,
             ["chips_win"] = 1,
@@ -103,7 +103,7 @@ namespace MineYourBusiness.Audio
             ["pack_pour"] = 1,
             ["bed"] = 2,
             ["pour"] = 1,
-            ["upgrade"] = 1,
+            ["upgrade"] = 2,
             ["piano"] = 15,
         };
 

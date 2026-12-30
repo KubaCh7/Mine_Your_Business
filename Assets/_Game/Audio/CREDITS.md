@@ -1,6 +1,6 @@
 # Dźwięki: skąd są
 
-Część dźwięków to prawdziwe nagrania (`Resources/GameSounds`, lista w `Scripts/SoundFiles.cs`), wybrane przez Kubę 30.12.2026. Pliki `hazard_<nazwa>_1` (zdarzenia w jaskini) gra `HazardSound.cs`. `drop_cash`, `pool_pocket`, `chips_win` i `upgrade` dobrano na razie bez Kuby. Resztę liczy kod (`Scripts/SoundTones.cs`), ona nie ma cudzych licencji.
+Część dźwięków to prawdziwe nagrania (`Resources/GameSounds`, lista w `Scripts/SoundFiles.cs`), wybrane przez Kubę 30.12.2026. Pliki `hazard_<nazwa>_1` (zdarzenia w jaskini) gra `HazardSound.cs`. `drop_cash` i `chips_win` dobrano na razie bez Kuby. Resztę liczy kod (`Scripts/SoundTones.cs`), ona nie ma cudzych licencji.
 
 ## Nagrania
 
@@ -117,6 +117,8 @@ Przycięte, czasem zwolnione albo złożone z kilku i wyrównane głośnością.
 |  | impactSoft_heavy_002.ogg | Kenney | https://kenney.nl/assets/impact-sounds | CC0 |
 | `chip_lay_1.wav` do `_4` | chipLay1.ogg, chipLay2.ogg, chipLay3.ogg, chipsStack1.ogg | Kenney | https://kenney.nl/assets/casino-audio | CC0 |
 | `chips_win_1.wav` | coin_spill.webm | HarryPeeks | https://freesound.org/s/242138/ | CC0 |
+|  | BanjoHumorous_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+|  | crowd_goal_roar_1.ogg | jayfrosting | https://freesound.org/s/333418/ | CC0 |
 | `drop_cash_1.wav` do `_2` | OBJBag_CanvasCaseDrop_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
 |  | cash_pick_1.ogg | florianreichelt | https://freesound.org/s/447458/ | CC0 |
 | `drop_metal_1.wav` do `_3` | METLImpt_MetalObjDrop_OS_01.ogg, METLImpt_MetalObjDrop_OS_02.ogg, METLImpt_MetalObjDrop_OS_03.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
@@ -155,7 +157,13 @@ Przycięte, czasem zwolnione albo złożone z kilku i wyrównane głośnością.
 | `pool_hit_1.wav` do `_5` | ball_hit_hard_1.wav, ball_hit_hard_2.wav, ball_hit_med_1.wav, ball_hit_med_3.wav, ball_hit_soft_1.wav | Za-Games | https://freesound.org/s/539854/ | CC0 |
 |  | ball_hit_hard_1.wav, ball_hit_hard_2.wav, ball_hit_med_1.wav, ball_hit_med_3.wav, ball_hit_soft_1.wav | Cymeon | https://freesound.org/s/245397/ | CC0 |
 |  | ball_hit_hard_1.wav, ball_hit_hard_2.wav, ball_hit_med_1.wav, ball_hit_med_3.wav, ball_hit_soft_1.wav | csaszi | https://freesound.org/s/350918/ | CC0 |
-| `pool_pocket_1.wav` do `_3` | S_Pocket.wav | ChloePieterse | https://freesound.org/s/763601/ | CC0 |
+| `pool_pocket_1.wav` do `_5` | impactWood_heavy_000.ogg, impactWood_heavy_002.ogg, impactWood_heavy_004.ogg | Kenney | https://kenney.nl/assets/impact-sounds | CC0 |
+|  | ball_hit_soft_1.wav | Za-Games | https://freesound.org/s/539854/ | CC0 |
+|  | ball_hit_soft_1.wav | Cymeon | https://freesound.org/s/245397/ | CC0 |
+|  | ball_hit_soft_1.wav | csaszi | https://freesound.org/s/350918/ | CC0 |
+|  | dropLeather.ogg | Kenney | https://kenney.nl/assets/rpg-audio | CC0 |
+|  | impactWood_medium_001.ogg, impactWood_medium_003.ogg | Kenney | https://kenney.nl/assets/impact-sounds | CC0 |
+|  | ball-4.wav, ball-7.wav | bsumusictech | https://freesound.org/s/62331/ | CC0 |
 | `pool_rail_1.wav` do `_3` | cushion_1.wav, cushion_2.wav, cushion_3.wav | craigsmith | https://freesound.org/s/675330/ | CC0 |
 | `pour_1.wav` | bar_pour_0.ogg | njjjjjjjjjjjjjjjjjjjjjjjj | https://freesound.org/s/654242/ | CC0 |
 | `roulette_spin_1.wav` | roulette-ball-soft.mp3 | f_ilippo | https://freesound.org/s/59194/ | CC0 |
@@ -180,8 +188,9 @@ Przycięte, czasem zwolnione albo złożone z kilku i wyrównane głośnością.
 | `step_wood_1.wav` do `_10` | FEETHmn_ShoeWoodWalk_OS_01.ogg, FEETHmn_ShoeWoodWalk_OS_02.ogg, FEETHmn_ShoeWoodWalk_OS_03.ogg, FEETHmn_ShoeWoodWalk_OS_04.ogg, FEETHmn_ShoeWoodWalk_OS_05.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
 |  | footstep_wood_000.ogg, footstep_wood_001.ogg, footstep_wood_002.ogg, footstep_wood_003.ogg, footstep_wood_004.ogg | Kenney | https://kenney.nl/assets/impact-sounds | CC0 |
 | `tired_1.wav` | HMNBrth_MaleBreathing_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
-| `upgrade_1.wav` | impact_gun.ogg | sevenbsb | https://freesound.org/s/349398/ | CC0 |
+| `upgrade_1.wav` do `_2` | impact_gun.ogg | sevenbsb | https://freesound.org/s/349398/ | CC0 |
 |  | wrench_hit_1.ogg | Latawoo | https://freesound.org/s/543692/ | CC0 |
+|  | METLImpt_HammerAnvil_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
 
 Wiersze z dopiskiem „z ESC-50”: plik wzięty z paczki [ESC-50: Dataset for Environmental Sound Classification](https://github.com/karolpiczak/ESC-50) (Karol J. Piczak), która jako całość jest na licencji [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/), a każde nagranie ma w niej własną licencję, podaną w tabeli. Dotyczy: `train_inside_1.wav`, `lift_motor_1.wav`, `lift_start_1.wav`, `freight_1.wav`, `cave_fungal_1.wav`, `beams_1.wav`. Przed sprzedażą gry podmień je na oryginały spod linków.
 
