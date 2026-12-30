@@ -46,6 +46,8 @@ Ważne klawisze: prawy przycisk myszy (trzymaj) trzyma rzecz w ręce, puszczenie
 
 ## Sklep
 
+Sklep jest w środku budynku z szyldem Zed's Gear.
+
 1. Weź coś z półki prawym przyciskiem myszy (trzymaj) i puść nad ladą.
 2. Puść stos gotówki nad ladą. Kasjer bierze go i kładzie resztę obok. Zabierz towar i resztę.
 3. Bez płacenia nie da się tego użyć. Gdy odejdziesz za daleko, towar wraca na półkę.
