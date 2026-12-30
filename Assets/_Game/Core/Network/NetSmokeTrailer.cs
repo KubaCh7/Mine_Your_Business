@@ -36,6 +36,8 @@ namespace MineYourBusiness.Core
             clean = true;
             Options.Film = true;
             CaveOres.CrystalAlways = true;
+            // These six still come from ESC-50, which is non-commercial (Audio/CREDITS.md). The trailer goes to Steam.
+            foreach (string sound in new[] { "train_inside", "freight", "lift_start", "lift_motor", "cave_fungal", "beams" }) Audio.SoundBank.Muted.Add(sound);
             Player.PlayerLook.Unattended = true;
             if (Wants("gnomes")) CaveMonster.Wanted = CaveMonster.Encounter.Briars;
             if (Wants("monster")) CaveMonster.Wanted = CaveMonster.Encounter.Vesper;
