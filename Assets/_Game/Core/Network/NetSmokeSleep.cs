@@ -13,8 +13,10 @@ namespace MineYourBusiness.Core
     // Trip 3: the quota is not paid. The crew sleeps, the cutscene runs, a new game starts and everybody lives.
     public sealed partial class NetSmoke
     {
-        private const float TestWait = 8f, TestLoss = 5f;
-        private bool sleepRun;
+        private const float TestWait = 8f;
+        private bool sleepRun, realLoss;
+        // -cutscene: the real film runs in the third night instead of a counter.
+        private float TestLoss => realLoss ? CaveTest.LossPlan.Seconds : 5f;
 
         private static INight Night => GameServices.Night;
         private static ulong OtherId => Other().ClientId;
@@ -133,7 +135,8 @@ namespace MineYourBusiness.Core
             yield return SleepTrip(3);
             if (failed) yield break;
             Check(GameServices.Quota.Open, "night 3: the quota is due");
-            CaveTest.Game.Loss = (game, done) => films++;
+            var cutscene = CaveTest.Game.Loss;
+            CaveTest.Game.Loss = (game, done) => { films++; if (realLoss) cutscene(game, done); };
             Mark("bed3");
             yield return GoToBed(0, "night 3");
             yield return Until(() => Night.Part == NightPart.Loss, TestWait + 10f, "night 3: the crew does not wake up");
@@ -143,6 +146,7 @@ namespace MineYourBusiness.Core
             Line.Order(0);
             yield return Wait(.5f);
             Check(Stage(TrainStage.Waiting, false) && runs == 1, "night 3: no order and no new game during the cutscene");
+            if (realLoss) yield return WatchLoss("host");
             yield return Until(() => Night.Part == NightPart.Rising, TestLoss + 2f, "night 3: the cutscene ended although nobody said it was done");
             float took = Time.realtimeSinceStartup - began;
             Check(Mathf.Abs(took - TestLoss) < 1f, "night 3: it lasted " + took.ToString("0.0", Plain) + " s");
@@ -186,13 +190,15 @@ namespace MineYourBusiness.Core
 
             int films = 0;
             // This machine is done at once and has to wait in the dark for the others.
-            CaveTest.Game.Loss = (game, done) => { films++; done(); };
+            var cutscene = CaveTest.Game.Loss;
+            CaveTest.Game.Loss = (game, done) => { films++; if (realLoss) cutscene(game, done); else done(); };
             yield return SleepTrip(3);
             yield return Until(() => Marked("host", "bed3"), 20f, "night 3: the host goes to bed");
             yield return GoToBed(1, "night 3");
             yield return Until(() => Night.Part == NightPart.Loss, TestWait + 10f, "night 3: the client does not wake up");
             yield return Wait(1f);
             Check(films == 1 && Night.LossAge > .5f && GameServices.LocalBody.InputLocked, "night 3: the cutscene was called once here too (" + films + ")");
+            if (realLoss) yield return WatchLoss("client");
             yield return Morning(1, 1);
             yield return Until(() => Marked("host", "sleepdone"), 20f, "new game: the host is done");
         }

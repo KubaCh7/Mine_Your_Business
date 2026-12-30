@@ -33,7 +33,8 @@ namespace MineYourBusiness.Audio
             if (quotaKnown)
             {
                 if (quota.Paid && !quotaPaid) Own("quota_paid", .5f, 1, 0);
-                if (day.Phase == DayPhase.GameOver && phase != DayPhase.GameOver) Own("game_over", .6f, 1, 0);
+                // The cutscene of a lost game brings its own sounds.
+                if (day.Phase == DayPhase.GameOver && phase != DayPhase.GameOver && CaveTest.Game.Loss == null) Own("game_over", .6f, 1, 0);
                 if (quota.Change < change && Time.time > pipeAt + .4f && GameServices.World != null)
                 {
                     pipeAt = Time.time;
