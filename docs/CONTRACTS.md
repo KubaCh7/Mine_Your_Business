@@ -640,7 +640,7 @@ Kod: `Assets/_Game/World/CavePhysics`. Generator woła `CaveRig` podczas budowan
 - **Kto decyduje:** host liczy wózek i to, co w nim leży. Własnym ciałem na linie, w wodzie i przy wózku steruje jego właściciel. Potknięcie zgłasza właściciel (`ILocalBody.Tumble`), a przewrócenie rozsyła host.
 - **`IBodyDriver`** (`ILocalBody.Driver`): rzecz świata, która rusza lokalnym graczem zamiast nóg. **`IHolder.Holding`**: co gracz trzyma, widoczne na wszystkich komputerach.
 - **`IWorldService.WaterAt(point)`**: wysokość wody w danym miejscu, z falą. `WaterLevel` to dalej jedno wspólne lustro.
-- **Wózek:** jadący trzyma ładunek na sztywno, stojący oddaje go fizyce i wtedy można podnosić. Puszczony na postoju stoi na hamulcu, puszczony w biegu toczy się dalej.
+- **Wózek:** to, co się w nim uleży, trzyma na sztywno, także na postoju (`IResting` pozwala wtedy podnosić). Rudy wychodzą z niego tylko w rękach albo po wysypaniu. Puszczony na postoju stoi na hamulcu, puszczony w biegu toczy się dalej.
 - **Woda:** pływa się od 1,2 m głębokości. Powietrza starcza na 24 s, potem host odejmuje zdrowie.
 - **Test:** `-netsmoke host|client -rig`, działa też z `-batchmode` (bez `-nographics`, bo lobby potrzebuje karty graficznej). Arena jest w `RigArena.cs`.
 

@@ -7,7 +7,7 @@ namespace MineYourBusiness.Player
 {
     // Carrying, support and impacts. Type, weight, value and damage are in OreGem.cs.
     [RequireComponent(typeof(NetworkObject), typeof(Rigidbody), typeof(NetworkTransform))]
-    public sealed partial class OreItem : NetworkBehaviour, ICargo, IInteractable, IHandItem
+    public sealed partial class OreItem : NetworkBehaviour, ICargo, IResting, IInteractable, IHandItem
     {
         private const ulong Free = ulong.MaxValue;
         [SerializeField] private MeshRenderer model;
@@ -25,11 +25,13 @@ namespace MineYourBusiness.Player
         private double fallAt;
         private double nextImpact;
         private bool heavySetDown;
+        private bool resting;                // host: it lies still in an ore cart, which holds it
         private float releaseBlend;
         private Vector3 gripPosition, gripScale;
         private Quaternion gripRotation;
 
         public bool IsCarried => carrierId.Value != Free;
+        bool IResting.Resting { set => resting = value; }
         public bool CanPickUp => IsSpawned && !IsCarried && !broken.Value && grounded.Value;
         public ulong LastCarrierId => lastCarrier.Value;
         internal Transform Visual => model.transform;
@@ -178,8 +180,9 @@ namespace MineYourBusiness.Player
 
         private bool HasSupport()
         {
+            if (body.isKinematic) return resting;
             // Sleeping bodies stop receiving collision callbacks until they wake.
-            return !body.isKinematic && support && support.enabled && support.gameObject.activeInHierarchy
+            return support && support.enabled && support.gameObject.activeInHierarchy
                 && (body.IsSleeping() || supportTime == Time.fixedTimeAsDouble)
                 && Mathf.Abs(body.linearVelocity.y) < .6f;
         }
@@ -218,14 +221,14 @@ namespace MineYourBusiness.Player
             }
             if (!CanPickUp || !HasSupport()) return;
             ClearSupport();
-            body.linearVelocity = body.angularVelocity = Vector3.zero;
+            if (!body.isKinematic) body.linearVelocity = body.angularVelocity = Vector3.zero;
             SetCarrier(player);
             PickupRpc(transform.position);
         }
 
         internal void SetCarrier(PlayerCarry player)
         {
-            heavySetDown = false;
+            heavySetDown = resting = false;
             lastCarrier.Value = player.OwnerClientId;
             carrierId.Value = player.NetworkObjectId;
         }
@@ -311,7 +314,7 @@ namespace MineYourBusiness.Player
 
         private void Place(Vector3 position, Quaternion rotation)
         {
-            heavySetDown = false;
+            heavySetDown = resting = false;
             if (Heavy) Heavy.ClearPartner();
             ClearSupport();
             fallAt = 0;

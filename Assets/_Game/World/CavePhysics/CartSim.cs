@@ -45,11 +45,13 @@ namespace CaveTest
     public sealed class CartSim
     {
         public const float Empty = 120, Half = 1.05f;   // kilograms, metres from the middle to the buffer
-        const float Roll = .24f, Drag = .018f, Park = .42f, Force = 270, Grip = 420;
+        const float Roll = .24f, Drag = .018f, Park = .42f, Scrape = 2.2f, Force = 270, Grip = 420;
 
         public readonly TrackPath Track; public float S, V, Load;
         // The brake: on when somebody lets go of the standing cart, off with the first push. Let go while it rolls, it rolls on.
         public bool Braked = true;
+        // Hit by another cart: the brake drags it to a stop, also downhill. Off as soon as somebody pushes or holds it.
+        public bool Scraping;
         // The speed of the last blow against a buffer, and how many there were
         public float Blow; public int Blows;
         public float First { get { return Track.Closed ? 0 : Half; } }
@@ -60,6 +62,7 @@ namespace CaveTest
         public void Tick(int hands, int pushing, float want, float dt)
         {
             float mass = Empty + Load, slope = Track.Along(S).y, g = -9.81f * slope;
+            if (hands > 0 || Braked) Scraping = false;
             if (pushing > 0)
             {
                 Braked = false;                 want /= pushing; float a = Force * pushing / mass, gap = want - V;
@@ -71,6 +74,7 @@ namespace CaveTest
                 float hold = Grip * hands / mass + Roll; V += g * dt; V = Mathf.MoveTowards(V, 0, (hold + Mathf.Abs(g) * .5f) * dt); Braked = Mathf.Abs(V) < .25f;
             }
             else if (Braked) V = 0;
+            else if (Scraping) { V = Mathf.MoveTowards(V, 0, Scrape * dt); if (V == 0) { Scraping = false; Braked = true; } }
             else if (Mathf.Abs(V) < .04f && Mathf.Abs(g) < Park) V = 0;
             else { V += (g - Drag * V * Mathf.Abs(V)) * dt; V = Mathf.MoveTowards(V, 0, Roll * dt); }
             S += V * dt;
