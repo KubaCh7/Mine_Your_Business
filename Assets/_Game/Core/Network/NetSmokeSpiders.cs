@@ -164,6 +164,8 @@ namespace MineYourBusiness.Core
 
             // The doors close while a pit holds the client: it is not on the train, so it dies with the others left behind.
             if (!PitWithApproach(out pit, out stand)) yield break;
+            // The host went out to the pit for the rescue. Only the client is to be left behind.
+            Check(Seat(HostSeat), "late: the host is back in the train");
             Write("LATEPIT 2 " + pit + " " + Numbers(stand));
             yield return Until(() => victim.Grabbed, 25f, "late: a pit has the client");
             if (failed) yield break;
