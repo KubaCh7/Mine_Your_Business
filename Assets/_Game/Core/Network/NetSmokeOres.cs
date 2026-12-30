@@ -121,8 +121,10 @@ namespace MineYourBusiness.Core
             if (!heir) yield break;
             yield return Wait(1.5f);
             Check(GameServices.World.InTrain(heir.transform.position), "day 2: it lies in the train before the ride");
+            StartCoroutine(SpillOnTheWay());
             yield return OreTrip(2);
             if (failed) yield break;
+            CheckSpilled("in the cave", true);
             Check(heir && heir.IsSpawned && Shown(heir) && GameServices.World.InTrain(heir.transform.position),
                 "day 2: the ore with the used id rode to the cave in the train" + (heir ? ", it is at " + Text(heir.transform.position) : ", it is gone"));
             Check(RockSum() != first, "day 2: other ores than yesterday");
@@ -134,7 +136,63 @@ namespace MineYourBusiness.Core
             Check(Spawned<IOreDeposit>().Count == 0, "day 2: no rock is left");
             Check(heir && heir.IsSpawned && Shown(heir) && GameServices.World.InTrain(heir.transform.position),
                 "day 2: the ore with the used id came home in the train" + (heir ? ", it is at " + Text(heir.transform.position) : ", it is gone"));
+            CheckSpilled("at home", false);
             Step("the host quits now");
+        }
+
+        // Loose ore on the way to the cave: one piece lies on the door step when the doors start to close, and four are
+        // dropped at the same spot of the third car while the train moves.
+        private const int Spills = 4;
+        private static readonly Vector3 DoorStep = new Vector3(-15f, 1.45f, -2.2f), SpillSpot = new Vector3(-27.1f, 2.2f, 0f);
+        private NetworkObject onStep;
+        private readonly List<NetworkObject> spilled = new();
+
+        private NetworkObject TestOre(Vector3 inTrain, int seed)
+        {
+            var ore = Instantiate(OrePrefab(), TrainFloor.TransformPoint(inTrain), Quaternion.identity);
+            ore.GetComponent<Player.OreItem>().ServerSetup(1, 10f, seed);
+            var thing = ore.GetComponent<NetworkObject>();
+            thing.Spawn();
+            return thing;
+        }
+
+        private IEnumerator SpillOnTheWay()
+        {
+            while (!failed && !Stage(TrainStage.Closing, true)) yield return null;
+            if (failed) yield break;
+            onStep = TestOre(DoorStep, 71);
+            while (!failed && !Stage(TrainStage.Leaving, true)) yield return null;
+            yield return Wait(.8f);
+            var hands = Self ? Self.GetComponent<Player.PlayerCarry>() : null;
+            for (int i = 0; i < Spills && !failed && hands; i++)
+            {
+                var thing = TestOre(SpillSpot, 80 + i);
+                var ore = thing.GetComponent<Player.OreItem>();
+                ore.SetCarrier(hands);
+                yield return null;
+                yield return null;
+                ore.ServerRelease(TrainFloor.TransformPoint(SpillSpot), Quaternion.identity, false);
+                spilled.Add(thing);
+                yield return null;
+            }
+            Step("day 2: " + spilled.Count + " ores were dropped in the moving train");
+        }
+
+        private void CheckSpilled(string where, bool near)
+        {
+            var world = GameServices.World;
+            Check(onStep && onStep.IsSpawned && Shown(onStep) && world.InTrain(onStep.transform.position),
+                "day 2 " + where + ": the ore from the door step is in the train" + (onStep ? ", in the car at " + Text(TrainFloor.InverseTransformPoint(onStep.transform.position)) : ", it is gone"));
+            int inside = 0;
+            float far = 0f;
+            foreach (var thing in spilled)
+            {
+                if (!thing || !thing.IsSpawned || !Shown(thing) || !world.InTrain(thing.transform.position)) continue;
+                inside++;
+                far = Mathf.Max(far, Flat(TrainFloor.InverseTransformPoint(thing.transform.position), SpillSpot));
+            }
+            Check(spilled.Count == Spills && inside == Spills, "day 2 " + where + ": the ores dropped at one spot during the ride are all in the train (" + inside + " of " + Spills + ")");
+            if (near) Check(far < 1.2f, "day 2 " + where + ": they did not burst apart (the farthest lies " + far.ToString("0.00", Plain) + " m from where it was dropped)");
         }
 
         // Netcode hands out the ids of things that are gone again after two minutes. A test is faster than that, so the
