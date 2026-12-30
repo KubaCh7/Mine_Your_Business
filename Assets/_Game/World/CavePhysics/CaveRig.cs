@@ -81,6 +81,12 @@ namespace CaveTest
             if (!on) return null; WaterBody best = null; foreach (var w in on.waters) if (w && w.Holds(p) && (!best || w.Level > best.Level)) best = w; return best;
         }
 
+        // The cart somebody looks into takes what the hand lets go. at, speed: where and how fast it starts there.
+        public static bool IntoCart(Vector3 eyes, Vector3 look, Vector3 hand, float radius, out Vector3 at, out Vector3 speed)
+        {
+            at = speed = Vector3.zero; if (on) foreach (var c in on.carts) if (c && c.Takes(eyes, look, hand, radius, out at, out speed)) return true; return false;
+        }
+
         // What E does here. The first answer wins.
         public static string Hint(Vector3 p, out Action act)
         {
