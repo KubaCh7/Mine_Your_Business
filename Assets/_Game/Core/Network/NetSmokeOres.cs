@@ -77,6 +77,7 @@ namespace MineYourBusiness.Core
             yield return OreTrip(1);
             if (failed) yield break;
             string first = RockSum();
+            var oldRocks = new HashSet<ulong>(Spawned<IOreDeposit>().Select(rock => ((NetworkBehaviour)rock).NetworkObjectId));
             Roll();
             yield return Until(() => Marked("client", "digdone"), 190f, "day 1: the client has dug its ores out");
             Cut();
@@ -115,8 +116,15 @@ namespace MineYourBusiness.Core
             yield return Until(() => Marked("client", "home1"), 30f, "day 1: the client has looked too");
 
             // ---------- day 2 ----------
+            var heir = OreWithIdOf(oldRocks);
+            Check(heir, "day 2: a new ore got the network id of one of yesterday's rocks");
+            if (!heir) yield break;
+            yield return Wait(1.5f);
+            Check(GameServices.World.InTrain(heir.transform.position), "day 2: it lies in the train before the ride");
             yield return OreTrip(2);
             if (failed) yield break;
+            Check(heir && heir.IsSpawned && Shown(heir) && GameServices.World.InTrain(heir.transform.position),
+                "day 2: the ore with the used id rode to the cave in the train" + (heir ? ", it is at " + Text(heir.transform.position) : ", it is gone"));
             Check(RockSum() != first, "day 2: other ores than yesterday");
             yield return Until(() => Marked("client", "same2"), 30f, "day 2: the client has compared the rocks");
             foreach (var player in PlayerRegistry.All.ToArray()) player.ServerKill(DeathCause.Other);
@@ -124,7 +132,30 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             yield return Wait(1.5f);
             Check(Spawned<IOreDeposit>().Count == 0, "day 2: no rock is left");
+            Check(heir && heir.IsSpawned && Shown(heir) && GameServices.World.InTrain(heir.transform.position),
+                "day 2: the ore with the used id came home in the train" + (heir ? ", it is at " + Text(heir.transform.position) : ", it is gone"));
             Step("the host quits now");
+        }
+
+        // Netcode hands out the ids of things that are gone again after two minutes. A test is faster than that, so the
+        // wait is switched off for a moment and ores are made until one gets an id from the list. It lies in the second car.
+        private static NetworkObject OreWithIdOf(HashSet<ulong> ids)
+        {
+            var prefab = OrePrefab();
+            if (!prefab || !TrainFloor) return null;
+            var config = NetworkManager.Singleton.NetworkConfig;
+            float delay = config.NetworkIdRecycleDelay;
+            config.NetworkIdRecycleDelay = 0f;
+            NetworkObject found = null;
+            for (int i = 0; i < 300 && !found; i++)
+            {
+                var ore = Instantiate(prefab, TrainFloor.TransformPoint(new Vector3(-15f, 1.5f, 0f)), Quaternion.identity).GetComponent<NetworkObject>();
+                ore.Spawn();
+                if (ids.Contains(ore.NetworkObjectId)) found = ore;
+                else ore.Despawn();
+            }
+            config.NetworkIdRecycleDelay = delay;
+            return found;
         }
 
         private IEnumerator OreTrip(int day)
