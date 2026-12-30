@@ -137,6 +137,7 @@ namespace MineYourBusiness.Player
             reflection = null;
             if (miner) Destroy(miner.gameObject);
             miner = null;
+            ForgetFace();
             if (tinted != null)
                 foreach (var material in tinted) Destroy(material);
             tinted = null;
@@ -163,6 +164,8 @@ namespace MineYourBusiness.Player
             miner.Apply(code);
             arms?.Wear(code);
             reflection?.Miner.Apply(code);
+            face?.Dress();
+            mirrored?.Dress();
             TintPieces();
         }
 
@@ -272,6 +275,7 @@ namespace MineYourBusiness.Player
         {
             float dt = Mathf.Min(Time.deltaTime, .06f);
             if (!IsSpawned || !miner || dt <= 0f) return;
+            Face(dt);
             if (tumble != null)
             {
                 Show(!tumble.Gone);

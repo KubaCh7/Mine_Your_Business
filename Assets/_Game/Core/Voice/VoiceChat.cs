@@ -376,6 +376,17 @@ namespace MineYourBusiness.Core
             State == Status.On && VivoxService.Instance.ActiveChannels.TryGetValue(channel, out var crew)
                 ? crew.Where(v => !v.IsSelf) : Enumerable.Empty<VivoxParticipant>();
 
+        // 0-1: how loud another player talks now, whatever the distance does to it. For the mouths of the miners.
+        public float LoudnessOf(ulong clientId)
+        {
+            if (State != Status.On || !VivoxService.Instance.ActiveChannels.TryGetValue(channel, out var crew)) return 0f;
+            var rules = VoiceSettings.Current;
+            foreach (var voice in crew)
+                if (!voice.IsSelf && voice.SpeechDetected && ulong.TryParse(voice.DisplayName, out ulong id) && id == clientId)
+                    return Mathf.Max(.15f, Mathf.InverseLerp(rules.quiet, rules.loud, (float)voice.AudioEnergy));
+            return 0f;
+        }
+
         // ---------- what the monster hears ----------
 
         private void Report()
