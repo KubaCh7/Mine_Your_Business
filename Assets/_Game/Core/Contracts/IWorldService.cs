@@ -60,6 +60,9 @@ namespace MineYourBusiness.Core
         // Is that point on this machine's lift platform (where a rider or a thing travels along).
         bool OnLift(Vector3 position);
 
+        // Is that point in the shaft below this machine's lift platform, where nobody can get to.
+        bool UnderLift(Vector3 position);
+
         // Is that point inside the cars of this machine's train (where a rider or a thing travels along).
         bool InTrain(Vector3 position);
 
