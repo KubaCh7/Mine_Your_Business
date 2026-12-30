@@ -12,11 +12,11 @@ namespace CaveTest
         /// Terminal na peronie, miejsce startu gracza i tor: srodek toru przy peronie, kierunek jazdy, konce tuneli
         public static readonly Vector3 Desk = new Vector3(-35.9f, 0, 3.8f), Spawn = new Vector3(-19, .25f, 0), Track = new Vector3(-40, -.71f, 0), Dir = new Vector3(0, 0, 1); public const float Mouth = 20.5f, Deep = 40;
 
-        /// Network game: floor kept free for things other systems stand in the lobby (MineYourBusiness.Core.LobbyPlaces). The shop stands inside Zed's Gear, against the back wall, and faces the door. The rack stands on the north side of the square and faces the lift. The quota board is no floor place: it hangs above the balcony of the bar, its point is the middle of its lower edge. To move one, run the "places" self-test with -placesearch: it lists every spot where a thing of that size fits. For each name: the middle of the footprint on the floor (x, y, z), the way the thing faces in degrees, the footprint along its own x and z, its height, and the depth of free floor kept in front of its -Z side.
+        /// Network game: floor kept free for things other systems stand in the lobby (MineYourBusiness.Core.LobbyPlaces). The shop stands inside Zed's Gear, against the back wall, and faces the door. The rack stands the same way in the STORAGE hall. The quota board is no floor place: it hangs above the balcony of the bar, its point is the middle of its lower edge. To move one, run the "places" self-test with -placesearch: it lists every spot where a thing of that size fits. For each name: the middle of the footprint on the floor (x, y, z), the way the thing faces in degrees, the footprint along its own x and z, its height, and the depth of free floor kept in front of its -Z side.
         static readonly Dictionary<string, float[]> Kept = new Dictionary<string, float[]> {
             { MineYourBusiness.Core.LobbyPlaces.Shop, new[] { 21.85f, .05f, 21.85f, 45f, 6.3f, 1.9f, 2.9f, 1.6f } },
             { MineYourBusiness.Core.LobbyPlaces.QuotaBoard, new[] { 19.1f, 8.45f, 0f, 90f, 13.8f, .3f, 5.8f, 2f } },
-            { MineYourBusiness.Core.LobbyPlaces.StorageRack, new[] { 11f, 0f, 15.5f, 0f, 3.46f, .45f, 2.29f, 1f } },
+            { MineYourBusiness.Core.LobbyPlaces.StorageRack, new[] { -22.4f, .05f, 22.4f, 315f, 3.46f, .45f, 2.29f, 1f } },
             { MineYourBusiness.Core.LobbyPlaces.Bar, new[] { 21.5f, .05f, -21.5f, 135f, 4.4f, 2.9f, 2.9f, 1.6f } },
             { MineYourBusiness.Core.LobbyPlaces.Casino, new[] { 0f, .05f, -27.1f, 180f, 2.9f, 2.6f, 2.4f, 1.5f } } };
         /// The UPGRADES sign on the house behind the shop. In the network game the shop stands in front of it and has a sign of its own; upgrades are not in the game yet.
