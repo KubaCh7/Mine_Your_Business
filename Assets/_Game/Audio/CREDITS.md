@@ -22,4 +22,4 @@ Gdy dojdzie prawdziwe nagranie, dopisz tu plik, autora, link i licencję. Licenc
 
 | Plik | Co | Skąd |
 |---|---|---|
-| `Assets/_Game/World/CaveTest/Resources/CaveTest/Intro/01_home.mp3` do `13_nobody.mp3` | Lektor w intro (po angielsku) | ElevenLabs, model `eleven_v4`, głos „Sterling - Warm, Wry British Narrator” z biblioteki głosów, konto Kuby (plan pay as you go), 30.12.2026. Przed sprzedażą gry sprawdź w warunkach ElevenLabs, czy ten plan pozwala na użytek komercyjny. |
+| `Assets/_Game/World/CaveTest/Resources/CaveTest/Intro/01_home.mp3` do `13_nobody.mp3` | Lektor w intro (po angielsku) | ElevenLabs, model `eleven_v4`, głos „Sterling - Warm, Wry British Narrator” z biblioteki głosów, https://elevenlabs.io, 30.12.2026. ElevenLabs daje licencję komercyjną na planach płatnych. Przed sprzedażą gry sprawdź, czy obejmuje konto, na którym powstały nagrania. |
