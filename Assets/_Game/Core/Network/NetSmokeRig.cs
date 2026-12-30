@@ -340,6 +340,15 @@ namespace MineYourBusiness.Core
             yield return Until(() => Marked("client", "wet"), 90f, "water: the client swims");
             Check(OtherHolds.Kind == HoldKind.Swim, "water: the host sees it swim");
             yield return ViewOther("rig_host_5_swim", new Vector3(2.4f, 1.4f, -2.6f));
+            yield return Until(() => Marked("client", "shoved"), 90f, "wreck: the client has shoved it");
+            if (failed) yield break;
+            Check(RigArena.Wreck.Off && RigArena.Wreck.Free && Vector3.Distance(RigArena.Wreck.transform.position, Parse(Read("client", "WRECK"))) < .02f, "wreck: both see it at " + Place3(RigArena.Wreck.transform.position));
+            // With a wall behind it, it goes to the other side.
+            RigArena.Walled.AskShove(Spot(7f, 0f, 124f));
+            yield return Wait(1.3f);
+            Check(RigArena.Walled.Free && RigArena.Walled.transform.position.z < RigArena.O.z + 124.5f, "wreck: the wall turns it round, it lies at " + Place3(RigArena.Walled.transform.position));
+            Write("WALLED " + Numbers(RigArena.Walled.transform.position));
+            Mark("walled");
             yield return Until(() => Marked("client", "rigdone"), 90f, "rig: the client is through");
             // Hit by another cart: it stands at the end of the rails and is shoved back up a little.
             float stood = cart.Sim.S;
@@ -677,6 +686,25 @@ namespace MineYourBusiness.Core
             float z = Self.position.z;
             yield return Wait(2f);
             Check(Self.position.z - z > 1.4f, "water: the stream carries it, " + (Self.position.z - z).ToString("0.0", Plain) + " m in 2 s");
+
+            // ---------- a wrecked cart on the rails ----------
+            var wreck = RigArena.Wreck;
+            Check(!wreck.Free, "wreck: it is in the way of a cart");
+            yield return To(Spot(-6f, 0f, 124.1f), 0f);
+            yield return Until(() => { hint = CaveRig.Hint(Self.position, out act); return hint == "[E] Shove it off the rails"; }, 3f, "wreck: it offers to be shoved");
+            yield return RigSnap("rig_11_wreck");
+            yield return TapE();
+            yield return Until(() => wreck.Off && !wreck.Sliding, 4f, "wreck: it slides off");
+            yield return Wait(.3f);
+            Check(wreck.Free && wreck.transform.position.z > RigArena.O.z + 127.5f, "wreck: the rails are free, it lies away from the client at " + Place3(wreck.transform.position));
+            Check(Upright && CaveRig.Hint(Self.position, out act) == null, "wreck: the client stands, and there is nothing left to shove");
+            yield return RigSnap("rig_12_shoved");
+            Write("WRECK " + Numbers(wreck.transform.position));
+            Mark("shoved");
+            yield return Until(() => Marked("host", "walled"), 30f, "wreck: the host shoves the other one");
+            if (failed) yield break;
+            yield return Wait(.5f);
+            Check(RigArena.Walled.Off && Vector3.Distance(RigArena.Walled.transform.position, Parse(Read("host", "WALLED"))) < .02f, "wreck: both see the other one at " + Place3(RigArena.Walled.transform.position));
             Mark("rigdone");
             yield return Until(() => Marked("host", "heap"), 40f, "heap: the cart is full");
             if (failed) yield break;

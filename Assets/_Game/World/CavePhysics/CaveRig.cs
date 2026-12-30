@@ -18,6 +18,8 @@ namespace CaveTest
         internal readonly List<DownRope> downs = new List<DownRope>();
         internal readonly List<OreCart> carts = new List<OreCart>();
         internal readonly List<RopeRail> rails = new List<RopeRail>();
+        internal readonly List<RailWreck> wrecks = new List<RailWreck>(); readonly Dictionary<int, Rest> rests = new Dictionary<int, Rest>();
+        struct Rest { public Vector3 at; public Quaternion turn; public bool off; }
         internal readonly List<WaterBody> waters = new List<WaterBody>();
         internal readonly RigNet net = new RigNet();
         internal readonly Splashes splashes = new Splashes();
@@ -42,6 +44,18 @@ namespace CaveTest
         {
             var r = Ready(null); var o = new GameObject("Ore cart"); o.transform.SetParent(r.transform, false); var c = o.AddComponent<OreCart>(); c.Setup(r, r.carts.Count, track, distance); r.carts.Add(c); return c;
         }
+        // What is left of a runaway cart, on those rails. key: the same number on every machine, no two alike in one cave.
+        public static RailWreck Wreck(TrackPath track, int key, Vector3 at, Quaternion turn)
+        {
+            var r = Ready(null); var o = new GameObject("Wrecked cart"); o.transform.SetParent(r.transform, false); var w = o.AddComponent<RailWreck>(); w.Setup(r, track, key, at, turn); r.wrecks.Add(w);
+            Rest x; if (RigNet.Host) r.net.Wreck(w, at, turn); else if (r.rests.TryGetValue(key, out x)) r.Heard(key, x.off, x.at, x.turn); return w;
+        }
+        // The host says where a wreck lies. This machine may not have it yet: its own cart is still rolling.
+        internal void Heard(int key, bool off, Vector3 at, Quaternion turn)
+        {
+            rests[key] = new Rest { at = at, turn = turn, off = off }; foreach (var w in wrecks) if (w && w.Key == key) { if (off) w.Shove(at, turn); else w.Lay(at, turn); }
+        }
+        public static RailWreck LastWreck { get { return on && on.wrecks.Count > 0 ? on.wrecks[on.wrecks.Count - 1] : null; } }
         // A way down a shaft. anchor: where the rope is tied, above the shaft. rim: where one stands before going down.
         // floor: the bottom, under the anchor.
         public static DownRope Descent(Vector3 anchor, Vector3 rim, Vector3 floor, Transform parent = null)
@@ -88,6 +102,7 @@ namespace CaveTest
             if (body.Driver is RigDriver now) return now.Hint(out act);
             if (body.Driver is Swimmer || body.HeavyLoad) return null;
             string best = null; float near = float.MaxValue; Action go = null;
+            foreach (var w in on.wrecks) if (w) Pick(w.Offer(p, out var a, out float d), a, d, ref best, ref go, ref near);
             foreach (var c in on.carts) Pick(c.Offer(body, p, out var a, out float d), a, d, ref best, ref go, ref near);
             foreach (var r in on.ropes) Pick(r.Offer(body, p, out var a, out float d), a, d, ref best, ref go, ref near);
             foreach (var r in on.downs) Pick(r.Offer(body, p, out var a, out float d), a, d, ref best, ref go, ref near);
@@ -113,7 +128,7 @@ namespace CaveTest
         void Update()
         {
             float dt = Mathf.Min(Time.deltaTime, .1f); Shader.SetGlobalFloat("_CaveWaveT", Time.time); if (dt <= 0) return;
-            net.Tick(this); Count(dt); foreach (var c in carts) c.Tick(dt); Wade(dt); Own(dt);
+            net.Tick(this); Count(dt); foreach (var c in carts) c.Tick(dt); foreach (var w in wrecks) if (w) w.Tick(); Wade(dt); Own(dt);
         }
 
         // Ropes follow the bodies, so they move after them.

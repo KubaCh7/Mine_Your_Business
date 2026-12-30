@@ -177,8 +177,8 @@ namespace CaveTest
             // it jumps the rail, turns over and breaks up
             ring.End(.4f); roll.End(.15f); Stop(spark, 1); Stop(smoke, 3); var e0 = car.position; var q0 = car.rotation; sound.Play("wreck", e0, 1, 80); for (float a = 0; a < .55f; a += Time.deltaTime) { float z = a / .55f; car.position = e0 + go * ((crash ? -1.2f : 3) * z) + Vector3.up * (Mathf.Sin(z * Mathf.PI) * .9f); car.rotation = Quaternion.AngleAxis(-70 * z, Vector3.Cross(Vector3.up, go)) * q0; yield return null; }
             var c = car.position + Vector3.up * .5f; if (cart == car) cart = null; Destroy(lamp.gameObject); Boom2(c); Ring(c, 3); w.Rumble(c, 1, 30); yield return null; w.Spill(c, go, 9); yield return null; if (!iron) { if (g) w.Smash(g, c - go * 1.5f, 6, 6); yield break; }
-            // what is left lies next to the rails until the end of the shift
-            var end = c; w.cave.Ground(c, out end); var q1 = Quaternion.Euler(0, new System.Random(o.seed).Next(360), 0); Destroy(g); CaveModels.Put("rv_cart_wreck", end, q1, Vector3.one, fx);
+            // what is left lies on the rails until somebody shoves it off
+            var end = c; w.cave.Ground(c, out end); var q1 = Quaternion.Euler(0, new System.Random(o.seed).Next(360), 0); Destroy(g); var left = CaveRig.Wreck(w.cart ? w.cart.Sim.Track : new TrackPath(tr, false), o.id, end, q1); left.Shoved += p => { sound.Play("shove", p, .8f, 45); Puff(Fx("Kurz spod wraku", p + Vector3.up * .2f, Haze, 40, 2.2f, 1.4f, .8f, 0, new Vector3(2, .2f, 2)), .5f, 3); };
         }
         /// The ore cart of the mine, wheels apart so that they can turn
         GameObject Iron(List<Transform> axles)
