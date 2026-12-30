@@ -223,7 +223,7 @@ namespace MineYourBusiness.Core
             Application.logMessageReceived += OnLog;
             Directory.CreateDirectory(folder);
             path = Path.Combine(folder, mode + (seat > 0 ? seat.ToString() : "") + ".txt");
-            File.WriteAllText(path, "START " + mode + " port " + port + " Unity " + Application.unityVersion + "\n");
+            File.WriteAllText(path, "START " + mode + " port " + port + " Unity " + Application.unityVersion + " game " + Application.version + "\n");
             began = Time.realtimeSinceStartup;
             yield return Until(() => (connection = GameServices.Connection as ConnectionManager) != null, 20f,
                 "the connection manager exists");
@@ -907,6 +907,8 @@ namespace MineYourBusiness.Core
                     }
                 }
                 Check(CaveTest.IntroFilm.Heard == CaveTest.IntroPlan.Voice.Length, "the narrator said every line (" + CaveTest.IntroFilm.Heard + " of " + CaveTest.IntroPlan.Voice.Length + ")");
+                Check(CaveTest.IntroCrowd.Cut > 60 && CaveTest.IntroCrowd.Placed == CaveTest.IntroCrowd.Cut, "the city has real people instead of boxes (" + CaveTest.IntroCrowd.Placed + " of " + CaveTest.IntroCrowd.Cut + ")");
+                Check(CaveTest.IntroSounds.Played == CaveTest.IntroSounds.All, "the intro played every sound (" + CaveTest.IntroSounds.Played + " of " + CaveTest.IntroSounds.All + ")");
                 Check(!game.cut, "the intro ends by itself, " + (Time.time - until + 6f).ToString("0", Plain) + " s");
                 Check(moved < .001f, "the real lift stood still during the ride of the intro (" + moved.ToString("0.000", Plain) + ")");
             }
@@ -923,6 +925,9 @@ namespace MineYourBusiness.Core
             CheckOwnArms();
             var lifted = GameObject.Find("Platforma windy");
             Check(lifted && !GameObject.Find("Platforma windy (film)") && lifted.GetComponentsInChildren<Renderer>().Any(r => !r.forceRenderingOff), "the real lift is drawn again and the one of the intro is gone");
+            var lying = FindObjectsByType<Player.LooseItem>(FindObjectsSortMode.None).Where(i => i.IsPickaxe && !i.IsCarried && new Vector2(i.transform.position.x, i.transform.position.z).magnitude < 5.6f).ToArray();
+            Check(lying.Length > 0 && CaveTest.Lift.Twin.Carried >= lying.Length, "the " + lying.Length + " pickaxes on the lift rode along in the intro (" + CaveTest.Lift.Twin.Carried + ")");
+            Check(lying.All(i => i.GetComponentsInChildren<MeshRenderer>().Any(r => r.enabled && !r.forceRenderingOff)), "and they are drawn again after it");
             yield return Snap("menu_11_lobby_address");
             Mark("intro_over");
             yield return Until(() => Players == 2, 90f, "the host sees 2 players");

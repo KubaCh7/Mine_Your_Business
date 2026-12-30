@@ -43,7 +43,7 @@ namespace CaveTest
         void Paint(int p, float since, float t, Game g)
         {
             Color32 A = C(Accent[p]), D = C(Accent[p], .58f), K = C(Accent[p], .16f), bg = C(0x070B09), W1 = C(0xF2EAD6), G = C(0x55645C); bool blink = Mathf.Repeat(t, 1) < .6f; c.Clear(bg); for (int y = 8; y < H; y += 16) for (int x = 8; x < W; x += 16) c.Dot(x, y, C(0x1A2721));
-            c.Box(0, 0, W, 21, K); c.Box(0, 21, W, 1, D); c.Text(16, 7, "SHAFT 09 TRANSIT", A); c.Mid(7, "SELECT DESTINATION", W1); string cash = g.Net ? "" : "$" + g.cash; c.Text(W - 16 - Canvas.Wide(cash), 7, cash, A);
+            c.Box(0, 0, W, 21, K); c.Box(0, 21, W, 1, D); c.Text(16, 7, "DEBT HOLE TRANSIT", A); c.Mid(7, "SELECT DESTINATION", W1); string cash = g.Net ? "" : "$" + g.cash; c.Text(W - 16 - Canvas.Wide(cash), 7, cash, A);
             for (int i = 0; i < 3; i++)
             {
                 var sp = CaveSpec.Get((CaveType)i); int y = 30 + i * 58; bool s = i == p, shut = !g.train.CanOrder((CaveType)i); Color32 a = C(Accent[i], s ? 1 : .62f), d = C(Accent[i], s ? .62f : .36f); if (shut) { a = s ? W1 : G; d = G; } if (s) c.Box(16, y, 196, 54, shut ? C(0x1A2721) : C(Accent[i], .20f)); c.Frame(16, y, 196, 54, d); if (s) { c.Box(16, y, 4, 54, a); Corner(16, y, 196, 54, a); }

@@ -88,7 +88,7 @@ namespace CaveTest
         // ---------- displays ----------
         void Draw(float t)
         {
-            bool blink = Mathf.Repeat(t, 1) < .6f; string here = CaveSpec.Get(train.goal).title.ToUpperInvariant(), home = "SHAFT 09", small, big; var tone = Amber;
+            bool blink = Mathf.Repeat(t, 1) < .6f; string here = CaveSpec.Get(train.goal).title.ToUpperInvariant(), home = "DEBT HOLE", small, big; var tone = Amber;
             switch (train.stage)
             {
                 case Train.Stage.Closing: small = "DOORS ARE CLOSING"; big = "STAND CLEAR"; tone = blink ? Red : Dim; break;

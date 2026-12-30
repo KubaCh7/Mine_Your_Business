@@ -202,7 +202,7 @@ namespace MineYourBusiness.Player.Fakes
 
                 var tip = eyes.InverseTransformPoint(tool.TransformPoint(Tip));
                 // The head has to stop where the crosshair points.
-                if (phase >= .40f && phase < .47f)
+                if (phase >= .385f && phase < .60f)
                 {
                     var seen = eyes.GetComponent<Camera>().WorldToViewportPoint(tool.TransformPoint(Tip)) - new Vector3(.5f, .5f, 0);
                     miss = Mathf.Min(miss, new Vector2(seen.x * Width / Height, seen.y).magnitude);
@@ -217,8 +217,8 @@ namespace MineYourBusiness.Player.Fakes
                 float close = Nearest();
                 near = Mathf.Min(near, close);
                 stretch = Mathf.Max(stretch, Mathf.Max(leftSleeve.localScale.z, rightSleeve.localScale.z));
-                // The blow and the stop in the rock are meant to be abrupt.
-                if (phase < .29f || phase > .56f)
+                // The stab and the jerk that tears the stone out are meant to be abrupt.
+                if (phase < .27f || phase > .84f)
                 {
                     change = Mathf.Max(change, Mathf.Abs(distance - step));
                 }
@@ -364,6 +364,13 @@ namespace MineYourBusiness.Player.Fakes
             view.transform.position = miner.transform.position + new Vector3(1.1f, 1.7f, -3.4f);
             view.transform.LookAt(miner.transform.position + new Vector3(.35f, .95f, 0));
             typeof(Pickaxe).GetField("swingDuration", Any).SetValue(other, .66f);
+            // The others see the old swing. It starts later, so its blow falls on the moment the stone gives way.
+            typeof(Pickaxe).GetField("figureStart", Any).SetValue(other, Time.time + .66f * .20f);
+            float asked = Time.time, limit = asked + 2f;
+            while (((float)Read(other, "phase") >= 1f || (float)Read(other, "phase") < .40f) && Time.time < limit) yield return null;
+            Check(Mathf.Abs(Time.time - asked - .66f * .60f) < .04f, "remote: the blow of the figure falls " +
+                (Time.time - asked).ToString("0.000") + " s after the click, the stone gives way after 0.396 s");
+            for (int i = 0; i < 40; i++) yield return null;
             for (int swing = 0, frame = 0; swing < 2; swing++)
             {
                 typeof(Pickaxe).GetField("phase", Any).SetValue(other, 0f);
@@ -390,9 +397,9 @@ namespace MineYourBusiness.Player.Fakes
             var camera = eyes.GetComponent<Camera>();
             foreach (var part in tool.GetComponentsInChildren<MeshFilter>())
             {
-                if (!part.sharedMesh || !part.sharedMesh.isReadable) continue;
+                if (!part.sharedMesh) continue;
                 var toEyes = eyes.worldToLocalMatrix * part.transform.localToWorldMatrix;
-                foreach (var corner in part.sharedMesh.vertices)
+                foreach (var corner in Corners(part.sharedMesh))
                 {
                     var point = toEyes.MultiplyPoint3x4(corner);
                     float high = Mathf.Tan(camera.fieldOfView * .5f * Mathf.Deg2Rad) * Mathf.Max(point.z, camera.nearClipPlane);
@@ -400,6 +407,15 @@ namespace MineYourBusiness.Player.Fakes
                 }
             }
             return near;
+        }
+
+        // A model imported without Read/Write hides its vertices. Its box, sampled, is a little bigger than the model.
+        private static Vector3[] Corners(Mesh mesh)
+        {
+            if (mesh.isReadable) return mesh.vertices;
+            var box = mesh.bounds;
+            return Enumerable.Range(0, 125).Select(i => box.center + Vector3.Scale(box.extents,
+                new Vector3(i % 5, i / 5 % 5, i / 25) * .5f - Vector3.one)).ToArray();
         }
 
         private void Film(string name, int frame, Camera from = null)

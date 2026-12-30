@@ -7,11 +7,12 @@ namespace MineYourBusiness.Core
     public sealed class VoiceSettings : ScriptableObject
     {
         [Header("Heard by the other players")]
-        [Min(2)] public int audibleDistance = 32;      // metres; farther away there is silence
+        [Min(2)] public int audibleDistance = 18;      // metres; farther away there is silence
         [Min(1)] public int fullDistance = 2;          // metres; closer than this a voice has its full strength
-        [Min(.1f)] public float fade = 1f;             // 1 = half as loud at twice the distance, more = fades faster
-        [Min(.5f)] public float rockMetres = 3f;       // rock on the straight line that muffles a voice
-        [Range(-50, 0)] public int behindRock = -14;   // how much quieter it then is
+        [Min(.1f)] public float fade = 1.6f;           // 1 = half as loud at twice the distance, 1.6 = a third, 2 = a quarter
+        [Range(-50, 0)] public int behindWall = -16;   // how much quieter a voice is behind a wall or a floor
+        [Range(-50, 0)] public int behindRock = -28;   // and behind this much rock:
+        [Min(.5f)] public float rockMetres = 3f;
 
         [Header("Heard by the monster")]
         [Range(0f, 1f)] public float quiet = .25f;     // Vivox energy of the own voice that counts as a whisper

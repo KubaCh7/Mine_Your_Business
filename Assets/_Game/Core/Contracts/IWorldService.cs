@@ -60,8 +60,15 @@ namespace MineYourBusiness.Core
         // Is that point on this machine's lift platform (where a rider or a thing travels along).
         bool OnLift(Vector3 position);
 
+        // Is that point in the shaft below this machine's lift platform, where nobody can get to.
+        bool UnderLift(Vector3 position);
+
         // Is that point inside the cars of this machine's train (where a rider or a thing travels along).
         bool InTrain(Vector3 position);
+
+        // Is that point on the step of a train door that opens here, between the leaves or just outside them. inside = the
+        // place in the car next to it, about a metre above the floor.
+        bool InTrainDoor(Vector3 position, out Vector3 inside);
 
         // A named place in the lobby (LobbyPlaces): the middle of the thing's footprint on the floor and the way it faces.
         // False for a name the lobby does not know. Valid before the world is built.

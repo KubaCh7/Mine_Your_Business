@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace CaveTest
 {
-    /// The sounds of cave events, worked out in code like the piano and the billiard balls (Synth), so there are no files.
+    /// The sounds of cave events, worked out in code like the piano and the billiard balls (Synth). Those in HazardSound.Files are recordings, the code is their spare.
     /// The events have no captions: each one has to be told apart by its sound before it can be seen.
     /// This class is plain arithmetic, so the sounds can be written to files and listened to without the game.
     public static class HazardTone
@@ -94,6 +94,8 @@ namespace CaveTest
             Of("creak", HazardTone.Creak), Of("rumble", HazardTone.Rumble), Of("bats", HazardTone.Bats), Of("crack", HazardTone.Crack), Of("collapse", HazardTone.Collapse), Of("buzz", HazardTone.Buzz), Of("down", HazardTone.PowerDown), Of("up", HazardTone.PowerUp),
             Of("rails", HazardTone.Rails), Of("wheels", HazardTone.Wheels), Of("wreck", HazardTone.Wreck), Of("hiss", HazardTone.Hiss), Of("blast", HazardTone.Blast), Of("groan", HazardTone.Groan), Of("surge", HazardTone.Surge)
         };
+        /// Real recordings, in Audio/Resources/GameSounds. Authors and licences: Audio/CREDITS.md
+        static readonly Dictionary<string, string> Files = new Dictionary<string, string> { { "buzz", "blackout_buzz_1" }, { "down", "blackout_1" }, { "up", "power_back_1" } };
         static KeyValuePair<string, Func<float[]>> Of(string n, Func<float[]> f) { return new KeyValuePair<string, Func<float[]>>(n, f); }
 
         Transform ear; float next; int made;
@@ -102,7 +104,7 @@ namespace CaveTest
         void Update() { if (made >= All.Length || Time.time < next) return; next = Time.time + .4f; Clip(All[made++].Key); }
         static AudioClip Clip(string n)
         {
-            AudioClip c; if (clips.TryGetValue(n, out c) && c) return c; foreach (var a in All) if (a.Key == n) { var d = a.Value(); c = AudioClip.Create("Cave " + n, d.Length, 1, HazardTone.Rate, false); c.SetData(d, 0); clips[n] = c; return c; } return null;
+            AudioClip c; if (clips.TryGetValue(n, out c) && c) return c; string file; if (Files.TryGetValue(n, out file) && (c = Resources.Load<AudioClip>("GameSounds/" + file))) { clips[n] = c; return c; } foreach (var a in All) if (a.Key == n) { var d = a.Value(); c = AudioClip.Create("Cave " + n, d.Length, 1, HazardTone.Rate, false); c.SetData(d, 0); clips[n] = c; return c; } return null;
         }
         /// Plays once at a point. far = how many metres away it can still be heard
         public HazardVoice Play(string n, Vector3 p, float volume, float far, float pitch = 1, bool loop = false)

@@ -21,14 +21,14 @@ namespace CaveTest
         const float Doze = 21;
 
         class Passing { public Lamp lamp; public float x; }
-        Look look; Transform tunnel, car, hang; Lamp lantern; Miner miner; Transform pick; Quaternion[] rest; AudioSource voice; AudioClip clack; readonly List<Mesh> made = new List<Mesh>(); readonly List<Passing> passing = new List<Passing>();
+        Look look; Transform tunnel, car, hang; Lamp lantern; Miner miner; Transform pick; Quaternion[] rest; readonly List<Mesh> made = new List<Mesh>(); readonly List<Passing> passing = new List<Passing>();
         float way, bump, next, nod, nodV, swing, swingV, age; bool second;
 
         public static MenuScene Create(Look look)
         {
             var o = new GameObject("Scenka menu"); o.transform.position = Place; var m = o.AddComponent<MenuScene>(); m.look = look; m.Build(); return m;
         }
-        void OnDestroy() { foreach (var m in made) Destroy(m); if (clack) Destroy(clack); }
+        void OnDestroy() { foreach (var m in made) Destroy(m); }
 
         void Build()
         {
@@ -51,7 +51,6 @@ namespace CaveTest
                 miner.Apply(MinerLook.Default); miner.transform.localRotation = Quaternion.Euler(0, Yaw, 0); var b = miner.pose; rest = new Quaternion[Bones]; for (int i = 0; i < Bones; i++) rest[i] = Bone(b, i).localRotation;
                 pick = Shape("Kilof", Pickaxe(), car); pick.localScale = Vector3.one * 1.25f;
             }
-            voice = gameObject.AddComponent<AudioSource>(); voice.playOnAwake = false; clack = Synth.Knock("Zlacze szyn", 95, .07f, .5f);
         }
         void Thing(string n, float x, float y, float z, float yaw, Vector3 size) { Props.Put(n, new Vector3(x, Deck + y, z), Quaternion.Euler(0, yaw, 0), size, car, false); }
         Transform Shape(string n, Mesh m, Transform t) { made.Add(m); var g = new GameObject(n); g.transform.SetParent(t, false); g.AddComponent<MeshFilter>().sharedMesh = m; g.AddComponent<MeshRenderer>().sharedMaterial = Props.mat; return g.transform; }
@@ -70,7 +69,7 @@ namespace CaveTest
             float dt = Mathf.Min(Time.deltaTime, .05f), t = age += dt; way = Mathf.Repeat(way + Speed * dt, Pair * Lamps); tunnel.localPosition = new Vector3(-Mathf.Repeat(way, Pair), 0, 0);
             foreach (var a in passing) { var l = a.lamp.l.transform; l.localPosition = new Vector3(Behind + Mathf.Repeat(a.x - way - Behind, Pair * Lamps), 3.35f, 2.35f); a.lamp.p = l.position; }
             // dwa stuki na kazdym zlaczu: podskakuje wagon, a glowa Janusza i latarnia dostaja szturchniecie
-            next -= dt; if (next <= 0) { bump = second ? .6f : 1; next = second ? Joint - .16f : .16f; second = !second; nodV += 34 * bump; swingV += (second ? 9 : -6); voice.PlayOneShot(clack, .16f * bump * Options.Effects); }
+            next -= dt; if (next <= 0) { bump = second ? .6f : 1; next = second ? Joint - .16f : .16f; second = !second; nodV += 34 * bump; swingV += (second ? 9 : -6); }
             bump = Mathf.MoveTowards(bump, 0, dt * 4); car.localPosition = new Vector3(0, .014f * bump * Mathf.Sin(t * 42), 0); car.localRotation = Quaternion.Euler(Roll(t), 0, Mathf.Sin(t * 1.1f) * .15f);
             nodV += (-150 * nod - 7 * nodV) * dt; nod += nodV * dt; swingV += (-14 * (swing + Roll(t) * 9) - .9f * swingV) * dt; swing += swingV * dt; hang.localRotation = Quaternion.Euler(swing, 0, swing * .3f); lantern.p = lantern.l.transform.position;
         }

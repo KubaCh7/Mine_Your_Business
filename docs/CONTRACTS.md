@@ -447,7 +447,9 @@ float TrainSeconds(TrainStage stage);         // ile trwa Closing, Leaving albo 
 float LiftLevel { get; }                      // poziom platformy windy na tym komputerze
 IReadOnlyList<float> LiftStops { get; }       // poziomy, na których staje winda, plac (0) pierwszy
 bool OnLift(Vector3 position);                // czy punkt leży na platformie windy
+bool UnderLift(Vector3 position);             // czy punkt leży w szybie pod platformą windy
 bool InTrain(Vector3 position);               // czy punkt leży w środku wagonów
+bool InTrainDoor(Vector3 position, out Vector3 inside);   // czy punkt leży w progu drzwi pociągu; inside = miejsce obok, w wagonie
 bool GetLobbyPlace(string name, out Vector3 position, out float yaw);   // środek podstawy i kierunek, nazwy z LobbyPlaces
 IReadOnlyList<CaveSpot> CaveSpots { get; }    // wszystkie wolne miejsca jaskini, od najbliższego; pusta lista poza jaskinią
 int PickCaveSpots(float nearest, float farthest, int count, float spacing, List<CaveSpot> into);
@@ -466,9 +468,9 @@ W `GameServices` doszły pola `Train` i `Lift`. Oba są `null`, dopóki `DayMana
 ### Dla osób od rudy, sklepu i potworów
 
 - **Gdzie stawiać rudę.** Host pyta w `DayStarted`: `GameServices.World.PickCaveSpots(od, do, ile, odstęp, lista)`. Punkty leżą w komorach, do których da się dojść pieszo od pociągu (bez lin, drabin, zamkniętych przejść i nurkowania), na płaskiej wolnej podłodze. Ten sam typ jaskini i seed dają tę samą listę. `Distance` to metry marszu od przystanku, więc „głębiej = cenniej” wystarczy oprzeć o ten pas odległości.
-- **Sklep i regał.** `GetLobbyPlace(LobbyPlaces.Shop, ...)` i `GetLobbyPlace(LobbyPlaces.StorageRack, ...)` dają środek podstawy na podłodze i kierunek. Oba stoją po północnej stronie placu, przodem (strona -Z) do windy. Listę w komponencie `LobbyFixtures` na prefabie `DayManager` wypełnia menu Mine Your Business > Build Main scene (tablica `Fixtures` w `MainSceneBuilder`): host stawia te prefaby przy starcie gry, a `ConnectionManager` rejestruje je u wszystkich.
+- **Sklep i regał.** `GetLobbyPlace(LobbyPlaces.Shop, ...)` i `GetLobbyPlace(LobbyPlaces.StorageRack, ...)` dają środek podstawy na podłodze i kierunek. Sklep stoi w sali Zed's Gear (północny wschód), pod tylną ścianą, przodem (strona -Z) do drzwi. Regał stoi tak samo w sali STORAGE (północny zachód). Listę w komponencie `LobbyFixtures` na prefabie `DayManager` wypełnia menu Mine Your Business > Build Main scene (tablica `Fixtures` w `MainSceneBuilder`): host stawia te prefaby przy starcie gry, a `ConnectionManager` rejestruje je u wszystkich.
 - **Rzeczy zostawione.** `CargoKeeper` (Core) pilnuje każdego obiektu sieciowego, który nie jest graczem. Co leży w lobby, gdy ekipa jest w jaskini, jest zamrożone u hosta i schowane u wszystkich, a po powrocie leży tam, gdzie leżało. Co leży w wagonie przy zamknięciu drzwi, jedzie razem z pociągiem. Co zostało w jaskini, zostaje schowane na dobre (ta jaskinia już nie wróci), a usunięcie tych obiektów na `DayEnded` dalej należy do systemu, który je stworzył. Skrypty rudy nie musiały się zmieniać. Rzecz niesiona przez gracza nie jest ruszana: jest tam, gdzie jej tragarz.
-- **Luźne rzeczy na windzie.** Co leży na platformie, gdy ta rusza, jedzie przypięte do niej tak samo jak rzeczy w wagonie i po zatrzymaniu znów jest zwykłą luźną rzeczą. Rzeczy niesionej przez gracza `CargoKeeper` nie rusza. To, co spadnie na platformę już w czasie jazdy, nie jest przypinane.
+- **Luźne rzeczy na windzie.** Co leży na platformie, gdy ta rusza, jedzie przypięte do niej tak samo jak rzeczy w wagonie i po zatrzymaniu znów jest zwykłą luźną rzeczą. Rzeczy niesionej przez gracza `CargoKeeper` nie rusza. To, co ktoś upuści albo rzuci na platformę już w czasie jazdy, od razu staje na jej podłodze i też jedzie przypięte. Co wpadnie do szybu pod platformę, wraca na nią. Krata platformy ma pod spodem niewidzialne, pełne dno (`Lift.Grate`), bo małe rudy przelatywały przez jej dziury.
 - **Gracz na ruchomej podłodze.** Komponent `PlatformRider` na prefabie gracza wysyła „która podłoga i gdzie na niej”, a pozostałe komputery stawiają ciało na swojej kopii pociągu albo windy. Host z tego samego wie, kto jest w pociągu przy odjeździe.
 - **Czego jeszcze nie ma w sieci.** W jaskini wyłączone są wydarzenia (zawał, brak prądu, wózek), dynamit i klawisze testowe gry solo. Drabina przenosi gracza od razu na drugi koniec (bez wspinania szczebel po szczeblu), lina jest wyłączona i mówi, żeby szukać innej drogi, a pływanie nie działa: to etap 3. Zawory, bramy i skrzynie działają tylko u tego, kto ich użył. Upadek w otchłań odstawia gracza na ostatnie bezpieczne miejsce i zabiera 30 zdrowia przez hosta, ale nie zabija.
 - **Jak głęboko da się dojść pieszo.** W Rusty Vein bez lin i drabin dochodzi się do wszystkich komór poza schowkami za przeszkodą (skarbiec za barykadą, komora za drabiną, czasem komora za liną): w testach 31 z 33 i 32 z 34 komór, najdalsza ponad 320 m marszu od pociągu. Punkty z `CaveSpots` leżą tylko w komorach osiągalnych pieszo.
@@ -640,7 +642,7 @@ Kod: `Assets/_Game/World/CavePhysics`. Generator woła `CaveRig` podczas budowan
 - **Kto decyduje:** host liczy wózek i to, co w nim leży. Własnym ciałem na linie, w wodzie i przy wózku steruje jego właściciel. Potknięcie zgłasza właściciel (`ILocalBody.Tumble`), a przewrócenie rozsyła host.
 - **`IBodyDriver`** (`ILocalBody.Driver`): rzecz świata, która rusza lokalnym graczem zamiast nóg. **`IHolder.Holding`**: co gracz trzyma, widoczne na wszystkich komputerach.
 - **`IWorldService.WaterAt(point)`**: wysokość wody w danym miejscu, z falą. `WaterLevel` to dalej jedno wspólne lustro.
-- **Wózek:** jadący trzyma ładunek na sztywno, stojący oddaje go fizyce i wtedy można podnosić. Puszczony na postoju stoi na hamulcu, puszczony w biegu toczy się dalej.
+- **Wózek:** to, co się w nim uleży, trzyma na sztywno, także na postoju (`IResting` pozwala wtedy podnosić). Rudy wychodzą z niego tylko w rękach albo po wysypaniu. Puszczony na postoju stoi na hamulcu, puszczony w biegu toczy się dalej.
 - **Woda:** pływa się od 1,2 m głębokości. Powietrza starcza na 24 s, potem host odejmuje zdrowie.
 - **Test:** `-netsmoke host|client -rig`, działa też z `-batchmode` (bez `-nographics`, bo lobby potrzebuje karty graficznej). Arena jest w `RigArena.cs`.
 
@@ -653,6 +655,7 @@ Kod: `Assets/_Game/Audio/Scripts`. `GameSounds` tworzy się sam przy starcie i t
 - **Głośność:** EFFECTS i MUSIC z ustawień mnożą wszystko z tego folderu.
 - **Test bez uszu:** `-soundlog plik.txt` zapisuje każdy dźwięk z czasem i miejscem, `-soundrec plik.wav` nagrywa to, co słychać na tym komputerze, i wycisza głośniki.
 - Skąd są dźwięki: `Assets/_Game/Audio/CREDITS.md`.
+- **Prawdziwe nagranie:** plik `Assets/_Game/Audio/Resources/GameSounds/<nazwa>_<numer od 1>.wav`, nazwa i liczba wersji w `SoundFiles.Takes`, autor i licencja w `CREDITS.md`. Nazwa musi też być w `SoundTones.All`: gdy pliku brakuje, gra dźwięk z kodu.
 
 ## Bar i kasyno
 
@@ -670,7 +673,7 @@ Kod: `Economy/Scripts/CashDesk.cs` (wspólna baza), `Bar.cs`, `DrinkCard.cs`, `R
 - **Dwa rodzaje gry.** `ConnectionManager.OpenLineAsync()` bierze miejsce na serwerze Unity Relay, a następne `HostAsync()` startuje na nim i `JoinCode` jest krótkim kodem. Samo `HostAsync()` to gra bezpośrednia, a `JoinCode` jest adresem IP. `JoinAsync` przyjmuje jedno i drugie: adres ma kropki, kod nigdy.
 - **Usługi Unity** (`OnlineServices`): logowanie bez konta rusza dopiero przy grze przez internet albo przy głosie. Gra lokalna działa bez internetu. Dwa okna na jednym komputerze to dwóch różnych graczy (pliki `playerN.lock`).
 - **Głos** (`Core/Voice/VoiceChat.cs`, Vivox) dokłada się sam do obiektu `NetworkManager`. Rusza od drugiego gracza, działa też w grze lokalnej, jeśli jest internet. Host losuje nazwę kanału i rozdaje ją tylko swojej ekipie.
-- **Odległości** są w `Core/Resources/VoiceSettings.asset` (tworzy go Build Main scene, bez niego obowiązują te same wartości z kodu). Skała między graczami przycisza.
+- **Odległości** są w `Core/Resources/VoiceSettings.asset` (tworzy go Build Main scene, bez niego obowiązują te same wartości z kodu). Głos niesie się na 18 m i cichnie szybko (4 m: 1/3, 8 m: 1/9 głośności). Ściany, stropy i skała między graczami (`VoiceWalls`) przyciszają go dodatkowo, w lobby i w jaskini.
 - **Martwi** słyszą żywych, ale mówią tylko do martwych. Żywi i potwór ich nie słyszą.
 - **Potwór** słyszy głos przez `PlayerVoice.Report`: właściciel podaje głośność, host robi z niej hałas `NoiseKind.Voice`.
 - **Mikrofon:** V wycisza (klawisz zmienisz w SETTINGS > CONTROLS), tryb i głośność są w SETTINGS > AUDIO.

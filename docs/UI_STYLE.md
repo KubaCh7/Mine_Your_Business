@@ -94,7 +94,7 @@ public sealed class SnackPage : TermPage
     protected override void Draw()
     {
         Background();
-        Header("SHAFT 09 SNACKS", "OPEN", "BOUGHT: " + Bought);
+        Header("DEBT HOLE SNACKS", "OPEN", "BOUGHT: " + Bought);
         for (int i = 0; i < Rows; i++) ListRow(i, Snacks[i], "$" + Price[i]);
         Title(Snacks[Row], "FRESH ENOUGH");
         RectInt art = Picture();

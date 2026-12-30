@@ -28,7 +28,7 @@ namespace CaveTest
             Open(shaft); if (pane) Open(pane);
             // ekran: szyba wklejona w istniejacy monitor na pulpicie
             var d = new Vector3(1, 0, 1).normalized; var side = new Vector3(1, 0, -1).normalized; glass = new GameObject("Ekran windy", typeof(MeshFilter), typeof(MeshRenderer)).transform; glass.SetParent(deck, false); glass.localPosition = d * 4.447f + side * -.22f + Vector3.up * 1.315f; glass.localRotation = Quaternion.LookRotation(d); crt = new Crt("lift", null); crt.Glass(glass.gameObject, .405f, .285f, .012f); LiftPage.Monitor(crt, 0, 0, 0, 0); crt.Send();
-            page = new LiftPage(new Canvas("Winda", LiftPage.W, LiftPage.H, FilterMode.Point)) { go = k => wait = .95f, exit = () => open = false }; made.Add(page.c.tex); lines = new Texture2D(1, 4, TextureFormat.RGBA32, false) { name = "linie", wrapMode = TextureWrapMode.Repeat }; lines.SetPixels32(new[] { new Color32(0, 0, 0, 55), new Color32(0, 0, 0, 55), new Color32(0, 0, 0, 0), new Color32(0, 0, 0, 0) }); lines.Apply(false); made.Add(lines); Cage(); return true;
+            Grate(); page = new LiftPage(new Canvas("Winda", LiftPage.W, LiftPage.H, FilterMode.Point)) { go = k => wait = .95f, exit = () => open = false }; made.Add(page.c.tex); lines = new Texture2D(1, 4, TextureFormat.RGBA32, false) { name = "linie", wrapMode = TextureWrapMode.Repeat }; lines.SetPixels32(new[] { new Color32(0, 0, 0, 55), new Color32(0, 0, 0, 55), new Color32(0, 0, 0, 0), new Color32(0, 0, 0, 0) }); lines.Apply(false); made.Add(lines); Cage(); return true;
         }
         /// Wycina dno szybu (posadzke, sprezyny i gruz), zeby platforma mogla jechac dalej
         void Open(Transform s)
@@ -36,6 +36,12 @@ namespace CaveTest
             var f = s.GetComponent<MeshFilter>(); var m = Instantiate(f.sharedMesh); m.name = f.sharedMesh.name + " (otwarty)"; made.Add(m); var p = m.vertices; var t = m.triangles; var k = new List<int>(t.Length);
             for (int i = 0; i < t.Length; i += 3) { bool low = true, mid = true; for (int j = 0; j < 3; j++) { var q = p[t[i + j]]; if (q.y > -33.7f) low = false; if (q.y > -31.4f || q.x * q.x + q.z * q.z > 5.62f * 5.62f) mid = false; } if (low || mid) continue; k.Add(t[i]); k.Add(t[i + 1]); k.Add(t[i + 2]); }
             m.triangles = k.ToArray(); f.sharedMesh = m; var c = s.GetComponent<MeshCollider>(); if (c) c.sharedMesh = m;
+        }
+        /// Krata dookola platformy ma w siatce prawdziwe dziury (do 28 cm), przez ktore spadaly male rudy. Pod jej wierzchem lezy wiec niewidzialne, pelne dno
+        void Grate()
+        {
+            const float In = 3.2f, Out = 5.4f, Top = .06f, Thick = .24f; const int N = 24; float wide = 2 * Out * Mathf.Tan(Mathf.PI / N) + .02f; var o = new GameObject("Dno kraty").transform; o.SetParent(deck, false);
+            for (int i = 0; i < N; i++) { var g = new GameObject("Dno"); g.transform.SetParent(o, false); var q = Quaternion.Euler(0, i * 360f / N, 0); g.transform.localRotation = q; g.transform.localPosition = q * new Vector3(0, Top - Thick / 2, (In + Out) / 2); g.AddComponent<BoxCollider>().size = new Vector3(wide, Thick, Out - In); }
         }
         /// Na czas jazdy: niewidzialna obrecz i swietlne szlabany w czterech wejsciach
         void Cage()
@@ -48,6 +54,8 @@ namespace CaveTest
 
         // ---------- pytania z zewnatrz ----------
         public bool On(Vector3 p) { return p.x * p.x + p.z * p.z < (R + .15f) * (R + .15f) && p.y - y > -.7f && p.y - y < 4.5f; }
+        /// Czy punkt jest w szybie pod platforma. W pokoju pracodawcy szyb to tylko okragly otwor w podlodze
+        public bool Under(Vector3 p) { float r = p.y > BossRoom.Floor + BossPlan.Top ? BossPlan.Shaft : BossPlan.Hole; return p.y - y < -.3f && p.x * p.x + p.z * p.z < r * r; }
         /// Gracz jest gleboko, ale nie spadl: jedzie winda albo jest u pracodawcy
         public bool Keeps(Vector3 p) { return On(p) || BossRoom.Inside(p); }
         /// Czy gracz stoi przed komputerem windy i na niego patrzy
@@ -119,17 +127,41 @@ namespace CaveTest
             public Twin(Lift l)
             {
                 lift = l; deck = Instantiate(l.deck.gameObject, l.transform).transform; deck.name = "Platforma windy (film)"; foreach (var c in deck.GetComponentsInChildren<Collider>(true)) DestroyImmediate(c); foreach (var b in deck.GetComponentsInChildren<Rigidbody>(true)) DestroyImmediate(b); beams = deck.Find(l.beams.name);
-                foreach (var r in l.deck.GetComponentsInChildren<Renderer>(true)) if (!r.forceRenderingOff) { r.forceRenderingOff = true; veiled.Add(r); } Put(false);
+                foreach (var r in l.deck.GetComponentsInChildren<Renderer>(true)) if (!r.forceRenderingOff) { r.forceRenderingOff = true; veiled.Add(r); } Carried = 0; Put(false);
             }
             public void Put(bool down) { go = false; v = 0; Y = down ? BossRoom.Floor : 0; Set(Y); }
             public void Send(bool down) { goal = down ? BossRoom.Floor : 0; go = Mathf.Abs(goal - Y) > .01f; }
             public void Tick(float dt)
             {
                 if (go) { float left = Mathf.Abs(goal - Y); v = Mathf.Min(Mathf.MoveTowards(v, Speed, Acc * dt), Mathf.Max(.12f, Mathf.Sqrt(2 * Acc * left))); float step = Mathf.Min(left, v * dt); Y += Mathf.Sign(goal - Y) * step; if (left - step < .001f) { Y = goal; go = false; v = 0; } }
-                bars = Mathf.MoveTowards(bars, go ? 1 : 0, dt * 2.5f); if (beams) { beams.gameObject.SetActive(bars > 0); beams.localScale = new Vector3(1, Mathf.Max(.02f, bars), 1); } Set(Y);
+                bars = Mathf.MoveTowards(bars, go ? 1 : 0, dt * 2.5f); if (beams) { beams.gameObject.SetActive(bars > 0); beams.localScale = new Vector3(1, Mathf.Max(.02f, bars), 1); } Set(Y); Load();
             }
             void Set(float at) { deck.localPosition = new Vector3(0, at, 0); lift.Hang(at); }
-            public void Free() { if (deck) Destroy(deck.gameObject); if (!lift) return; foreach (var r in veiled) if (r) r.forceRenderingOff = false; lift.Hang(lift.y); }
+            // What lies on the real platform (the crew's pickaxes, ore, cash) belongs to the network and is no part of the deck. Without the deck it would hang in the air, so the film
+            // draws it on its own platform instead. Nothing is moved: when the film ends, everything is seen where it always was.
+            static readonly Collider[] near = new Collider[256]; readonly Dictionary<Component, MeshRenderer[]> load = new Dictionary<Component, MeshRenderer[]>(); readonly HashSet<Component> seen = new HashSet<Component>(); readonly List<Component> left = new List<Component>();
+            /// How many things rode along in the last film at most. For the test
+            public static int Carried { get; private set; }
+            readonly MaterialPropertyBlock props = new MaterialPropertyBlock();
+            void Load()
+            {
+                if (!lift || !lift.deck) return; seen.Clear(); int n = Physics.OverlapBoxNonAlloc(lift.deck.position + Vector3.up * 1.1f, new Vector3(R, 1.3f, R), near, lift.deck.rotation, ~0, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < n; i++)
+                {
+                    var c = near[i].GetComponentInParent<ILoose>() as Component; if (!c) c = near[i].GetComponentInParent<ICargo>() as Component; near[i] = null; if (!c || c is ILoose l && l.IsCarried || c is ICargo o && o.IsCarried) continue;
+                    var q = lift.deck.InverseTransformPoint(c.transform.position); if (q.x * q.x + q.z * q.z > R * R || !seen.Add(c) || load.ContainsKey(c)) continue;
+                    var own = Array.FindAll(c.GetComponentsInChildren<MeshRenderer>(true), r => !r.forceRenderingOff); foreach (var r in own) r.forceRenderingOff = true; load.Add(c, own);
+                }
+                left.Clear(); foreach (var c in load.Keys) if (!c || !seen.Contains(c)) left.Add(c); foreach (var c in left) { Show(load[c]); load.Remove(c); }
+                Carried = Mathf.Max(Carried, load.Count); var by = Matrix4x4.Translate(deck.position - lift.deck.position);
+                foreach (var own in load.Values) foreach (var r in own)
+                    {
+                        if (!r || !r.enabled || !r.gameObject.activeInHierarchy) continue; var f = r.GetComponent<MeshFilter>(); var m = f ? f.sharedMesh : null; if (!m) continue; var mats = r.sharedMaterials; r.GetPropertyBlock(props);
+                        for (int k = 0; k < m.subMeshCount && k < mats.Length; k++) if (mats[k]) Graphics.DrawMesh(m, by * r.localToWorldMatrix, mats[k], r.gameObject.layer, null, k, props, r.shadowCastingMode, r.receiveShadows);
+                    }
+            }
+            static void Show(MeshRenderer[] own) { foreach (var r in own) if (r) r.forceRenderingOff = false; }
+            public void Free() { foreach (var own in load.Values) Show(own); load.Clear(); if (deck) Destroy(deck.gameObject); if (!lift) return; foreach (var r in veiled) if (r) r.forceRenderingOff = false; lift.Hang(lift.y); }
         }
         void Hang(float at) { for (int i = 0; i < weights.Count; i++) if (weights[i]) weights[i].localPosition = home[i] + Vector3.up * -at * .5f; }
 

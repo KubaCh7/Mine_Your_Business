@@ -48,7 +48,7 @@ namespace CaveTest
             int all = q.Stash + q.Earned, days = q.DaysLeft; var day = GameServices.Day; bool lost = day != null && day.Phase == DayPhase.GameOver, due = days == 0 && !lost, enough = all >= q.Target;
             // the number counts up and down instead of jumping
             shown = shown < 0 || Mathf.Abs(all - shown) < 2 ? all : Mathf.Lerp(shown, all, .28f); int sum = Mathf.RoundToInt(shown); var main = lost ? Red : enough ? Green : due ? Amber : Green;
-            c.Clear(Off); for (int y = 0; y < PH; y += 4) c.Box(0, y, PW, 1, Faint); c.Frame(0, 0, PW, PH, Dim); c.Box(0, 0, PW, 18, Faint); c.Text(8, 2, "QUOTA", Pale, 2); c.Right(PW - 8, 2, "SHAFT 09", Dim, 2);
+            c.Clear(Off); for (int y = 0; y < PH; y += 4) c.Box(0, y, PW, 1, Faint); c.Frame(0, 0, PW, PH, Dim); c.Box(0, 0, PW, 18, Faint); c.Text(8, 2, "QUOTA", Pale, 2); c.Right(PW - 8, 2, "DEBT HOLE", Dim, 2);
             if (lost) { c.Mid(42, "QUOTA MISSED", blink ? Red : Ember, 4); c.Mid(94, "ORDER A TRAIN TO RESTART", Pale, 2); return; }
             // three columns: the days, the money, the percentage
             c.Center(39, 24, days == 1 ? "DAY" : "DAYS", Dim, 2); c.Center(39, 44, days.ToString(), due && !blink ? Dim : due ? Amber : Pale, 4); c.Center(39, 75, "LEFT", Dim, 2); c.Box(76, 24, 1, 63, Dim); c.Box(240, 24, 1, 63, Dim);

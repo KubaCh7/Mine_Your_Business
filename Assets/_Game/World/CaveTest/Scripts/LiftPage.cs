@@ -40,7 +40,7 @@ namespace CaveTest
         public void Paint(float t, float dt)
         {
             spots.Clear(); since += dt; if (sent >= 0) sent += dt; bool blink = Mathf.Repeat(t, 1) < .6f; c.Clear(Back); for (int y = 8; y < H; y += 16) for (int x = 8; x < W; x += 16) c.Dot(x, y, C(0x1A2229));
-            c.Box(0, 0, W, 21, Deep); c.Box(0, 21, W, 1, Mid); c.Text(16, 7, "SHAFT 09 LIFT", Ice); c.Mid(7, sent >= 0 ? "MOVING" : "STANDING BY", sent >= 0 ? Amber : Pale); const string load = "LOAD: 1 MINER"; c.Text(W - 16 - Canvas.Wide(load), 7, load, Ice);
+            c.Box(0, 0, W, 21, Deep); c.Box(0, 21, W, 1, Mid); c.Text(16, 7, "DEBT HOLE LIFT", Ice); c.Mid(7, sent >= 0 ? "MOVING" : "STANDING BY", sent >= 0 ? Amber : Pale); const string load = "LOAD: 1 MINER"; c.Text(W - 16 - Canvas.Wide(load), 7, load, Ice);
             Shaft(t, blink); Floor(t, blink); c.Box(16, 334, W - 32, 1, Dark); c.Text(16, 342, "W/S FLOOR    E GO    MOUSE CLICK", Mid); bool q = Zone(W - 90, 336, 90, 24, () => { if (exit != null) exit(); }); c.Text(W - 16 - Canvas.Wide("ESC EXIT"), 342, "ESC EXIT", q ? Pale : Mid);
         }
         static int Y(float k) { return SY + 14 + (int)(k * (SH - 44)); }
@@ -86,7 +86,7 @@ namespace CaveTest
         /// k = glebokosc 0-1, dir = kierunek jazdy (0 = stoi)
         public static void Monitor(Canvas c, float t, float k, int dir, float depth)
         {
-            bool blink = Mathf.Repeat(t, 1) < .55f; c.Clear(Back); c.Box(0, 0, c.W, 17, Dark); c.Text(12, 6, "LIFT 09", Ice); string d = Mathf.RoundToInt(depth) + " M"; c.Text(c.W - 12 - Canvas.Wide(d), 6, d, Mid); c.Box(22, 26, 1, 108, Mid); c.Box(38, 26, 1, 108, Mid); foreach (var s in Stops) { int y = 30 + (int)(s.k * 96); c.Box(18, y, 25, 1, s.open ? Ice : C(0x7A3A2C)); } c.Box(24, 26 + (int)(k * 96), 13, 7, Amber);
+            bool blink = Mathf.Repeat(t, 1) < .55f; c.Clear(Back); c.Box(0, 0, c.W, 17, Dark); c.Text(12, 6, "LIFT", Ice); string d = Mathf.RoundToInt(depth) + " M"; c.Text(c.W - 12 - Canvas.Wide(d), 6, d, Mid); c.Box(22, 26, 1, 108, Mid); c.Box(38, 26, 1, 108, Mid); foreach (var s in Stops) { int y = 30 + (int)(s.k * 96); c.Box(18, y, 25, 1, s.open ? Ice : C(0x7A3A2C)); } c.Box(24, 26 + (int)(k * 96), 13, 7, Amber);
             if (dir != 0) { for (int i = 0; i < 3; i++) { float u = Mathf.Repeat(t * 1.6f + i / 3f, 1); int y = 60 + dir * (int)((u - .5f) * 70); for (int a = 0; a < 16; a++) { c.Box(114 - a - 2, y - dir * a / 2, 4, 5, C(0xFFA83C, 1 - Mathf.Abs(u - .5f) * 2)); c.Box(114 + a - 2, y - dir * a / 2, 4, 5, C(0xFFA83C, 1 - Mathf.Abs(u - .5f) * 2)); } } c.Text(114 - Canvas.Wide(dir > 0 ? "GOING DOWN" : "GOING UP") / 2, 122, dir > 0 ? "GOING DOWN" : "GOING UP", Pale); return; }
             string at = k < .5f ? "MAIN SQUARE" : "MANAGEMENT"; c.Text(114 - Canvas.Wide("YOU ARE AT") / 2, 38, "YOU ARE AT", Mid); c.Text(114 - Canvas.Wide(at) / 2, 52, at, Pale); if (blink) c.Box(58, 84, 112, 30, Ice); else c.Frame(58, 84, 112, 30, Ice); c.Text(114 - Canvas.Wide("PRESS E", 2) / 2, 92, "PRESS E", blink ? Back : Ice, 2);
         }

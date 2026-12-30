@@ -107,16 +107,16 @@ namespace CaveTest
         /// W kolejnosci filmu. Zmiana nagrania = nowa dlugosc i nowe sekundy napisow
         public static readonly Cue[] Voice =
         {
-            Say("01_home", Shot.Home, 1, 6.08f, new[] { "Shaft 09 City, level 7. This is Janusz.", "Rent day was three weeks ago." }, 0, 4.2f),
+            Say("01_home", Shot.Home, 1, 6.08f, new[] { "Debt Hole City, level 7. This is you.", "Rent day was three weeks ago." }, 0, 4.2f),
             Say("02_mail", Shot.Door, .3f, 3.68f, new[] { "Then came the mail.", "It was not a love letter." }, 0, 1.8f),
-            Say("03_debt", Shot.Letter, .5f, 8.72f, new[] { "His landlord wanted 490 dollars. Janusz had one cent.", "The power would go off at eight.", "It was now eight." }, 0, 5.4f, 7.4f),
-            Say("04_hiring", Shot.Letter, 9.35f, 6.24f, new[] { "The good news: the mine was hiring. No experience needed.", "That should have worried him." }, 0, 4.9f),
+            Say("03_debt", Shot.Letter, .5f, 8.08f, new[] { "Your landlord wanted 490 dollars. You had one cent.", "The power would go off at eight.", "It was now eight." }, 0, 4.85f, 6.82f),
+            Say("04_hiring", Shot.Letter, 9.35f, 6.08f, new[] { "The good news: the mine was hiring. No experience needed.", "That should have worried you." }, 0, 4.7f),
             Say("05_dark", Shot.Dark, 2.2f, 1.68f, new[] { "Right on time." }, .4f),
-            Say("06_rent", Shot.Office, 1, 2.64f, new[] { "\"Janusz. You owe me rent.\"" }, 0),
+            Say("06_rent", Shot.Office, 1, 2.8f, new[] { "\"You. You owe me rent.\"" }, 0),
             Say("07_mine", Shot.Boss, .05f, 3.6f, new[] { "\"Lucky for you, I also own a mine.\"" }, 0),
             Say("08_pickaxe", Shot.Nod, .1f, 1.84f, new[] { "\"Can you lift a pickaxe?\"" }, 0),
             Say("09_enough", Shot.Nod, 2, 1.52f, new[] { "\"Good enough.\"" }, 0),
-            Say("10_contract", Shot.Contract, .6f, 6, new[] { "One cent a day. After rent, nothing.", "He signed it without reading a word." }, 0, 3.8f),
+            Say("10_contract", Shot.Contract, .6f, 6, new[] { "One cent a day. After rent, nothing.", "You signed it without reading a word." }, 0, 3.9f),
             Say("11_lift", Shot.Order, .05f, 3.36f, new[] { "\"The lift is behind you. Up. Now.\"" }, 0),
             Say("12_miner", Shot.Leave, .5f, 4.56f, new[] { "And so, miner number 4813 went up to work." }, 0),
             Say("13_nobody", Shot.Ride, 1.9f, 4.24f, new[] { "Nobody mentioned what happened to the first 4812." }, 0),

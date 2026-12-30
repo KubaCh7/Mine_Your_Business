@@ -12,10 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: afedfcd8f8d87fb4fb82942535c4c85f, type: 3}
   m_Name: VoiceSettings
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Core.VoiceSettings
-  audibleDistance: 32
+  audibleDistance: 18
   fullDistance: 2
-  fade: 1
+  fade: 1.6
+  behindWall: -16
+  behindRock: -28
   rockMetres: 3
-  behindRock: -14
   quiet: 0.25
   loud: 0.8

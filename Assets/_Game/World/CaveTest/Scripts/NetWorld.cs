@@ -52,7 +52,11 @@ namespace CaveTest
 
         public bool OnLift(Vector3 position) { return game && game.lobby && game.lobby.lift && game.lobby.lift.On(position); }
 
+        public bool UnderLift(Vector3 position) { return game && game.lobby && game.lobby.lift && game.lobby.lift.Under(position); }
+
         public bool InTrain(Vector3 position) { return game && game.train && game.train.Inside(position); }
+
+        public bool InTrainDoor(Vector3 position, out Vector3 inside) { inside = position; return game && game.train && game.train.OnStep(position, out inside); }
 
         public bool GetLobbyPlace(string name, out Vector3 position, out float yaw)
         {
