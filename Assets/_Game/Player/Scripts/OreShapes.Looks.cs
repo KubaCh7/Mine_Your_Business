@@ -235,7 +235,7 @@ namespace MineYourBusiness.Player
                     for (int i = 0; i < 13; i++)
                     {
                         float y = Mathf.Lerp(-.3f, .96f, (i + .5f) / 13f), r = Mathf.Sqrt(1f - y * y), a = a0 + i * 2.39996f;
-                        Stone(random, 26, .92f, 1f, i % 5 == 4 ? 1 : 0).Cut(draft, new Vector3(r * Mathf.Cos(a), y * .7f + rock * .1f, r * Mathf.Sin(a)) * .6f,
+                        Stone(random, 18, .9f, 1f, i % 5 == 4 ? 1 : 0).Cut(draft, new Vector3(r * Mathf.Cos(a), y * .7f + rock * .1f, r * Mathf.Sin(a)) * .6f,
                             Quaternion.identity, Vector3.one * Range(random, .24f, .4f));
                     }
                     Stone(random, 14, .8f, 1f, 1).Cut(draft, Vector3.zero, Quaternion.identity, Vector3.one * .56f);
