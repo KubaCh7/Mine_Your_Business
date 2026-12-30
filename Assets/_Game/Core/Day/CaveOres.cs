@@ -200,7 +200,8 @@ namespace MineYourBusiness.Core
         {
             into.Clear();
             var ores = Roll(catalog, multiplier, settings.tolerance, random, taken);
-            Choose(settings, spots, random, monster, ores.Count, into);
+            Choose(settings, spots, random, monster, ores.Count,
+                Mathf.Lerp(settings.farthestInWorst, settings.farthestInBest, catalog.QualityOf(multiplier)), into);
             if (into.Count == 0) return;
             Merge(catalog, ores, into.Count, catalog.PoolFor(multiplier) - taken);
             into.Sort((a, b) => a.Spot.Distance.CompareTo(b.Spot.Distance));
@@ -307,7 +308,7 @@ namespace MineYourBusiness.Core
 
         // Up to "count" spots, picked at random over the whole cave, where a rock fits and somebody can stand before it.
         private static void Choose(CaveOreSettings settings, IReadOnlyList<CaveSpot> spots, System.Random random, Vector3? monster,
-            int count, List<Place> into)
+            int count, float farthest, List<Place> into)
         {
             var middles = new Dictionary<int, (Vector3 sum, int count)>();
             var pick = new List<int>(spots.Count);
@@ -315,7 +316,7 @@ namespace MineYourBusiness.Core
             {
                 middles.TryGetValue(spots[i].Room, out var room);
                 middles[spots[i].Room] = (room.sum + spots[i].Position, room.count + 1);
-                if (spots[i].Distance >= settings.nearestWalk) pick.Add(i);
+                if (spots[i].Distance >= settings.nearestWalk && spots[i].Distance <= farthest) pick.Add(i);
             }
             for (int i = pick.Count - 1; i > 0; i--)
             {
