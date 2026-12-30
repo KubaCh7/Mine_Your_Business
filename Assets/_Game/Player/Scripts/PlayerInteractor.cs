@@ -165,6 +165,12 @@ namespace MineYourBusiness.Player
                 if (input.Use) PutBackRpc(CarriedId);
                 return;
             }
+            if (carry.Holding && CaveTest.CaveRig.IntoCart(eyes.position, eyes.forward, eyes.TransformPoint(carry.ViewGrip), OreCatalog.RadiusOf(carry.Held.WeightKg), out _, out _))
+            {
+                key = "RMB";
+                prompt = "Let go to put it in the cart";
+                return;
+            }
             string pass = carry.CanPass ? "  /  F: Left hand" : "";
             if (carry.Holding || carry.Prop)
             {

@@ -310,6 +310,14 @@ namespace MineYourBusiness.Player
             var rotation = transform.rotation * view;
             var target = eyes.position + rotation * grip;
             float height = Mathf.Min(eyes.localPosition.y, 1.5f);
+            // Held over the ore cart it goes into it, not against its side.
+            if (Holding && CaveTest.CaveRig.IntoCart(eyes.position, rotation * Vector3.forward, target, Core.OreCatalog.RadiusOf(Held.WeightKg), out var inCart, out var along))
+            {
+                var ore = Held;
+                ore.ServerRelease(inCart, rotation * GripRotation, hover: false);
+                if (along != Vector3.zero) ore.Throw(along);
+                return;
+            }
             if (Prop) Prop.ServerRelease(ReleasePoint(target, height, Mathf.Clamp(Prop.Size.magnitude * .3f, .08f, OreRadius)),
                 rotation * GripRotation, Vector3.zero);
             else Held.ServerRelease(ReleasePoint(target, height), rotation * GripRotation, hover: false);
