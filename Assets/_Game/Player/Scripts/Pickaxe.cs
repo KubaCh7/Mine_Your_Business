@@ -15,6 +15,7 @@ namespace MineYourBusiness.Player
         // The owner sees another one: a quick stab, then a jerk that tears the stone out. The stone gives way at Tear.
         // The figure of the others starts later by the difference, so its blow falls on the same moment.
         private const float Drive = .275f, Stab = .385f, Pull = .46f, Tear = .60f, Return = .70f, Home = .90f;
+        private const float StepBack = .7f;     // metres a player gets away between the stab and the tear
         private const float StabKick = 1.7f, TearKick = 1.55f;
         private SwingSpring pivotSpring, beakSpring, shaftSpring;
         private float ringAge = 1f, ringForce;
@@ -117,7 +118,7 @@ namespace MineYourBusiness.Player
                 {
                     // Nothing to tear out. The gnomes have no colliders, only the host knows if one was hit.
                     torn = true;
-                    StrikeRpc(eyes.forward);
+                    StrikeRpc(eyes.forward, false);
                 }
             }
             if (!torn && phase >= Tear)
@@ -125,7 +126,7 @@ namespace MineYourBusiness.Player
                 torn = true;
                 look.OnPickaxeImpact(TearKick);
                 // The stone that was hit gives way, wherever the player looks by now.
-                StrikeRpc((stabbed - eyes.position).normalized);
+                StrikeRpc((stabbed - eyes.position).normalized, true);
             }
         }
 
@@ -148,11 +149,11 @@ namespace MineYourBusiness.Player
 
         private static readonly RaycastHit[] traced = new RaycastHit[32];
 
-        private bool Trace(Vector3 origin, Vector3 direction, out RaycastHit hit)
+        private bool Trace(Vector3 origin, Vector3 direction, out RaycastHit hit, float slack = 0f)
         {
             // Looking down, the eyes can leave the player's own capsule. Never hit yourself.
             hit = default;
-            int count = Physics.RaycastNonAlloc(origin, direction, traced, settings.reach,
+            int count = Physics.RaycastNonAlloc(origin, direction, traced, settings.reach + slack,
                             Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
                 if (!traced[i].collider.transform.IsChildOf(transform) && (!hit.collider || traced[i].distance < hit.distance))
@@ -181,19 +182,21 @@ namespace MineYourBusiness.Player
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
-        private void StrikeRpc(Vector3 direction)
+        private void StrikeRpc(Vector3 direction, bool stuck)
         {
             if (!pending || !carry.PickaxeOut || !health.IsAlive || health.Busy || health.Drinking) return;
             pending = false;
             double elapsed = Time.timeAsDouble - lastStart;
-            if (elapsed < serverDuration * .18f || elapsed > serverDuration ||
+            // The stone gives way later in the swing than the old blow fell. A stutter or a slow network still gets as much time.
+            if (elapsed < serverDuration * .18f || elapsed > serverDuration * (1f + Tear - Contact) ||
                 !Mathf.Approximately(direction.sqrMagnitude, 1f) ||
                 Vector3.Dot(transform.forward, direction) < 0f) return;
             // Remote eyes are inactive. Derive the ray origin from the server's copy of the player.
             // The gnomes have no colliders: the blow meets them before the wall or the ore behind them.
-            bool solid = Trace(eyes.position, direction, out var hit);
+            // A pickaxe that is stuck stays in the rock, also when the player has stepped back since the stab.
+            bool solid = Trace(eyes.position, direction, out var hit, stuck ? StepBack : 0f);
             var ring = FindAnyObjectByType<Monsters.BriarRing>();
-            if (ring && ring.Strike(OwnerClientId, eyes.position, direction, solid ? hit.distance : settings.reach, out var gnome))
+            if (ring && ring.Strike(OwnerClientId, eyes.position, direction, solid ? Mathf.Min(hit.distance, settings.reach) : settings.reach, out var gnome))
             {
                 ImpactRpc(gnome, -direction, ContactKind.Blocked);
                 return;
