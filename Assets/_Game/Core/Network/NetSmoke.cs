@@ -911,6 +911,9 @@ namespace MineYourBusiness.Core
             CheckOwnArms();
             var lifted = GameObject.Find("Platforma windy");
             Check(lifted && !GameObject.Find("Platforma windy (film)") && lifted.GetComponentsInChildren<Renderer>().Any(r => !r.forceRenderingOff), "the real lift is drawn again and the one of the intro is gone");
+            var lying = FindObjectsByType<Player.LooseItem>(FindObjectsSortMode.None).Where(i => i.IsPickaxe && !i.IsCarried && new Vector2(i.transform.position.x, i.transform.position.z).magnitude < 5.6f).ToArray();
+            Check(lying.Length > 0 && CaveTest.Lift.Twin.Carried >= lying.Length, "the " + lying.Length + " pickaxes on the lift rode along in the intro (" + CaveTest.Lift.Twin.Carried + ")");
+            Check(lying.All(i => i.GetComponentsInChildren<MeshRenderer>().Any(r => r.enabled && !r.forceRenderingOff)), "and they are drawn again after it");
             yield return Snap("menu_11_lobby_address");
             Mark("intro_over");
             yield return Until(() => Players == 2, 90f, "the host sees 2 players");

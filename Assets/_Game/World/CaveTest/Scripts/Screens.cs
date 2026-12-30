@@ -13,8 +13,11 @@ namespace CaveTest
         public Canvas(string name, int w, int h, FilterMode f)
         {
             W = w; H = h; px = new Color32[w * h]; tex = new Texture2D(W, H, TextureFormat.RGBA32, false) { name = name, filterMode = f, wrapMode = TextureWrapMode.Clamp };
-            if (glyph == null) { var p = Font.Split(' '); glyph = new byte[p.Length * 5]; for (int i = 0; i < p.Length; i++) for (int k = 0; k < 5; k++) glyph[i * 5 + k] = Convert.ToByte(p[i].Substring(k * 2, 2), 16); }
+            Glyphs();
         }
+        static void Glyphs() { if (glyph != null) return; var p = Font.Split(' '); glyph = new byte[p.Length * 5]; for (int i = 0; i < p.Length; i++) for (int k = 0; k < 5; k++) glyph[i * 5 + k] = Convert.ToByte(p[i].Substring(k * 2, 2), 16); }
+        /// Is the pixel of a letter lit (column 0-4, row 0-6 from the top). For letters built from geometry
+        public static bool Lit(char q, int x, int y) { Glyphs(); int g = char.ToUpperInvariant(q) - 32; return g >= 0 && g * 5 < glyph.Length && (glyph[g * 5 + x] >> y & 1) != 0; }
         public void Clear(Color32 c) { for (int i = 0; i < px.Length; i++) px[i] = c; }
         /// y liczone od gory, jak na ekranie
         public void Dot(int x, int y, Color32 c) { if ((uint)x < W && (uint)y < H) px[x + (H - 1 - y) * W] = c; }
