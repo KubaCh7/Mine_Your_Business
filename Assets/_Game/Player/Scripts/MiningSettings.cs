@@ -28,6 +28,9 @@ namespace MineYourBusiness.Player
         [Min(2f)] public float shatterImpact = 13.6f;
         [Range(0f, .9f)] public float maxLoss = .4f;
 
+        [Header("Ore backpack: how many ores it holds")]
+        [Range(1, 30)] public int packRoom = 10;
+
         [Header("Ceramic decoy")]
         [Min(1)] public float throwSpeed = 13f;
         [Min(0)] public float throwLift = 1.65f;

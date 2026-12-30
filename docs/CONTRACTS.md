@@ -620,6 +620,16 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **Ładunek:** do 6 rud albo stosów. W wózku to tylko liczby (`CartLoad`), wyjęcie tworzy nowy `OreItem` o tej samej wadze i stanie. `Value` liczy się do ekranu kłoty, ale szuflada u szefa bierze tylko same rudy, więc trzeba je wyjąć.
 - Test na dwa okna: `-netsmoke host|client -cart`.
 
+## Plecak na rudy
+
+- `Backpack.cs` (prefab `Player/Prefabs/Backpack.prefab`, buduje go Build main scene). To `ICargo`, więc jedzie pociągiem i windą, a zostawiony w jaskini przepada z zawartością. Wygląd i kształt robi kod (`BackpackModel`, `Awake`).
+- **Skąd:** 4 wiszą w pociągu przy przednich drzwiach, E zdejmuje jeden, tylko w kopalni i jeden na gracza (`Backpacks`, `TrainInsidePlan.Hooks`). Zgubiony wraca na hak, nowa gra zabiera wszystkie.
+- **Klawisze:** G z pustymi rękami bierze plecak z pleców albo z podłogi do rąk, drugie G zakłada go na plecy. Q stawia go otwartego na podłodze. Przytrzymany lewy przycisk wysypuje rudy po kolei, prawy przycisk wyjmuje jedną z plecaka na podłodze.
+- **Ładunek:** `MiningSettings.packRoom` (10) rud, bez dużego kryształu i gotówki. Ruda musi wpaść przez otwór (trigger nad krawędzią) albo zostać nad nim puszczona. W środku to tylko liczby (`CartLoad`), jak w wózku. Dna nie widać.
+- **Na plecach** to `PlayerCarry.Pack`, w rękach `PlayerCarry.HeldPack`. Waga liczy się do `LoadKg`, powyżej 30 kg zwalnia dodatkowo (`PlayerMovement`), więc pełny wózek jest szybszy.
+- **Śmierć:** plecak zostaje obok ciała z rudami i może go wziąć ktoś inny. Przewrócenie zabiera go tylko z rąk.
+- Test na dwa okna: `-netsmoke host|client -pack -nomonster -shift 130`.
+
 ## Kłota (norma)
 
 - **Zasady.** 1 dzień = 1 wyjazd, spłata po trzecim. Kolejne kwoty: 1000, 2000, 3000, 4000 $, potem stale 4500 $. Trzy wyjazdy dają najwyżej 6000 $, więc żadna kłota nie może być wyższa (`Economy/Data/QuotaSettings.asset`).

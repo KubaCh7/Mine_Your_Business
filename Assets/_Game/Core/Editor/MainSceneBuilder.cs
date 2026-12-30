@@ -36,6 +36,7 @@ namespace MineYourBusiness.Core.EditorTools
         private const string CrystalPath = "Assets/_Game/Player/Prefabs/HeavyCrystal.prefab";
         private const string QuotaSettingsPath = "Assets/_Game/Economy/Data/QuotaSettings.asset";
         private const string LoosePath = "Assets/_Game/Player/Prefabs/LooseItem.prefab";
+        private const string PackPath = "Assets/_Game/Player/Prefabs/Backpack.prefab";
         private const string PickaxePath = "Assets/_Game/Player/Prefabs/Pickaxe.prefab";
         private const string PickaxeModel = "Assets/_Game/World/Models/Tools/PickaxeMiner.fbx";
         private const string PickaxeColor = "Assets/_Game/World/Models/Tools/PickaxeMiner_Color.png";
@@ -58,7 +59,7 @@ namespace MineYourBusiness.Core.EditorTools
         };
         private static readonly string[] SpawnedLater =
         {
-            "Assets/_Game/Player/Prefabs/NoiseLure.prefab", "Assets/_Game/Economy/Prefabs/Cart.prefab", LoosePath
+            "Assets/_Game/Player/Prefabs/NoiseLure.prefab", "Assets/_Game/Economy/Prefabs/Cart.prefab", LoosePath, PackPath
         };
 
         // The world brings its own camera, lights and post-processing. These template objects would change its look.
@@ -77,6 +78,7 @@ namespace MineYourBusiness.Core.EditorTools
             if (!AssetDatabase.IsValidFolder(CoreFolder + "/Prefabs")) AssetDatabase.CreateFolder(CoreFolder, "Prefabs");
             BuildPickaxe();
             BuildLoosePrefab();
+            BuildBackpack();
             BuildVoiceSettings();
             var day = BuildDayPrefab(BuildSettings());
             CompletePlayer();
@@ -300,6 +302,38 @@ namespace MineYourBusiness.Core.EditorTools
                 else Object.DestroyImmediate(root);
             }
             SaveNetworkId(LoosePath);
+        }
+
+        // The ore backpack. Its look and its hull are made by the script. Can also be run alone.
+        [MenuItem("Mine Your Business/Build backpack")]
+        public static void BuildBackpack()
+        {
+            bool exists = AssetDatabase.LoadAssetAtPath<GameObject>(PackPath);
+            var root = exists ? PrefabUtility.LoadPrefabContents(PackPath) : new GameObject("Backpack");
+            try
+            {
+                if (!root.GetComponent<NetworkObject>()) root.AddComponent<NetworkObject>();
+                var body = root.GetComponent<Rigidbody>();
+                if (!body) body = root.AddComponent<Rigidbody>();
+                body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+                var place = root.GetComponent<NetworkTransform>();
+                if (!place) place = root.AddComponent<NetworkTransform>();
+                place.SyncScaleX = place.SyncScaleY = place.SyncScaleZ = false;
+                if (!root.GetComponent<NetworkRigidbody>()) root.AddComponent<NetworkRigidbody>();
+                var pack = root.GetComponent<Backpack>();
+                if (!pack) pack = root.AddComponent<Backpack>();
+                var wired = new SerializedObject(pack);
+                wired.FindProperty("settings").objectReferenceValue = Need<MiningSettings>(MiningPath);
+                wired.FindProperty("itemPrefab").objectReferenceValue = Need<OreItem>(OreItemPath);
+                wired.ApplyModifiedPropertiesWithoutUndo();
+                PrefabUtility.SaveAsPrefabAsset(root, PackPath);
+            }
+            finally
+            {
+                if (exists) PrefabUtility.UnloadPrefabContents(root);
+                else Object.DestroyImmediate(root);
+            }
+            SaveNetworkId(PackPath);
         }
 
         private static T Need<T>(string path) where T : Object

@@ -23,7 +23,7 @@ namespace CaveTest
         public class Car
         {
             public readonly Slab own = new Slab(); public readonly List<Piece> pieces = new List<Piece>(); public readonly List<Solid> solid = new List<Solid>();
-            public readonly List<Hung> hung = new List<Hung>(); public readonly List<Sign> signs = new List<Sign>(); public readonly List<Bulb> bulbs = new List<Bulb>();
+            public readonly List<Hung> hung = new List<Hung>(); public readonly List<Sign> signs = new List<Sign>(); public readonly List<Bulb> bulbs = new List<Bulb>(); public readonly List<Vector3> packs = new List<Vector3>();
         }
         public readonly Car[] cars = { new Car(), new Car(), new Car() }; public readonly Slab strap = new Slab();
         public const float SignWide = 1.36f, SignHigh = .34f;
@@ -143,8 +143,19 @@ namespace CaveTest
             Bench(-8.30f, -7.02f, 1, "teal", "dteal"); Side(-7.0f, 1); Rack(-8.32f, -7.05f, 1); Put("L_N9.P_g_bag", -7.75f, 1.97f, 1.92f, -10, .95f); Boots();
             // at the front: two more seats on the left, the lever and the plan of the line on the right
             Side(-.62f, 1); Bench(-.60f, 1.36f, 1, "red", "dred"); Rack(-.6f, 1.36f, 1); Put("L_N9.P_g_box3", .1f, 1.97f, 1.92f, 88); Put("L_N9.P_g_jerry", .75f, 1.97f, 1.92f, 12); Line(1.16f, -1);
-            foreach (int k in new[] { -1, 1 }) foreach (float d in new[] { -6f, -1.6f }) Plate(d * k < 0 ? "MIND THE DOORS" : "4 IN. 4 OUT. USUALLY.", d, 2.10f, k, .010f, d * k < 0 ? "yellow" : "cream", d * k < 0 ? "black" : "dred"); Put("L_N9.P_pic_miner", -8.38f, 1.50f, 1.52f, -90, .9f); Brake(-7.0f + .02f, 1.42f, -1); Extinguisher(-.45f, .30f, -1);
+            foreach (int k in new[] { -1, 1 }) foreach (float d in new[] { -6f, -1.6f }) Plate(d * k < 0 ? "MIND THE DOORS" : "4 IN. 4 OUT. USUALLY.", d, 2.10f, k, .010f, d * k < 0 ? "yellow" : "cream", d * k < 0 ? "black" : "dred"); Put("L_N9.P_pic_miner", -8.38f, 1.50f, 1.52f, -90, .9f); Brake(-7.0f + .02f, 1.42f, -1); Extinguisher(-.45f, .30f, -1); Hooks();
             Display(1.36f, -1); Display(-8.33f, 1); Cab(); car.bulbs.Add(new Bulb { p = V(2.4f, Deck + 2.3f, 0), c = new Color(1, .72f, .45f), power = 2.2f, range = 4 });
+        }
+        /// The ore backpacks beside the front door, in front of the window: two rows of two, one hook for each miner
+        public static readonly Vector3 PackSpot = V(HooksAt, Deck + 1.40f, -1.95f); const float HooksAt = .10f;
+        void Hooks()
+        {
+            Plate("BACKPACKS. ONE EACH.", HooksAt, 2.13f, -1, .010f, "cream", "dred");
+            for (int i = 0; i < 4; i++)
+            {
+                float x = HooksAt + (i % 2 == 0 ? -.28f : .28f), y = i < 2 ? 1.97f : 1.37f; if (i % 2 == 0) Box(HooksAt, y, -2.115f, 1.16f, .09f, .035f, M("plank3"), .01f);
+                Box(x, y, -2.065f, .02f, .02f, .09f, M("iron")); Box(x, y + .015f, -2.022f, .02f, .045f, .014f, M("iron")); car.packs.Add(V(x, Deck + y - .035f - BackpackModel.Tall, -2.06f + BackpackModel.Deep / 2));
+            }
         }
         void Boots()
         {
