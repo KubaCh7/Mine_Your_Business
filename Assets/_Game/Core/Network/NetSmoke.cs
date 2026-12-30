@@ -177,6 +177,8 @@ namespace MineYourBusiness.Core
             smoke.quartersRun = Array.IndexOf(args, "-quarters") >= 0;
             smoke.homeRun = Array.IndexOf(args, "-home") >= 0;
             smoke.sleepRun = Array.IndexOf(args, "-sleep") >= 0;
+            smoke.realLoss = Array.IndexOf(args, "-cutscene") >= 0;
+            smoke.lossRun = Array.IndexOf(args, "-loss") >= 0;
             // Every other run is about something else: there an order after a trip brings a short night first.
             DayManager.SleepOnOrder = !smoke.sleepRun && role != "manual";
             if (int.TryParse(Arg(args, "-seat"), out int seat)) smoke.seat = seat;
@@ -304,6 +306,7 @@ namespace MineYourBusiness.Core
                 else if (packRun) yield return Host ? PackHost() : PackClient();
                 else if (quartersRun) yield return Host ? QuartersHost() : QuartersClient();
                 else if (homeRun) yield return Host ? HomeHost() : HomeClient();
+                else if (lossRun) yield return LossRun();
                 else if (sleepRun) yield return Host ? SleepHost() : SleepClient();
                 else if (wallsRun) yield return Host ? WallsHost() : WallsClient();
                 else if (casinoRun) yield return Host ? CasinoHost() : CasinoClient();
