@@ -809,9 +809,24 @@ namespace MineYourBusiness.Core
             var world = GameServices.World;
             world.GetLobbyPlace(LobbyPlaces.Shop, out var shopAt, out float yaw);
             world.GetLobbyPlace(LobbyPlaces.StorageRack, out var rackAt, out _);
-            Check(TheShop.GetComponentsInChildren<Collider>().Where(c => !c.isTrigger).Select(c => c.bounds).Aggregate((a, b) => { a.Encapsulate(b); return a; }) is var box &&
-                  Flat(box.center, shopAt) < .05f && Mathf.Abs(Mathf.DeltaAngle(TheShop.transform.eulerAngles.y, yaw)) < .1f,
-                "shop: the middle of the shop stands in the middle of its place, " + Text(box.center) + " and " + Text(shopAt));
+            // Measured along the shop's own sides: it stands at an angle, and world boxes around turned parts are too big.
+            var solid = new Bounds();
+            bool any = false;
+            foreach (var part in TheShop.GetComponentsInChildren<BoxCollider>())
+            {
+                if (part.isTrigger) continue;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = part.center + Vector3.Scale(part.size * .5f, new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i & 4) / 2 - 1));
+                    var point = TheShop.transform.InverseTransformPoint(part.transform.TransformPoint(corner));
+                    if (any) solid.Encapsulate(point);
+                    else solid = new Bounds(point, Vector3.zero);
+                    any = true;
+                }
+            }
+            var middle = TheShop.transform.TransformPoint(solid.center);
+            Check(any && Flat(middle, shopAt) < .05f && Mathf.Abs(Mathf.DeltaAngle(TheShop.transform.eulerAngles.y, yaw)) < .1f,
+                "shop: the middle of the shop stands in the middle of its place, " + Text(middle) + " and " + Text(shopAt));
             Check(Flat(TheRack.transform.position, rackAt) < .05f, "shop: the rack stands at its place");
             // Free floor for customers and nothing of the lobby inside the shop.
             var front = TheShop.transform;
