@@ -448,6 +448,7 @@ float LiftLevel { get; }                      // poziom platformy windy na tym k
 IReadOnlyList<float> LiftStops { get; }       // poziomy, na których staje winda, plac (0) pierwszy
 bool OnLift(Vector3 position);                // czy punkt leży na platformie windy
 bool InTrain(Vector3 position);               // czy punkt leży w środku wagonów
+bool InTrainDoor(Vector3 position, out Vector3 inside);   // czy punkt leży w progu drzwi pociągu; inside = miejsce obok, w wagonie
 bool GetLobbyPlace(string name, out Vector3 position, out float yaw);   // środek podstawy i kierunek, nazwy z LobbyPlaces
 IReadOnlyList<CaveSpot> CaveSpots { get; }    // wszystkie wolne miejsca jaskini, od najbliższego; pusta lista poza jaskinią
 int PickCaveSpots(float nearest, float farthest, int count, float spacing, List<CaveSpot> into);
