@@ -10,7 +10,7 @@ namespace MineYourBusiness.Player
     // Ores cut out of solid blocks with flat planes, like broken stone and real crystals.
     internal static partial class OreShapes
     {
-        internal const OreLook Look = OreLook.Old;   // of every ore in the game
+        internal const OreLook Look = OreLook.InRock;   // of every ore in the game
         private static readonly Color RockColor = new(.40f, .34f, .31f);
         internal const int RockPart = 3;   // submesh with the colour of the rock
 
