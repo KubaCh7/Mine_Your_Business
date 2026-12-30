@@ -195,8 +195,10 @@ namespace CaveTest
                     else if (toCave && live && !ab && doors > .02f) { Pull(pl); ab = true; }
                     s = 0; v = 0; doors = Mathf.MoveTowards(doors, 0, dt / 1.5f); if (ab) Board_(pl); else Drop(); if (doors <= 0) Pack(); break;
                 case TrainStage.Leaving:
-                    if (stage != Stage.Leaving) { stage = Stage.Leaving; ride = 0; doors = 0; if (toCave && live && !ab) { Pull(pl); ab = true; } if (ab) Board_(pl); else Drop(); Pack(); }
-                    float g = toCave ? 1 : -1, t1 = Top / Pace; v = g * Mathf.Min(Top, Pace * e); s = g * (e < t1 ? .5f * Pace * e * e : .5f * Pace * t1 * t1 + Top * (e - t1)); acc = g * Pace;
+                    if (stage != Stage.Leaving) { stage = Stage.Leaving; ride = 0; halt = 0; doors = 0; if (toCave && live && !ab) { Pull(pl); ab = true; } if (ab) Board_(pl); else Drop(); Pack(); }
+                    // the host hangs while it builds the next place, and until its word arrives the train waits in the dark where the ride ends, instead of rolling on through the rock
+                    if (halt <= 0) { float end = Seconds(TrainStage.Leaving); if (e > end) halt = end; } float on = halt > 0 ? halt : e;
+                    float g = toCave ? 1 : -1, t1 = Top / Pace; v = halt > 0 ? 0 : g * Mathf.Min(Top, Pace * on); s = g * (on < t1 ? .5f * Pace * on * on : .5f * Pace * t1 * t1 + Top * (on - t1)); acc = halt > 0 ? 0 : g * Pace;
                     if (ab) { float at = Local(pl.transform.position).x + s; bool deep = toCave ? at > mouthFront + 1 : at < mouthBack - 1; ride = deep ? ride + dt : 0; }
                     // black before the world is swapped: for a rider once it is deep in the tunnel, for everybody at the end
                     game.fade = Mathf.Max(ab ? Mathf.Clamp01((ride - 2.6f) / .8f) : 0, Mathf.Clamp01((e - (Seconds(TrainStage.Leaving) - .9f)) / .8f)); break;
@@ -218,6 +220,7 @@ namespace CaveTest
             Pull(pl, "Mind the tunnel. The crew pulled you back in."); return true;
         }
         bool rider; // was in the car on this ride
+        float halt; // seconds into the ride at which the train stopped to wait for the next place, 0 while it runs
         /// Doors shut: the loose things in the cars ride along, once per run
         void Pack() { if (packed) return; packed = true; cargo.Pin(); }
         /// Coming to a stop at s = 0: full speed first, then braking. d = metres to go at the start, t = seconds since then

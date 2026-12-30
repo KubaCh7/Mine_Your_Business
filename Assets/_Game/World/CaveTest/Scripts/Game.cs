@@ -115,9 +115,11 @@ namespace CaveTest
         int broken;
         /// Is the train still held in the tunnel by the host, waiting for every machine to build the place it is heading for
         static bool Held(bool toCave) { var line = GameServices.Train; return line != null && line.Stage == TrainStage.Loading && line.ToCave == toCave; }
+        /// Building a place stops this machine for seconds, and a host that hangs sends nothing. So the word that the train is held goes out to the others first.
+        IEnumerator Word() { yield return null; while (Time.unscaledTime - loadT < .2f) yield return null; }
         IEnumerator NetLoad(CaveType t, int s)
         {
-            busy = true; loadType = t; loadHome = false; loadT = Time.unscaledTime; CloseScreens(); player.locked = true; yield return null; var sw = System.Diagnostics.Stopwatch.StartNew(); var job = train.Job(t, s); while (!job.IsCompleted) yield return null;
+            busy = true; loadType = t; loadHome = false; loadT = Time.unscaledTime; CloseScreens(); player.locked = true; yield return Word(); var sw = System.Diagnostics.Stopwatch.StartNew(); var job = train.Job(t, s); while (!job.IsCompleted) yield return null;
             if (job.IsFaulted) { Debug.LogError("CaveTest: nie udalo sie zbudowac jaskini " + job.Exception); broken = s; var l = GameServices.Train; if (l != null) l.WorldReady(-1); while (Held(true)) yield return null; player.locked = false; busy = false; yield break; }
             long gen = sw.ElapsedMilliseconds; Clear(); yield return null; lobby.gameObject.SetActive(false); sw.Restart(); seed = s; runs++; world = World.Create(this, job.Result); view = new MapView(world); var c = world.cave.spec; tint = c.tint; player.cam.backgroundColor = c.fog;
             // riders keep their place in the car; anybody else alive is put on the platform, the dead stay where they are
@@ -127,7 +129,7 @@ namespace CaveTest
         }
         IEnumerator NetBack()
         {
-            busy = true; loadHome = true; loadT = Time.unscaledTime; CloseScreens(); player.locked = true; yield return null; bool live = Alive, ride = live && train.Aboard; Clear(); yield return null; Home(); train.cargo.Strays(); lobby.life.Tidy(); train.Move(() => train.Return(), ride); if (live && !ride) player.Teleport(home, homeYaw);
+            busy = true; loadHome = true; loadT = Time.unscaledTime; CloseScreens(); player.locked = true; yield return Word(); bool live = Alive, ride = live && train.Aboard; Clear(); yield return null; Home(); train.cargo.Strays(); lobby.life.Tidy(); train.Move(() => train.Return(), ride); if (live && !ride) player.Teleport(home, homeYaw);
             lobby.look.Tick(player.cam.transform.position, true); Physics.SyncTransforms(); var line = GameServices.Train; if (line != null) line.WorldReady(0); while (Time.unscaledTime - loadT < 2.2f || Held(false)) yield return null; player.locked = false; busy = false; Note("Back in Shaft 09.", 5);
         }
 
