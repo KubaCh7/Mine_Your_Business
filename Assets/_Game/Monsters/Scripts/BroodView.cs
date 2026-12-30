@@ -12,8 +12,9 @@ namespace MineYourBusiness.Monsters
         private const int Size = 84;
         private readonly MeshFilter[] swarm = new MeshFilter[Size];
         private readonly Vector3[] routes = new Vector3[Size];
-        private bool scattered;
+        private bool scattered, slammed;
         private double began;
+        private Vector3 front;
         private readonly AudioSource sound;
         private readonly AudioClip rustle, fall;
 
@@ -51,7 +52,7 @@ namespace MineYourBusiness.Monsters
         private static Vector3 Radial(float r) => new(Mathf.Cos(r),0,Mathf.Sin(r));
         private static float Smooth(float a, float b, float t) => Mathf.SmoothStep(0,1,Mathf.InverseLerp(a,b,t));
 
-        internal void Draw(SpiderColony.Pit pit, float age, CaveEncounterSettings settings)
+        internal void Draw(SpiderColony.Pit pit, double now, CaveEncounterSettings settings)
         {
             root.position = pit.Point;
             var cam = Camera.main;
@@ -59,12 +60,27 @@ namespace MineYourBusiness.Monsters
             if (root.gameObject.activeSelf != nearby) root.gameObject.SetActive(nearby);
             if (!nearby) return;
             if (!swarm[0]) CreateSwarm();
-            if (began != pit.Began)
+            float age = pit.Active ? (float)(now - pit.Began) : -1;
+            if (began != pit.Alert)
             {
-                began = pit.Began;
-                scattered = false;
-                if (pit.Active && rustle) { sound.pitch = 1.45f; sound.PlayOneShot(rustle,.68f); }
+                began = pit.Alert;
+                front = Vector3.zero;
+                scattered = slammed = false;
+                if (pit.Chasing && rustle) { sound.pitch = 1.45f; sound.PlayOneShot(rustle,.68f); }
             }
+            float pursuit = (float)(now - pit.Alert);
+            if (pit.Alert > 0)
+            {
+                var goal = pit.Front - pit.Point;
+                if (pit.Returning)
+                {
+                    float back = Mathf.Clamp01((float)(now-pit.Retreat)/pit.ReturnTime(settings));
+                    front = goal * (1-back);
+                }
+                else front = Vector3.MoveTowards(front,goal,settings.chaseSpeed*Time.deltaTime*1.35f);
+            }
+            float recovery = pit.Timing.Recovery(age);
+            age = pit.Timing.AnimationAge(age,settings.pullSeconds);
             float elapsed = age - settings.pullSeconds - settings.darknessSeconds - settings.ejectSeconds;
             if (elapsed >= 0 && !scattered)
             {
@@ -74,12 +90,28 @@ namespace MineYourBusiness.Monsters
                 if (rustle) sound.PlayOneShot(rustle,.6f);
             }
             float collapse = Smooth(0,.52f,elapsed);
-            rim.localScale = Vector3.one * (1-collapse);
-            rim.localPosition = Vector3.up * (.025f - .205f * collapse);
+            // The colony hides below a small fissure until a miner disturbs it.
+            float open = pit.Alert > 0 ? Smooth(0,settings.emergeSeconds,pursuit) : 0;
+            if (pit.Returning)
+                open *= 1-Smooth(.56f,1,(float)(now-pit.Retreat)/pit.ReturnTime(settings));
+            open *= 1-recovery;
+            float width = Mathf.Lerp(.49f,1,open);
+            float lift = Mathf.Lerp(.19f,1,open);
+            rim.localScale = new Vector3(width,lift,width)*(1-collapse);
+            rim.localPosition = Vector3.up * (Mathf.Lerp(.003f,.025f,open) - .205f * collapse);
             float t = Time.time;
-            float beat = age / settings.pullSeconds;
-            bool detail = (cam.transform.position - pit.Point).sqrMagnitude < 49 || pit.Active;
-            var toward = Vector3.ProjectOnPlane(pit.From-pit.Point,Vector3.up);
+            var motion = new PitMotion(pit.From,pit.Point,age,settings.pullSeconds,settings.darknessSeconds,settings.ejectSeconds);
+            if (!slammed && motion.Fall >= 1)
+            {
+                slammed = true;
+                if (fall && motion.Beat < .49f)
+                {
+                    sound.pitch = .79f;
+                    sound.PlayOneShot(fall,.72f);
+                }
+            }
+            bool detail = (cam.transform.position - pit.Point).sqrMagnitude < 49 || pit.Alert > 0;
+
             for (int i = 0; i < Size; i++)
             {
                 float phase = i * 2.4f + seed;
@@ -88,10 +120,24 @@ namespace MineYourBusiness.Monsters
                 var dir = Radial(angle);
                 float radius = r + .042f*Mathf.Sin(phase+t*8);
                 var pos = dir*radius + Vector3.up*(.09f+.198f*Smooth(.335f,.593f,radius));
+                pos = Vector3.Scale(pos,new Vector3(width,lift,width));
                 var facing = Quaternion.LookRotation(Radial(angle + (i%2 == 0 ? 1.57f : -1.57f)));
-                float size = .44f + .33f*Hash(i);
-                if (beat >= 0 && beat < .96f && i < 75)
-                    FormHand(i,toward,beat,t,ref pos,ref facing,ref size);
+                float size = (.44f + .33f*Hash(i)) * Mathf.Lerp(i%16 == 0 ? .56f : 0,1,open);
+                if (swarm[i].gameObject.activeSelf != (size > .001f)) swarm[i].gameObject.SetActive(size > .001f);
+                if (size <= .001f) continue;
+                if (pit.Alert > 0 && i < 76)
+                {
+                    float cling = pit.Active ? Smooth(.21f,.31f,motion.Beat) : 0;
+                    var ground = pos;
+                    var direction = facing;
+                    if (cling < 1)
+                        Chase(i,pursuit,pit.Returning,ref ground,ref direction);
+                    if (cling > 0 && motion.Beat < 1)
+                        Hunt(i,pit,motion,ref pos,ref facing,ref size);
+                    float grip = cling*(1-recovery);
+                    pos = Vector3.Lerp(ground,pos,grip);
+                    facing = Quaternion.Slerp(direction,facing,grip);
+                }
                 if (elapsed > 0)
                 {
                     float run = Mathf.Clamp01(elapsed/settings.scatterSeconds);
@@ -109,80 +155,75 @@ namespace MineYourBusiness.Monsters
             }
         }
 
-        // Local +Z points from the throat to the miner. The palm faces their eyes.
-        // Each spider has a destination on a bone and a different time to climb into place.
-        private static readonly float[] Length = { .38f, .52f, .595f, .54f, .42f };
-        private static readonly float[] Spread = { -63, -21, -6, 11, 31 };
+        // A loose fan follows the replicated leading edge. The first spiders
+        // reach contact distance while the rest trail behind in staggered waves.
+        private void Chase(int i, float age, bool retreat, ref Vector3 pos, ref Quaternion facing)
+        {
+            var outward = Vector3.ProjectOnPlane(front, Vector3.up);
+            float distance = outward.magnitude;
+            if (distance < .001f) return;
+            var axis = outward / distance;
+            var side = Vector3.Cross(Vector3.up,axis);
+            float lag = i < 5 ? .01f*i : .08f + .78f*Hash(i+59);
+            float wave = Mathf.Sin(17*age+i*3.1f);
+            float spread = (i%2 == 0 ? 1 : -1) * (.08f + Hash(i+16)*.46f) + .061f*wave;
+            float radius = Mathf.Max(0,distance - lag*Mathf.Min(distance,2.25f));
+            var route = axis*radius + side*(spread*Smooth(0,.8f,radius));
+            float lip = Smooth(.26f,.49f,radius)*(1-Smooth(.61f,.93f,radius));
+            route.y = Mathf.Lerp(.025f + front.y*radius/distance,.305f,lip) + .009f*Mathf.Abs(wave);
+            float outOfPit = Smooth(0,.62f,radius);
+            pos = Vector3.Lerp(pos,route,outOfPit);
+            var heading = axis*(retreat ? -1 : 1) + side*(spread*.28f+.17f*wave);
+            facing = Quaternion.Slerp(facing,Quaternion.LookRotation(heading),outOfPit);
+        }
 
-        private static void FormHand(int i, Vector3 toward, float beat, float time, ref Vector3 pos,
+        // A leading pack grips the boots. A second wave climbs the prone
+        // miner while the flanks mill around the body and retreat to the pit.
+        private void Hunt(int i, SpiderColony.Pit pit, in PitMotion motion, ref Vector3 pos,
             ref Quaternion facing, ref float size)
         {
-            float distance = Mathf.Max(.04f, toward.magnitude);
-            var azimuth = Quaternion.LookRotation(toward.sqrMagnitude > .001f ? toward : Vector3.forward);
-            float reach = Smooth(.645f, .77f, beat);
-            float sink = Smooth(.735f, .955f, beat);
-            float tilt = -Mathf.Atan2(.84f, distance) * Mathf.Rad2Deg;
-            var plane = Quaternion.Euler(tilt * (1 - .75f*reach), 0, -7 + 11*reach);
-            var palm = Vector3.Lerp(new Vector3(0,.745f,-.05f), new Vector3(0,.925f,distance-.34f), reach);
-            palm = Vector3.Lerp(palm, new Vector3(0,.04f,0), sink);
-            var wrist = palm - plane*Vector3.up*.235f;
-            float delay, targetSize;
-            Vector3 point, direction;
-            if (i < 16)
+            float t = motion.Beat;
+            float seedA = Hash(i+16), seedB = Hash(i+59);
+            float side = i%2 == 0 ? 1 : -1;
+            float wave = Mathf.Sin(77*t + i*5);
+            var away = motion.Facing * Vector3.back;
+            var right = motion.Facing * Vector3.right;
+            var boots = motion.Feet - pit.Point;
+            var route = boots + right * side*(.13f + seedB*.26f) + away * (.58f*Hash(i+8)-.25f);
+            float floor = pit.From.y - pit.Point.y - .055f;
+            route.y = floor + .024f;
+            var going = Quaternion.LookRotation(away + right*.17f*wave);
+            float arrival = .209f + .12f*seedA + .055f*seedB;
+            float climb = Smooth(arrival-.018f,arrival+.073f,t);
+            if (i < 48)
             {
-                float u = (i / 2) / 7f;
-                float angle = u*4.4f + time*1.6f + (i%2)*Mathf.PI;
-                point = Vector3.Lerp(Vector3.up*.145f, wrist, u) + Radial(angle)*(.093f-.025f*u);
-                direction = wrist - Vector3.up*.145f;
-                delay = .015f + .126f*u;
-                targetSize = .86f;
-            }
-            else if (i < 40)
-            {
-                int row = (i-16)/5;
-                float x = ((i-16)%5 - (row == 4 ? 1.5f : 2)) * (.072f+row*.009f);
-                point = palm + plane*new Vector3(x, -.195f + row*.093f, .02f - .64f*x*x);
-                direction = plane * new Vector3(x*.6f,1,.1f);
-                delay = .131f + .024f*row + .018f*Mathf.Abs(x)*5;
-                targetSize = .82f;
+                // In body space +Y runs from the boots to the collar.
+                float up = Smooth(.33f+seedA*.11f,.51f+seedA*.13f,t);
+                float y = .095f + .46f*seedB + .029f*wave;
+                y = Mathf.Lerp(y, .12f + 1.18f*seedB,up);
+                float x = side * (.143f + .092f*Mathf.Sin(31*t+i*2.39f));
+                float z = .15f + .041f*Hash(i+5) + .038f*up;
+                var onCloth = motion.At(x,y,z) - pit.Point;
+                route = Vector3.Lerp(route,onCloth,climb);
+                var crawl = motion.Body * Quaternion.LookRotation(new Vector3(.35f*wave,1,0), Vector3.forward);
+                going = Quaternion.Slerp(going,crawl,climb);
             }
             else
             {
-                int finger = (i-40)/7;
-                float u = ((i-40)%7+1)/7f;
-                bool thumb = finger == 0;
-                float spread = Spread[finger] + 2.8f*Mathf.Sin(7*time+finger);
-                float close = Smooth(.61f+.012f*finger,.754f+.012f*finger,beat);
-                var basePoint = thumb ? new Vector3(-.174f,-.052f,0) :
-                    new Vector3((finger-2.5f)*.143f,.173f-.018f*Mathf.Abs(finger-2.5f),0);
-                var axis = plane*Quaternion.Euler(0,0,-spread*(1-.58f*close));
-                point = palm + plane*basePoint;
-                // The proximal joint leads. Middle and terminal joints hook in sequence.
-                direction = Vector3.up;
-                for (int j = 0; j < 3; j++)
-                {
-                    float start = j == 0 ? 0 : j == 1 ? .43f : .76f;
-                    float end = j == 0 ? .43f : j == 1 ? .76f : 1;
-                    if (u <= start) break;
-                    float bend = -8 + j*14 + (j==0 ? 50 : j==1 ? 107 : 158)*Smooth(.11f*j,1,close);
-                    direction = axis * (Quaternion.Euler(bend,0,0)*Vector3.up);
-                    point += direction * ((Mathf.Min(u,end)-start)*Length[finger]);
-                }
-                delay = .18f + .115f*u + Mathf.Abs(finger-2)*.012f;
-                targetSize = .72f-.15f*u;
+                float length = (.23f+1.31f*seedA) * Smooth(.3f,.5f,t);
+                var flank = boots + away*(length+.08f*wave) + right*(side*(.29f+.20f*seedB));
+                float reach = Mathf.Max(.1f,Vector3.Distance(pit.From,pit.Point));
+                float ground = floor * Mathf.Clamp01(flank.magnitude/reach);
+                flank.y = Mathf.Lerp(ground+.025f,.29f,1-Smooth(.56f,.92f,flank.magnitude));
+                route = Vector3.Lerp(route,flank,climb);
+                going = Quaternion.Slerp(going,Quaternion.LookRotation(-away - right*side*.38f),
+                    Smooth(.43f,.55f,t));
             }
-
-            var gather = Smooth(delay,delay+.122f,beat);
-            var release = Smooth(.83f,.96f,beat);
-            if (release >= 1) return;
-            Vector3 startPoint = Quaternion.Inverse(azimuth)*pos;
-            var feeder = Vector3.Lerp(startPoint,Vector3.up*.21f + Radial(i*2.4f)*.115f,Smooth(.012f,delay,beat));
-            if (i >= 16) feeder = Vector3.Lerp(feeder, wrist, Smooth(delay-.09f,delay+.042f,beat));
-            if (i >= 40) feeder = Vector3.Lerp(feeder,palm,Smooth(delay,delay+.064f,beat));
-            point += Radial(i*2.4f + time*11)*.007f;
-            pos = Vector3.Lerp(azimuth*Vector3.Lerp(feeder,point,gather),pos,release);
-            facing = Quaternion.Slerp(facing,azimuth*Quaternion.LookRotation(direction,plane*Vector3.forward),gather*(1-release));
-            size = Mathf.Lerp(size,targetSize,gather*(1-release));
+            float returnHome = Smooth(.71f + .121f*seedB,.9f+.084f*seedB,t);
+            float active = 1-returnHome;
+            pos = Vector3.Lerp(route,pos,returnHome);
+            facing = Quaternion.Slerp(facing,going,active);
+            size *= 1+.21f*active;
         }
 
         private void Scatter(Vector3 center)

@@ -143,7 +143,7 @@ namespace MineYourBusiness.Player.EditorTools
 
         static void Capture(Camera camera, string name)
         {
-            if (!System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-broodPreview")) return;
+            if (!System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-broodPreview" || a == "-briarPreview")) return;
             var old = RenderTexture.active;
             var rt = RenderTexture.GetTemporary(960, 600, 24);
             camera.targetTexture = rt;
@@ -169,17 +169,35 @@ namespace MineYourBusiness.Player.EditorTools
                 System.Array.TrueForAll(colony.stride, mesh => mesh && mesh.vertexCount > colony.distant.vertexCount),
                 "missing spider mesh or stride");
             Debug.Log($"BROOD {game.world.cave.spec.type} count={colony.Count} site={site}");
-            float distance = game.world.cave.spec.type == CaveType.FloodedShaft ? 1.43f : .85f;
-            p.Teleport(site + Vector3.up*.08f + Vector3.back*distance,0);
+            float distance = game.world.cave.spec.type == CaveType.FloodedShaft ? 1.43f : 2.61f;
+            // Find actual footing on the generated tunnel instead of assuming north is open.
+            Vector3 stand = site + Vector3.back*.8f;
+            float yaw = 0;
+            for (int j = 0; j < 16; j++)
+            {
+                var point = site + Quaternion.Euler(0,22.5f*j,0)*Vector3.back*distance;
+                if (!Physics.Raycast(point+Vector3.up*.45f,Vector3.down,out var hit,.8f) ||
+                    Mathf.Abs(hit.point.y-site.y) > .25f || hit.normal.y < .9f ||
+                    Physics.CheckCapsule(hit.point+Vector3.up*.42f,hit.point+Vector3.up*1.52f,.34f) ||
+                    Physics.Linecast(site+Vector3.up*.32f,hit.point+Vector3.up*.6f)) continue;
+                stand = hit.point;
+                yaw = j*22.5f;
+                break;
+            }
+            p.Teleport(stand + Vector3.up*.08f,yaw);
             p.Tilt(55);
             bool preview = System.Array.Exists(System.Environment.GetCommandLineArgs(), a => a == "-broodPreview");
             float start = Time.time;
-            while (!colony.At(0).Active && Time.time - start < 1) yield return null;
-            Require(p.locked && colony.At(0).Active, "no grab");
+            while (!colony.At(0).Chasing && Time.time-start < 1) yield return null;
+            Require(colony.At(0).Chasing && !p.locked && p.cc.enabled, "controls lost before contact");
+            while (!colony.At(0).Active && Time.time-start < pools.chaseSeconds+1) yield return null;
+            Require(Vector3.Distance(colony.At(0).Front,colony.At(0).From) <= pools.contactRadius,
+                "caught outside contact radius");
+            Require(p.locked && colony.At(0).Active, $"no grab at {p.transform.position} grounded={p.Grounded} radius={pools.grabRadius}");
             if (!colony.At(0).Active) yield break;
             int frame = 0;
             double elapsed = 0;
-            string prefix = "brood-" + game.world.cave.spec.type;
+            string prefix = "rush-" + game.world.cave.spec.type;
             while (elapsed < pools.pullSeconds + .35f)
             {
                 elapsed = colony.NetworkManager.ServerTime.Time - colony.At(0).Began;
@@ -231,6 +249,82 @@ namespace MineYourBusiness.Player.EditorTools
             Require(p.health >= hp, "damage after treatment");
         }
 
+        static IEnumerator CheckBriars(Game game,CaveEncounterSettings pools)
+        {
+            foreach (CaveType type in System.Enum.GetValues(typeof(CaveType)))
+            {
+                var match = System.Linq.Enumerable.FirstOrDefault(pools.MonstersFor(type),x=>x.GetComponent<BriarRing>());
+                Require((match != null) == (type == CaveType.FungalHollow),"Briar pool "+type);
+                if (match) CaveEncounter.TestOverride = match;
+            }
+            Random.InitState(291);
+            game.Go(CaveType.FungalHollow,291);
+            while (game.busy) yield return null;
+            yield return new WaitForSeconds(.7f);
+            var ring = Object.FindAnyObjectByType<BriarRing>();
+            Require(ring && ring.IsServer && ring.Count==0,"Briar station safety");
+            var p = game.player;
+            if (!ring || !CaveEncounter.TestLair(game,pools,out var site))
+            {
+                Require(false,"Briar test room");
+                yield break;
+            }
+            p.Teleport(site.position+Vector3.up*.08f,0);
+            yield return new WaitForSeconds(1.6f);
+            Debug.Log($"BRIAR count={ring.Count} player={p.transform.position}");
+            Require(ring.Count>=4 && ring.Count<=7,"Briar count");
+            if (ring.Count==0) yield break;
+            var seeds = new System.Collections.Generic.HashSet<int>();
+            for (int i=0;i<ring.Count;i++) Require(seeds.Add(ring.At(i).seed),"duplicate Briar");
+            var feet = ring.At(0).feet;
+            p.Face(feet-p.transform.position);
+            p.Tilt(22);
+            yield return null;
+            Capture(p.cam,"briar-small");
+            p.Teleport(ring.At(0).feet+Vector3.up*.04f,0);
+            float stompDeadline = Time.time+1.5f;
+            while (ring.At(0).phase==BriarRing.Phase.Tease && Time.time<stompDeadline) yield return null;
+            Require(ring.At(0).phase==BriarRing.Phase.Grudge,"Briar stomp");
+            float until = Time.time+35;
+            bool risen=false, attacking=false;
+            var phase = BriarRing.Phase.Tease;
+            while (Time.time<until && p.health>90)
+            {
+                var g = ring.At(0);
+                var dir = g.feet-p.transform.position;
+                if (phase!=g.phase)
+                {
+                    phase=g.phase;
+                    Debug.Log($"BRIAR {phase} position={g.feet} distance={dir.magnitude}");
+                    if (phase==BriarRing.Phase.Rise)
+                    {
+                        risen=true;
+                        int wolves=0;
+                        for (int j=0;j<ring.Count;j++)
+                            if (ring.At(j).phase==BriarRing.Phase.Rise && ring.At(j).start==g.start) wolves++;
+                        Require(wolves>=ring.Count-1,"unsynchronized pack");
+                        Require(Vector3.Dot(dir.normalized,p.transform.forward)<-.65f,"visible transformation");
+                        p.Face(dir);
+                        p.Tilt(-8);
+                    }
+                }
+                for (int j=0;j<ring.Count;j++)
+                    if (ring.At(j).phase==BriarRing.Phase.Slash) attacking=true;
+                if (phase==BriarRing.Phase.Rise && ring.NetworkManager.ServerTime.Time-g.start>1.82 && risen)
+                {
+                    Capture(p.cam,"briar-grown");
+                    risen=false;
+                }
+                yield return null;
+            }
+            Debug.Log($"BRIAR hp={p.health}");
+            Require(attacking && p.health<=100-ring.rules.damage+1,"Briar attack");
+            game.Hub();
+            yield return null;
+            yield return null;
+            Require(!Object.FindAnyObjectByType<BriarRing>() && PlayerRegistry.All.Count==0,"Briar cleanup");
+        }
+
         static IEnumerator Check(Game game)
         {
             Application.targetFrameRate = 60;
@@ -255,6 +349,12 @@ namespace MineYourBusiness.Player.EditorTools
             CheckPools();
             var pools = Resources.Load<CaveEncounterSettings>("CaveEncounterSettings");
             Require(pools, "missing encounter settings");
+            if (System.Array.Exists(System.Environment.GetCommandLineArgs(),a=>a=="-briarQuick"))
+            {
+                yield return CheckBriars(game,pools);
+                Finish();
+                yield break;
+            }
             if (pools)
             {
                 foreach (CaveType type in System.Enum.GetValues(typeof(CaveType)))

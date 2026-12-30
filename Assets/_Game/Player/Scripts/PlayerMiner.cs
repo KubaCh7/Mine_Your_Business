@@ -576,6 +576,17 @@ namespace MineYourBusiness.Player
 
         // The own body: seen from the eyes when looking down. A raised arm is one of MinerArms,
         // so the one of the body is folded away. An empty arm hangs at the side.
+        // The spiders have the player: the body falls on its back and is dragged along the ground, by the host's clock.
+        private bool Swarmed(Miner target, Vector3 offset)
+        {
+            if (!health.Grabbed || health.Ending != PlayerHealth.Finish.Pit) return false;
+            var motion = health.SwarmMotion;
+            motion.Pose(target.transform, transform.rotation, offset);
+            motion.Brace(target.pose);
+            rightHold = leftHold = lean = 0f;
+            return true;
+        }
+
         private void Own(float dt)
         {
             lean = Mathf.MoveTowards(lean, health.OnBack ? 1f : 0f, dt * 3.5f);
@@ -587,6 +598,8 @@ namespace MineYourBusiness.Player
             miner.transform.localRotation = stand;
             for (int i = 0; i < 2; i++)
                 miner.pose.ua[i].localScale = rig && (i == 0 ? rig.RightDown : rig.LeftDown && !(arms != null && arms.Raising)) ? Vector3.one : Vector3.zero;
+            // The arms in front of the camera do the fighting, the body shows the rest.
+            if (Swarmed(miner, new Vector3(0f, sole, BehindEyes))) return;
             HoldOn(miner, dt, true);
         }
 
@@ -595,6 +608,7 @@ namespace MineYourBusiness.Player
 
         private void Dress(Miner target, float dt)
         {
+            if (Swarmed(target, Vector3.up * sole)) return;
             var body = target.transform;
             // On the back the block figure shows how the miner lies.
             if (health.OnBack) body.SetPositionAndRotation(model.position, model.rotation);

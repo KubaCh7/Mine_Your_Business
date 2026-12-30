@@ -9,8 +9,8 @@ namespace MineYourBusiness.Monsters
         public struct Facts
         {
             public bool tracked, studied, exposed, unsafePair, witness, speaking, hasCall;
-            public bool hidden, atCover, clearReach, holding, solo, plausible, movingCloser;
-            public float distance, approach;
+            public bool hidden, atCover, clearReach, holding, solo, plausible, movingCloser, facing;
+            public float distance;
         }
 
         public Phase State { get; private set; }
@@ -20,7 +20,8 @@ namespace MineYourBusiness.Monsters
         public bool Kill { get; private set; }
         public bool Deceiving => State == Phase.Change || State == Phase.Beckon;
         private float alone = -1, retry, nearest;
-        private bool called;
+        private int calls;
+        private float nextCall, noticed;
         private readonly SkinwalkerSettings cfg;
 
         public SkinwalkerMind(SkinwalkerSettings settings) => cfg = settings;
@@ -69,7 +70,9 @@ namespace MineYourBusiness.Monsters
                     if (age >= cfg.changeSeconds)
                     {
                         nearest = f.distance;
-                        called = false;
+                        calls = 0;
+                        nextCall = now+cfg.callAfter;
+                        noticed = -1;
                         Enter(Phase.Beckon, now);
                     }
                     break;
@@ -80,15 +83,21 @@ namespace MineYourBusiness.Monsters
                         Enter(Phase.Retreat, now);
                         break;
                     }
-                    if (f.clearReach && f.distance <= cfg.touch && f.approach > 1)
+                    if (!f.facing || !f.clearReach || f.distance > cfg.touch) noticed = -1;
+                    else if (noticed < 0) noticed = now;
+                    if (age >= cfg.passFor && noticed >= 0 && now-noticed >= cfg.faceTime)
                     {
                         Enter(Phase.Reveal, now);
                         break;
                     }
-                    CanSpeak = !f.speaking && f.distance >= 3 && f.distance <= cfg.voiceRange;
-                    if (!called && CanSpeak && f.hasCall && age >= cfg.callAfter &&
-                        !f.movingCloser && f.approach < 1.6f)
-                        Call = called = true;
+                    CanSpeak = !f.speaking && f.distance <= cfg.voiceRange;
+                    if (calls < 3 && CanSpeak && f.hasCall && now >= nextCall && !f.movingCloser &&
+                        (calls == 0 || !f.facing || f.distance > 3))
+                    {
+                        Call = true;
+                        calls++;
+                        nextCall = now+cfg.speechGap;
+                    }
                     break;
                 case Phase.Reveal:
                     if (!f.clearReach || f.distance > cfg.touch + .45f) Enter(Phase.Retreat, now);
@@ -146,7 +155,10 @@ namespace MineYourBusiness.Monsters
             string words = text.Trim().ToLowerInvariant();
             return words is "chodź" or "chodź tu" or "chodź tutaj" or "chodź do mnie" or "chodź szybko"
                 or "chodź zobacz" or "podejdź" or "tu jestem" or "tutaj jestem" or "pomóż mi"
-                or "pomocy" or "ej chodź" or "ej chodź tu" or "ej pomóż mi" or "zobacz to";
+                or "pomocy" or "ej chodź" or "ej chodź tu" or "ej pomóż mi" or "zobacz to"
+                or "ej" or "ej mordo" or "halo" or "hej" or "siema" or "jesteś tam" or "gdzie jesteś"
+                or "chodź za mną" or "chodź ze mną" or "szybko" or "dawaj" or "dawaj tu"
+                or "czekaj" or "poczekaj" or "ej czekaj" or "tędy" or "chodź tędy";
         }
     }
 }

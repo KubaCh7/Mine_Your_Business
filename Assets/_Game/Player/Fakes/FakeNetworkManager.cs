@@ -21,8 +21,8 @@ namespace MineYourBusiness.Player.Fakes
         private NetworkManager manager;
         private GameObject colonyPrefab;
         private bool spiders;
-        private GameObject skinwalker;
-        private bool hunt;
+        private GameObject skinwalker, briarPrefab;
+        private bool hunt, briars;
         private readonly FakeMiningTimer miningTimer = new();
         private ArenaPage page;
         private TermScreen menu;
@@ -89,7 +89,7 @@ namespace MineYourBusiness.Player.Fakes
             manager = GetComponent<NetworkManager>();
             page = new ArenaPage
             {
-                Host = () => Begin(true), Spiders = BeginSpiders, Hunt = BeginHunt, Join = () => Begin(false), Cancel = () => manager.Shutdown()
+                Host = () => Begin(true), Spiders = BeginSpiders, Gnomes = BeginBriars, Hunt = BeginHunt, Join = () => Begin(false), Cancel = () => manager.Shutdown()
             };
             menu = new TermScreen(page);
             gameObject.AddComponent<FakeMicrophone>();
@@ -97,6 +97,11 @@ namespace MineYourBusiness.Player.Fakes
             BuildAidCase();
             BuildJumpPlatforms();
             var pools = Resources.Load<CaveEncounterSettings>("CaveEncounterSettings");
+            if (pools)
+                foreach (var prefab in pools.MonstersFor(CaveTest.CaveType.FungalHollow))
+                    if (prefab.GetComponent<Monsters.BriarRing>()) briarPrefab = prefab;
+            if (briarPrefab && !manager.NetworkConfig.Prefabs.Contains(briarPrefab))
+                manager.AddNetworkPrefab(briarPrefab);
             if (pools)
                 foreach (var prefab in pools.MonstersFor(CaveTest.CaveType.RustyVein))
                     if (prefab.GetComponent<Monsters.SpiderColony>()) colonyPrefab = prefab;
@@ -275,6 +280,7 @@ namespace MineYourBusiness.Player.Fakes
             Physics.SyncTransforms();
             crystal.GetComponent<NetworkObject>().Spawn(true);
             var monster = hunt && skinwalker ? Instantiate(skinwalker, new Vector3(5, .15f, 4), Quaternion.identity) :
+                briars && briarPrefab ? Instantiate(briarPrefab) :
                 spiders && colonyPrefab ? Instantiate(colonyPrefab) :
                 Instantiate(monsterPrefab, new Vector3(.65f, 4.74f, -1.45f),
                     Quaternion.LookRotation(Vector3.back, Vector3.down));
@@ -336,12 +342,38 @@ namespace MineYourBusiness.Player.Fakes
             if (!manager.IsServer) error = "Disconnected. Start the host and try again.";
         }
 
+        // The training miners share one prefab. Give each a visible helmet and chest band
+        // so observers can check whose likeness was stolen, even on the owner's client.
+        private readonly System.Collections.Generic.HashSet<Transform> painted = new();
+        private static readonly Color[] colours = { new(1,.55f,.08f), new(.08f,.63f,.83f),
+            new(.71f,.27f,.36f), new(.26f,.75f,.35f) };
+        private void IdentifyCrew()
+        {
+            if (!Monsters.Skinwalker.Active) return;
+            foreach (var player in PlayerRegistry.All)
+            {
+                if (!player.Body || !painted.Add(player.Body)) continue;
+                var miner=player.Body.Find("Miner");
+                if (!miner) continue;
+                var block=new MaterialPropertyBlock();
+                var tint=colours[(int)(player.ClientId%4)];
+                foreach (var r in miner.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    if (r.name is not ("Helmet" or "Brim" or "Stripe")) continue;
+                    r.GetPropertyBlock(block);
+                    block.SetColor("_BaseColor",tint);
+                    r.SetPropertyBlock(block);
+                }
+            }
+        }
+
         private void Update()
         {
+            IdentifyCrew();
             UpdateTestRespawn();
             bool playing = manager.IsListening && manager.LocalClient?.PlayerObject != null;
             if (previewCamera && previewCamera.enabled == playing) previewCamera.enabled = !playing;
-            // The start page takes W, S, E and the mouse; H, P, F6 and C below still start at once.
+            // The start page takes W, S, E and the mouse; H, P, G, F6 and C below still start at once.
             page.Waiting = !playing && (waiting || manager.IsListening);
             page.Error = error;
             menu.Open = !playing;
@@ -366,9 +398,19 @@ namespace MineYourBusiness.Player.Fakes
             var keyboard = Keyboard.current;
             if (keyboard == null) return;
             if (keyboard.f6Key.wasPressedThisFrame) BeginHunt();
+            else if (keyboard.gKey.wasPressedThisFrame) BeginBriars();
             else if (keyboard.hKey.wasPressedThisFrame) Begin(true);
             else if (keyboard.pKey.wasPressedThisFrame && colonyPrefab) BeginSpiders();
             else if (keyboard.cKey.wasPressedThisFrame) Begin(false);
+        }
+
+        public void BeginBriars()
+        {
+            if (!briarPrefab) { error = "No mushroom gnomes in the monster pools."; return; }
+            if (manager.IsListening) return;
+            briars = true;
+            Begin(true);
+            briars = false;
         }
 
         public void BeginSpiders()

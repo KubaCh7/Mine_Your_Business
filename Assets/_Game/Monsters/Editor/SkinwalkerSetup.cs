@@ -13,6 +13,41 @@ using Facts = MineYourBusiness.Monsters.SkinwalkerMind.Facts;
 
 namespace MineYourBusiness.Monsters.Editor
 {
+    internal sealed class GauntImporter : AssetPostprocessor
+    {
+        private void OnPreprocessModel()
+        {
+            if (assetPath != "Assets/_Game/Monsters/Resources/Gaunt.fbx") return;
+            var model = (ModelImporter)assetImporter;
+            model.bakeAxisConversion = true;
+            model.materialImportMode = ModelImporterMaterialImportMode.None;
+            model.importAnimation = false;
+            model.isReadable = false;
+        }
+
+        private void OnPostprocessModel(GameObject root)
+        {
+            if (assetPath != "Assets/_Game/Monsters/Resources/Gaunt.fbx") return;
+            foreach (var filter in root.GetComponentsInChildren<MeshFilter>())
+            {
+                if (filter.name is not ("Cranium" or "Cranium_Far")) continue;
+                var mesh=filter.sharedMesh;
+                var vertices=mesh.vertices;
+                var weights=new BoneWeight[vertices.Length];
+                for(int i=0; i<vertices.Length; i++)
+                {
+                    Vector3 p=vertices[i];
+                    float lower=Mathf.InverseLerp(.094f,.141f,-p.y-.11f*p.x);
+                    float influence=Mathf.SmoothStep(0,1,lower)*Mathf.InverseLerp(-.04f,.035f,p.z);
+                    weights[i]=new BoneWeight { boneIndex0=0, weight0=1-influence,
+                        boneIndex1=1, weight1=influence };
+                }
+                mesh.bindposes=new[] { Matrix4x4.identity, Matrix4x4.Translate(-Skinwalker.JawHinge) };
+                mesh.boneWeights=weights;
+            }
+        }
+    }
+
     [InitializeOnLoad]
     public static class SkinwalkerSetup
     {
@@ -83,6 +118,15 @@ namespace MineYourBusiness.Monsters.Editor
         public static void Verify()
         {
             checks = 0;
+            const string materialPath = Root+"Resources/GauntSkin.mat";
+            if (!AssetDatabase.LoadAssetAtPath<Material>(materialPath))
+                AssetDatabase.CreateAsset(new Material(Shader.Find("Mine Your Business/Vesper")),materialPath);
+            var gaunt=Resources.Load<GameObject>("Gaunt");
+            Check(gaunt && gaunt.GetComponentsInChildren<MeshFilter>().Length==24, "anatomy");
+            var jaw=gaunt.transform.Find("Jaw").GetComponent<MeshFilter>().sharedMesh;
+            Check(jaw.bounds.center.z>0 && jaw.bounds.center.y<0, "jaw pivot axes");
+            foreach (string part in new[] { "Cranium","Cranium_Far" })
+                Check(gaunt.transform.Find(part).GetComponent<MeshFilter>().sharedMesh.bindposeCount==2, part+" jaw binding");
             var prefab = Resources.Load<GameObject>("Skinwalker");
             Check(prefab && prefab.GetComponent<NetworkObject>() && prefab.GetComponent<NetworkTransform>(), "prefab");
             var rules = ScriptableObject.CreateInstance<SkinwalkerSettings>();
@@ -130,9 +174,11 @@ namespace MineYourBusiness.Monsters.Editor
             g = f;
             g.distance = 1.4f;
             b.Tick(8.5f,g);
-            Check(b.State == Phase.Beckon, "hunter moving is not victim following");
-            g.approach = 3;
+            Check(b.State == Phase.Beckon, "cannot reveal behind victim");
+            g.facing = true;
             b.Tick(9,g);
+            Check(b.State == Phase.Beckon,"glance is not sustained attention");
+            b.Tick(9.8f,g);
             Check(b.State == Phase.Reveal, "reveal");
             g.distance = 3;
             b.Tick(10,g);
@@ -141,18 +187,21 @@ namespace MineYourBusiness.Monsters.Editor
             {
                 b = Begin();
                 g = f;
-                g.distance = 1.4f; g.approach = 3;
+                g.distance = 1.4f; g.facing = true;
                 b.Tick(6,g);
                 b.Tick(7,g);
+                Check(b.State == Phase.Beckon,"wait in disguise");
+                b.Tick(9,g);
+                b.Tick(10,g);
                 Check(b.State == Phase.Seize,"hold");
                 g.holding = true;
                 g.witness = i == 0;
                 g.unsafePair = i == 1;
                 g.tracked = i != 2;
                 g.clearReach = i != 3;
-                b.Tick(8.5f,g);
+                b.Tick(11.5f,g);
                 Check(b.Kill == (i == 4), "last frame veto "+i);
-                b.Tick(9,g);
+                b.Tick(12,g);
                 Check(!b.Kill, "single death");
             }
             b = new SkinwalkerMind(rules);
@@ -225,6 +274,151 @@ namespace MineYourBusiness.Monsters.Editor
                 EditorApplication.EnterPlaymode();
             };
         }
+        private static int stage;
+        private static float stageTime;
+        private static void Capture(Skinwalker m,string label,Vector3 centre,Vector3 offset,float angle)
+        {
+            var lens=new GameObject("Study").AddComponent<Camera>();
+            lens.enabled=false;
+            lens.transform.position=m.transform.TransformPoint(centre+offset);
+            lens.transform.LookAt(m.transform.TransformPoint(centre));
+            lens.fieldOfView=angle;
+            lens.nearClipPlane=.04f;
+            lens.clearFlags=CameraClearFlags.SolidColor;
+            lens.backgroundColor=new Color(.07f,.085f,.115f);
+            var light=new GameObject("Key").AddComponent<Light>();
+            light.type=LightType.Directional;
+            light.transform.rotation=m.transform.rotation*Quaternion.Euler(34,-150,0);
+            light.intensity=1.6f;
+            // Keep the arena visible in the gameplay shot. Isolate only the portrait.
+            bool portrait=label is "portrait" or "face" or "jaw";
+            var parts=m.GetComponentsInChildren<Renderer>(true);
+            var layers=new int[parts.Length];
+            if (portrait)
+            {
+                for (int j=0;j<parts.Length;j++)
+                {
+                    layers[j]=parts[j].gameObject.layer;
+                    parts[j].gameObject.layer=30;
+                }
+                lens.cullingMask=1<<30;
+                light.transform.rotation=m.transform.rotation*Quaternion.Euler(49,118,0);
+                light.intensity=1.15f;
+                light.color=new Color(.79f,.89f,1);
+            }
+            var old=RenderTexture.active;
+            var rt=RenderTexture.GetTemporary(760,900,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB,4);
+            var image=new Texture2D(760,900,TextureFormat.RGB24,false);
+            try
+            {
+                lens.targetTexture=rt;
+                lens.Render();
+                RenderTexture.active=rt;
+                image.ReadPixels(new Rect(0,0,760,900),0,0);
+                image.Apply();
+                System.IO.File.WriteAllBytes("Logs/"+label+".png",image.EncodeToPNG());
+            }
+            finally
+            {
+                if (portrait)
+                    for (int j=0;j<parts.Length;j++) parts[j].gameObject.layer=layers[j];
+                lens.targetTexture=null;
+                RenderTexture.active=old;
+                RenderTexture.ReleaseTemporary(rt);
+                Object.Destroy(image);
+                Object.Destroy(lens.gameObject);
+                Object.Destroy(light.gameObject);
+            }
+        }
+
+        // A second manual Camera.Render in the same frame can reuse the skin
+        // from the idle pose. Bake this exact pose for close-up inspection.
+        private static void CheckJaw(Skinwalker m,Transform head,Transform hinge,Vector3 centre)
+        {
+            var rest=hinge.localRotation;
+            var skin=head.Find("Cranium").GetComponent<SkinnedMeshRenderer>();
+            var sample=new Mesh();
+            var preview=new GameObject("Jaw study");
+            preview.transform.SetParent(head,false);
+            try
+            {
+                skin.BakeMesh(sample);
+                float bottom=sample.bounds.min.y;
+                hinge.localRotation=Quaternion.Euler(22,0,5);
+                skin.BakeMesh(sample);
+                float drop=bottom-sample.bounds.min.y;
+                Check(drop>.009f && drop<.07f,"jaw movement "+drop);
+                Debug.Log($"SKINWALKER JAW PASS {drop:F4} m");
+                preview.AddComponent<MeshFilter>().sharedMesh=sample;
+                preview.AddComponent<MeshRenderer>().sharedMaterial=skin.sharedMaterial;
+                skin.enabled=false;
+                Capture(m,"jaw",centre,new Vector3(.28f,-.094f,.781f),39);
+            }
+            finally
+            {
+                preview.SetActive(false);
+                skin.enabled=true;
+                hinge.localRotation=rest;
+                Object.Destroy(preview);
+                Object.Destroy(sample);
+            }
+        }
+
+        private static void CheckCover(Skinwalker m)
+        {
+            if (Time.time-started < 1) return;
+            if (stage==0)
+            {
+                if (stageTime==0)
+                {
+                    if (Array.IndexOf(Environment.GetCommandLineArgs(),"-study")>=0)
+                    {
+                        Capture(m,"profile",new Vector3(0,1.44f,.24f),new Vector3(-3.85f,0,.32f),47);
+                        Capture(m,"portrait",new Vector3(0,2.273f,.56f),new Vector3(.38f,.06f,1.48f),46);
+                        var head=m.transform.Find("Pale/Spine/Head");
+                        var centre=m.transform.InverseTransformPoint(head.position);
+                        Capture(m,"face",centre,new Vector3(.012f,-.044f,.85f),37);
+                        var hinge=head.Find("Hinge");
+                        CheckJaw(m,head,hinge,centre);
+                        Capture(m,"details",new Vector3(0,2.24f,.45f),new Vector3(-.84f,-.35f,1.83f),42);
+                    }
+                    PlayerRegistry.All[0].ServerTeleport(new Vector3(3,.05f,-3),Quaternion.Euler(0,180,0));
+                    stageTime=Time.time;
+                    return;
+                }
+                if (Time.time-stageTime < .45f) return;
+                Check(m.TestHide(false),"find a valid wall edge");
+                stageTime=Time.time;
+                stage=1;
+            }
+            var p=m.Posture;
+            if (Time.time-stageTime>24) throw new Exception($"Cover stage {stage} timed out at {m.transform.position} pose {p}, sight {m.TestSight}");
+            if (stage==1 && Mathf.Abs(p.x)>.75f && m.TestSight && !m.TestTorso)
+            {
+                Debug.Log($"SKINWALKER EDGE PASS {m.transform.position}, pose {p}");
+                stage=2;
+                stageTime=Time.time;
+            }
+            if (stage==2 && !m.TestBusy)
+            {
+                Check(m.TestHide(true),"find high corner");
+                stage=3;
+                stageTime=Time.time;
+            }
+            if (stage==3 && p.y>1.75f && m.TestSight)
+            {
+                Debug.Log($"SKINWALKER HIGH PASS {m.transform.position}, pose {p}");
+                stage=4;
+                stageTime=Time.time;
+            }
+            if (stage==4 && !m.TestBusy && p.y < .01f)
+            {
+                Check(errors==0,"cover runtime errors "+errors);
+                Debug.Log("SKINWALKER COVER PASS");
+                Finish(0);
+            }
+        }
+
         static void Hook()
         {
             deadline = EditorApplication.timeSinceStartup + 100;
@@ -252,6 +446,11 @@ namespace MineYourBusiness.Monsters.Editor
                 }
                 var walker = Object.FindFirstObjectByType<Skinwalker>();
                 if (!walker || !walker.IsSpawned || PlayerRegistry.All.Count == 0) return;
+                if (Array.IndexOf(Environment.GetCommandLineArgs(),"-cover")>=0)
+                {
+                    CheckCover(walker);
+                    return;
+                }
                 if (initial == Vector3.zero) initial = walker.transform.position;
                 if (Time.time-started < 9) return;
                 var nav = walker.GetComponent<NavMeshAgent>();

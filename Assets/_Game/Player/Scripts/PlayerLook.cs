@@ -22,6 +22,7 @@ namespace MineYourBusiness.Player
         {
             health = GetComponent<PlayerHealth>();
             bool local = controls != null;
+            spectator?.Free();
             spectator = null;
             falling = false;
             beer = 0f;
@@ -48,16 +49,19 @@ namespace MineYourBusiness.Player
         }
 
         private Quaternion initialLook;
+        private Vector3 initialEye;
         internal void SetHeld(bool held, bool alive, bool ground)
         {
             if (held)
             {
                 initialLook = view.transform.rotation;
+                initialEye = view.transform.localPosition;
                 if (firstPerson && !ground) firstPerson.gameObject.SetActive(false);
             }
             else if (alive && spectator == null)
             {
                 view.transform.rotation = initialLook;
+                view.transform.localPosition = initialEye;
                 if (firstPerson) firstPerson.SetView(view.transform, GetComponent<CharacterController>());
             }
         }
@@ -132,10 +136,8 @@ namespace MineYourBusiness.Player
             eyes.rotation = Quaternion.Slerp(initialLook, gaze, PlayerHealth.Ease(.06f, .36f, age));
         }
 
-        internal void LookIntoPit(Vector3 from, Vector3 mouth, float progress)
-        {
-            view.transform.rotation = Monsters.SpiderColony.PitGaze(initialLook, from, mouth, progress);
-        }
+        internal void LookIntoPit(Monsters.PitMotion motion) =>
+            motion.View(view.transform, initialEye, initialLook);
 
         internal void LookUp(Vector3 mouth, float progress)
         {
@@ -160,6 +162,7 @@ namespace MineYourBusiness.Player
             }
             else
             {
+                spectator?.Free();
                 spectator = null;
                 if (firstPerson) firstPerson.SetView(view.transform, GetComponent<CharacterController>());
             }

@@ -100,6 +100,7 @@ namespace MineYourBusiness.Player
                 rightHip = right.hip.localPosition;
                 rigReady = true;
             }
+            transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             eyes = cameraTransform;
             motor = controller;
             pickaxe = controller.GetComponent<Pickaxe>();
@@ -124,7 +125,8 @@ namespace MineYourBusiness.Player
             float dt = Mathf.Min(.06f, Time.deltaTime);
             if (health.Grabbed && health.Ending != PlayerHealth.Finish.Ceiling)
             {
-                StruggleInGrip();
+                if (health.Ending == PlayerHealth.Finish.Pit) FightSwarm(health.SwarmMotion);
+                else StruggleInGrip();
                 return;
             }
             left.hip.gameObject.SetActive(true);
@@ -331,6 +333,36 @@ namespace MineYourBusiness.Player
             if (tool && tool.gameObject.activeSelf != showTool) tool.gameObject.SetActive(showTool);
             AlignSleeve(left, leftElbow);
             AlignSleeve(right, rightElbow);
+        }
+
+        private void FightSwarm(Monsters.PitMotion motion)
+        {
+            if (tool) tool.gameObject.SetActive(false);
+            if (roll) roll.gameObject.SetActive(false);
+            mug?.Hide();
+            leftMug?.Hide();
+            RightDown = LeftDown = false;
+            motion.Pose(transform, motor.transform.rotation, Vector3.zero);
+            handSpace.SetPositionAndRotation(eyes.position,eyes.rotation);
+            Brace(left,-1,motion);
+            Brace(right,1,motion);
+        }
+
+        private static void Brace(Side side, float sign, Monsters.PitMotion motion)
+        {
+            float beat = motion.Beat;
+            float effort = PlayerHealth.Ease(.12f,.33f,beat)*(1-motion.Sink);
+            float wave = sign*Mathf.Sin(beat*47);
+            float kick = (.5f+.5f*sign*Mathf.Sin(beat*54))*motion.Strain;
+            side.hip.gameObject.SetActive(true);
+            side.hip.SetPositionAndRotation(motion.At(sign*.145f,.78f,0),
+                motion.Body*Quaternion.Euler(-29*kick,0,sign*5*kick));
+            side.knee.localRotation = Quaternion.Euler(34*kick,0,0);
+            side.ankle.localRotation = Quaternion.Euler(-11*kick,0,0);
+            side.hand.localPosition = new Vector3(sign*(.295f + .052f*wave*effort),
+                -.39f + effort*(.218f+.058f*wave) - .07f*motion.Impact,.48f+.055f*wave*effort);
+            side.hand.localRotation = Quaternion.Euler(-24+21*wave*effort,-sign*33,-sign*(64+18*wave));
+            AlignSleeve(side,new Vector3(sign*.51f,-.41f,.12f));
         }
 
         private void StruggleInGrip()

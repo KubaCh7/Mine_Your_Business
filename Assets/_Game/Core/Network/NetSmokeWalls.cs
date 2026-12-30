@@ -152,6 +152,14 @@ namespace MineYourBusiness.Core
                     {
                         holes++;
                         Step("hole at " + grid[i].ToString("0.00") + ", wall " + wall.point.ToString("0.00") + ", normal " + wall.normal.ToString("0.00"));
+                        if (holes == 1)
+                        {
+                            GameServices.LocalBody.Teleport(wall.point + Vector3.ProjectOnPlane(wall.normal, Vector3.up).normalized * 1.6f + Vector3.down * .9f, 0f);
+                            yield return Wait(.8f);
+                            LookAt(grid[i]);
+                            yield return Wait(.3f);
+                            yield return Snap("wall_hole_cave" + cave);
+                        }
                     }
                     else deepest = Mathf.Max(deepest, behind);
                 }
@@ -167,6 +175,31 @@ namespace MineYourBusiness.Core
             Check(places > 0 && blows > 0, "walls: " + places + " places hit " + HitsInOnePlace + " times each gave " + blows + " dents, at most " + most + " in one place");
             Check(holes == 0, "walls: no hole to look through (" + holes + ")");
             Check(deepest < .6f, "walls: the deepest is " + deepest.ToString("0.00", Plain) + " m behind the wall that stops a player");
+
+            // ---------- every place is dug out some day ----------
+            const int enough = 24;
+            int full = 0, endless = 0, longest = 0;
+            foreach (var wall in walls.Where(w => world.CanDent(w.point, w.normal)).Skip(12).ToList())
+            {
+                if (full + endless == 20) break;
+                if (!world.CanDent(wall.point, wall.normal)) continue;
+                int here = 0;
+                while (here < enough && world.CanDent(wall.point, wall.normal))
+                {
+                    if (!GameServices.Digger.ServerDig(wall.point, wall.normal, settings.dentRadius, settings.dentDepth)) break;
+                    here++;
+                    for (float t = 0f; t < 3f && world.WallDents != Dug().Count; t += Time.unscaledDeltaTime) yield return null;
+                }
+                longest = Mathf.Max(longest, here);
+                if (world.CanDent(wall.point, wall.normal))
+                {
+                    endless++;
+                    Step("walls: still takes blows after " + here + " at " + wall.point.ToString("0.00"));
+                }
+                else full++;
+            }
+            // Known: where the rock gives way least, a wall may take blows for ever. So this only measures.
+            Step("measure walls: " + full + " places are dug out after at most " + longest + " blows, " + endless + " take blows for ever");
 
             // ---------- walking against them ----------
             var body = Self.GetComponent<CharacterController>();
