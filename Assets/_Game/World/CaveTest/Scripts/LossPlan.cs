@@ -113,10 +113,10 @@ namespace CaveTest
         /// Zmiana nagrania = nowa dlugosc
         public static readonly Cue[] Voice =
         {
-            Say("1_unpaid", LossShot.Walk, 1.1f, 3.2f, "Night three. The quota was not paid."),
-            Say("2_contract", LossShot.Sleep, .5f, 5.4f, "There was a line about this in the contract. You signed it without reading a word."),
-            Say("3_shh", LossShot.Face, 1.9f, 1.5f, "\"Shh. Don't get up.\""),
-            Say("4_beds", LossShot.Helmets, 1.5f, 4.4f, "And so the beds were free again. So were the helmets."),
+            Say("1_unpaid", LossShot.Walk, 1.1f, 3.76f, "Night three. The quota was not paid."),
+            Say("2_contract", LossShot.Sleep, .5f, 4.8f, "There was a line about this in the contract. You signed it without reading a word."),
+            Say("3_shh", LossShot.Face, 1.5f, 2.16f, "\"Shh. Don't get up.\""),
+            Say("4_beds", LossShot.Helmets, 1.5f, 4.56f, "And so the beds were free again. So were the helmets."),
         };
         public struct Hit { public string clip; public LossShot shot; public float at, loud; }
         static Hit On(LossShot shot, float at, string clip, float loud) { return new Hit { clip = clip, shot = shot, at = at, loud = loud }; }
@@ -131,6 +131,6 @@ namespace CaveTest
         public static float Clock(LossShot s, float t) { return s == LossShot.Walk ? 0 : s == LossShot.Pillow ? (t < 2.9f ? .85f : 0) : s == LossShot.Helmets ? 0 : .85f; }
         public static float Hum(LossShot s, float t) { return s == LossShot.Pillow && t > 2.9f || s == LossShot.Helmets && t < 1 ? 0 : .22f; }
         /// GAME OVER przybija sie jak pieczatka na umowie
-        public const float Stamp = 3.6f;
+        public const float Stamp = 3.85f;
     }
 }
