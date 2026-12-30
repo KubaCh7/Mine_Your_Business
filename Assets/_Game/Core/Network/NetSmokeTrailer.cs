@@ -609,6 +609,7 @@ namespace MineYourBusiness.Core
                 actor.Take(Rock(actor.At + Vector3.up, 3 + i * 3, 14f, 21 + i).GetComponent<OreItem>());
             }
             yield return Beat(.7f);
+            if (crew.Any(c => !c.Carry.Occupied)) { Step("NOT: trailer: somebody runs with empty hands"); yield break; }
             foreach (var actor in crew) actor.Go(lane[lane.Count - 1] + (actor.At - On(lane, 0f)) * .05f + side * new[] { 0f, .85f, -.75f }[crew.IndexOf(actor)]);
             var lead = crew[0];
             yield return Shoot("15_run", 3.4f, t => new TrailerView(lead.At + way * 2.9f + side * (.7f - .3f * t) + Vector3.up * .75f, lead.At + Vector3.up * 1.15f, 60f, 2f));
@@ -631,7 +632,7 @@ namespace MineYourBusiness.Core
             front.EmptyHands();
             back.Take(ore);
             yield return Beat(.3f);
-            Check(ore.Heavy && ore.Heavy.TryJoin(front.Carry), "trailer: two hold the crystal");
+            if (!ore.Heavy || !ore.Heavy.TryJoin(front.Carry)) { Step("NOT: trailer: two hold the crystal"); yield break; }
             yield return Beat(1f);
             back.Speed = front.Speed = 1.25f;
             front.Fixed = yaw + 180f;
