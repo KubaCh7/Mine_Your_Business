@@ -101,6 +101,8 @@ namespace MineYourBusiness.Audio
                 TickCrew(dt);
                 TickCarts(dt);
                 TickMoney();
+                TickDesks();
+                TickPacks();
                 TickScreens();
             }
             Settle(dt);

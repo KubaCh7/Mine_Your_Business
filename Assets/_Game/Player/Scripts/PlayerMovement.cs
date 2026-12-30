@@ -31,7 +31,11 @@ namespace MineYourBusiness.Player
         private bool exhausted, onFloor;
         public float Stamina { get; private set; } = 1;
         private float MaxStamina => health.LegWound ? .5f : 1f;
-        internal void Scuff() => StepRpc(transform.position, Footing.MaterialKind.Stone, .16f, .72f);
+        internal void Scuff() => StepRpc(transform.position, Footing.MaterialKind.Stone, .16f, .72f, Gait.Walk);
+        private enum Gait : byte { Walk, Run, Land }
+        // For the sounds of the own body: out of breath, and how many times it jumped.
+        internal bool Winded => exhausted;
+        internal int Jumps { get; private set; }
         public bool Crouching => low.Value;
         internal Vector3 ServerVelocity { get; private set; }
         private PlayerHealth health;
@@ -250,7 +254,7 @@ namespace MineYourBusiness.Player
             {
                 walked = 0;
                 EmitStep(hit.point, surface, settings.landingNoiseRadius * Mathf.Clamp(Mathf.Sqrt(fall), .75f, 1.5f),
-                    1f, .77f);
+                    1f, .77f, Gait.Land);
                 // Whoever balanced on the way down stands. If the body was askew, the owner has let it tumble by now.
                 if (Time.time - leaned < .8f) health.ServerImpact(fall);
                 else health.ServerFall(fall, ServerVelocity);
@@ -266,20 +270,20 @@ namespace MineYourBusiness.Player
             float radius = quiet ? settings.crouchNoiseRadius :
                 Mathf.Lerp(settings.walkNoiseRadius, settings.sprintNoiseRadius, run);
             EmitStep(hit.point, surface, radius, quiet ? .14f : Mathf.Lerp(.55f, .83f, run),
-                quiet ? .91f : 1 + .06f * run);
+                quiet ? .91f : 1 + .06f * run, !quiet && run > .45f ? Gait.Run : Gait.Walk);
         }
 
-        private void EmitStep(Vector3 point, Footing.MaterialKind surface, float radius, float gain, float pitch)
+        private void EmitStep(Vector3 point, Footing.MaterialKind surface, float radius, float gain, float pitch, Gait gait)
         {
             float loudness = health.NoiseMultiplier * (1f - CrewUpgrades.Of(Upgrade.Quiet));
             GameEvents.RaiseNoiseMade(new NoiseInfo { Kind = NoiseKind.Footstep, Position = point,
                 Radius = radius * Footing.Loudness(surface) * loudness,
                 SourceClientId = OwnerClientId });
-            StepRpc(point, surface, Mathf.Min(1, gain * loudness), pitch);
+            StepRpc(point, surface, Mathf.Min(1, gain * loudness), pitch, gait);
         }
 
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
-        private void StepRpc(Vector3 point, Footing.MaterialKind surface, float gain, float pitch)
+        private void StepRpc(Vector3 point, Footing.MaterialKind surface, float gain, float pitch, Gait gait)
         {
             LocalSounds.Play(SoundId.Footstep, point);
             var clip = surface switch
@@ -289,7 +293,18 @@ namespace MineYourBusiness.Player
                 Footing.MaterialKind.Dust => settings.dust,
                 _ => settings.stone
             };
+            // Every machine looks at the floor itself. What the monster hears stays with Footing.
+            string name = (gait == Gait.Land ? "land_" : gait == Gait.Run ? "run_" : "step_") +
+                Audio.Ground.Name(Audio.Ground.Under(transform.position, transform));
+            var recorded = Audio.SoundBank.Get(name);
+            if (recorded)
+            {
+                clip = recorded;
+                if (gait == Gait.Land) pitch = 1;
+            }
             if (!clip) return;
+            Audio.SoundCheck.Write(name, point, gain, IsOwner);
+            gain *= CaveTest.Options.Effects;
             for (int i = 0; i < steps.Length; i++)
             {
                 if (!steps[i])
@@ -304,7 +319,7 @@ namespace MineYourBusiness.Player
                 }
                 if (steps[i].isPlaying) continue;
                 steps[i].transform.position = point;
-                sounds[(int)surface].Play(steps[i], clip, pitch, gain, .082f);
+                sounds[(int)surface].Play(steps[i], clip, pitch, gain, recorded ? .04f : .082f);
                 break;
             }
         }
@@ -619,6 +634,7 @@ namespace MineYourBusiness.Player
                 verticalSpeed = Mathf.Sqrt(2f * settings.gravity * height);
                 grace = pendingJump = 0;
                 grounded = false;
+                Jumps++;
             }
             else if (grounded) verticalSpeed = 0;
 

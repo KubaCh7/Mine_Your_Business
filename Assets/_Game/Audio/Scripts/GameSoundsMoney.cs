@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using MineYourBusiness.Core;
 using MineYourBusiness.Economy;
 using UnityEngine;
@@ -19,6 +20,9 @@ namespace MineYourBusiness.Audio
         private void ForgetMoney()
         {
             shop = null;
+            credits.Clear();
+            desks = System.Array.Empty<CashDesk>();
+            desksAt = 0;
             bubble = line = null;
             shopKnown = quotaKnown = screensKnown = talking = false;
             soldAt = spokeAt = paidAt = pipeAt = -9;
@@ -47,6 +51,37 @@ namespace MineYourBusiness.Audio
             change = quota.Change;
             phase = day.Phase;
         }
+
+        // The barmaid, the mechanic and the croupier take money the same way.
+        private void TickDesks()
+        {
+            if (Time.time > desksAt)
+            {
+                desksAt = Time.time + 1;
+                desks = FindObjectsByType<CashDesk>(FindObjectsSortMode.None);
+            }
+            foreach (var desk in desks)
+            {
+                if (!desk || !desk.IsSpawned) { if (desk) credits.Remove(desk); continue; }
+                int now = desk.Credit, levels = 0;
+                if (desk is UpgradeDesk mechanic)
+                    for (int i = 0; i < CrewUpgrades.Count; i++) levels += mechanic.LevelOf((Upgrade)i);
+                if (credits.TryGetValue(desk, out var was))
+                {
+                    var at = desk.transform.position + Vector3.up;
+                    if (now > was.credit) At("cash", at, .4f, 16, 1, .05f, 2);
+                    else if (now < was.credit && desk is Bar bar && bar.Sells(was.credit - now))
+                        After(.1f, () => { if (bar) At("pour", bar.transform.position + Vector3.up, .5f, 14, 1, .04f, 2); });
+                    else if (now < was.credit && levels == was.levels && !(desk is RouletteTable)) At("cash", at, .4f, 16, 1, .05f, 2);
+                    if (levels > was.levels) At("upgrade", at, .5f, 22, 1, .02f, 3);
+                }
+                credits[desk] = (now, levels);
+            }
+        }
+
+        private readonly Dictionary<CashDesk, (int credit, int levels)> credits = new Dictionary<CashDesk, (int, int)>();
+        private CashDesk[] desks = System.Array.Empty<CashDesk>();
+        private float desksAt;
 
         private void TickShop()
         {

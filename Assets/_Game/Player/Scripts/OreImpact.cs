@@ -15,13 +15,15 @@ namespace MineYourBusiness.Player
         private static SoundVariation impacts, fragments;
         private float gritGain;
 
-        public void Play(float strength, Material chipLook = null)
+        // recording: a sound of SoundFiles that is heard instead of the own one
+        public void Play(float strength, Material chipLook = null, string recording = null)
         {
             if (chipLook) GetComponent<ParticleSystemRenderer>().sharedMaterial = chipLook;
             var hit = GetComponent<AudioSource>();
             hit.maxDistance = Mathf.Lerp(6f, 22f, strength);
-            impacts.Play(hit, hit.clip, Mathf.Lerp(1.24f, .77f, strength),
-                Mathf.Lerp(.16f, 1f, Mathf.Sqrt(strength)), .047f);
+            var recorded = recording != null ? Audio.SoundBank.Get(recording) : null;
+            impacts.Play(hit, recorded ? recorded : hit.clip, recorded ? Mathf.Lerp(1.1f, .86f, strength) : Mathf.Lerp(1.24f, .77f, strength),
+                Mathf.Lerp(.16f, 1f, Mathf.Sqrt(strength)) * CaveTest.Options.Effects, .047f);
 
             gritGain = hit.volume * .18f;
             nextTick = Time.time + .09f;

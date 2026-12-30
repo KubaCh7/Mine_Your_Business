@@ -304,7 +304,7 @@ namespace MineYourBusiness.Player
         private void ImpactRpc(Vector3 point, Vector3 normal, float strength)
         {
             if (impactEffect)
-                Instantiate(impactEffect, point, Quaternion.FromToRotation(Vector3.up, normal)).Play(strength, ChipLook);
+                Instantiate(impactEffect, point, Quaternion.FromToRotation(Vector3.up, normal)).Play(strength, ChipLook, Amount > 0 ? "drop_cash" : "drop_ore");
         }
 
         public void ServerTeleport(Vector3 position)
