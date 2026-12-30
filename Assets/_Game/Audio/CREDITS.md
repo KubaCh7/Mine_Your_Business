@@ -110,6 +110,15 @@ Do podania graczom (opis wydania i napisy w grze):
 | `Assets/_Game/World/CaveTest/Resources/CaveTest/Intro/01_home.mp3` do `13_nobody.mp3` | Lektor w intro (po angielsku) | ElevenLabs, model `eleven_v4`, głos „Sterling - Warm, Wry British Narrator” z biblioteki głosów, https://elevenlabs.io, 30.12.2026. ElevenLabs daje licencję komercyjną na planach płatnych. Przed sprzedażą gry sprawdź, czy obejmuje konto, na którym powstały nagrania. |
 | `Assets/_Game/World/CaveTest/Resources/CaveTest/Loss/1_unpaid.mp3` do `4_beds.mp3` | Lektor w cutscence przegranej (po angielsku) | Ten sam głos, model i warunki co wyżej, 30.12.2026. |
 
+## Strzał w cutscence przegranej
+
+Prawdziwe nagrania pistoletu 1911, przycięte, pogłośnione i z dodanym odbiciem małego pokoju. Leżą w `Assets/_Game/World/CaveTest/Resources/CaveTest/Loss`. Reszta efektów to pliki z intro.
+
+| Plik | Nagranie | Autor | Link | Licencja |
+|---|---|---|---|---|
+| `fx_gun_shot1.wav`, `fx_gun_shot2.wav` | Prepared SFX/1911/A_42P.wav | Ben Jaszczak (Free Firearm Sound Library) | https://github.com/buddingmonkey/FreeFirearmsSFXLibrary | CC0 |
+| `fx_gun_cock.wav` | Master Tracks/1911/A_29.wav | Ben Jaszczak (Free Firearm Sound Library) | https://github.com/buddingmonkey/FreeFirearmsSFXLibrary | CC0 |
+
 ## Efekty w intro
 
 Prawdziwe nagrania, przycięte, złożone i zmiksowane pod ujęcia filmu. Leżą w `Assets/_Game/World/CaveTest/Resources/CaveTest/Intro`, puszcza je `IntroSounds.cs`.
