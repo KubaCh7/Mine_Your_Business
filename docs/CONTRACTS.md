@@ -247,6 +247,7 @@ Kod: `Core/Contracts/IGoods.cs` i `IGoodsReceiver.cs`, prefaby `Economy/Prefabs/
 - **Kilof** ze ściany kosztuje 150 $. Jest tą samą rzeczą (`LooseItem`) co cztery kilofy na windzie. Gdy nigdzie nie ma kilofa (w slotach, w rękach, na windzie, w lobby) ani 150 $, szef kładzie jeden za darmo (`HelpOut`).
 - **Kasjer** (`Economy/Prefabs/Clerk.prefab`, `Clerk.cs`) ma 4 wyglądy, zmienia się co dzień. Prefab da się wstawić w inny sklep.
 - **Śmierć:** na `PlayerDied` opłacone przedmioty, które gracz ostatni niósł, i bandaże z kieszeni trafiają na regał. Urobek nie, on zostaje w kopalni.
+- **Wyjście z gry:** na `PlayerLeaving` bandaże z kieszeni wychodzącego gracza trafiają na regał. To, co trzymał w rękach, spada na ziemię.
 - **Koniec rajdu:** gdy faza wyjdzie z `Expedition` albo na pierwsze `DayEnded` po `DayStarted`, na regał trafia wszystko, co ekipa miała. Zakupy zrobione po powrocie zostają u graczy.
 - **`RunStarted`:** wpłata przepada, na ladzie leży nowy stos startowy, regał się opróżnia. W prawdziwej grze przychodzi raz na starcie i potem dopiero przy zamówieniu po `GameOver`.
 

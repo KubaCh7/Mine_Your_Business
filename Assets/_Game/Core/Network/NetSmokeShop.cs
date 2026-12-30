@@ -581,6 +581,14 @@ namespace MineYourBusiness.Core
             yield return Meet("rack used");
             yield return Wait(.5f);
             Check(RackGoods.Count == 3 && AllGoods.Count == ShelfGoods + 3, "next day: the bandage went into the pocket, the beer was put back by hand (" + RackGoods.Count + " on the rack)");
+            yield return Meet("rack counted");
+
+            // ---------- the client leaves with a bandage in its pocket ----------
+            yield return Until(() => Players == 1, 20f, "leaving: the client left");
+            yield return Until(() => RackGoods.Count == 4, 3f, "leaving: something new lies on the rack");
+            yield return Wait(.5f);
+            Check(RackGoods.Count == 4 && RackGoods.Count(g => g.ItemId == Bandage) == 1 && RackGoods.All(g => g.IsPaid) && AllGoods.Count == ShelfGoods + 4,
+                "leaving: the client's bandage lies on the rack, once (" + RackGoods.Count + " on the rack, " + AllGoods.Count + " goods)");
             Step("the host quits now");
         }
 
@@ -739,6 +747,11 @@ namespace MineYourBusiness.Core
             Check(says == "Put in storage", "next day: with a beer in hand the rack says \"" + says + "\"");
             yield return Until(() => !InHand && RackGoods.Count == 3, 3f, "next day: the beer is back on the rack");
             yield return Meet("rack used");
+            yield return Meet("rack counted");
+            if (failed) yield break;
+            Check(Rolls == 1, "leaving: the client goes with a bandage in its pocket");
+            connection.Leave();
+            yield return Wait(1f);
         }
 
         // ---------- pictures, one instance alone ----------
