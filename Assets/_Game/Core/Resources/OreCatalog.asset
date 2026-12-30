@@ -297,7 +297,7 @@ MonoBehaviour:
     smoothness: 0.97
   - name: Heart of the Mountain
     rarity: 4
-    minKg: 8
+    minKg: 20
     maxKg: 35
     pricePerKg: 24
     fragility: 0.6
@@ -306,3 +306,828 @@ MonoBehaviour:
     accent: {r: 1, g: 0.6901961, b: 0.627451, a: 1}
     metallic: 0
     smoothness: 0.9
+  - name: Galena
+    rarity: 0
+    minKg: 4
+    maxKg: 24
+    pricePerKg: 1.4
+    fragility: 0.2
+    shape: 6
+    main: {r: 0.49019608, g: 0.5294118, b: 0.5803922, a: 1}
+    accent: {r: 0.6627451, g: 0.7058824, b: 0.7607843, a: 1}
+    metallic: 0.8
+    smoothness: 0.7
+  - name: Fool's Gold
+    rarity: 0
+    minKg: 3
+    maxKg: 18
+    pricePerKg: 2.2
+    fragility: 0.2
+    shape: 6
+    main: {r: 0.8509804, g: 0.7137255, b: 0.2901961, a: 1}
+    accent: {r: 0.65882355, g: 0.5176471, b: 0.22745098, a: 1}
+    metallic: 0.85
+    smoothness: 0.7
+  - name: Rock Salt
+    rarity: 0
+    minKg: 2
+    maxKg: 16
+    pricePerKg: 1.4
+    fragility: 0.9
+    shape: 6
+    main: {r: 0.9490196, g: 0.8509804, b: 0.8235294, a: 1}
+    accent: {r: 0.90588236, g: 0.6862745, b: 0.6509804, a: 1}
+    metallic: 0
+    smoothness: 0.7
+  - name: Gypsum
+    rarity: 0
+    minKg: 2
+    maxKg: 16
+    pricePerKg: 1.5
+    fragility: 0.9
+    shape: 8
+    main: {r: 0.92941177, g: 0.9098039, b: 0.8627451, a: 1}
+    accent: {r: 0.8117647, g: 0.7764706, b: 0.69803923, a: 1}
+    metallic: 0
+    smoothness: 0.4
+  - name: Mica
+    rarity: 0
+    minKg: 2
+    maxKg: 12
+    pricePerKg: 2.2
+    fragility: 0.95
+    shape: 8
+    main: {r: 0.56078434, g: 0.47843137, b: 0.36078432, a: 1}
+    accent: {r: 0.7882353, g: 0.7058824, b: 0.54901963, a: 1}
+    metallic: 0.3
+    smoothness: 0.75
+  - name: Hematite
+    rarity: 0
+    minKg: 4
+    maxKg: 24
+    pricePerKg: 1.3
+    fragility: 0.15
+    shape: 9
+    main: {r: 0.3529412, g: 0.16470589, b: 0.15686275, a: 1}
+    accent: {r: 0.5568628, g: 0.2509804, b: 0.21960784, a: 1}
+    metallic: 0.5
+    smoothness: 0.65
+  - name: Limonite
+    rarity: 0
+    minKg: 4
+    maxKg: 24
+    pricePerKg: 0.9
+    fragility: 0.4
+    shape: 0
+    main: {r: 0.6901961, g: 0.47843137, b: 0.16470589, a: 1}
+    accent: {r: 0.47843137, g: 0.30588236, b: 0.10980392, a: 1}
+    metallic: 0
+    smoothness: 0.2
+  - name: Bauxite
+    rarity: 0
+    minKg: 4
+    maxKg: 25
+    pricePerKg: 0.9
+    fragility: 0.4
+    shape: 0
+    main: {r: 0.6509804, g: 0.28627452, b: 0.17254902, a: 1}
+    accent: {r: 0.8156863, g: 0.5411765, b: 0.36078432, a: 1}
+    metallic: 0
+    smoothness: 0.15
+  - name: Graphite
+    rarity: 0
+    minKg: 2
+    maxKg: 15
+    pricePerKg: 1.9
+    fragility: 0.7
+    shape: 2
+    main: {r: 0.20392157, g: 0.21176471, b: 0.23529412, a: 1}
+    accent: {r: 0.3529412, g: 0.36862746, b: 0.40784314, a: 1}
+    metallic: 0.4
+    smoothness: 0.45
+  - name: Sulfur
+    rarity: 0
+    minKg: 2
+    maxKg: 14
+    pricePerKg: 2.1
+    fragility: 0.9
+    shape: 3
+    main: {r: 0.9098039, g: 0.8235294, b: 0.18039216, a: 1}
+    accent: {r: 0.72156864, g: 0.627451, b: 0.1254902, a: 1}
+    metallic: 0
+    smoothness: 0.45
+  - name: Flint
+    rarity: 0
+    minKg: 3
+    maxKg: 18
+    pricePerKg: 1.3
+    fragility: 0.6
+    shape: 5
+    main: {r: 0.2901961, g: 0.27450982, b: 0.2509804, a: 1}
+    accent: {r: 0.5411765, g: 0.50980395, b: 0.45490196, a: 1}
+    metallic: 0
+    smoothness: 0.35
+  - name: Calcite
+    rarity: 0
+    minKg: 2
+    maxKg: 16
+    pricePerKg: 1.9
+    fragility: 0.85
+    shape: 4
+    main: {r: 0.9411765, g: 0.8862745, b: 0.72156864, a: 1}
+    accent: {r: 0.8509804, g: 0.74509805, b: 0.4862745, a: 1}
+    metallic: 0
+    smoothness: 0.7
+  - name: Feldspar
+    rarity: 0
+    minKg: 3
+    maxKg: 20
+    pricePerKg: 1.3
+    fragility: 0.6
+    shape: 2
+    main: {r: 0.8509804, g: 0.627451, b: 0.54901963, a: 1}
+    accent: {r: 0.9411765, g: 0.8235294, b: 0.76862746, a: 1}
+    metallic: 0
+    smoothness: 0.3
+  - name: Zinc
+    rarity: 0
+    minKg: 3
+    maxKg: 20
+    pricePerKg: 1.8
+    fragility: 0.1
+    shape: 1
+    main: {r: 0.59607846, g: 0.6509804, b: 0.7058824, a: 1}
+    accent: {r: 0.41568628, g: 0.47058824, b: 0.5176471, a: 1}
+    metallic: 0.7
+    smoothness: 0.5
+  - name: Lead
+    rarity: 0
+    minKg: 5
+    maxKg: 30
+    pricePerKg: 1.1
+    fragility: 0.05
+    shape: 0
+    main: {r: 0.36078432, g: 0.39215687, b: 0.4392157, a: 1}
+    accent: {r: 0.49411765, g: 0.53333336, b: 0.5803922, a: 1}
+    metallic: 0.6
+    smoothness: 0.35
+  - name: Magnetite
+    rarity: 0
+    minKg: 4
+    maxKg: 24
+    pricePerKg: 1.4
+    fragility: 0.15
+    shape: 6
+    main: {r: 0.18039216, g: 0.1882353, b: 0.21176471, a: 1}
+    accent: {r: 0.29803923, g: 0.3137255, b: 0.3529412, a: 1}
+    metallic: 0.6
+    smoothness: 0.4
+  - name: Serpentine
+    rarity: 0
+    minKg: 3
+    maxKg: 18
+    pricePerKg: 1.7
+    fragility: 0.5
+    shape: 2
+    main: {r: 0.30588236, g: 0.47843137, b: 0.2901961, a: 1}
+    accent: {r: 0.17254902, g: 0.2901961, b: 0.1882353, a: 1}
+    metallic: 0
+    smoothness: 0.5
+  - name: Talc
+    rarity: 0
+    minKg: 2
+    maxKg: 15
+    pricePerKg: 1.4
+    fragility: 1
+    shape: 2
+    main: {r: 0.78431374, g: 0.8627451, b: 0.78431374, a: 1}
+    accent: {r: 0.63529414, g: 0.7372549, b: 0.6431373, a: 1}
+    metallic: 0
+    smoothness: 0.2
+  - name: Jasper
+    rarity: 0
+    minKg: 2
+    maxKg: 15
+    pricePerKg: 2.6
+    fragility: 0.4
+    shape: 1
+    main: {r: 0.65882355, g: 0.22745098, b: 0.15686275, a: 1}
+    accent: {r: 0.84705883, g: 0.5411765, b: 0.2901961, a: 1}
+    metallic: 0
+    smoothness: 0.55
+  - name: Desert Rose
+    rarity: 0
+    minKg: 2
+    maxKg: 14
+    pricePerKg: 2.7
+    fragility: 0.95
+    shape: 8
+    main: {r: 0.84705883, g: 0.65882355, b: 0.47058824, a: 1}
+    accent: {r: 0.6901961, g: 0.49411765, b: 0.32941177, a: 1}
+    metallic: 0
+    smoothness: 0.2
+  - name: Cobalt
+    rarity: 1
+    minKg: 3
+    maxKg: 18
+    pricePerKg: 4
+    fragility: 0.1
+    shape: 1
+    main: {r: 0.24313726, g: 0.36078432, b: 0.65882355, a: 1}
+    accent: {r: 0.47843137, g: 0.5647059, b: 0.78431374, a: 1}
+    metallic: 0.7
+    smoothness: 0.55
+  - name: Titanium
+    rarity: 1
+    minKg: 2
+    maxKg: 16
+    pricePerKg: 5.2
+    fragility: 0.05
+    shape: 2
+    main: {r: 0.65882355, g: 0.68235296, b: 0.72156864, a: 1}
+    accent: {r: 0.43137255, g: 0.4627451, b: 0.5176471, a: 1}
+    metallic: 0.8
+    smoothness: 0.7
+  - name: Tungsten
+    rarity: 1
+    minKg: 4
+    maxKg: 24
+    pricePerKg: 3.1
+    fragility: 0.05
+    shape: 0
+    main: {r: 0.2901961, g: 0.30588236, b: 0.3137255, a: 1}
+    accent: {r: 0.4862745, g: 0.5176471, b: 0.53333336, a: 1}
+    metallic: 0.75
+    smoothness: 0.5
+  - name: Chromite
+    rarity: 1
+    minKg: 3
+    maxKg: 20
+    pricePerKg: 3.1
+    fragility: 0.1
+    shape: 9
+    main: {r: 0.43137255, g: 0.45490196, b: 0.4392157, a: 1}
+    accent: {r: 0.6431373, g: 0.6901961, b: 0.6666667, a: 1}
+    metallic: 0.75
+    smoothness: 0.75
+  - name: Cinnabar
+    rarity: 1
+    minKg: 2
+    maxKg: 14
+    pricePerKg: 5
+    fragility: 0.8
+    shape: 3
+    main: {r: 0.76862746, g: 0.16470589, b: 0.11764706, a: 1}
+    accent: {r: 0.49411765, g: 0.09411765, b: 0.078431375, a: 1}
+    metallic: 0
+    smoothness: 0.6
+  - name: Obsidian
+    rarity: 1
+    minKg: 2
+    maxKg: 14
+    pricePerKg: 4.3
+    fragility: 1
+    shape: 5
+    main: {r: 0.10980392, g: 0.101960786, b: 0.13333334, a: 1}
+    accent: {r: 0.2901961, g: 0.24313726, b: 0.36078432, a: 1}
+    metallic: 0
+    smoothness: 0.9
+  - name: Azurite
+    rarity: 1
+    minKg: 1
+    maxKg: 10
+    pricePerKg: 8.4
+    fragility: 0.75
+    shape: 3
+    main: {r: 0.11764706, g: 0.24313726, b: 0.7058824, a: 1}
+    accent: {r: 0.24313726, g: 0.47058824, b: 0.84705883, a: 1}
+    metallic: 0
+    smoothness: 0.7
+  - name: Fluorite
+    rarity: 1
+    minKg: 2
+    maxKg: 12
+    pricePerKg: 5.7
+    fragility: 0.9
+    shape: 6
+    main: {r: 0.49411765, g: 0.2901961, b: 0.78431374, a: 1}
+    accent: {r: 0.2901961, g: 0.78431374, b: 0.6039216, a: 1}
+    metallic: 0
+    smoothness: 0.85
+  - name: Carnelian
+    rarity: 1
+    minKg: 1
+    maxKg: 9
+    pricePerKg: 8.3
+    fragility: 0.6
+    shape: 1
+    main: {r: 0.84705883, g: 0.3137255, b: 0.11764706, a: 1}
+    accent: {r: 0.9490196, g: 0.5411765, b: 0.22745098, a: 1}
+    metallic: 0
+    smoothness: 0.8
+  - name: Onyx
+    rarity: 1
+    minKg: 1
+    maxKg: 10
+    pricePerKg: 8.4
+    fragility: 0.6
+    shape: 4
+    main: {r: 0.101960786, g: 0.101960786, b: 0.11764706, a: 1}
+    accent: {r: 0.9098039, g: 0.89411765, b: 0.8627451, a: 1}
+    metallic: 0
+    smoothness: 0.85
+  - name: Agate
+    rarity: 1
+    minKg: 2
+    maxKg: 14
+    pricePerKg: 5
+    fragility: 0.7
+    shape: 10
+    main: {r: 0.47843137, g: 0.6509804, b: 0.78431374, a: 1}
+    accent: {r: 0.5411765, g: 0.3529412, b: 0.23529412, a: 1}
+    metallic: 0
+    smoothness: 0.75
+  - name: Moonstone
+    rarity: 1
+    minKg: 1
+    maxKg: 8
+    pricePerKg: 11
+    fragility: 0.8
+    shape: 1
+    main: {r: 0.84705883, g: 0.8784314, b: 0.9411765, a: 1}
+    accent: {r: 0.6039216, g: 0.7058824, b: 0.9098039, a: 1}
+    metallic: 0
+    smoothness: 0.85
+  - name: Rose Quartz
+    rarity: 1
+    minKg: 1
+    maxKg: 12
+    pricePerKg: 5.9
+    fragility: 0.8
+    shape: 4
+    main: {r: 0.9411765, g: 0.65882355, b: 0.72156864, a: 1}
+    accent: {r: 0.972549, g: 0.8156863, b: 0.84705883, a: 1}
+    metallic: 0
+    smoothness: 0.8
+  - name: Smoky Quartz
+    rarity: 1
+    minKg: 1
+    maxKg: 12
+    pricePerKg: 5.2
+    fragility: 0.8
+    shape: 3
+    main: {r: 0.41568628, g: 0.3137255, b: 0.2509804, a: 1}
+    accent: {r: 0.627451, g: 0.5176471, b: 0.40784314, a: 1}
+    metallic: 0
+    smoothness: 0.8
+  - name: Citrine
+    rarity: 1
+    minKg: 1
+    maxKg: 9
+    pricePerKg: 9.1
+    fragility: 0.85
+    shape: 5
+    main: {r: 0.9411765, g: 0.65882355, b: 0.11764706, a: 1}
+    accent: {r: 0.98039216, g: 0.83137256, b: 0.4392157, a: 1}
+    metallic: 0
+    smoothness: 0.85
+  - name: Rhodonite
+    rarity: 1
+    minKg: 2
+    maxKg: 13
+    pricePerKg: 4.8
+    fragility: 0.6
+    shape: 0
+    main: {r: 0.84705883, g: 0.3372549, b: 0.47843137, a: 1}
+    accent: {r: 0.22745098, g: 0.16470589, b: 0.1882353, a: 1}
+    metallic: 0
+    smoothness: 0.5
+  - name: Sodalite
+    rarity: 1
+    minKg: 2
+    maxKg: 13
+    pricePerKg: 4.5
+    fragility: 0.6
+    shape: 2
+    main: {r: 0.18039216, g: 0.2901961, b: 0.6039216, a: 1}
+    accent: {r: 0.8784314, g: 0.89411765, b: 0.9411765, a: 1}
+    metallic: 0
+    smoothness: 0.45
+  - name: Tiger's Eye
+    rarity: 1
+    minKg: 1
+    maxKg: 10
+    pricePerKg: 8.7
+    fragility: 0.5
+    shape: 2
+    main: {r: 0.72156864, g: 0.47058824, b: 0.11764706, a: 1}
+    accent: {r: 0.3529412, g: 0.20392157, b: 0.078431375, a: 1}
+    metallic: 0.2
+    smoothness: 0.75
+  - name: Bismuth
+    rarity: 1
+    minKg: 2
+    maxKg: 14
+    pricePerKg: 6.1
+    fragility: 0.4
+    shape: 6
+    main: {r: 0.84705883, g: 0.41568628, b: 0.65882355, a: 1}
+    accent: {r: 0.3529412, g: 0.78431374, b: 0.7529412, a: 1}
+    metallic: 0.6
+    smoothness: 0.8
+  - name: Grape Agate
+    rarity: 1
+    minKg: 1
+    maxKg: 9
+    pricePerKg: 9.5
+    fragility: 0.8
+    shape: 9
+    main: {r: 0.5411765, g: 0.3529412, b: 0.72156864, a: 1}
+    accent: {r: 0.76862746, g: 0.627451, b: 0.8627451, a: 1}
+    metallic: 0
+    smoothness: 0.6
+  - name: Lapis Lazuli
+    rarity: 2
+    minKg: 1
+    maxKg: 10
+    pricePerKg: 17
+    fragility: 0.6
+    shape: 2
+    main: {r: 0.10980392, g: 0.22745098, b: 0.627451, a: 1}
+    accent: {r: 0.9098039, g: 0.7529412, b: 0.2901961, a: 1}
+    metallic: 0
+    smoothness: 0.55
+  - name: Jade
+    rarity: 2
+    minKg: 1
+    maxKg: 10
+    pricePerKg: 20
+    fragility: 0.3
+    shape: 1
+    main: {r: 0.24313726, g: 0.6431373, b: 0.41568628, a: 1}
+    accent: {r: 0.65882355, g: 0.8627451, b: 0.6901961, a: 1}
+    metallic: 0
+    smoothness: 0.7
+  - name: Peridot
+    rarity: 2
+    minKg: 1
+    maxKg: 8
+    pricePerKg: 20
+    fragility: 0.85
+    shape: 4
+    main: {r: 0.6039216, g: 0.8, b: 0.18039216, a: 1}
+    accent: {r: 0.8156863, g: 0.93333334, b: 0.47843137, a: 1}
+    metallic: 0
+    smoothness: 0.9
+  - name: Zircon
+    rarity: 2
+    minKg: 1
+    maxKg: 8
+    pricePerKg: 17
+    fragility: 0.8
+    shape: 4
+    main: {r: 0.78431374, g: 0.47843137, b: 0.22745098, a: 1}
+    accent: {r: 0.95686275, g: 0.76862746, b: 0.5411765, a: 1}
+    metallic: 0
+    smoothness: 0.92
+  - name: Tourmaline
+    rarity: 2
+    minKg: 1
+    maxKg: 8
+    pricePerKg: 21
+    fragility: 0.9
+    shape: 7
+    main: {r: 0.8784314, g: 0.28235295, b: 0.49411765, a: 1}
+    accent: {r: 0.2901961, g: 0.72156864, b: 0.47843137, a: 1}
+    metallic: 0
+    smoothness: 0.88
+  - name: Spinel
+    rarity: 2
+    minKg: 1
+    maxKg: 7
+    pricePerKg: 26
+    fragility: 0.75
+    shape: 4
+    main: {r: 0.8784314, g: 0.1882353, b: 0.3529412, a: 1}
+    accent: {r: 1, g: 0.5411765, b: 0.627451, a: 1}
+    metallic: 0
+    smoothness: 0.92
+  - name: Kunzite
+    rarity: 2
+    minKg: 1
+    maxKg: 9
+    pricePerKg: 18
+    fragility: 0.95
+    shape: 5
+    main: {r: 0.83137256, g: 0.6039216, b: 0.9098039, a: 1}
+    accent: {r: 0.9411765, g: 0.8156863, b: 0.98039216, a: 1}
+    metallic: 0
+    smoothness: 0.9
+  - name: Rhodochrosite
+    rarity: 2
+    minKg: 1
+    maxKg: 10
+    pricePerKg: 16
+    fragility: 0.8
+    shape: 10
+    main: {r: 0.9411765, g: 0.39215687, b: 0.49411765, a: 1}
+    accent: {r: 0.47843137, g: 0.2901961, b: 0.26666668, a: 1}
+    metallic: 0
+    smoothness: 0.75
+  - name: Sunstone
+    rarity: 2
+    minKg: 1
+    maxKg: 8
+    pricePerKg: 18
+    fragility: 0.7
+    shape: 1
+    main: {r: 0.9411765, g: 0.47843137, b: 0.18039216, a: 1}
+    accent: {r: 1, g: 0.79607844, b: 0.41568628, a: 1}
+    metallic: 0.1
+    smoothness: 0.82
+  - name: Labradorite
+    rarity: 2
+    minKg: 1
+    maxKg: 11
+    pricePerKg: 13
+    fragility: 0.6
+    shape: 8
+    main: {r: 0.2901961, g: 0.39215687, b: 0.47058824, a: 1}
+    accent: {r: 0.2901961, g: 0.7058824, b: 0.8784314, a: 1}
+    metallic: 0.1
+    smoothness: 0.85
+  - name: Iolite
+    rarity: 2
+    minKg: 1
+    maxKg: 8
+    pricePerKg: 18
+    fragility: 0.8
+    shape: 4
+    main: {r: 0.30588236, g: 0.28235295, b: 0.72156864, a: 1}
+    accent: {r: 0.6039216, g: 0.5803922, b: 0.9098039, a: 1}
+    metallic: 0
+    smoothness: 0.88
+  - name: Morganite
+    rarity: 2
+    minKg: 1
+    maxKg: 8
+    pricePerKg: 21
+    fragility: 0.85
+    shape: 5
+    main: {r: 0.972549, g: 0.7058824, b: 0.6039216, a: 1}
+    accent: {r: 1, g: 0.8627451, b: 0.79607844, a: 1}
+    metallic: 0
+    smoothness: 0.88
+  - name: Rutile
+    rarity: 2
+    minKg: 1
+    maxKg: 9
+    pricePerKg: 16
+    fragility: 0.7
+    shape: 7
+    main: {r: 0.78431374, g: 0.5254902, b: 0.16470589, a: 1}
+    accent: {r: 0.9490196, g: 0.78431374, b: 0.3764706, a: 1}
+    metallic: 0.4
+    smoothness: 0.8
+  - name: Electrum
+    rarity: 2
+    minKg: 2
+    maxKg: 14
+    pricePerKg: 12
+    fragility: 0.05
+    shape: 1
+    main: {r: 0.9098039, g: 0.83137256, b: 0.5411765, a: 1}
+    accent: {r: 0.76862746, g: 0.6666667, b: 0.3529412, a: 1}
+    metallic: 0.9
+    smoothness: 0.72
+  - name: Palladium
+    rarity: 2
+    minKg: 2
+    maxKg: 13
+    pricePerKg: 13
+    fragility: 0.05
+    shape: 2
+    main: {r: 0.84705883, g: 0.83137256, b: 0.8, a: 1}
+    accent: {r: 0.65882355, g: 0.6431373, b: 0.6117647, a: 1}
+    metallic: 0.9
+    smoothness: 0.8
+  - name: Amazonite
+    rarity: 2
+    minKg: 1
+    maxKg: 11
+    pricePerKg: 12
+    fragility: 0.6
+    shape: 3
+    main: {r: 0.24313726, g: 0.76862746, b: 0.65882355, a: 1}
+    accent: {r: 0.78431374, g: 0.9411765, b: 0.8784314, a: 1}
+    metallic: 0
+    smoothness: 0.6
+  - name: Celestite
+    rarity: 2
+    minKg: 1
+    maxKg: 10
+    pricePerKg: 17
+    fragility: 0.95
+    shape: 10
+    main: {r: 0.5411765, g: 0.76862746, b: 0.9411765, a: 1}
+    accent: {r: 0.5411765, g: 0.49411765, b: 0.4392157, a: 1}
+    metallic: 0
+    smoothness: 0.88
+  - name: Tanzanite
+    rarity: 3
+    minKg: 1
+    maxKg: 7
+    pricePerKg: 47
+    fragility: 0.9
+    shape: 4
+    main: {r: 0.26666668, g: 0.21960784, b: 0.84705883, a: 1}
+    accent: {r: 0.5568628, g: 0.41568628, b: 0.9411765, a: 1}
+    metallic: 0
+    smoothness: 0.93
+  - name: Alexandrite
+    rarity: 3
+    minKg: 1
+    maxKg: 6
+    pricePerKg: 57
+    fragility: 0.75
+    shape: 4
+    main: {r: 0.11764706, g: 0.6039216, b: 0.44705883, a: 1}
+    accent: {r: 0.78431374, g: 0.22745098, b: 0.5411765, a: 1}
+    metallic: 0
+    smoothness: 0.93
+  - name: Red Beryl
+    rarity: 3
+    minKg: 1
+    maxKg: 7
+    pricePerKg: 47
+    fragility: 0.85
+    shape: 7
+    main: {r: 0.8784314, g: 0.11764706, b: 0.22745098, a: 1}
+    accent: {r: 1, g: 0.47843137, b: 0.47843137, a: 1}
+    metallic: 0
+    smoothness: 0.92
+  - name: Imperial Topaz
+    rarity: 3
+    minKg: 1
+    maxKg: 8
+    pricePerKg: 34
+    fragility: 0.9
+    shape: 5
+    main: {r: 1, g: 0.5411765, b: 0.22745098, a: 1}
+    accent: {r: 1, g: 0.76862746, b: 0.5411765, a: 1}
+    metallic: 0
+    smoothness: 0.92
+  - name: Fire Opal
+    rarity: 3
+    minKg: 1
+    maxKg: 8
+    pricePerKg: 34
+    fragility: 1
+    shape: 1
+    main: {r: 1, g: 0.3529412, b: 0.11764706, a: 1}
+    accent: {r: 1, g: 0.8235294, b: 0.22745098, a: 1}
+    metallic: 0
+    smoothness: 0.9
+  - name: Star Sapphire
+    rarity: 3
+    minKg: 1
+    maxKg: 7
+    pricePerKg: 49
+    fragility: 0.7
+    shape: 11
+    main: {r: 0.22745098, g: 0.38431373, b: 0.8784314, a: 1}
+    accent: {r: 0.7372549, g: 0.8156863, b: 1, a: 1}
+    metallic: 0
+    smoothness: 0.92
+  - name: Benitoite
+    rarity: 3
+    minKg: 1
+    maxKg: 6
+    pricePerKg: 50
+    fragility: 0.85
+    shape: 11
+    main: {r: 0.16470589, g: 0.3529412, b: 0.9411765, a: 1}
+    accent: {r: 0.47843137, g: 0.8627451, b: 1, a: 1}
+    metallic: 0
+    smoothness: 0.93
+  - name: Black Opal
+    rarity: 3
+    minKg: 1
+    maxKg: 8
+    pricePerKg: 46
+    fragility: 1
+    shape: 1
+    main: {r: 0.11764706, g: 0.14117648, b: 0.21960784, a: 1}
+    accent: {r: 0.22745098, g: 0.8784314, b: 0.6901961, a: 1}
+    metallic: 0
+    smoothness: 0.92
+  - name: Rhodium
+    rarity: 3
+    minKg: 2
+    maxKg: 11
+    pricePerKg: 28
+    fragility: 0.05
+    shape: 6
+    main: {r: 0.9098039, g: 0.9254902, b: 0.95686275, a: 1}
+    accent: {r: 0.72156864, g: 0.7529412, b: 0.8156863, a: 1}
+    metallic: 0.95
+    smoothness: 0.92
+  - name: Neon Tourmaline
+    rarity: 3
+    minKg: 1
+    maxKg: 6
+    pricePerKg: 57
+    fragility: 0.9
+    shape: 7
+    main: {r: 0.11764706, g: 0.8784314, b: 0.84705883, a: 1}
+    accent: {r: 0.5411765, g: 1, b: 0.9411765, a: 1}
+    metallic: 0
+    smoothness: 0.92
+  - name: Iridium
+    rarity: 3
+    minKg: 2
+    maxKg: 12
+    pricePerKg: 25
+    fragility: 0.05
+    shape: 9
+    main: {r: 0.78431374, g: 0.8, b: 0.8627451, a: 1}
+    accent: {r: 0.95686275, g: 0.9411765, b: 0.89411765, a: 1}
+    metallic: 0.95
+    smoothness: 0.88
+  - name: Pink Diamond
+    rarity: 4
+    minKg: 1
+    maxKg: 6
+    pricePerKg: 135
+    fragility: 0.75
+    shape: 4
+    main: {r: 1, g: 0.65882355, b: 0.8156863, a: 1}
+    accent: {r: 1, g: 0.8784314, b: 0.9411765, a: 1}
+    metallic: 0.1
+    smoothness: 0.97
+  - name: Blue Diamond
+    rarity: 4
+    minKg: 1
+    maxKg: 6
+    pricePerKg: 141
+    fragility: 0.75
+    shape: 4
+    main: {r: 0.2901961, g: 0.6039216, b: 1, a: 1}
+    accent: {r: 0.7529412, g: 0.89411765, b: 1, a: 1}
+    metallic: 0.1
+    smoothness: 0.97
+  - name: Painite
+    rarity: 4
+    minKg: 1
+    maxKg: 7
+    pricePerKg: 110
+    fragility: 0.8
+    shape: 11
+    main: {r: 0.65882355, g: 0.16470589, b: 0.11764706, a: 1}
+    accent: {r: 1, g: 0.5411765, b: 0.2901961, a: 1}
+    metallic: 0
+    smoothness: 0.93
+  - name: Star Glass
+    rarity: 4
+    minKg: 1
+    maxKg: 9
+    pricePerKg: 76
+    fragility: 0.95
+    shape: 8
+    main: {r: 0.3529412, g: 0.8784314, b: 0.41568628, a: 1}
+    accent: {r: 0.78431374, g: 1, b: 0.6901961, a: 1}
+    metallic: 0
+    smoothness: 0.95
+  - name: Void Shard
+    rarity: 4
+    minKg: 2
+    maxKg: 10
+    pricePerKg: 74
+    fragility: 0.7
+    shape: 7
+    main: {r: 0.101960786, g: 0.0627451, b: 0.1882353, a: 1}
+    accent: {r: 0.627451, g: 0.22745098, b: 1, a: 1}
+    metallic: 0.1
+    smoothness: 0.93
+  - name: Frozen Lightning
+    rarity: 4
+    minKg: 1
+    maxKg: 8
+    pricePerKg: 99
+    fragility: 1
+    shape: 11
+    main: {r: 0.7372549, g: 0.9098039, b: 1, a: 1}
+    accent: {r: 1, g: 0.9647059, b: 0.627451, a: 1}
+    metallic: 0
+    smoothness: 0.95
+  - name: Phoenix Geode
+    rarity: 4
+    minKg: 2
+    maxKg: 12
+    pricePerKg: 58
+    fragility: 0.85
+    shape: 10
+    main: {r: 1, g: 0.41568628, b: 0.11764706, a: 1}
+    accent: {r: 0.2901961, g: 0.16470589, b: 0.15686275, a: 1}
+    metallic: 0
+    smoothness: 0.93
