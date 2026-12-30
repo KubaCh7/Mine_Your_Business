@@ -37,6 +37,8 @@ namespace MineYourBusiness.Economy
         private readonly List<GameObject> drawn = new();
         private AudioSource sound;
         private AudioClip tick, knock;
+        private bool rolling;   // the recording of the whole spin plays, so no single ticks
+        private const float Bounces = 6f;   // where in the recording the ball falls into a pocket
         private int aim = RouletteLayout.Nothing, toldAim = RouletteLayout.Nothing;
         private float tickAngle;
         private bool dirty, landed = true;
@@ -96,19 +98,34 @@ namespace MineYourBusiness.Economy
             history.OnValueChanged -= HistoryChanged;
         }
 
-        private void BetsChanged(NetworkListEvent<int> change) => dirty = true;
+        private void BetsChanged(NetworkListEvent<int> change)
+        {
+            dirty = true;
+            if (change.Type == NetworkListEvent<int>.EventType.Value && change.Value > change.PreviousValue) Hear("chip_lay", .6f);
+        }
+
+        private bool Hear(string recording, float volume)
+        {
+            var clip = Audio.SoundBank.Get(recording);
+            if (!clip || !sound) return false;
+            sound.PlayOneShot(clip, volume * CaveTest.Options.Effects);
+            return true;
+        }
+
         private void SumChanged(int before, int now) => dirty = true;
         private void ChipChanged(byte before, byte now) => dirty = true;
         private void SpinChanged(double before, double now)
         {
             dirty = true;
-            if (now > 0d) landed = false;
+            if (now > 0d) landed = rolling = false;
         }
         private void HistoryChanged(ulong before, ulong now)
         {
             dirty = true;
             // lastWin is written and sent before the history, so it already belongs to this spin.
-            if (now != 0) GameEvents.RaiseLuckTurned(transform.position, lastWin.Value > 0);
+            if (now == 0) return;
+            GameEvents.RaiseLuckTurned(transform.position, lastWin.Value > 0);
+            if (lastWin.Value > 0) Hear("chips_win", .7f);
         }
         protected override void Repaint() => dirty = true;
 
@@ -313,12 +330,18 @@ namespace MineYourBusiness.Economy
             ball.localPosition = new Vector3(RouletteLayout.Wheel.x + Mathf.Cos(angle * Mathf.Deg2Rad) * radius, height,
                 RouletteLayout.Wheel.y + Mathf.Sin(angle * Mathf.Deg2Rad) * radius);
             if (!Spinning || !sound) return;
+            if (!landed && !rolling)
+            {
+                // The recording starts so that its ball and this one fall in at the same time.
+                float into = (float)(NetworkManager.ServerTime.Time - startedAt.Value) - (settings.spinSeconds * Landing - Bounces);
+                if (into >= 0f && into < 1f) rolling = Hear("roulette_spin", .75f);
+            }
             if (t >= landing)
             {
-                if (!landed) sound.PlayOneShot(knock, .8f);
+                if (!landed && !rolling) sound.PlayOneShot(knock, .8f);
                 landed = true;
             }
-            else if (Mathf.Abs(angle + turned - tickAngle) > 45f)
+            else if (!rolling && Mathf.Abs(angle + turned - tickAngle) > 45f)
             {
                 tickAngle = angle + turned;
                 sound.PlayOneShot(tick, .35f);
