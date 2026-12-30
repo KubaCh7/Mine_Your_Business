@@ -83,6 +83,9 @@ namespace MineYourBusiness.Core
     //         sends the runs -day, -ores, -monster and -spiders to that cave.
     //     -netsmoke host|client -walls [-cave <0 to 2>] [-seed <n>] [-alone]
     //         Thousands of blows into bare cave walls (NetSmokeWalls.cs).
+    //     -netsmoke host|client -online [-out <folder>]
+    //         The only run that uses the internet: a game through a join code, and voice (NetSmokeOnline.cs). The real
+    //         microphone stays closed, the client plays a sound file instead. Works with -batchmode.
     //     -fps <n>   with any of the runs above
     //         Never draws faster than that. A window that nobody sees is not slowed down by the monitor.
     // Each run writes <folder>/<role>.txt. The last line is "END errors <n>".
@@ -165,6 +168,7 @@ namespace MineYourBusiness.Core
             // Every other run is about something else and digs from the first second, so there each player gets a
             // pickaxe of its own in slot 1. In the game itself, and in this run, they lie in the lobby.
             MineYourBusiness.Player.PlayerCarry.BuiltInPickaxe = !smoke.liftRun && !smoke.shopRun && role != "manual";
+            smoke.onlineRun = Array.IndexOf(args, "-online") >= 0;
             smoke.quotaRun = Array.IndexOf(args, "-quota") >= 0;
             smoke.spiderRun = Array.IndexOf(args, "-spiders") >= 0;
             if (smoke.spiderRun)
@@ -217,6 +221,8 @@ namespace MineYourBusiness.Core
             {
                 connection.Port = port;
                 connection.ListenAddress = Address;
+                // Nothing leaves this computer in a test: no online service, no voice.
+                connection.DirectOnly = !onlineRun;
                 StartCoroutine(Ticker());
                 if (runtimePrefab) yield return RuntimePrefab();
                 if (mode == "manual")
@@ -225,6 +231,7 @@ namespace MineYourBusiness.Core
                     Application.quitting += () => Write("END errors " + errors);
                     yield return new WaitUntil(() => false);
                 }
+                else if (onlineRun) yield return Host ? OnlineHost() : OnlineClient();
                 else if (mode == "photo") yield return PhotoScript();
                 else if (mode == "probe") yield return ProbeScript();
                 else if (mode == "frames")
@@ -955,8 +962,8 @@ namespace MineYourBusiness.Core
             for (int i = front.Address.Text.Length; i > 0; i--) yield return Tap(Key.Backspace, 2);
             Check(front.Address.Text.Length == 0, "Backspace emptied the address field, it holds \"" + front.Address.Text + "\"");
             yield return Wait(.3f);
-            // Letters are not part of an address: the field ignores them.
-            foreach (char ch in "w" + Address)
+            // Letters belong to codes, other signs to nothing: the field ignores them.
+            foreach (char ch in "-" + Address)
             {
                 Pressed(ch.ToString());
                 InputSystem.QueueTextEvent(keys, ch);
