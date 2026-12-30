@@ -220,7 +220,7 @@ namespace MineYourBusiness.Core
             Application.logMessageReceived += OnLog;
             Directory.CreateDirectory(folder);
             path = Path.Combine(folder, mode + (seat > 0 ? seat.ToString() : "") + ".txt");
-            File.WriteAllText(path, "START " + mode + " port " + port + " Unity " + Application.unityVersion + "\n");
+            File.WriteAllText(path, "START " + mode + " port " + port + " Unity " + Application.unityVersion + " game " + Application.version + "\n");
             began = Time.realtimeSinceStartup;
             yield return Until(() => (connection = GameServices.Connection as ConnectionManager) != null, 20f,
                 "the connection manager exists");

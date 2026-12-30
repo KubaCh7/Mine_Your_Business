@@ -224,6 +224,8 @@ namespace CaveTest
             var now = rows[pick]; float foot = rows[rows.Count - 1].at.yMax + 22;
             if (net) Below(now, foot); else if (now.soon) { Crew(new Rect(74, foot, 46, 46), 1); Txt(new Rect(300, foot - 2, 700, 26), now.help, text, Cream); Txt(new Rect(300, foot + 24, 700, 26), "Co-op is not ready yet.", text, Time.unscaledTime - now.deny < 1.2f ? Amber : Dim); }
             Txt(new Rect(72, H - 50, 800, 30), page == Page.Join ? "Type the code     Ctrl+V paste     Enter join     Esc back" : page == Page.Host ? "W/S choose     Enter select     Esc back" : title ? "W/S choose     Enter select" : "W/S choose     Enter select     Esc back to the game", text, Dim);
+            // the number of the release, set in Project Settings > Player > Version. The crew compares it: everyone needs the same one
+            Txt(new Rect(w - 372, H - 50, 300, 30), "VERSION " + Application.version, right, Cream);
         }
         /// Stalowa tabliczka z nitami. Wybrana wysuwa sie w prawo i robi sie zolta, a niedostepna odmawia potrzasnieciem
         void Plate(Row r)
