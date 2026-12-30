@@ -143,6 +143,10 @@ namespace MineYourBusiness.Core
             Write("SAVEPIT " + pit + " " + Numbers(stand) + " " + Numbers(Beside(stand, Colony.At(pit).Point, 4.2f, 6.5f)));
             yield return PullOut(pit);
             if (failed) yield break;
+            // A rescued player is left alone for a while, and a pit takes whoever else stands close. So the host steps
+            // back and waits that long before the client goes to a pit again.
+            StandAt(Beside(stand, Colony.At(pit).Point, 4.2f, 6.5f), Colony.At(pit).Point);
+            yield return Wait(Resources.Load<CaveEncounterSettings>("CaveEncounterSettings").scatterSeconds + 1f);
             // The colony is taken away while a pit holds the client, as when a trip is called off.
             if (!PitWithApproach(out pit, out stand)) yield break;
             Write("LATEPIT 1 " + pit + " " + Numbers(stand));
