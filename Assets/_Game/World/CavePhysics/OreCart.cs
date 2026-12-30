@@ -104,11 +104,15 @@ namespace CaveTest
         // ---------- the load ----------
         void Look()
         {
-            lookAt = Time.time + .3f; var nm = NetworkManager.Singleton; if (!nm || !nm.IsListening || nm.SpawnManager == null) return; load.RemoveAll(l => !l.thing || !l.thing.IsSpawned || l.Carried || !rolling && !Inside(l.thing.transform.position));
+            lookAt = Time.time + .3f; var nm = NetworkManager.Singleton; if (!nm || !nm.IsListening || nm.SpawnManager == null) return;
+            // taken out and dropped beside it while it rolls: no longer its load, and the others have to hear that too
+            int out_ = load.RemoveAll(l => !l.thing || !l.thing.IsSpawned || l.Carried || (!rolling || !l.body.isKinematic) && !Inside(l.thing.transform.position)); if (out_ > 0 && rolling) rig.net.Pins(this, List());
             foreach (var o in nm.SpawnManager.SpawnedObjectsList)
             {
                 if (!o || o.IsPlayerObject || !Inside(o.transform.position)) continue; bool have = false; foreach (var l in load) if (l.thing == o) { have = true; break; } if (have) continue;
-                var c = o.GetComponent<ICargo>(); var e = o.GetComponent<ILoose>(); var b = o.GetComponent<Rigidbody>(); if (c == null && e == null || !b) continue; var x = new Load { thing = o, cargo = c, loose = e, body = b }; if (!x.Carried) load.Add(x);
+                var c = o.GetComponent<ICargo>(); var e = o.GetComponent<ILoose>(); var b = o.GetComponent<Rigidbody>(); if (c == null && e == null || !b) continue;
+                // somebody else holds it still: a thing of the lobby, which has the same coordinates as the cave
+                if (b.isKinematic) continue; var x = new Load { thing = o, cargo = c, loose = e, body = b }; if (!x.Carried) load.Add(x);
             }
             Cargo = load.Count;
         }
@@ -127,7 +131,7 @@ namespace CaveTest
         {
             if (RigNet.Host) { if (rolling) foreach (var l in load) if (l.thing && l.thing.IsSpawned && !l.Carried && l.body.isKinematic) l.thing.transform.SetPositionAndRotation(transform.TransformPoint(l.at), transform.rotation * l.turn); return; }
             if (pins.Count == 0) return; var nm = NetworkManager.Singleton; if (!nm || nm.SpawnManager == null) return;
-            foreach (var p in pins) { NetworkObject o; if (!nm.SpawnManager.SpawnedObjects.TryGetValue(p.id, out o) || !o) continue; var c = o.GetComponent<ICargo>(); if (c != null && c.IsCarried) continue; o.transform.SetPositionAndRotation(transform.TransformPoint(p.at), transform.rotation * p.turn); }
+            foreach (var p in pins) { NetworkObject o; if (!nm.SpawnManager.SpawnedObjects.TryGetValue(p.id, out o) || !o) continue; var c = o.GetComponent<ICargo>(); var e = o.GetComponent<ILoose>(); if (c != null && c.IsCarried || e != null && e.IsCarried) continue; o.transform.SetPositionAndRotation(transform.TransformPoint(p.at), transform.rotation * p.turn); }
         }
 
         // Host: somebody asked to tip it

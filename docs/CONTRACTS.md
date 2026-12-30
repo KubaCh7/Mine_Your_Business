@@ -298,6 +298,7 @@ Puste obiekty o dokładnie takich nazwach. Kuba podpina je w `Main`.
 - **Głos a hałas:** głośność mikrofonu zna tylko klient. Wysyła ją RPC do hosta kilka razy na sekundę, host ogranicza wartość i zgłasza `NoiseMade` z `Kind = Voice`.
 - **Teleport gracza:** ruchem steruje właściciel, więc `ServerTeleport` wysyła RPC do właściciela, a ten wyłącza `CharacterController`, zmienia pozycję i włącza go z powrotem.
 - **Śmierć:** gracz upuszcza wszystko tam, gdzie zginął.
+- **Śmierć w lobby:** przed zmianą (`Lobby`) gracz wraca po 6 sekundach, najpóźniej gdy zamykają się drzwi pociągu. Po powrocie z jaskini martwi czekają na zamówienie pociągu, chyba że nie żyje nikt: wtedy po 6 sekundach wracają wszyscy.
 - **Oddanie rudy:** `DeliveryZone` przyjmuje `ICargo` tylko, gdy `IsCarried` jest false. Najpierw dolicza wartość, potem woła `ServerConsume()`, każdy obiekt tylko raz.
 
 ## Atrapy
