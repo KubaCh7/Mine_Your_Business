@@ -449,7 +449,7 @@ namespace MineYourBusiness.Core
         // Without a window there is no screen to capture, so the eyes of the player draw one picture by hand.
         private static void Render(string file)
         {
-            var eyes = GameServices.LocalBody?.Eyes;
+            var eyes = LossNow && LossNow.Eye ? LossNow.Eye : GameServices.LocalBody?.Eyes; // the cutscene has a camera of its own
             if (!eyes) return;
             var target = RenderTexture.GetTemporary(1600, 900, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             var old = eyes.targetTexture;
