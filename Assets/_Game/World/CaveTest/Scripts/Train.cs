@@ -152,10 +152,12 @@ namespace CaveTest
             if (game.Net)
             {
                 int left = Mathf.CeilToInt(Soon); string when = "The train leaves in " + left / 60 + ":" + (left % 60).ToString("00"); var line = Line; if (line == null) return when;
-                if (Pulled) { act = line.PullLever; return "[E] Pull the lever back: the train waits"; }
+                // the hooks with the backpacks are right beside it, so E belongs to the lever only while the player looks at it
+                bool aims = Vector3.Dot((lever.position - c.position).normalized, c.forward) > .75f;
+                if (Pulled) { if (!aims) return when; act = line.PullLever; return "[E] Pull the lever back: the train waits"; }
                 if (line.LeverSeconds <= 0 || Left <= line.LeverSeconds) return when;
                 int away = line.Outside; if (away > 0) return when + ". To leave sooner, get everybody in (" + away + " outside)";
-                act = line.PullLever; return "[E] Pull the lever: leave now (" + left / 60 + ":" + (left % 60).ToString("00") + " left)";
+                if (!aims) return when; act = line.PullLever; return "[E] Pull the lever: leave now (" + left / 60 + ":" + (left % 60).ToString("00") + " left)";
             }
             act = () => { leverT = 1; inside = Board; hasGoal = true; }; return "[E] Pull the lever: back to the lobby";
         }
