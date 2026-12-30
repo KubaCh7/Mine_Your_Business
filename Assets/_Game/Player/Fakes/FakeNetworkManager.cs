@@ -20,7 +20,10 @@ namespace MineYourBusiness.Player.Fakes
         private SoundVariation strikes, blocks, breaks;
         private NetworkManager manager;
         private GameObject skinwalker;
-        private bool hunt;
+        private bool hunt, previousBackground;
+        private float separateAt;
+        private bool stagedPair;
+        private SoundVariation roar;
         private readonly FakeMiningTimer miningTimer = new();
 
         // Test_Antek only. The shared game's audio system listens to the same event.
@@ -72,6 +75,9 @@ namespace MineYourBusiness.Player.Fakes
 
         private void PlayImpact(SoundId id, Vector3 point)
         {
+            if (id == SoundId.MonsterRoar && Monsters.Skinwalker.Active && monsterPrefab &&
+                monsterPrefab.TryGetComponent<Monsters.MonsterAI>(out var monster) && monster.Settings && monster.Settings.chargeRoar)
+                PlayAt(point, monster.Settings.chargeRoar, .74f, ref roar);
             if (id != SoundId.PickaxeHit || !pickaxeHit) return;
             PlayAt(point, pickaxeHit, .9f, ref strikes);
         }
@@ -82,6 +88,8 @@ namespace MineYourBusiness.Player.Fakes
 
         private void Start()
         {
+            previousBackground = Application.runInBackground;
+            Application.runInBackground = true;
             manager = GetComponent<NetworkManager>();
             gameObject.AddComponent<FakeMicrophone>();
             BuildMugTable();
@@ -345,6 +353,24 @@ namespace MineYourBusiness.Player.Fakes
             }
         }
 
+        // Opt-in two-window setup. Only positions the party and respawns the test hunter.
+        // No forced identity, voice, target, attack or change to the isolation rules.
+        internal void StagePair()
+        {
+            var walker = Monsters.Skinwalker.Active;
+            if (!manager.IsServer || !walker || !walker.IsSpawned || PlayerRegistry.All.Count != 2) return;
+            walker.NetworkObject.Despawn();
+            foreach (var p in PlayerRegistry.All)
+            {
+                var point = new Vector3(p.ClientId == manager.LocalClientId ? 3 : 4, .05f, -3);
+                if (!p.IsAlive) p.ServerRevive(point);
+                p.ServerTeleport(point, Quaternion.Euler(0,180,0));
+            }
+            Instantiate(skinwalker, new Vector3(5,.15f,4), Quaternion.identity).GetComponent<NetworkObject>().Spawn(true);
+            stagedPair = true;
+            separateAt = Time.time + 9;
+        }
+
         private void Update()
         {
             IdentifyCrew();
@@ -354,6 +380,16 @@ namespace MineYourBusiness.Player.Fakes
             if (playing)
             {
                 waiting = false;
+                if (manager.IsServer && Keyboard.current != null && Keyboard.current.f7Key.wasPressedThisFrame)
+                    StagePair();
+                if (separateAt > 0 && Time.time >= separateAt)
+                {
+                    separateAt = 0;
+                    if (manager.IsServer && Monsters.Skinwalker.Active && PlayerRegistry.All.Count == 2)
+                        foreach (var p in PlayerRegistry.All)
+                            if (p.ClientId != manager.LocalClientId && p.IsAlive)
+                                p.ServerTeleport(new Vector3(-13,.05f,-12), Quaternion.Euler(0,225,0));
+                }
                 if (manager.IsServer && Keyboard.current != null && Keyboard.current.jKey.wasPressedThisFrame)
                     PingPlatform();
                 if (manager.IsServer && Keyboard.current != null && Keyboard.current.kKey.wasPressedThisFrame &&
@@ -385,6 +421,8 @@ namespace MineYourBusiness.Player.Fakes
         {
             if (manager.IsListening || manager.ShutdownInProgress) return;
             error = null;
+            separateAt = 0;
+            stagedPair = false;
             waiting = host ? manager.StartHost() : manager.StartClient();
             if (!waiting) error = "Nie udało się uruchomić połączenia.";
         }
@@ -395,6 +433,15 @@ namespace MineYourBusiness.Player.Fakes
             if (manager.IsListening && manager.LocalClient?.PlayerObject != null)
             {
                 miningTimer.Draw();
+                if (manager.IsServer && Monsters.Skinwalker.Active && PlayerRegistry.All.Count == 2)
+                {
+                    var phase = Monsters.Skinwalker.Active.CurrentPhase;
+                    if (stagedPair && phase == Monsters.SkinwalkerMind.Phase.Beckon)
+                        GUI.Box(new Rect(8, Screen.height-44, 335, 30), "Próba F7  •  Teraz obejrzyj się za siebie");
+                    else if (phase == Monsters.SkinwalkerMind.Phase.Watch || phase == Monsters.SkinwalkerMind.Phase.Retreat)
+                        GUI.Box(new Rect(8, Screen.height-44, 335, 30), separateAt > 0 ?
+                            "Próba trwa. Za chwilę kolega się oddali." : "F7  •  Rozstaw obu graczy do próby od nowa");
+                }
                 return;
             }
             float w = Mathf.Min(460, Screen.width - 20);
@@ -423,6 +470,7 @@ namespace MineYourBusiness.Player.Fakes
 
         private void OnDestroy()
         {
+            Application.runInBackground = previousBackground;
             Destroy(wood);
             Destroy(steel);
             Destroy(enamel);

@@ -182,7 +182,19 @@ namespace MineYourBusiness.Player
                         piece.gameObject.SetActive(!bitten);
             }
             var miner = shoulder.parent;
-            if (health.OnBack)
+            if (health.Grabbed && health.Ending == PlayerHealth.Finish.HeadSlam)
+            {
+                // Tilt around the helmet. GripPosition follows server time even when
+                // the owner's replicated root is still catching up with the slam.
+                var toward = Vector3.ProjectOnPlane(health.BitePoint - health.SlamOrigin, Vector3.up);
+                float drop = health.SlamDrop;
+                float angle = -Mathf.Acos(1 - drop) * Mathf.Rad2Deg;
+                var pose = (toward.sqrMagnitude > .001f ? Quaternion.LookRotation(toward) : transform.rotation) * Quaternion.Euler(angle, 62 * drop, 0);
+                miner.rotation = Quaternion.Slerp(transform.rotation, pose, health.ArmReach);
+                var head = miner.TransformVector(Vector3.up * 1.57f);
+                miner.position = Vector3.Lerp(transform.position, health.SlamHead - head, health.ArmReach);
+            }
+            else if (health.OnBack)
             {
                 float lean = health.FloorPose;
                 float tilt = -87 * lean;
@@ -196,7 +208,7 @@ namespace MineYourBusiness.Player
             }
             else miner.localRotation = Quaternion.identity;
             bool drinking = health.Drinking;
-            bool showTool = !carry.Occupied && !drinking && !health.Busy;
+            bool showTool = !health.Grabbed && !carry.Occupied && !drinking && !health.Busy;
             if (worldTool.gameObject.activeSelf != showTool)
                 worldTool.gameObject.SetActive(showTool);
             if (drinking || carry.HasDrink)

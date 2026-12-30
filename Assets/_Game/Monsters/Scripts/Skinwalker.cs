@@ -49,7 +49,7 @@ namespace MineYourBusiness.Monsters
             public Quaternion inverse;
             public Vector2 slopes;
             public float seen = -999, heard = -999, spoke = -999, study;
-            public bool visible, looking;
+            public bool visible, looking, learned;
             public readonly List<Sample> calls = new(6);
             public float contact = -999;
             public float recorded = -999, lastVoice = -999;
@@ -187,6 +187,7 @@ namespace MineYourBusiness.Monsters
                     t.known = t.Feet;
                     t.seen = now;
                     t.study = Mathf.Min(rules.studySeconds + 1, t.study + dt);
+                    t.learned |= t.study >= rules.appearanceSeconds;
                 }
                 else if (now - Mathf.Max(t.seen, t.heard) > rules.memorySeconds) t.study = 0;
                 for(int j=t.calls.Count-1;j>=0;j--)
@@ -245,7 +246,7 @@ namespace MineYourBusiness.Monsters
                 int options=0;
                 foreach(var b in people)
                 {
-                    if (a == b || b.study < rules.studySeconds || now-b.seen > rules.memorySeconds ||
+                    if (a == b || !b.learned ||
                         Conflict(a,b) || !Plausible(a,b,now)) continue;
                     // Reservoir sampling gives each credible identity the same chance.
                     if (b == model && a == target) { candidate=b; break; }
@@ -290,21 +291,28 @@ namespace MineYourBusiness.Monsters
             foreach (var p in people) talking |= now - p.spoke < rules.quietSeconds;
             float distance = valid ? D(Position, target.Feet) : 999;
             var miner = valid ? target.player as PlayerHealth : null;
+            bool held = miner && miner.HeldBy(NetworkObjectId);
+            if (held && miner.Ending == PlayerHealth.Finish.HeadSlam)
+                distance = D(Position, miner.SlamOrigin);
             bool available = valid && (!miner || !miner.Grabbed || miner.HeldBy(NetworkObjectId));
             int pick = valid && !solo && old==Phase.Beckon && !listener.HasValue ? PickCall(model,target,now) : -1;
             var facts = new SkinwalkerMind.Facts
             {
                 tracked = available && now - Mathf.Max(target.seen, target.heard) < rules.memorySeconds,
-                studied = !stationed && !approaching && valid && now >= cooldown && (solo ? target : model).study >= rules.studySeconds,
+                studied = !stationed && !approaching && valid && now >= cooldown && (solo ? target.study >= rules.studySeconds : model.learned),
                 solo = solo, exposed = exposed, speaking = talking,
                 hidden = valid && !target.looking && !exposed && !stationed && !approaching,
                 unsafePair = !valid || (!solo && Conflict(target, model)),
                 plausible = valid && (solo || Plausible(target, model, now)),
                 witness = !valid || Witness(target), distance = distance,
-                atCover = atCover && !agent.pathPending && (!agent.hasPath || agent.remainingDistance < .85f),
-                clearReach = available && target.visible && Mathf.Abs(target.Feet.y - Position.y) < .75f &&
-                    Clear(Position + Vector3.up, target.Feet + Vector3.up),
-                holding = miner && miner.HeldBy(NetworkObjectId),
+                atCover = (atCover || distance < rules.voiceRange) && !agent.pathPending &&
+                    (!agent.hasPath || agent.remainingDistance < .85f),
+                clearReach = available && (held && miner.Ending == PlayerHealth.Finish.HeadSlam
+                    ? D(target.Feet, miner.GripPosition) < 1.5f && Clear(Position + Vector3.up, miner.SlamOrigin + Vector3.up)
+                    : target.visible && Mathf.Abs(target.Feet.y - Position.y) < .75f &&
+                        Clear(Position + Vector3.up, target.Feet + Vector3.up)),
+                holding = held,
+                movingAway = valid && Vector3.Dot(target.Feet - previousFoot, (target.Feet - Position).normalized) > .055f,
                 movingCloser = valid && Vector3.Dot(target.Feet - previousFoot, (Position - target.Feet).normalized) > .08f,
                 facing = valid && target.looking,
                 hasCall = pick >= 0
@@ -317,14 +325,31 @@ namespace MineYourBusiness.Monsters
                 began.Value = NetworkManager.ServerTime.Time;
                 nextPlan = 0;
                 if (mind.State == Phase.Change) likeness.Value = model.Id;
-                if (mind.State == Phase.Reveal && !solo)
-                    SplitRpc(model.Id, Position, transform.rotation);
                 if (mind.State == Phase.Seize && miner)
-                    miner.ServerGrab(NetworkObjectId, target.Feet + Vector3.up * 2.4f,
-                        rules.breakSeconds * .42f, rules.breakSeconds * .58f);
+                {
+                    // ResetPath alone lets a sprinting agent coast through the victim.
+                    agent.ResetPath();
+                    agent.velocity = Vector3.zero;
+                    if (solo)
+                        miner.ServerGrab(NetworkObjectId, target.Feet + Vector3.up * 2.4f,
+                            rules.breakSeconds * .42f, rules.breakSeconds * .58f);
+                    else
+                    {
+                        SplitRpc(model.Id, Position, transform.rotation);
+                        float rise = 1.08f;
+                        var crown = target.Feet + Vector3.up * 1.57f;
+                        int hits = Physics.SphereCastNonAlloc(crown, .25f, Vector3.up, rays, rise,
+                            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                        for (int i = 0; i < hits; i++)
+                            if (CrawlRoute.Surface(rays[i].collider))
+                                rise = Mathf.Min(rise, Mathf.Max(0, rays[i].distance - .04f));
+                        miner.ServerGrab(NetworkObjectId, Position, rules.slamSeconds * .12f,
+                            rules.slamSeconds * .88f, PlayerHealth.Finish.HeadSlam, rise);
+                    }
+                }
                 if (mind.Kill && miner && miner.HeldBy(NetworkObjectId))
                 {
-                    ExtractRpc();
+                    if (solo) ExtractRpc();
                     miner.ServerKill(DeathCause.Monster);
                 }
                 if (mind.State == Phase.Tear || mind.State == Phase.Retreat) cooldown = now + rules.retrySeconds;
@@ -372,22 +397,27 @@ namespace MineYourBusiness.Monsters
                 if (look.sqrMagnitude > .02f) transform.rotation = Quaternion.RotateTowards(transform.rotation,
                     Quaternion.LookRotation(look), 300 * Time.deltaTime);
             }
-            if (IsClient && phase.Value == Phase.Seize)
-            {
-                var local=NetworkManager.LocalClient?.PlayerObject;
-                if (local && local.TryGetComponent<PlayerHealth>(out var held) && held.HeldBy(NetworkObjectId))
-                {
-                    var eye=local.transform.Find("Eyes");
-                    if (eye)
-                    {
-                        Vector3 focus=Position + Vector3.up*1.94f + transform.forward*.39f;
-                        float t=Mathf.Clamp01(held.GripAge / (rules.breakSeconds*.32f));
-                        eye.rotation=Quaternion.Slerp(eye.rotation,Quaternion.LookRotation(focus-eye.position),t);
-                    }
-                }
-            }
+            PlayerHealth captive = null;
+            if (phase.Value == Phase.Seize)
+                foreach (var player in PlayerRegistry.All)
+                    if (player is PlayerHealth p && p && p.HeldBy(NetworkObjectId)) { captive = p; break; }
+            bool slam = captive && captive.Ending == PlayerHealth.Finish.HeadSlam;
             AnimatePose();
-            body?.Pose(phase.Value, (float)(NetworkManager.ServerTime.Time - began.Value), likeness.Value, rules, pose);
+            body?.Pose(phase.Value, (float)(NetworkManager.ServerTime.Time - began.Value),
+                likeness.Value, rules, pose, slam ? captive : null);
+            if (!captive || !captive.IsOwner) return;
+            if (slam)
+            {
+                captive.GetComponent<PlayerLook>().FaceSlam(captive, body.Eyes - Vector3.up*.055f);
+                return;
+            }
+            var eye = captive.transform.Find("Eyes");
+            if (eye)
+            {
+                Vector3 focus = Position + Vector3.up*1.94f + transform.forward*.39f;
+                float t = Mathf.Clamp01(captive.GripAge / (rules.breakSeconds*.32f));
+                eye.rotation = Quaternion.Slerp(eye.rotation, Quaternion.LookRotation(focus-eye.position), t);
+            }
         }
     }
 }

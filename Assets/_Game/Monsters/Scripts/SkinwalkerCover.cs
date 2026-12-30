@@ -91,7 +91,7 @@ namespace MineYourBusiness.Monsters
                 }
                 // Follow the last observed position. Avoid walking through the real player's group.
                 float range=D(Position,target.known);
-                agent.speed=rules.approachSpeed;
+                agent.speed=mind.Pursuing ? rules.pursuitSpeed : rules.approachSpeed;
                 bool blocked=range<2.1f && target.visible && !Clear(Position+Vector3.up,target.known+Vector3.up);
                 if (blocked && !agent.pathPending && (!agent.hasPath || agent.stoppingDistance>.1f) &&
                     StepAround(target.known)) return;
@@ -191,7 +191,7 @@ namespace MineYourBusiness.Monsters
                 if (score <= best) continue;
                 best = score;
                 destination = p;
-                atCover = !seen && gap > rules.touch + 1 && gap < rules.voiceRange && sight;
+                atCover = !seen && gap > rules.touch + 1 && gap < rules.voiceRange && (sight || model != null);
             }
             agent.speed = escape ? rules.flee : rules.walk;
             if (D(destination, Position) < .45f) agent.ResetPath();

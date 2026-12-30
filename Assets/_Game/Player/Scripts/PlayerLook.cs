@@ -48,16 +48,42 @@ namespace MineYourBusiness.Player
         }
 
         private Quaternion initialLook;
+        private Vector3 initialEyes;
+        private bool impactPlayed, scarePlayed;
+
+        internal void FaceSlam(PlayerHealth miner, Vector3 focus)
+        {
+            float t = miner.SlamTime;
+            var eye = view.transform;
+            eye.localPosition = Vector3.Lerp(initialEyes, miner.SlamHead - miner.GripPosition, miner.ArmReach);
+            float roll = 13 * miner.SlamDrop + 9 * miner.SlamShock;
+            var aim = Quaternion.LookRotation(focus - eye.position) * Quaternion.Euler(0, 0, roll);
+            eye.rotation = Quaternion.Slerp(initialLook, aim, PlayerHealth.Ease(0, .16f, t));
+            if (!impactPlayed && t >= .62f)
+            {
+                impactPlayed = true;
+                Core.LocalSounds.Play(Core.SoundId.PickaxeHit, eye.position);
+            }
+            if (!scarePlayed && t >= .73f)
+            {
+                scarePlayed = true;
+                Core.LocalSounds.Play(Core.SoundId.MonsterRoar, focus);
+            }
+        }
+
         internal void SetHeld(bool held, bool alive, bool ground)
         {
             if (held)
             {
                 initialLook = view.transform.rotation;
+                initialEyes = view.transform.localPosition;
+                impactPlayed = scarePlayed = false;
                 if (firstPerson && !ground) firstPerson.gameObject.SetActive(false);
             }
             else if (alive && spectator == null)
             {
                 view.transform.rotation = initialLook;
+                view.transform.localPosition = initialEyes;
                 if (firstPerson) firstPerson.SetView(view.transform, GetComponent<CharacterController>());
             }
         }

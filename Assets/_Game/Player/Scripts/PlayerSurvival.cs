@@ -9,7 +9,7 @@ namespace MineYourBusiness.Player
     {
         internal const int RiseTaps = 9;
         internal const float EscapeWindow = 3.8f;
-        internal enum Finish : byte { Ceiling, Toss, Drag }
+        internal enum Finish : byte { Ceiling, Toss, Drag, HeadSlam }
         private struct Fall : INetworkSerializeByMemcpy
         {
             public double Start;
@@ -50,7 +50,7 @@ namespace MineYourBusiness.Player
         internal Finish Ending => grip.Value.Kind;
         internal float WrapAmount => Wrapping ? Mathf.Clamp01(Since(wrapping.Value) / treatmentTime.Value) : 0;
         internal float FloorPose => !Down ? 0 : Mathf.Clamp01(DownAge * DownAge / (.43f * .43f));
-        internal bool OnBack => Down || (Grabbed && Ending != Finish.Ceiling);
+        internal bool OnBack => Down || (Grabbed && (Ending is Finish.Toss or Finish.Drag || (Ending == Finish.HeadSlam && SlamTime >= .62f)));
 
         internal bool KnockDown(ulong monster, Vector3 source)
         {

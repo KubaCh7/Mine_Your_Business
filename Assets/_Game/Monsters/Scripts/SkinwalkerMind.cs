@@ -9,7 +9,7 @@ namespace MineYourBusiness.Monsters
         public struct Facts
         {
             public bool tracked, studied, exposed, unsafePair, witness, speaking, hasCall;
-            public bool hidden, atCover, clearReach, holding, solo, plausible, movingCloser, facing;
+            public bool hidden, atCover, clearReach, holding, solo, plausible, movingCloser, movingAway, facing;
             public float distance;
         }
 
@@ -17,11 +17,12 @@ namespace MineYourBusiness.Monsters
         public float Since { get; private set; }
         public bool Call { get; private set; }
         public bool CanSpeak { get; private set; }
+        public bool Pursuing { get; private set; }
         public bool Kill { get; private set; }
         public bool Deceiving => State == Phase.Change || State == Phase.Beckon;
         private float alone = -1, retry, nearest;
         private int calls;
-        private float nextCall, noticed;
+        private float nextCall, noticed, closeSince;
         private readonly SkinwalkerSettings cfg;
 
         public SkinwalkerMind(SkinwalkerSettings settings) => cfg = settings;
@@ -72,22 +73,29 @@ namespace MineYourBusiness.Monsters
                         nearest = f.distance;
                         calls = 0;
                         nextCall = now+cfg.callAfter;
-                        noticed = -1;
+                        noticed = closeSince = -1;
+                        Pursuing = false;
                         Enter(Phase.Beckon, now);
                     }
                     break;
                 case Phase.Beckon:
                     nearest = Mathf.Min(nearest, f.distance);
-                    if (age > cfg.lureSeconds || f.distance > nearest + 3.5f)
+                    if (age > cfg.lureSeconds || f.distance > nearest + cfg.separation)
                     {
                         Enter(Phase.Retreat, now);
                         break;
                     }
-                    if (!f.facing || !f.clearReach || f.distance > cfg.touch) noticed = -1;
+                    bool withinReach = f.clearReach && f.distance <= cfg.touch;
+                    if (withinReach && closeSince < 0) closeSince = now;
+                    if (!withinReach || !f.facing) noticed = -1;
                     else if (noticed < 0) noticed = now;
-                    if (age >= cfg.passFor && noticed >= 0 && now-noticed >= cfg.faceTime)
+                    // If the victim backs off, close the gap on foot. Never grab through a wall.
+                    if (f.movingAway && (closeSince >= 0 || age >= cfg.passFor)) Pursuing = true;
+                    bool recognized = noticed >= 0 && now - noticed >= cfg.faceTime;
+                    bool waited = closeSince >= 0 && now - closeSince >= cfg.waitInReach;
+                    if (withinReach && (Pursuing || (age >= cfg.passFor && (recognized || waited))))
                     {
-                        Enter(Phase.Reveal, now);
+                        Enter(Phase.Seize, now);
                         break;
                     }
                     CanSpeak = !f.speaking && f.distance <= cfg.voiceRange;
@@ -106,7 +114,7 @@ namespace MineYourBusiness.Monsters
                 case Phase.Seize:
                     if (!f.holding || !f.clearReach || f.distance > cfg.touch + .8f)
                         Enter(Phase.Retreat, now);
-                    else if (age >= cfg.breakSeconds)
+                    else if (age >= (f.solo ? cfg.breakSeconds : cfg.slamSeconds))
                     {
                         Kill = true;
                         retry = now + cfg.retrySeconds;

@@ -184,10 +184,29 @@ namespace MineYourBusiness.Monsters.Editor
             b.Tick(9,g);
             Check(b.State == Phase.Beckon,"glance is not sustained attention");
             b.Tick(9.8f,g);
-            Check(b.State == Phase.Reveal, "reveal");
+            Check(b.State == Phase.Seize, "grab after recognition");
             g.distance = 3;
             b.Tick(10,g);
-            Check(b.State == Phase.Retreat && !b.Kill, "escape");
+            Check(b.State == Phase.Retreat && !b.Kill, "lost grip");
+            b = Begin();
+            g = f;
+            g.distance = 1.4f;
+            b.Tick(8,g);
+            b.Tick(8 + rules.waitInReach,g);
+            Check(b.State == Phase.Seize, "idle victim looking away");
+            b = Begin();
+            b.Tick(8,g);
+            g.movingAway = true;
+            g.distance = 2.4f;
+            b.Tick(8.2f,g);
+            Check(b.Pursuing && b.State == Phase.Beckon,"chase without remote grab");
+            g.distance = 1.4f;
+            g.clearReach = false;
+            b.Tick(8.4f,g);
+            Check(b.State == Phase.Beckon,"no grab through wall");
+            g.clearReach = true;
+            b.Tick(8.6f,g);
+            Check(b.State == Phase.Seize,"catch fleeing victim");
             for (int i=0; i<5; ++i)
             {
                 b = Begin();
@@ -197,16 +216,15 @@ namespace MineYourBusiness.Monsters.Editor
                 b.Tick(7,g);
                 Check(b.State == Phase.Beckon,"wait in disguise");
                 b.Tick(9,g);
-                b.Tick(10,g);
                 Check(b.State == Phase.Seize,"hold");
                 g.holding = true;
                 g.witness = i == 0;
                 g.unsafePair = i == 1;
                 g.tracked = i != 2;
                 g.clearReach = i != 3;
-                b.Tick(11.5f,g);
+                b.Tick(9.01f + rules.slamSeconds,g);
                 Check(b.Kill == (i == 4), "last frame veto "+i);
-                b.Tick(12,g);
+                b.Tick(10 + rules.slamSeconds,g);
                 Check(!b.Kill, "single death");
             }
             b = new SkinwalkerMind(rules);

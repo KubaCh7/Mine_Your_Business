@@ -2,11 +2,18 @@
 
 W scenie Test_Antek włącz Play. Host wybiera F6, drugi gracz C w drugiej instancji na tym samym komputerze. H nadal uruchamia zwykły test. Do poruszania się Skinwalker wymaga NavMesh. Nie ma go w losowaniu w CaveTest ani w Main.
 
+## Próba w dwóch oknach
+
+Otwórz dwa razy Builds/Skinwalker/Skinwalker.exe. W pierwszym oknie wybierz F6, w drugim C. Po połączeniu wciśnij F7 u hosta. Próba ustawia górników obok siebie i od nowa tworzy potwora. Po 9 s oddala drugiego górnika. Zostań na miejscu. Gdy na dole pojawi się „Teraz obejrzyj się za siebie”, odwróć się, żeby zobaczyć sobowtóra. Bez obracania też doczekasz się chwytu, jeśli pozostaniesz sam. F7 można ponownie użyć po śmierci, gdy oba okna nadal są połączone. Zwykła rozgrywka nie rozstawia graczy automatycznie.
+
+Poligon pozostaje aktywny w tle. Zgoda na mikrofon nadal wygasa po utracie fokusu. Do próby głosu włącz M i F8 w drugim oknie po uruchomieniu próby, wypowiedz „chodź tu” i zostaw to okno aktywne. Bez zaakceptowanych próbek sobowtór porusza się i atakuje w ciszy.
+
 ## Jak go sprowokować
 
-- Zostańcie w zasięgu wzroku potwora kilka sekund. Spójrz w jego stronę, by go spłoszyć. Obserwacja daje mu wiedzę o stroju, kroki i głos zdradzają miejsce.
+- Zostańcie w zasięgu wzroku potwora kilka sekund. Spójrz w jego stronę, by go spłoszyć. Po 1,15 s łącznej obserwacji zapamiętuje wygląd gracza do śmierci lub rozłączenia. Ostatnie znane miejsce zapomina po 28 s. Może zmienić wygląd również za pełną osłoną.
 - Rozejdźcie się. Zachowajcie odstęp ponad 12 m między graczami i ponad 13 m między potworem a resztą drużyny. Schowajcie się przed sobą i ucichnijcie. Kontakt wzrokowy lub słyszalny hałas zrywa izolację. Host liczy 3 sekundy od uzyskania izolacji. Drugi niech odwróci się na kilka sekund. Potwór potrzebuje osłony przed wzrokiem, zapamiętanego wyglądu i czasu na przemianę. Jeśli ktoś widział oryginał zbyt niedawno, kopia musi poczekać.
-- Sobowtór sam podchodzi. Zwróć uwagę na kolor hełmu i pasa. Jeśli spojrzysz na niego przez 0,7 s na wyciągnięcie ręki, przebranie pęknie na dwie części. Cofnij się lub poproś o pomoc, zanim wyrwie ci serce. Ocalenie jest możliwe do ostatniej kontroli chwytu przez hosta.
+- Sobowtór sam podchodzi. Zwróć uwagę na kolor hełmu i pasa. Gdy jest blisko, 0,7 s patrzenia na niego po podejściu lub 5 s czekania w zasięgu rąk może uruchomić atak. Przy próbie odejścia potwór przyspiesza. Za ścianą i poza zasięgiem nie złapie gracza.
+- Przebranie rozrywa się przy chwycie za głowę. Skinwalker unosi ofiarę, rzuca na ziemię i doskakuje twarzą do kamery. Host po 2,45 s zadaje śmiertelny cios. Powrót kolegi aż do ostatniej kontroli chwytu przerywa atak.
 - W solo nie ma cudzej tożsamości. Potwór zachodzi od tyłu w bladej postaci. Obejrzenie się przed atakiem może go spłoszyć.
 
 W bladej postaci podczas obserwacji Skinwalker odrzuca trasy przecinające pole widzenia któregokolwiek gracza i sprawdza kolejny krok po obrocie kamery. Gdy już go zauważysz, może uciekać przez otwartą przestrzeń. Przebrany sobowtór celowo wychodzi do ofiary.
@@ -25,7 +32,7 @@ Rozpoznawanie przebiega lokalnie. Odrzucamy niepewne słowa i wypowiedzi spoza l
 
 ## Sprawdzenie
 
-W Unity wybierz Mine Your Business → Skinwalker → Sprawdź decyzje. Testy izolacji i reakcji są w SkinwalkerSetup.Verify. W trybie wsadowym SkinwalkerSetup.Play włącza scenę i sprawdza ruch. SkinwalkerSetup.Windows buduje wersję testową do Builds/Skinwalker. Uruchom ją w dwóch procesach z argumentami -skinHost i -skinClient do automatycznego testu localhost. Dopisz -skinRescue do obu procesów, by sprawdzić powrót świadka podczas chwytu. Skrypt testowy używa portu 17846, zwykła rozgrywka portu 7777. Wyniku szukaj w logach po SKINWALKER PAIR. Progi i czasy ustawiaj w SkinwalkerSettings.asset.
+W Unity wybierz Mine Your Business → Skinwalker → Sprawdź decyzje. Testy izolacji i reakcji są w SkinwalkerSetup.Verify. W trybie wsadowym SkinwalkerSetup.Play włącza scenę i sprawdza ruch. SkinwalkerSetup.Windows buduje wersję testową do Builds/Skinwalker. Uruchom ją w dwóch procesach z argumentami -skinHost i -skinClient do automatycznego testu localhost. Dopisz -skinStage do obu procesów dla próby F7, -skinRescue dla powrotu świadka podczas unoszenia albo -skinFlee dla próby ucieczki. Dodaj -skinRemote, aby ofiarą był klient zamiast hosta w teście bez F7 i bez głosu. Przy aktywnej grafice -skinCapture zapisuje ujęcia z kamery ofiary w Logs/slamLift.png, Logs/slamImpact.png i Logs/slamScare.png. Skrypt testowy używa portu 17846, zwykła rozgrywka portu 7777. Wyniku szukaj w logach po SKINWALKER PAIR. Progi i czasy ustawiaj w SkinwalkerSettings.asset.
 
 Opcjonalny test mowy na Windows wymaga zainstalowanego głosu systemowego Paulina. Uruchom [PrepareSpeechTest.ps1](PrepareSpeechTest.ps1) z katalogu repo. Przygotowuje sześć syntetycznych próbek testowych w Logs. Metoda SkinwalkerSetup.Local sprawdza klasyfikację i scenę. W teście dwóch procesów uruchom oba z katalogu repo i dodaj -skinSpeechTest do obu argumentów, żeby sprawdzić transmisję dwóch próbek w grze bez mikrofonu.
 

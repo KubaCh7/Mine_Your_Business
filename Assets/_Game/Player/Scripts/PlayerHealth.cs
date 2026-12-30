@@ -165,12 +165,28 @@ namespace MineYourBusiness.Player
         internal static float Ease(float a, float b, float t) => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(a, b, t));
         internal float DragPull => Ease(.46f, .71f, GripAge) * .32f - Ease(.71f, .94f, GripAge) * .06f +
             Ease(.97f, 1.44f, GripAge) * .29f + Ease(1.66f, DragBite, GripAge) * .45f;
+        // Normalised network time keeps arms, camera and the floor impact in step.
+        internal Vector3 SlamOrigin => grip.Value.From;
+        internal float SlamTime => Mathf.Clamp01(GripAge / BiteAt);
+        internal float SlamDrop => Mathf.Pow(Mathf.InverseLerp(.48f, .62f, SlamTime), 2);
+        internal float SlamShock
+        {
+            get
+            {
+                float t = Mathf.Max(0, SlamTime - .62f) * BiteAt;
+                return Mathf.Sin(t * 43) * Mathf.Exp(-11 * t);
+            }
+        }
+        internal Vector3 SlamHead => GripPosition + Vector3.up * (1.57f - 1.22f * SlamDrop + .14f * SlamShock);
+
         internal Vector3 GripPosition
         {
             get
             {
                 var g = grip.Value;
                 float age = GripAge;
+                if (g.Kind == Finish.HeadSlam)
+                    return g.From + Vector3.up * (g.Apex * (Ease(.12f, .41f, SlamTime) - SlamDrop));
                 if (g.Kind == Finish.Ceiling)
                     return Vector3.Lerp(g.From, g.Mouth - Vector3.up * 2.21f, Ease(g.Reach, BiteAt, age));
                 // Ground grips use the head as the contact point, 38 cm above the player root.
@@ -224,6 +240,7 @@ namespace MineYourBusiness.Player
         internal void MoveInGrip(PlayerLook look)
         {
             transform.position = GripPosition;
+            if (Ending == Finish.HeadSlam) return; // Camera tracks the animated face in LateUpdate.
             if (Ending != Finish.Ceiling)
             {
                 look.Execution(this);
@@ -237,7 +254,7 @@ namespace MineYourBusiness.Player
             if (!IsOwner) return;
             bool held = newGrip.Reach > 0;
             GetComponent<CharacterController>().enabled = !held && IsAlive;
-            GetComponent<PlayerLook>().SetHeld(held, IsAlive, newGrip.Kind != Finish.Ceiling);
+            GetComponent<PlayerLook>().SetHeld(held, IsAlive, newGrip.Kind is Finish.Toss or Finish.Drag);
             GetComponent<PlayerInteractor>().TickOwner(false, false, false);
             GetComponent<Pickaxe>().Stow();
         }
