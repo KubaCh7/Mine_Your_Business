@@ -40,7 +40,7 @@ namespace CaveTest
         public void Paint(float t, float dt)
         {
             spots.Clear(); since += dt; if (sent >= 0) sent += dt; bool blink = Mathf.Repeat(t, 1) < .6f; c.Clear(Back); for (int y = 8; y < H; y += 16) for (int x = 8; x < W; x += 16) c.Dot(x, y, C(0x1A2229));
-            c.Box(0, 0, W, 21, Deep); c.Box(0, 21, W, 1, Mid); c.Text(16, 7, "SHAFT 09 LIFT", Ice); c.Mid(7, sent >= 0 ? "MOVING" : "STANDING BY", sent >= 0 ? Amber : Pale); const string load = "LOAD: 1 MINER"; c.Text(W - 16 - Canvas.Wide(load), 7, load, Ice);
+            c.Box(0, 0, W, 21, Deep); c.Box(0, 21, W, 1, Mid); c.Text(16, 7, "DEBT HOLE LIFT", Ice); c.Mid(7, sent >= 0 ? "MOVING" : "STANDING BY", sent >= 0 ? Amber : Pale); const string load = "LOAD: 1 MINER"; c.Text(W - 16 - Canvas.Wide(load), 7, load, Ice);
             Shaft(t, blink); Floor(t, blink); c.Box(16, 334, W - 32, 1, Dark); c.Text(16, 342, "W/S FLOOR    E GO    MOUSE CLICK", Mid); bool q = Zone(W - 90, 336, 90, 24, () => { if (exit != null) exit(); }); c.Text(W - 16 - Canvas.Wide("ESC EXIT"), 342, "ESC EXIT", q ? Pale : Mid);
         }
         static int Y(float k) { return SY + 14 + (int)(k * (SH - 44)); }

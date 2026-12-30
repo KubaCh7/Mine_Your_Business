@@ -57,7 +57,7 @@ namespace MineYourBusiness.Core
         {
             bool calling = State == Link.Calling, busy = State != Link.Offline;
             Background();
-            Header("SHAFT 09 CREW TERMINAL", calling ? "CONNECTING" : busy ? "CLOSING THE LINE" : "OFFLINE", Crew,
+            Header("DEBT HOLE CREW TERMINAL", calling ? "CONNECTING" : busy ? "CLOSING THE LINE" : "OFFLINE", Crew,
                 busy ? TermTone.Warn : TermTone.Normal);
             ListRow(HostRow, "HOST GAME", "YOU RUN THE SHAFT");
             ListRow(JoinRow, "JOIN GAME", "BY ADDRESS", calling ? "CALLING" : null, calling ? TermTone.Warn : TermTone.Normal);
@@ -144,7 +144,7 @@ namespace MineYourBusiness.Core
             C.Box(bus, first, 1, floor - first, T.Dark);
             C.Box(x0 + 12, floor, wide - 24, 22, T.Deep);
             C.Frame(x0 + 12, floor, wide - 24, 22, calling && Blink ? T.Warn : T.Mid);
-            C.Center(x0 + wide / 2, floor + 8, "SHAFT 09", live);
+            C.Center(x0 + wide / 2, floor + 8, "DEBT HOLE", live);
             // How much is going on on the line: nearly nothing, until a call goes out.
             C.Text(x0 + 10, 224, "SIGNAL", T.Mid);
             for (int b = 0; b < 8; b++)
