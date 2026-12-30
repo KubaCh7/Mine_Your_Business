@@ -41,7 +41,7 @@ namespace CaveTest
         public int Tick(bool under, float dt)
         {
             if (!under) { Used = Mathf.MoveTowards(Used, 0, dt * .45f); next = 0; return 0; }
-            Used = Mathf.Min(1, Used + dt / Lasts); if (Used < 1) return 0; next -= dt; if (next > 0) return 0; next = Every; return Hurts;
+            Used = Mathf.Min(1, Used + dt / (Lasts * (1 + MineYourBusiness.Core.CrewUpgrades.Of(MineYourBusiness.Core.Upgrade.Lungs)))); if (Used < 1) return 0; next -= dt; if (next > 0) return 0; next = Every; return Hurts;
         }
     }
 }

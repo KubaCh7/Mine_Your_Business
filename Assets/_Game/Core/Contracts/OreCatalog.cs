@@ -27,11 +27,12 @@ namespace MineYourBusiness.Core
     [CreateAssetMenu(menuName = "Mine Your Business/Ore catalog")]
     public sealed class OreCatalog : ScriptableObject
     {
-        [Header("Caves: worst (multiplier 1) and best (2.2)")]
-        public float worstMultiplier = 1f;
+        [Header("Caves: worst (multiplier 1.5 and less) and best (2.2)")]
+        public float worstMultiplier = 1.5f;
         public float bestMultiplier = 2.2f;
         // All ores of one cave together, and so the most a crew can earn in one day. A cave never holds more.
-        public float worstPool = 2000f, bestPool = 2000f;
+        // 1650 / 1800 / 2000 $ in the three caves: the calm one pays least. Never above 2000.
+        public float worstPool = 1650f, bestPool = 2000f;
         public float[] worstChances = { 50, 28, 14, 6, 2 };          // by rarity
         public float[] bestChances = { 32, 30, 21, 12, 5 };
         public float worstSizeBias = 2.2f, bestSizeBias = 1.6f;      // higher = small ores more often
@@ -60,8 +61,12 @@ namespace MineYourBusiness.Core
         public int ValueOf(int typeId, float kg, float condition = 1f) =>
             Mathf.Max(1, Mathf.RoundToInt(kg * Get(typeId).pricePerKg * condition));
 
+        // 0 = the worst cave, 1 = the best one.
+        public float QualityOf(float multiplier) => Mathf.InverseLerp(worstMultiplier, bestMultiplier, multiplier);
+
+        // Rounded to $10, because the ticket terminal shows it.
         public float PoolFor(float multiplier) =>
-            Mathf.Lerp(worstPool, bestPool, Mathf.InverseLerp(worstMultiplier, bestMultiplier, multiplier));
+            Mathf.Round(Mathf.Lerp(worstPool, bestPool, QualityOf(multiplier)) / 10f) * 10f;
 
         // Same generator state, same ore. The heavy crystal has its own prefab and is not rolled here.
         public void Roll(System.Random random, float multiplier, out int typeId, out float kg)

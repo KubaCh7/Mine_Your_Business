@@ -92,19 +92,20 @@ namespace CaveTest
         static readonly KeyValuePair<string, Func<float[]>>[] All =
         {
             Of("creak", HazardTone.Creak), Of("rumble", HazardTone.Rumble), Of("bats", HazardTone.Bats), Of("crack", HazardTone.Crack), Of("collapse", HazardTone.Collapse), Of("buzz", HazardTone.Buzz), Of("down", HazardTone.PowerDown), Of("up", HazardTone.PowerUp),
-            Of("rails", HazardTone.Rails), Of("wheels", HazardTone.Wheels), Of("wreck", HazardTone.Wreck), Of("hiss", HazardTone.Hiss), Of("blast", HazardTone.Blast), Of("groan", HazardTone.Groan), Of("surge", HazardTone.Surge)
+            Of("rails", HazardTone.Rails), Of("wheels", HazardTone.Wheels), Of("wreck", HazardTone.Wreck), Of("shove", HazardTone.Wreck), Of("hiss", HazardTone.Hiss), Of("blast", HazardTone.Blast), Of("groan", HazardTone.Groan), Of("surge", HazardTone.Surge)
         };
         /// Real recordings, in Audio/Resources/GameSounds. Authors and licences: Audio/CREDITS.md
-        static readonly Dictionary<string, string> Files = new Dictionary<string, string> { { "buzz", "blackout_buzz_1" }, { "down", "blackout_1" }, { "up", "power_back_1" } };
+        static readonly Dictionary<string, string> Files = new Dictionary<string, string> { { "buzz", "blackout_buzz_1" }, { "down", "blackout_1" }, { "up", "power_back_1" }, { "shove", "cart_bang_1" } };
         static KeyValuePair<string, Func<float[]>> Of(string n, Func<float[]> f) { return new KeyValuePair<string, Func<float[]>>(n, f); }
 
         Transform ear; float next; int made;
         public void Init(Transform listener) { ear = listener; }
         /// The sounds are worked out during the calm part, one every now and then, so no event starts with a stutter
         void Update() { if (made >= All.Length || Time.time < next) return; next = Time.time + .4f; Clip(All[made++].Key); }
+        /// A recording from Files, else GameSounds/hazard_<name>_1, else the sound made in code
         static AudioClip Clip(string n)
         {
-            AudioClip c; if (clips.TryGetValue(n, out c) && c) return c; string file; if (Files.TryGetValue(n, out file) && (c = Resources.Load<AudioClip>("GameSounds/" + file))) { clips[n] = c; return c; } foreach (var a in All) if (a.Key == n) { var d = a.Value(); c = AudioClip.Create("Cave " + n, d.Length, 1, HazardTone.Rate, false); c.SetData(d, 0); clips[n] = c; return c; } return null;
+            AudioClip c; if (clips.TryGetValue(n, out c) && c) return c; string file; if (!Files.TryGetValue(n, out file)) file = "hazard_" + n + "_1"; c = Resources.Load<AudioClip>("GameSounds/" + file); if (c) { clips[n] = c; return c; } foreach (var a in All) if (a.Key == n) { var d = a.Value(); c = AudioClip.Create("Cave " + n, d.Length, 1, HazardTone.Rate, false); c.SetData(d, 0); clips[n] = c; return c; } return null;
         }
         /// Plays once at a point. far = how many metres away it can still be heard
         public HazardVoice Play(string n, Vector3 p, float volume, float far, float pitch = 1, bool loop = false)

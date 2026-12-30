@@ -23,6 +23,12 @@ namespace MineYourBusiness.Core
         void Order(int caveType);     // from any machine; the host decides
         void WorldReady(int checksum);    // this machine has built the place the train is heading for (negative = it failed)
 
+        // The lever in the train: the crew goes home before the shift is over.
+        float LeverSeconds { get; }   // from the pull until the doors close, 0 = the lever does not send the train
+        float LeverLeft { get; }      // seconds until the doors close because of the lever, -1 = nobody pulled it
+        int Outside { get; }          // living players who are not in the train
+        void PullLever();             // from any machine; the host decides. A second pull takes the first one back
+
         // The fast freight train that rushes through the lobby when somebody stands on the rails. It never stops.
         double FreightStart { get; }  // server time at which its last pass began
         int FreightWay { get; }       // 1 = the way the passenger train drives, -1 = the other way, 0 = no pass yet

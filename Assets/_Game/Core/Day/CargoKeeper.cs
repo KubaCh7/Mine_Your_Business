@@ -194,7 +194,9 @@ namespace MineYourBusiness.Core
                 {
                     Thing = thing, Cargo = thing.GetComponent<ICargo>(), Goods = thing.GetComponent<IGoods>(), Loose = thing.GetComponent<ILoose>(),
                     Body = thing.GetComponent<Rigidbody>(),
-                    Place = here, Day = day.DayNumber
+                    Place = here, Day = day.DayNumber,
+                    // Ore that is made in the moving train fell out of a backpack: it is pinned like one that was just put down.
+                    Held = Rolling && thing.GetComponent<ICargo>() != null
                 };
             }
             gone.Clear();

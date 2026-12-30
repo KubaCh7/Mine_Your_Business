@@ -46,6 +46,11 @@ namespace MineYourBusiness.Player
         [Range(0, .25f)] public float coyoteTime = .10f;
         [Range(0, .25f)] public float jumpBuffer = .12f;
 
+        [Header("Other players (metres, seconds, m/s)")]
+        [Range(.3f, 1f)] public float playerSpacing = .62f;   // between the middles of two bodies
+        [Min(0f)] public float squeezeAfter = 1f;             // walking against somebody for so long lets one past
+        [Min(.1f)] public float squeezeSpeed = 1.2f;
+
         [Header("Falls (metres)")]
         [Min(1f)] public float limpFall = 4f;             // after so many metres in the air the body goes limp
         [Min(1f)] public float ragdollFall = 5f;          // a longer fall knocks the player off its feet

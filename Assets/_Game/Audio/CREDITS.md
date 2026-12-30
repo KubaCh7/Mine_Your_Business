@@ -1,6 +1,6 @@
 # Dźwięki: skąd są
 
-Część dźwięków to prawdziwe nagrania (`Resources/GameSounds`, lista w `Scripts/SoundFiles.cs`), wybrane przez Kubę 30.12.2026. Resztę liczy kod (`Scripts/SoundTones.cs`), ona nie ma cudzych licencji.
+Część dźwięków to prawdziwe nagrania (`Resources/GameSounds`, lista w `Scripts/SoundFiles.cs`), wybrane przez Kubę 30.12.2026. Pliki `hazard_<nazwa>_1` (zdarzenia w jaskini) gra `HazardSound.cs`. Resztę liczy kod (`Scripts/SoundTones.cs`), ona nie ma cudzych licencji.
 
 ## Nagrania
 
@@ -19,15 +19,15 @@ Przycięte, czasem zwolnione albo złożone z kilku i wyrównane głośnością.
 | `screen_on_1.wav` | light_switch_turn_on.mp3 | FunnyDude | https://opengameart.org/content/light-switch-turn-on-and-off-sfx-0 | CC0 |
 | `screen_off_1.wav` | light_switch_turn_off.mp3 | FunnyDude | https://opengameart.org/content/light-switch-turn-on-and-off-sfx-0 | CC0 |
 | `lamp_1.wav` | Flashlight Clicky 1.wav | Abstraction | https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds | CC0 |
-| `fire_1.wav` | Foc.WAV | Everard | https://freesound.org/people/Everard/sounds/17808/ | CC0, z ESC-50 |
+| `fire_1.wav` | air-fire.ogg | kyles | https://freesound.org/s/453784/ | CC0 |
 | `pickup_1.wav` | item_stone_04.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 |
 | `clerk_1.wav` | Greeting06.wav | EmoPreben | https://opengameart.org/content/greeting-sounds-by-emopreben | CC0 |
-| `horn_1.wav` | car-horn.wav | krissyeliot | https://freesound.org/people/krissyeliot/sounds/125520/ | CC0, z ESC-50 |
-| `train_roll_1.wav` | On a train in Ukraine, going to Chernobyl | felix.blume | https://freesound.org/people/felix.blume/sounds/188796/ | CC0, z ESC-50 |
+| `horn_1.wav` | diesel-mainline.mp3 | Fercraft64 | https://freesound.org/s/747798/ | CC0 |
+| `train_roll_1.wav` | roll-ext-mid.mp3 | kyles | https://freesound.org/s/637908/ | CC0 |
 | `freight_1.wav` | 06-2011 Freight Train Pass #1.wav | lonemonk | https://freesound.org/people/lonemonk/sounds/122066/ | CC BY 3.0, z ESC-50 |
 |  | 06-2011 Freight Train Pass #2.wav | lonemonk | https://freesound.org/people/lonemonk/sounds/122067/ | CC BY 3.0, z ESC-50 |
-| `rail_joint_1.wav` | On a train in Argentina, between two wagons. Metal pieces are squeaking | felix.blume | https://freesound.org/people/felix.blume/sounds/165845/ | CC0, z ESC-50 |
-| `train_brake_1.wav` | 06-2011 Freight Train Pass #1.wav | lonemonk | https://freesound.org/people/lonemonk/sounds/122066/ | CC BY 3.0, z ESC-50 |
+| `rail_joint_1.wav` | joint-int-5.mp3 | kyles | https://freesound.org/s/451342/ | CC0 |
+| `train_brake_1.wav` | brake-squeal-1.mp3 | ValentinPetiteau | https://freesound.org/s/656607/ | CC0 |
 | `door_open_1.wav` | old_elevator_door.mp3 | sinny | https://opengameart.org/content/old-elevator-door | CC0 |
 | `door_close_1.wav` | elevator_door.wav | PagDev | https://opengameart.org/content/elevatordoor | CC0 |
 |  | iron_door_0.ogg | themightyglider | https://opengameart.org/content/iron-door | CC0 |
@@ -35,9 +35,11 @@ Przycięte, czasem zwolnione albo złożone z kilku i wyrównane głośnością.
 |  | water_drops_1.ogg | angeloyazar | https://opengameart.org/content/object-dropping-into-water-0 | CC0 |
 | `cave_fungal_1.wav` | Water_dripping_echoing.wav | Adam_N | https://freesound.org/people/Adam_N/sounds/166326/ | CC0, z ESC-50 |
 |  | wind1.wav | Luke.RUSTLTD | https://opengameart.org/content/wind1 | CC0 |
-| `cave_flooded_1.wav` | drops in a underground parking | heifara | https://freesound.org/people/heifara/sounds/262641/ | CC0, z ESC-50 |
-|  | Sink and Faucet.wav | Abstraction | https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds | CC0 |
-| `drip_1.wav` | drops in a underground parking | heifara | https://freesound.org/people/heifara/sounds/262641/ | CC0, z ESC-50 |
+| `cave_flooded_1.wav` | stream_1.mp3 | felix.blume | https://freesound.org/s/414167/ | CC0 |
+|  | drip_1.wav | editor_adp | https://freesound.org/s/162116/ | CC0 |
+|  | drip_2.wav | iampagan | https://freesound.org/s/177031/ | CC0 |
+|  | drip_3.wav | LukaCafuka | https://freesound.org/s/753938/ | CC0 |
+| `drip_1.wav` | drip_1.wav | editor_adp | https://freesound.org/s/162116/ | CC0 |
 | `pebbles_1.wav` | bfh1_rock_falling_03.ogg | rubberduck | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | CC0 |
 |  | stones_02.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 |
 | `beams_1.wav` | kast_extreem_kraken.mp3 | stijnjobse | https://freesound.org/people/stijnjobse/sounds/103401/ | CC0, z ESC-50 |
@@ -92,8 +94,26 @@ Przycięte, czasem zwolnione albo złożone z kilku i wyrównane głośnością.
 | `ore_paid_1.wav` | OBJCoin_CoinsUI_LOOP_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
 | `pipe_1.wav` | train_air_brake_1.ogg | vacuumfan7072 | https://freesound.org/s/422442/ | CC0 |
 | `quota_paid_1.wav` | MUSCStngr_VictoryOrchestral_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `hazard_creak_1.wav` | WOODFric_CreaksCreepy_OS_02.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `hazard_crack_1.wav` | rock_destroy_524312.mp3 | Bertsz | https://freesound.org/s/524312/ | CC0 |
+| `hazard_collapse_1.wav` | slab_door_844329.mp3 | NahuelMartinez | https://freesound.org/s/844329/ | CC0 |
+|  | rock_sliding_799521.mp3 | Throndronis | https://freesound.org/s/799521/ | CC0 |
+| `hazard_rumble_1.wav` | long_rumble_483287.mp3 | craigsmith | https://freesound.org/s/483287/ | CC0 |
+|  | rock_sliding_799521.mp3 | Throndronis | https://freesound.org/s/799521/ | CC0 |
+| `hazard_bats_1.wav` | wing.wav | nahmandub | https://freesound.org/s/131340/ | CC0 |
+|  | wing-2.wav, wing-3.wav | Godowan | https://freesound.org/s/240469/ | CC0 |
+|  | idle_1..4.ogg | craigsmith | https://freesound.org/s/437934/ | CC0 |
+| `hazard_rails_1.wav` | passby-2.mp3 | csaszi | https://freesound.org/s/339038/ | CC0 |
+| `hazard_wheels_1.wav` | rattle.wav | craigsmith | https://freesound.org/s/480042/ | CC0 |
+| `hazard_wreck_1.wav` | dead_tree_869103.mp3 | ozymandias37 | https://freesound.org/s/869103/ | CC0 |
+|  | bale_drop.ogg | qubodup | https://freesound.org/s/859154/ | CC0 |
+| `hazard_hiss_1.wav` | lpg-hiss.flac | kyles | https://freesound.org/s/453443/ | CC0 |
+| `hazard_blast_1.wav` | explosion_3.mp3 | Bobjt | https://opengameart.org/content/battle-at-sea | CC0 |
+| `hazard_groan_1.wav` | WOODFric_CreaksCreepyReverb_OS_02.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `hazard_surge_1.wav` | waterfall_760050.mp3 | Colonnades | https://freesound.org/s/760050/ | CC0 |
+|  | long_rumble_483287.mp3 | craigsmith | https://freesound.org/s/483287/ | CC0 |
 
-Wiersze z dopiskiem „z ESC-50”: plik wzięty z paczki [ESC-50: Dataset for Environmental Sound Classification](https://github.com/karolpiczak/ESC-50) (Karol J. Piczak), która jako całość jest na licencji [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/), a każde nagranie ma w niej własną licencję, podaną w tabeli. Dotyczy: `train_inside_1.wav`, `lift_motor_1.wav`, `lift_start_1.wav`, `fire_1.wav`, `horn_1.wav`, `train_roll_1.wav`, `freight_1.wav`, `rail_joint_1.wav`, `train_brake_1.wav`, `cave_fungal_1.wav`, `cave_flooded_1.wav`, `drip_1.wav`, `beams_1.wav`. Przed sprzedażą gry podmień je na oryginały spod linków.
+Wiersze z dopiskiem „z ESC-50”: plik wzięty z paczki [ESC-50: Dataset for Environmental Sound Classification](https://github.com/karolpiczak/ESC-50) (Karol J. Piczak), która jako całość jest na licencji [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/), a każde nagranie ma w niej własną licencję, podaną w tabeli. Dotyczy: `train_inside_1.wav`, `lift_motor_1.wav`, `lift_start_1.wav`, `freight_1.wav`, `cave_fungal_1.wav`, `beams_1.wav`. Przed sprzedażą gry podmień je na oryginały spod linków.
 
 Do podania graczom (opis wydania i napisy w grze):
 
@@ -108,6 +128,16 @@ Do podania graczom (opis wydania i napisy w grze):
 | Plik | Co | Skąd |
 |---|---|---|
 | `Assets/_Game/World/CaveTest/Resources/CaveTest/Intro/01_home.mp3` do `13_nobody.mp3` | Lektor w intro (po angielsku) | ElevenLabs, model `eleven_v4`, głos „Sterling - Warm, Wry British Narrator” z biblioteki głosów, https://elevenlabs.io, 30.12.2026. ElevenLabs daje licencję komercyjną na planach płatnych. Przed sprzedażą gry sprawdź, czy obejmuje konto, na którym powstały nagrania. |
+| `Assets/_Game/World/CaveTest/Resources/CaveTest/Loss/1_unpaid.mp3` do `4_beds.mp3` | Lektor w cutscence przegranej (po angielsku) | Ten sam głos, model i warunki co wyżej, 30.12.2026. |
+
+## Strzał w cutscence przegranej
+
+Prawdziwe nagrania pistoletu 1911, przycięte, pogłośnione i z dodanym odbiciem małego pokoju. Leżą w `Assets/_Game/World/CaveTest/Resources/CaveTest/Loss`. Reszta efektów to pliki z intro.
+
+| Plik | Nagranie | Autor | Link | Licencja |
+|---|---|---|---|---|
+| `fx_gun_shot1.wav`, `fx_gun_shot2.wav` | Prepared SFX/1911/A_42P.wav | Ben Jaszczak (Free Firearm Sound Library) | https://github.com/buddingmonkey/FreeFirearmsSFXLibrary | CC0 |
+| `fx_gun_cock.wav` | Master Tracks/1911/A_29.wav | Ben Jaszczak (Free Firearm Sound Library) | https://github.com/buddingmonkey/FreeFirearmsSFXLibrary | CC0 |
 
 ## Efekty w intro
 

@@ -211,23 +211,27 @@ namespace MineYourBusiness.Core
             yield return Until(() => Stage(TrainStage.Arriving, false) && Age >= world.TrainSeconds(TrainStage.Arriving) - 2.6f || Stage(TrainStage.Waiting, false), 60f,
                 "film: the train rolls into the lobby");
             if (failed) yield break;
-            yield return Say("Home: settlement. The dead crewmate watches");
+            yield return Say("Home: settlement. The dead crewmate wakes up in the quarters");
             Roll();
             yield return Until(() => Stage(TrainStage.Waiting, false) && Age >= 1.6f, 12f, "film: the doors are open at home");
             yield return Snap("etap2_07_settlement");
             yield return Wait(.6f);
             Cut();
 
+            // The terminal sells nothing before the crew has slept.
+            ((DayManager)Day).ServerSleepNow();
+            yield return Until(() => Day.Phase == DayPhase.Lobby && GameServices.Night.Part == NightPart.None, NightOver, "film: the crew has slept");
+            yield return Wait(.5f);
             Stand(HostAtTerminal, Terminal);
             yield return Wait(.6f);
-            yield return Say("The next order starts day 2 and brings the dead back to the lobby");
+            yield return Say("The crew has slept. The next order is for day 2");
             Roll();
             yield return Face(Terminal);
             yield return Wait(.6f);
             yield return Tap(Key.E);
             yield return Wait(1.9f);
             yield return Tap(Key.E);
-            yield return Until(() => Stage(TrainStage.Boarding, true), 4f, "film: the second order started day 2");
+            yield return Until(() => Stage(TrainStage.Boarding, true), 4f + NightOver, "film: the second order started day 2");
             yield return Wait(2.2f);
             yield return Watch(() => false, 2.4f);
             yield return Snap("etap2_08_day_two");

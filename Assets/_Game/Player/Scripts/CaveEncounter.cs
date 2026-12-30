@@ -123,6 +123,8 @@ namespace MineYourBusiness.Player
                 Debug.LogWarning($"CaveTest: no monster configured for {type}.");
                 return;
             }
+            // The petrified miners need the network game's list of floor places.
+            if (prefab.TryGetComponent<Monsters.Petrified>(out _)) prefab = settings.monsterPrefab;
             if (prefab.TryGetComponent<Monsters.BriarRing>(out _))
             {
                 var ring = Instantiate(prefab).GetComponent<Monsters.BriarRing>();

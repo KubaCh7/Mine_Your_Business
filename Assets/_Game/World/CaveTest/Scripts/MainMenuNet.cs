@@ -122,7 +122,7 @@ namespace CaveTest
         static readonly Color Red = new Color(1, .42f, .30f);
         string Advice(string m)
         {
-            if (m == ConnectionManager.Lost) return "The game you were in is gone, or the network let go."; if (m == "Lobby is full") return "Four miners is all this shaft takes."; if (m == "Shift in progress") return "The crew is away with the train. Try again when they are back.";
+            if (m == ConnectionManager.Lost) return "The game you were in is gone, or the network let go."; if (m == "Lobby is full") return "Four miners is all this shaft takes."; if (m == "Shift in progress") return "The crew is away with the train. Try again when they are back."; if (m == "Crew is asleep") return "The crew sleeps right now. Try again in half a minute.";
             if (m == OnlineServices.NoGame) return "Check the code. It stops working when the host leaves."; if (m == OnlineServices.NoService) return "Check your internet. A game in the local network still works."; if (page == Page.Join && ConnectionManager.LooksLikeCode(Address.Text)) return "Check the code, and that your friend is still hosting.";
             return m == "Invalid host address" ? "A code like QX7T9M or an address like 192.168.0.10." : m == "Could not start the host" ? "Another game on this computer may be hosting already." : "Check the address, and that your friend is hosting.";
         }

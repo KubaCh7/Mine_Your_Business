@@ -1,0 +1,206 @@
+using System;
+using System.Collections;
+using System.Linq;
+using MineYourBusiness.Player;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace MineYourBusiness.Core
+{
+    // -sleep: two windows, -netsmoke host -sleep and -netsmoke client -sleep. How a day ends.
+    // Trip 1: the train takes no second order, both go to bed with E, one gets up again, then the night falls.
+    // Trip 2: only the host goes to bed, the client is put there when the clock runs out.
+    // Trip 3: the quota is not paid. The crew sleeps, the cutscene runs, a new game starts and everybody lives.
+    public sealed partial class NetSmoke
+    {
+        private const float TestWait = 8f;
+        private bool sleepRun, realLoss;
+        // -cutscene: the real film runs in the third night instead of a counter.
+        private float TestLoss => realLoss ? CaveTest.LossPlan.Seconds : 5f;
+
+        private static INight Night => GameServices.Night;
+        private static ulong OtherId => Other().ClientId;
+        private static ulong OwnId => PlayerRegistry.All.First(p => p.Body == Self).ClientId;
+
+        // Beside a bed, looking at it.
+        private IEnumerator StandAtBed(int room)
+        {
+            GameServices.World.GetBed(room, out var bed, out float yaw);
+            var along = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+            var side = Vector3.ProjectOnPlane(Quarter(room) - bed, Vector3.up);
+            side = (side - along * Vector3.Dot(side, along)).normalized;
+            var stand = bed + side * 1.35f;
+            stand.y = Quarter(room).y;
+            GameServices.LocalBody.Teleport(stand, 0f);
+            yield return Wait(.4f);
+            LookAt(bed);
+            yield return Wait(.4f);
+        }
+
+        private IEnumerator GoToBed(int room, string step)
+        {
+            yield return StandAtBed(room);
+            Check(GameServices.LocalBody.UseTaken, step + ": the bed offers E");
+            yield return Tap(Key.E);
+            yield return Until(() => Night.BedOf(OwnId) == room, 3f, step + ": in bed " + room);
+            yield return Wait(.5f);
+            GameServices.World.GetBed(room, out var bed, out _);
+            Check(Flat(Self.position, bed) < .3f && !Self.GetComponent<CharacterController>().enabled, step + ": the body lies there, " + Text(Self.position));
+            Check(Vector3.Distance(GameServices.LocalBody.Eyes.transform.position, bed) < .8f, step + ": the eyes look from the pillow");
+        }
+
+        private IEnumerator SleepTrip(int trip)
+        {
+            if (Host) Line.Order(0);
+            yield return Until(() => Stage(TrainStage.Waiting, true) && Day.Phase == DayPhase.Expedition && GameServices.World.CaveReady, 180f, "sleep " + trip + ": in the cave");
+            if (failed) yield break;
+            if (Host)
+            {
+                yield return Wait(1.5f);
+                foreach (var player in PlayerRegistry.All.ToArray()) player.ServerKill(DeathCause.Other);
+            }
+            yield return Until(() => AtHome && SelfAlive, 120f, "sleep " + trip + ": home");
+            yield return Wait(1f);
+            Check(Night.Tired && Night.InBed == 0, "sleep " + trip + ": the crew is tired, nobody lies");
+        }
+
+        private IEnumerator Morning(int day, int room)
+        {
+            yield return Until(() => Day.DayNumber == day && Day.Phase == DayPhase.Lobby && Night.Part == NightPart.None, 14f, "morning: day " + day);
+            if (failed) yield break;
+            yield return Wait(.6f);
+            Check(Flat(Self.position, Quarter(room)) < 1.2f && Self.position.y > 4f && SelfAlive, "morning " + day + ": stands in quarter " + room + ", " + Text(Self.position));
+            Check(Self.GetComponent<CharacterController>().enabled && !GameServices.LocalBody.InputLocked, "morning " + day + ": it can walk");
+            Check(!Night.Tired && Night.BedOf(OwnId) < 0, "morning " + day + ": rested");
+        }
+
+        private IEnumerator SleepHost()
+        {
+            Devices();
+            int runs = 0, ended = 0, missed = 0, films = 0;
+            GameEvents.RunStarted += () => runs++;
+            GameEvents.DayEnded += _ => ended++;
+            GameEvents.RunFailed += _ => missed++;
+            var hosting = connection.HostAsync();
+            yield return new WaitUntil(() => hosting.IsCompleted);
+            Check(hosting.Result, "the host started on port " + port);
+            if (!hosting.Result) yield break;
+            yield return Until(() => InLobby() && Players == 2 && Day != null && Night != null && Line != null, 90f, "the host sees 2 players");
+            if (failed) yield break;
+            var settings = Settings;
+            settings.sleepWaitSeconds = TestWait;
+            settings.lossSeconds = TestLoss;
+
+            // ---------- before the trip nobody is tired ----------
+            yield return StandAtBed(0);
+            Night.LieDown(0);
+            yield return Wait(.5f);
+            Check(!Night.Tired && Night.InBed == 0, "day 1: before the trip nobody can go to bed");
+
+            // ---------- trip 1: both go to bed ----------
+            yield return SleepTrip(1);
+            if (failed) yield break;
+            Line.Order(0);
+            yield return Wait(1f);
+            Check(Stage(TrainStage.Waiting, false) && Day.DayNumber == 1, "night 1: the train takes no second order on the same day:" + DayText);
+            Night.LieDown(1);
+            yield return Wait(.5f);
+            Check(Night.InBed == 0, "night 1: nobody lies down from afar");
+            Mark("bed1");
+            yield return Until(() => Night.BedOf(OtherId) == 1, 20f, "night 1: the client lies in bed");
+            yield return Until(() => Night.Countdown > 0f, 2f, "night 1: the clock for the other one runs");
+            yield return Snap("sleep_client_in_bed");
+            yield return Until(() => Night.InBed == 0, 10f, "night 1: the client got up again");
+            yield return Wait(.3f);
+            Check(Night.Countdown < 0f && Night.Part == NightPart.None, "night 1: the clock stopped");
+            yield return GoToBed(0, "night 1");
+            yield return Snap("sleep_eyes");
+            Mark("bed1again");
+            yield return Until(() => Night.Part == NightPart.Falling, TestWait - 1f, "night 1: both lie, the night falls before the clock runs out");
+            Check(ended == 0, "night 1: the day has not ended before the eyes are shut");
+            yield return Morning(2, 0);
+            if (failed) yield break;
+            Check(ended == 1 && missed == 0 && runs == 1 && Day.DayInQuota == 2, "night 1: DayEnded raised once (" + ended + ")");
+
+            // ---------- trip 2: the client does not come ----------
+            yield return SleepTrip(2);
+            if (failed) yield break;
+            yield return GoToBed(0, "night 2");
+            yield return Until(() => Night.Part == NightPart.Falling, TestWait + 3f, "night 2: the clock ran out, the night falls without the client");
+            Check(Night.BedOf(OtherId) == 1, "night 2: the client was put to bed");
+            yield return Morning(3, 0);
+            if (failed) yield break;
+
+            // ---------- trip 3: not paid ----------
+            yield return SleepTrip(3);
+            if (failed) yield break;
+            Check(GameServices.Quota.Open, "night 3: the quota is due");
+            var cutscene = CaveTest.Game.Loss;
+            CaveTest.Game.Loss = (game, done) => { films++; if (realLoss) cutscene(game, done); };
+            Mark("bed3");
+            yield return GoToBed(0, "night 3");
+            yield return Until(() => Night.Part == NightPart.Loss, TestWait + 10f, "night 3: the crew does not wake up");
+            float began = Time.realtimeSinceStartup;
+            yield return Wait(.5f);
+            Check(missed == 1 && ended == 3 && films == 1 && Day.Phase == DayPhase.GameOver, "night 3: RunFailed once, the cutscene was called once (" + missed + ", " + films + "):" + DayText);
+            Line.Order(0);
+            yield return Wait(.5f);
+            Check(Stage(TrainStage.Waiting, false) && runs == 1, "night 3: no order and no new game during the cutscene");
+            if (realLoss) yield return WatchLoss("host");
+            yield return Until(() => Night.Part == NightPart.Rising, TestLoss + 2f, "night 3: the cutscene ended although nobody said it was done");
+            float took = Time.realtimeSinceStartup - began;
+            Check(Mathf.Abs(took - TestLoss) < 1f, "night 3: it lasted " + took.ToString("0.0", Plain) + " s");
+            yield return Morning(1, 0);
+            if (failed) yield break;
+            Check(runs == 2 && GameServices.Quota.Target == QuotaTargetAtStart && Day.DayInQuota == 1, "new game: day 1, the first quota again:" + DayText);
+            Line.Order(0);
+            yield return Until(() => Stage(TrainStage.Boarding, true), 5f, "new game: the train can be ordered");
+            Mark("sleepdone");
+            yield return Wait(2f);
+        }
+
+        private const int QuotaTargetAtStart = 1000;
+
+        private IEnumerator SleepClient()
+        {
+            Devices();
+            yield return Join("join");
+            if (failed) yield break;
+            yield return Until(() => InLobby() && Players == 2 && Day != null && Night != null && Line != null, 60f, "the client sees 2 players");
+            if (failed) yield break;
+
+            yield return SleepTrip(1);
+            yield return Until(() => Marked("host", "bed1"), 20f, "night 1: the host is ready");
+            yield return GoToBed(1, "night 1");
+            yield return Wait(2f);
+            yield return Tap(Key.E);
+            yield return Until(() => Night.BedOf(OwnId) < 0, 3f, "night 1: up again with E");
+            yield return Wait(.5f);
+            Check(Flat(Self.position, Quarter(1)) < 1.2f && Self.GetComponent<CharacterController>().enabled, "night 1: it stands beside the bed, " + Text(Self.position));
+            yield return Until(() => Marked("host", "bed1again"), 20f, "night 1: the host lies in bed");
+            yield return GoToBed(1, "night 1 again");
+            yield return Morning(2, 1);
+            if (failed) yield break;
+
+            yield return SleepTrip(2);
+            GameServices.LocalBody.Teleport(Place(1), -90f);
+            yield return Until(() => Night.BedOf(OwnId) == 1, TestWait + 15f, "night 2: put to bed by the clock");
+            yield return Morning(3, 1);
+            if (failed) yield break;
+
+            int films = 0;
+            // This machine is done at once and has to wait in the dark for the others.
+            var cutscene = CaveTest.Game.Loss;
+            CaveTest.Game.Loss = (game, done) => { films++; if (realLoss) cutscene(game, done); else done(); };
+            yield return SleepTrip(3);
+            yield return Until(() => Marked("host", "bed3"), 20f, "night 3: the host goes to bed");
+            yield return GoToBed(1, "night 3");
+            yield return Until(() => Night.Part == NightPart.Loss, TestWait + 10f, "night 3: the client does not wake up");
+            yield return Wait(1f);
+            Check(films == 1 && Night.LossAge > .5f && GameServices.LocalBody.InputLocked, "night 3: the cutscene was called once here too (" + films + ")");
+            if (realLoss) yield return WatchLoss("client");
+            yield return Morning(1, 1);
+            yield return Until(() => Marked("host", "sleepdone"), 20f, "new game: the host is done");
+        }
+    }
+}

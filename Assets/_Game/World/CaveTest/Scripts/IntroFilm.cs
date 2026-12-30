@@ -126,7 +126,7 @@ namespace CaveTest
 
         // ---------- pozy ----------
         /// Naklada poze na animacje stania. Kierunki sa w ukladzie postaci, wiec dziala tez dla wiekszego pracodawcy
-        static void Act(Miner m, IntroPlan.Pose p)
+        public static void Act(Miner m, IntroPlan.Pose p)
         {
             var b = m.pose; var r = b.root; if (p.sit) b.hips.position = r.TransformPoint(p.hips); if (p.lean != 0) { float a = p.lean * Mathf.Deg2Rad; Turn(b.spine, b.neck, r.TransformDirection(new Vector3(0, Mathf.Cos(a), Mathf.Sin(a)))); }
             if (p.sit) for (int i = 0; i < 2; i++) { float k = i == 0 ? 1 : -1; Turn(b.th[i], b.sh[i], r.TransformDirection(new Vector3(.16f * k, -.2f, 1))); Turn(b.sh[i], b.ft[i], r.TransformDirection(new Vector3(.03f * k, -1, -.05f))); Turn(b.ft[i], b.toe[i], r.TransformDirection(new Vector3(.1f * k, -.72f, 1))); }

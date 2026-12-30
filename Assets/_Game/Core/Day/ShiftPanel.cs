@@ -75,15 +75,18 @@ namespace MineYourBusiness.Core
             {
                 page.Clock = "GAME OVER";
                 page.Mood = TermTone.Bad;
-                page.Line = "ORDER A NEW TRAIN";
+                page.Line = "";
                 return;
             }
             if (stage == TrainStage.Waiting && day.ToCave)
             {
+                // The lever was pulled: the train leaves sooner than the shift ends.
+                bool pulled = day.LeverLeft >= 0f;
+                if (pulled) left = Mathf.Min(left, day.LeverLeft);
                 int seconds = Mathf.CeilToInt(left);
                 page.Clock = "SHIFT " + (seconds / 60).ToString("00") + ":" + (seconds % 60).ToString("00");
                 page.Level = day.ShiftSeconds > 0f ? Mathf.Clamp01(left / day.ShiftSeconds) : 0f;
-                page.Mood = day.Hurry(left);
+                page.Mood = pulled ? TermTone.Bad : day.Hurry(left);
                 return;
             }
             page.Clock = day.Phase == DayPhase.Settlement ? "SETTLEMENT" : day.Phase == DayPhase.Expedition ? "SHIFT OVER" : "LOBBY";
@@ -100,8 +103,13 @@ namespace MineYourBusiness.Core
                     page.Mood = TermTone.Warn;
                     break;
                 case TrainStage.Waiting:
-                    page.Line = GameServices.Quota is { Open: true } ? "PAY THE BOSS FIRST" : "TRAIN WAITS";
-                    if (GameServices.Quota is { Open: true }) page.Mood = TermTone.Warn;
+                    INight night = day;
+                    bool due = GameServices.Quota is { Open: true };
+                    page.Line = night.Countdown >= 0f ? "NIGHT IN " + Mathf.CeilToInt(night.Countdown) + " S" :
+                        due ? "PAY THE BOSS FIRST" :
+                        night.InBed > 0 ? "IN BED " + night.InBed + "/" + PlayerRegistry.All.Count :
+                        night.Tired ? "SLEEP IN QUARTERS" : "TRAIN WAITS";
+                    if (due || night.Tired) page.Mood = TermTone.Warn;
                     break;
                 default:
                     page.Line = "ON THE RAILS";

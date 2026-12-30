@@ -38,7 +38,7 @@ namespace CaveTest
         void Conduct()
         {
             float past; if (net != null) { var d = MineYourBusiness.Core.GameServices.Day; if (!net.Host || d == null || d.Phase != MineYourBusiness.Core.DayPhase.Expedition || d.SecondsLeft <= 0) return; if (shift <= 0) shift = d.SecondsLeft; past = shift - d.SecondsLeft; } else { shift = 600; past = Time.time - born; }
-            if (beats == null) beats = HazardClock.Beats(w.cave.seed, shift); if (beat >= beats.Count || past < beats[beat] || Time.time < next) return;
+            if (beats == null) beats = HazardClock.Beats(w.cave.seed, shift, T); if (beat >= beats.Count || past < beats[beat] || Time.time < next) return;
             picker.parked = Parked(); double start = HazardNet.Now + Lead; float share = past / shift; var crew = Crew(); if (crew.Count > 0) Give(beat == 0 ? picker.Arrival(start) : picker.Next(share, shift - past, crew, w.track, start)); beat++;
         }
         /// Head start of an order, so that every machine has it before it begins

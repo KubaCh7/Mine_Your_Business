@@ -5,7 +5,7 @@ Tu jest wszystko, co zrobiliśmy do tej pory, w jednej grze. Ten branch jest do 
 ## Co tu jest
 
 - Lobby, pociąg, winda i trzy jaskinie (Rusty Vein, Fungal Hollow, Flooded Shaft) dla 2 do 4 graczy.
-- Dzień pracy: zamówienie pociągu, zmiana 10 minut, powrót do lobby.
+- Dzień pracy: zamówienie pociągu, zmiana 10 minut, powrót do lobby, sen w kwaterach.
 - Menu główne z Januszem w jadącym pociągu, ustawienia, pauza i intro (mieszkanie, list, umowa, winda).
 - Nowe lobby Gabulozy: pociąg z nowymi wagonami, pociąg towarowy, bilard, pianino, garderoba, lustra, pył.
 - Postać z garderoby. Kto nic nie wybrał, jest Januszem. Inni widzą Twoje ubranie, a Ty swoje rękawy i dłonie. W lustrze widać całą postać z kilofem.
@@ -13,7 +13,7 @@ Tu jest wszystko, co zrobiliśmy do tej pory, w jednej grze. Ten branch jest do 
 - Jedno spotkanie na wyprawę, losowane: Vesper albo pająki, w Fungal Hollow też skrzaty. Vesper słyszy kroki i kopanie, poluje i skacze.
 - Pająki siedzą w norach, najczęściej przy rudach. Nora wciąga gracza, wypluwa go i zostawia kły z jadem.
 - Sklep z kasjerem i regał na rzeczy ekipy w lobby.
-- Rudy w jaskini. Siedzą w ścianach, razem za najwyżej $2000 na każdej mapie, droższe raczej głębiej. Kilka uderzeń i ruda wypada, a nad nią widać nazwę, wagę i cenę. Póki siedzi w skale, widać tylko nazwę i rzadkość.
+- Rudy w jaskini. Siedzą w ścianach, razem za najwyżej $1650 w Rusty Vein, $1800 w Fungal Hollow i $2000 we Flooded Shaft, droższe raczej głębiej. Kilka uderzeń i ruda wypada, a nad nią widać nazwę, wagę i cenę. Póki siedzi w skale, widać tylko nazwę i rzadkość.
 - Nowy zamach kilofem.
 - Trzymanie rzeczy prawym przyciskiem, rzut na Q i trzy sloty na narzędzia.
 - Kłota: ekran na placu, szuflada u szefa i gotówka z rury nad windą.
@@ -64,6 +64,10 @@ Wózek ($1370) zamawiasz małym wózkiem na dolnej półce (E), po zapłacie sto
 3. Nie rzucaj z wysoka: mocny upadek obniża cenę, a bardzo mocny niszczy rudę.
 4. Co zostanie w jaskini, przepada. Co przyjedzie pociągiem, leży w lobby także następnego dnia.
 
+## Zagroda na rudy
+
+Przy drodze z pociągu na plac stoi duża zagroda ORE BAY. Wrzuć tam wszystkie rudy: nic się w niej nie niszczy, nic się z niej nie wyturla i wszystko czeka po powrocie. Ekran pokazuje, ile są warte.
+
 ## Pająki
 
 1. Omijaj dziury w ziemi. Kto podejdzie za blisko, tego łapy wciągną do środka.
@@ -78,7 +82,7 @@ Wózek ($1370) zamawiasz małym wózkiem na dolnej półce (E), po zapłacie sto
 2. Po trzecim wyjeździe zjedź windą do szefa i upuść rudy do szuflady przy ladzie.
 3. Gdy starczy, naciśnij E przy szufladzie. Reszta wypada z rury na windę jako gotówka.
 4. Stosami gotówki płacisz w sklepie.
-5. Zamówienie pociągu bez spłaty kończy grę. Następne zamówienie zaczyna nową od zera.
+5. Sen bez spłaty kończy grę. Po cutscence nowa zaczyna się sama od zera.
 
 ## Czego jeszcze nie ma
 

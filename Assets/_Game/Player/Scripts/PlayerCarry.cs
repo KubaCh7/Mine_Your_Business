@@ -1,10 +1,11 @@
 using System.Collections.Generic;
+using MineYourBusiness.Core;
 using Unity.Netcode;
 using UnityEngine;
 
 namespace MineYourBusiness.Player
 {
-    public sealed class PlayerCarry : NetworkBehaviour
+    public sealed partial class PlayerCarry : NetworkBehaviour
     {
         private const float GripDistance = .52f;
         private const float OreRadius = .32f;
@@ -86,9 +87,9 @@ namespace MineYourBusiness.Player
             return null;
         }
 
-        // Kilograms in both hands. The tools in the slots weigh nothing.
-        internal float LoadKg => KgOf(Right) + KgOf(Left);
-        private float KgOf(IHandItem item) => item is LooseItem prop ? prop.IsPickaxe ? 0f : prop.Kg : item is OreItem ore ? ore.WeightKg : 0f;
+        // Kilograms in both hands and in the backpack. The tools in the slots weigh nothing.
+        internal float LoadKg => KgOf(Right) + KgOf(Left) + (Pack ? Pack.WeightKg : 0f);
+        private float KgOf(IHandItem item) => item is LooseItem prop ? prop.IsPickaxe ? 0f : prop.Kg : item is OreItem ore ? ore.WeightKg : item is Backpack pack ? pack.WeightKg : 0f;
 
         // Host: a number key. With a tool held in the hand it goes into that slot, otherwise the slot is drawn.
         internal void ServerSlot(int i)
@@ -127,7 +128,8 @@ namespace MineYourBusiness.Player
         {
             foreach (var id in new[] { slot1, slot2, slot3, leftId }) id.OnValueChanged += Moved;
             active.OnValueChanged += Drawn;
-            if (IsServer && (BuiltInPickaxe ?? Core.GameServices.World == null)) slot1.Value = BuiltInTool;
+            if (IsServer && (BuiltInPickaxe ?? GameServices.World == null)) slot1.Value = BuiltInTool;
+            if (IsOwner) Backpacks.Mine = this;
             Sort();
         }
 
@@ -194,6 +196,8 @@ namespace MineYourBusiness.Player
             carried.Clear();
             cart = null;
             Right = Left = null;
+            Pack = null;
+            if (ReferenceEquals(Backpacks.Mine, this)) Backpacks.Mine = null;
         }
 
         // all: the slots are emptied too (death, leaving the game). Otherwise only the hands open.
@@ -201,6 +205,8 @@ namespace MineYourBusiness.Player
         {
             if (!IsServer || !NetworkManager || NetworkManager.ShutdownInProgress) return;
             if (Cart && Cart.IsSpawned) Cart.ServerLetGo();
+            // It stays beside the body with everything in it, and somebody else can take it.
+            if (all && Pack && Pack.IsSpawned) Pack.ServerRelease(PackSpot(-.45f), transform.eulerAngles.y);
             int nth = 0;
             foreach (var item in carried.ToArray())
             {
@@ -212,13 +218,14 @@ namespace MineYourBusiness.Player
                     case NoiseLure lure: lure.ReturnUnused(this); break;
                     case LooseItem { IsPaid: false } unpaid: unpaid.ServerPutBack(); break;
                     case LooseItem prop: prop.ServerRelease(at, transform.rotation, Vector3.zero); break;
+                    case Backpack pack: pack.ServerRelease(PackSpot(.45f), transform.eulerAngles.y + 180f); break;
                     case OreItem ore when ore.Heavy: ore.Heavy.Leave(this, false); break;
                     case OreItem ore: ore.ServerRelease(at, transform.rotation, hover: false); break;
                 }
             }
         }
 
-        private Vector3 ReleasePoint(Vector3 target, float height, float radius = OreRadius)
+        internal Vector3 ReleasePoint(Vector3 target, float height, float radius = OreRadius)
         {
             // Only retract the grip if it would put the ore through a wall. No floor required.
             Vector3 start = transform.position + Vector3.up * height;
@@ -303,6 +310,14 @@ namespace MineYourBusiness.Player
             var rotation = transform.rotation * view;
             var target = eyes.position + rotation * grip;
             float height = Mathf.Min(eyes.localPosition.y, 1.5f);
+            // Held over the ore cart it goes into it, not against its side.
+            if (Holding && CaveTest.CaveRig.IntoCart(eyes.position, rotation * Vector3.forward, target, Core.OreCatalog.RadiusOf(Held.WeightKg), out var inCart, out var along))
+            {
+                var ore = Held;
+                ore.ServerRelease(inCart, rotation * GripRotation, hover: false);
+                if (along != Vector3.zero) ore.Throw(along);
+                return;
+            }
             if (Prop) Prop.ServerRelease(ReleasePoint(target, height, Mathf.Clamp(Prop.Size.magnitude * .3f, .08f, OreRadius)),
                 rotation * GripRotation, Vector3.zero);
             else Held.ServerRelease(ReleasePoint(target, height), rotation * GripRotation, hover: false);

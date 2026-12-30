@@ -4,17 +4,18 @@ namespace MineYourBusiness.Economy
 {
     // The felt of the roulette table: which field lies where, which numbers it covers and what it pays.
     // Metres from the middle of the table, x to the right and z away from the players. The numbers follow the model
-    // (World/Models/Casino/Roulette.fbx).
+    // (World/Models/Casino/Roulette.fbx), which is made larger along x and z so that four players fit around it.
     public static class RouletteLayout
     {
         // 0-36 are the numbers. The three buttons lie on the free felt in front of the players.
         public const int Nothing = -1, Column = 37, Dozen = 40, Low = 43, Even = 44, Red = 45, Black = 46, Odd = 47, High = 48,
             Fields = 49, Chip = 49, Back = 50, Spin = 51;
+        public const float Scale = 1.6f;   // the size of the table against its model, the height stays
         public const float Felt = .866f;
-        public static readonly Vector2 Wheel = new(-.78f, 0f);
+        public static readonly Vector2 Wheel = new(-.78f * Scale, 0f);
 
-        private const float X = -.13f, Z = .33f, W = .098f, H = .135f;
-        private const float ButtonLow = -.51f, ButtonHigh = -.32f, ButtonLeft = X - W, ButtonWide = .455f;
+        private const float X = -.13f * Scale, Z = .33f * Scale, W = .098f * Scale, H = .135f * Scale;
+        private const float ButtonLow = -.51f * Scale, ButtonHigh = -.32f * Scale, ButtonLeft = X - W, ButtonWide = .455f * Scale;
 
         // The pockets in the order of the wheel. The first one is at the front, the others follow counterclockwise.
         private static readonly int[] Pockets =

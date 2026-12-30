@@ -21,17 +21,21 @@ namespace MineYourBusiness.Economy
 
         [SerializeField] private BarSettings settings;
         [SerializeField] private Transform[] serveSpots;
-        [SerializeField] private PixelPlate[] cards;
+        [SerializeField] private PixelPlate[] cards;            // one set of all drinks after the other along the counter
         [SerializeField] private PixelPlate till;
 
         private readonly List<Glass> glasses = new();           // host: what was poured and is still around
-        private readonly List<(int drink, float at)> orders = new();
+        private readonly List<(int drink, Vector3 card, float at)> orders = new();
         private float lookAt;
 
         public override void OnNetworkSpawn()
         {
             base.OnNetworkSpawn();
-            for (int i = 0; i < cards.Length; i++) PaintCard(cards[i], settings.drinks[i].name, settings.drinks[i].price);
+            for (int i = 0; i < cards.Length; i++)
+            {
+                var drink = settings.drinks[i % settings.drinks.Length];
+                PaintCard(cards[i], drink.name, drink.price);
+            }
             Repaint();
         }
 
@@ -97,7 +101,8 @@ namespace MineYourBusiness.Economy
 
         internal string PayPrompt(int drink) => "Pay and order " + settings.drinks[drink].name.ToLowerInvariant() + "  $" + settings.drinks[drink].price;
 
-        internal void ServerOrder(int drink)
+        // The glass is put down as near to the card as there is room.
+        internal void ServerOrder(int drink, Vector3 card)
         {
             if (!IsServer || !IsSpawned || drink < 0 || drink >= settings.drinks.Length) return;
             int price = settings.drinks[drink].price;
@@ -107,13 +112,13 @@ namespace MineYourBusiness.Economy
                 return;
             }
             Tidy();
-            if (FreeSpot() < 0 || CountTaken() + orders.Count >= serveSpots.Length)
+            if (FreeSpot(card) < 0 || CountTaken() + orders.Count >= serveSpots.Length)
             {
                 Say((byte)Line.Full);
                 return;
             }
             Credit -= price;
-            orders.Add((drink, Time.time + settings.pourSeconds));
+            orders.Add((drink, card, Time.time + settings.pourSeconds));
         }
 
         // ---------- glasses, host only ----------
@@ -125,9 +130,9 @@ namespace MineYourBusiness.Economy
             for (int i = 0; i < orders.Count; i++)
             {
                 if (Time.time < orders[i].at) continue;
-                int drink = orders[i].drink;
+                var (drink, card, _) = orders[i];
                 orders.RemoveAt(i--);
-                Pour(drink);
+                Pour(drink, card);
             }
             if (Time.time < lookAt) return;
             lookAt = Time.time + .25f;
@@ -137,9 +142,9 @@ namespace MineYourBusiness.Economy
         private static bool Alive(IGoods goods) => goods is NetworkBehaviour item && item && item.IsSpawned;
         private static Vector3 At(IGoods goods) => ((NetworkBehaviour)goods).transform.position;
 
-        private void Pour(int drink)
+        private void Pour(int drink, Vector3 card)
         {
-            int spot = FreeSpot();
+            int spot = FreeSpot(card);
             var wanted = settings.drinks[drink];
             if (spot < 0)
             {
@@ -165,11 +170,18 @@ namespace MineYourBusiness.Economy
             return false;
         }
 
-        private int FreeSpot()
+        private int FreeSpot(Vector3 near)
         {
+            int best = -1;
+            float closest = float.MaxValue;
             for (int i = 0; i < serveSpots.Length; i++)
-                if (!Taken(i)) return i;
-            return -1;
+            {
+                float far = (serveSpots[i].position - near).sqrMagnitude;
+                if (far >= closest || Taken(i)) continue;
+                best = i;
+                closest = far;
+            }
+            return best;
         }
 
         private int CountTaken()

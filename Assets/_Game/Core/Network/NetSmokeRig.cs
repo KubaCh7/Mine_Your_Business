@@ -340,6 +340,15 @@ namespace MineYourBusiness.Core
             yield return Until(() => Marked("client", "wet"), 90f, "water: the client swims");
             Check(OtherHolds.Kind == HoldKind.Swim, "water: the host sees it swim");
             yield return ViewOther("rig_host_5_swim", new Vector3(2.4f, 1.4f, -2.6f));
+            yield return Until(() => Marked("client", "shoved"), 90f, "wreck: the client has shoved it");
+            if (failed) yield break;
+            Check(RigArena.Wreck.Off && RigArena.Wreck.Free && Vector3.Distance(RigArena.Wreck.transform.position, Parse(Read("client", "WRECK"))) < .02f, "wreck: both see it at " + Place3(RigArena.Wreck.transform.position));
+            // With a wall behind it, it goes to the other side.
+            RigArena.Walled.AskShove(Spot(7f, 0f, 124f));
+            yield return Wait(1.3f);
+            Check(RigArena.Walled.Free && RigArena.Walled.transform.position.z < RigArena.O.z + 124.5f, "wreck: the wall turns it round, it lies at " + Place3(RigArena.Walled.transform.position));
+            Write("WALLED " + Numbers(RigArena.Walled.transform.position));
+            Mark("walled");
             yield return Until(() => Marked("client", "rigdone"), 90f, "rig: the client is through");
             // Hit by another cart: it stands at the end of the rails and is shoved back up a little.
             float stood = cart.Sim.S;
@@ -463,7 +472,60 @@ namespace MineYourBusiness.Core
             cart.Sim.Braked = true;
             yield return Wait(1.5f);
             Check(cart.Inside(late.transform.position) && late.CanPickUp, "heap: and it is still there when the cart stands");
+            yield return IntoTheCart(cart, Drop);
             foreach (var o in all) if (o) o.GetComponent<NetworkObject>().Despawn();
+        }
+
+        // Ore let go by somebody who stands at the cart and looks into it, and ore let go over a cart that rolls away below it.
+        private IEnumerator IntoTheCart(OreCart cart, Func<Vector3, float, int, OreItem> drop)
+        {
+            cart.Sim.S = 14f;
+            yield return Wait(.5f);
+            int missed = 0;
+            var spots = new[] { new Vector3(1.02f, 0f, 0f), new Vector3(-1.02f, 0f, 0f), new Vector3(1.02f, 0f, .4f), new Vector3(-1.02f, 0f, -.4f), new Vector3(0f, 0f, 1.35f) };
+            for (int i = 0; i < spots.Length; i++)
+            {
+                var eyes = Part<Transform>(Fingers, "eyes");
+                yield return To(cart.transform.TransformPoint(spots[i]), 0f);
+                LookAt(cart.transform.TransformPoint(new Vector3(0f, OreCart.Rim, spots[i].z * .5f)));
+                yield return Wait(.3f);
+                var ore = drop(new Vector3(-3f - i * .3f, .6f, 1.6f), 1.5f + i * 2f, 2 + i);
+                yield return null;
+                ore.SetCarrier(Hands(Self));
+                yield return Wait(.25f);
+                // The hands of a test hold no button, so they may have let go by themselves. That goes the same way.
+                if (ore.IsCarried) Hands(Self).ServerDrop(eyes, eyes.localRotation, Hands(Self).ViewGrip);
+                yield return Wait(1.2f);
+                var at = cart.transform.InverseTransformPoint(ore.transform.position);
+                bool inside = cart.Inside(ore.transform.position);
+                Step("into: from " + spots[i].ToString("0.0") + " it went to " + at.ToString("0.00") + (inside ? "" : ", beside the cart"));
+                if (!inside) missed++;
+            }
+            Check(missed == 0, "into: ore let go while looking into the cart lands in it, missed " + missed + " of " + spots.Length);
+
+            missed = 0;
+            for (int i = 0; i < 10; i++)
+            {
+                cart.Sim.S = 14f;
+                cart.Sim.V = 0f;
+                cart.Sim.Braked = true;
+                yield return Wait(.4f);
+                cart.Sim.Braked = false;
+                cart.Sim.V = 2.7f;
+                // Another moment of the cart's own rhythm each time.
+                yield return Wait(.15f + i * .037f);
+                var ore = drop(new Vector3(0f, 1.35f, .1f), 3f, 3 + i);
+                yield return Wait(1f);
+                if (!cart.Inside(ore.transform.position))
+                {
+                    missed++;
+                    Step("into: drop " + (i + 1) + " fell out, " + cart.transform.InverseTransformPoint(ore.transform.position).ToString("0.00"));
+                }
+                ore.GetComponent<NetworkObject>().Despawn();
+            }
+            cart.Sim.V = 0f;
+            cart.Sim.Braked = true;
+            Check(missed == 0, "into: ore let go over the rolling cart stays in it, lost " + missed + " of 10");
         }
 
         // ---------- the client ----------
@@ -677,6 +739,25 @@ namespace MineYourBusiness.Core
             float z = Self.position.z;
             yield return Wait(2f);
             Check(Self.position.z - z > 1.4f, "water: the stream carries it, " + (Self.position.z - z).ToString("0.0", Plain) + " m in 2 s");
+
+            // ---------- a wrecked cart on the rails ----------
+            var wreck = RigArena.Wreck;
+            Check(!wreck.Free, "wreck: it is in the way of a cart");
+            yield return To(Spot(-6f, 0f, 124.1f), 0f);
+            yield return Until(() => { hint = CaveRig.Hint(Self.position, out act); return hint == "[E] Shove it off the rails"; }, 3f, "wreck: it offers to be shoved");
+            yield return RigSnap("rig_11_wreck");
+            yield return TapE();
+            yield return Until(() => wreck.Off && !wreck.Sliding, 4f, "wreck: it slides off");
+            yield return Wait(.3f);
+            Check(wreck.Free && wreck.transform.position.z > RigArena.O.z + 127.5f, "wreck: the rails are free, it lies away from the client at " + Place3(wreck.transform.position));
+            Check(Upright && CaveRig.Hint(Self.position, out act) == null, "wreck: the client stands, and there is nothing left to shove");
+            yield return RigSnap("rig_12_shoved");
+            Write("WRECK " + Numbers(wreck.transform.position));
+            Mark("shoved");
+            yield return Until(() => Marked("host", "walled"), 30f, "wreck: the host shoves the other one");
+            if (failed) yield break;
+            yield return Wait(.5f);
+            Check(RigArena.Walled.Off && Vector3.Distance(RigArena.Walled.transform.position, Parse(Read("host", "WALLED"))) < .02f, "wreck: both see the other one at " + Place3(RigArena.Walled.transform.position));
             Mark("rigdone");
             yield return Until(() => Marked("host", "heap"), 40f, "heap: the cart is full");
             if (failed) yield break;
@@ -742,7 +823,7 @@ namespace MineYourBusiness.Core
             float there = float.Parse(Read("host", "CARTLATE").Trim(), Plain);
             Check(Mathf.Abs(there - truck.Sim.S) < .05f, "late: both see the cart in the same place, " + there.ToString("0.00", Plain) + " and " + truck.Sim.S.ToString("0.00", Plain));
             Mark("saw");
-            yield return Until(() => Marked("host", "end"), 40f, "rig: the host is through");
+            yield return Until(() => Marked("host", "end"), 90f, "rig: the host is through");
             RigArena.Clear();
         }
     }
