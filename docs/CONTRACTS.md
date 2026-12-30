@@ -643,6 +643,16 @@ Kod: `Assets/_Game/World/CavePhysics`. Generator woła `CaveRig` podczas budowan
 - **Woda:** pływa się od 1,2 m głębokości. Powietrza starcza na 24 s, potem host odejmuje zdrowie.
 - **Test:** `-netsmoke host|client -rig`, działa też z `-batchmode` (bez `-nographics`, bo lobby potrzebuje karty graficznej). Arena jest w `RigArena.cs`.
 
+## Dźwięki, które nikogo nie wołają
+
+Kod: `Assets/_Game/Audio/Scripts`. `GameSounds` tworzy się sam przy starcie i tylko patrzy na grę (pociąg, winda, kilof, zdrowie, woda, sklep, kłota). Nic nie trzeba wstawiać do sceny ani do prefabów.
+
+- **Potwór tego nie słyszy.** Potwór reaguje na `GameEvents.NoiseMade` i `LocalSounds`. Folder Audio nigdy nie woła `RaiseNoiseMade` ani `LocalSounds.Play`, więc hałas w grze zostaje taki, jaki ustawia kod kilofa, kroków i rzeczy.
+- **Nowy dźwięk:** przepis w `SoundTones.All`, potem `At` (raz w miejscu), `Own` (raz w uszach gracza), `Keep` albo `KeepAround` (pętla, wołana w każdej klatce, w której ma grać).
+- **Głośność:** EFFECTS i MUSIC z ustawień mnożą wszystko z tego folderu.
+- **Test bez uszu:** `-soundlog plik.txt` zapisuje każdy dźwięk z czasem i miejscem, `-soundrec plik.wav` nagrywa to, co słychać na tym komputerze, i wycisza głośniki.
+- Skąd są dźwięki: `Assets/_Game/Audio/CREDITS.md`.
+
 ## Bar i kasyno
 
 Kod: `Economy/Scripts/CashDesk.cs` (wspólna baza), `Bar.cs`, `DrinkCard.cs`, `RouletteTable.cs`, `RouletteLayout.cs`. Prefaby `Economy/Prefabs/Bar.prefab` i `Roulette.prefab` buduje menu Mine Your Business > Build bar and casino, przód to lokalne -Z. Stoją w dwóch pustych halach lobby (`LobbyPlaces.Bar`, `LobbyPlaces.Casino`), wstawia je `LobbyFixtures`.
