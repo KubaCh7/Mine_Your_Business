@@ -12,7 +12,7 @@ namespace CaveTest
     [DefaultExecutionOrder(-200)]
     public partial class MainMenu : MonoBehaviour
     {
-        public enum Page { None, Title, Pause, Settings, Join }
+        public enum Page { None, Title, Pause, Settings, Join, Host }
         public enum Cmd { Up, Down, Left, Right, Enter, Back, Next, Previous }
 
         const float FadeOut = .6f, FadeIn = 1.4f;
@@ -78,7 +78,7 @@ namespace CaveTest
         void Fill()
         {
             rows.Clear(); if (net) NetRows(); else if (page == Page.Title) { Button("PLAY", Play); Soon("HOST GAME", "Open your own shaft. Up to 3 friends can join."); Soon("JOIN GAME", "Go down with a crew that is already digging."); Button("SETTINGS", () => Open(0)); Button("EXIT", Quit); }
-            if (page == Page.Pause) { Button("RESUME", Resume); Button("SETTINGS", () => Open(0)); Button("MAIN MENU", ToTitle); Button("EXIT", Quit); }
+            if (page == Page.Pause) { Button("RESUME", Resume); Button("SETTINGS", () => Open(0)); Button("MAIN MENU", ToTitle); Button("EXIT", Quit); if (net) CodeRow(); }
             if (page != Page.Settings) return;
             if (tab == 0)
             {
@@ -102,6 +102,7 @@ namespace CaveTest
                 Volume("EFFECTS", "Knocks, clicks and other sounds of the world.", () => Options.Effects, v => Options.Effects = v);
                 Volume("MUSIC", "Music and the piano in the bar.", () => Options.Music, v => Options.Music = v);
                 Toggle("MUTE IN BACKGROUND", "Silence when you switch to another window.", () => Options.Quiet, v => Options.Quiet = v);
+                if (net) VoiceRows();
             }
             if (tab == 3)
             {
@@ -141,7 +142,7 @@ namespace CaveTest
         // ---------- sterowanie menu ----------
         void Back()
         {
-            if (page == Page.Settings) { Options.Save(); want = null; Show(back); Find("SETTINGS"); } else if (page == Page.Pause) Resume(); else if (page == Page.Join) Hang();
+            if (page == Page.Settings) { Options.Save(); want = null; Show(back); Find("SETTINGS"); } else if (page == Page.Pause) Resume(); else if (page == Page.Join) Hang(); else if (page == Page.Host) HostBack();
         }
         /// Jedno polecenie z klawiatury (albo z testu)
         public void Do(Cmd c)
@@ -177,7 +178,7 @@ namespace CaveTest
             var k = Keyboard.current; if (k == null) return;
             if (k.escapeKey.wasPressedThisFrame) { Do(Cmd.Back); return; } if (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame) { Do(Cmd.Enter); return; }
             if (k.eKey.wasPressedThisFrame || k.tabKey.wasPressedThisFrame) { Do(Cmd.Next); return; } if (k.qKey.wasPressedThisFrame) { Do(Cmd.Previous); return; }
-            if (k.wKey.wasPressedThisFrame || k.upArrowKey.wasPressedThisFrame) Do(Cmd.Up); if (k.sKey.wasPressedThisFrame || k.downArrowKey.wasPressedThisFrame) Do(Cmd.Down);
+            bool words = page == Page.Join; /* litery sa tam czescia kodu */ if (!words && k.wKey.wasPressedThisFrame || k.upArrowKey.wasPressedThisFrame) Do(Cmd.Up); if (!words && k.sKey.wasPressedThisFrame || k.downArrowKey.wasPressedThisFrame) Do(Cmd.Down);
             // przytrzymana strzalka przesuwa suwak dalej
             bool l = k.aKey.isPressed || k.leftArrowKey.isPressed, r = k.dKey.isPressed || k.rightArrowKey.isPressed; if (l == r) { again = 0; return; }
             if (again == 0 || rows[pick].bar != null && Time.unscaledTime > again) { Do(l ? Cmd.Left : Cmd.Right); again = Time.unscaledTime + (again == 0 ? .4f : .06f); }
@@ -192,7 +193,7 @@ namespace CaveTest
         }
 
         // ---------- uklad: wysokosc ekranu to zawsze 900 ----------
-        const float H = 900, ValueW = 380, PlateW = 430; float RowH { get { return rows.Count > 20 ? 27 : rows.Count > 19 ? 28 : rows.Count > 17 ? 30 : rows.Count > 15 ? 36 : 38; } } static float W { get { return Screen.width * H / Screen.height; } }
+        const float H = 900, ValueW = 380, PlateW = 430; float RowH { get { return rows.Count > 21 ? 26 : rows.Count > 20 ? 27 : rows.Count > 19 ? 28 : rows.Count > 17 ? 30 : rows.Count > 15 ? 36 : 38; } } static float W { get { return Screen.width * H / Screen.height; } }
         static Vector2 Point() { var p = Inp.Point; float k = H / Screen.height; return new Vector2(p.x * k, (Screen.height - p.y) * k); }
         static float Wide { get { return Mathf.Min(W - 120, 1000); } } static float Left { get { return (W - Wide) / 2; } }
         static Rect TabAt(int i) { float w = Wide / Tabs.Length; return new Rect(Left + i * w, 140, w - 8, 46); }
@@ -216,13 +217,13 @@ namespace CaveTest
         {
             if (!title) Box(new Rect(0, 0, w, H), new Color(0, 0, 0, .35f)); GUI.color = Ink; GUI.DrawTexture(new Rect(0, 0, Mathf.Min(w, 900), H), shade); GUI.color = Color.white;
             // szyld z tytulem
-            Txt(new Rect(68, 84, 900, 84), "MINE YOUR", big, Cream); Txt(new Rect(68, 160, 900, 84), "BUSINESS", big, Amber); Hazard(new Rect(72, 258, PlateW, 12)); Txt(new Rect(72, 280, 600, 34), page == Page.Join ? "WHERE IS YOUR CREW?" : title ? "SHAFT 09 IS HIRING. NOBODY ASKS WHY." : "PAUSED. THE MINE IS NOT.", text, Dim);
+            Txt(new Rect(68, 84, 900, 84), "MINE YOUR", big, Cream); Txt(new Rect(68, 160, 900, 84), "BUSINESS", big, Amber); Hazard(new Rect(72, 258, PlateW, 12)); Txt(new Rect(72, 280, 600, 34), page == Page.Join ? "WHERE IS YOUR CREW?" : page == Page.Host ? "HOW FAR AWAY IS YOUR CREW?" : title ? "SHAFT 09 IS HIRING. NOBODY ASKS WHY." : "PAUSED. THE MINE IS NOT.", text, Dim);
             // tabliczki wisza jedna pod druga na dwoch lancuchach
             float from = 322; foreach (var r in rows) { for (int i = 0; i < 2; i++) for (float y = from; y < r.at.y + 6; y += 16) Tex(new Rect((i == 0 ? r.at.x + 44 : r.at.x + PlateW - 56), y, 12, 20), link, new Color(.62f, .55f, .46f)); from = r.at.yMax - 6; }
             foreach (var r in rows) Plate(r);
             var now = rows[pick]; float foot = rows[rows.Count - 1].at.yMax + 22;
             if (net) Below(now, foot); else if (now.soon) { Crew(new Rect(74, foot, 46, 46), 1); Txt(new Rect(300, foot - 2, 700, 26), now.help, text, Cream); Txt(new Rect(300, foot + 24, 700, 26), "Co-op is not ready yet.", text, Time.unscaledTime - now.deny < 1.2f ? Amber : Dim); }
-            Txt(new Rect(72, H - 50, 800, 30), page == Page.Join ? "0-9 and . type     Ctrl+V paste     Enter join     Esc back" : title ? "W/S choose     Enter select" : "W/S choose     Enter select     Esc back to the game", text, Dim);
+            Txt(new Rect(72, H - 50, 800, 30), page == Page.Join ? "Type the code     Ctrl+V paste     Enter join     Esc back" : page == Page.Host ? "W/S choose     Enter select     Esc back" : title ? "W/S choose     Enter select" : "W/S choose     Enter select     Esc back to the game", text, Dim);
         }
         /// Stalowa tabliczka z nitami. Wybrana wysuwa sie w prawo i robi sie zolta, a niedostepna odmawia potrzasnieciem
         void Plate(Row r)
