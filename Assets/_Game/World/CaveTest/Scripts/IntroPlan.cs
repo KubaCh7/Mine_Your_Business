@@ -107,12 +107,12 @@ namespace CaveTest
         /// W kolejnosci filmu. Zmiana nagrania = nowa dlugosc i nowe sekundy napisow
         public static readonly Cue[] Voice =
         {
-            Say("01_home", Shot.Home, 1, 6.08f, new[] { "Shaft 09 City, level 7. This is Janusz.", "Rent day was three weeks ago." }, 0, 4.2f),
+            Say("01_home", Shot.Home, 1, 6.24f, new[] { "Shaft 09 City, level 7. This is Janusz.", "Rent day was three weeks ago." }, 0, 4.45f),
             Say("02_mail", Shot.Door, .3f, 3.68f, new[] { "Then came the mail.", "It was not a love letter." }, 0, 1.8f),
-            Say("03_debt", Shot.Letter, .5f, 8.72f, new[] { "His landlord wanted 490 dollars. Janusz had one cent.", "The power would go off at eight.", "It was now eight." }, 0, 5.4f, 7.4f),
+            Say("03_debt", Shot.Letter, .5f, 8.72f, new[] { "His landlord wanted 490 dollars. Janusz had one cent.", "The power would go off at eight.", "It was now eight." }, 0, 5.5f, 7.5f),
             Say("04_hiring", Shot.Letter, 9.35f, 6.24f, new[] { "The good news: the mine was hiring. No experience needed.", "That should have worried him." }, 0, 4.9f),
             Say("05_dark", Shot.Dark, 2.2f, 1.68f, new[] { "Right on time." }, .4f),
-            Say("06_rent", Shot.Office, 1, 2.64f, new[] { "\"Janusz. You owe me rent.\"" }, 0),
+            Say("06_rent", Shot.Office, 1, 2.72f, new[] { "\"Janusz. You owe me rent.\"" }, 0),
             Say("07_mine", Shot.Boss, .05f, 3.6f, new[] { "\"Lucky for you, I also own a mine.\"" }, 0),
             Say("08_pickaxe", Shot.Nod, .1f, 1.84f, new[] { "\"Can you lift a pickaxe?\"" }, 0),
             Say("09_enough", Shot.Nod, 2, 1.52f, new[] { "\"Good enough.\"" }, 0),
