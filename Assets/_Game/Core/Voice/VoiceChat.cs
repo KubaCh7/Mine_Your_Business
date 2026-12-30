@@ -234,7 +234,7 @@ namespace MineYourBusiness.Core
             micClosed = true;
             var rules = VoiceSettings.Current;
             await OnlineServices.InTime(vivox.JoinPositionalChannelAsync(name, ChatCapability.AudioOnly,
-                new Channel3DProperties(rules.audibleDistance, rules.fullDistance, rules.fade, AudioFadeModel.InverseByDistance),
+                new Channel3DProperties(rules.audibleDistance, rules.fullDistance, rules.fade, AudioFadeModel.ExponentialByDistance),
                 new ChannelOptions { MakeActiveChannelUponJoining = true }));
             if (!this) return;
             channel = name;
@@ -354,9 +354,9 @@ namespace MineYourBusiness.Core
             {
                 if (voice.IsSelf) continue;
                 var speaker = Speaker(voice);
-                bool rock = speaker && GameServices.World != null &&
-                    GameServices.World.RockBetween(eye.position, speaker.position + Vector3.up * HeadHeight) >= rules.rockMetres;
-                int volume = rock ? rules.behindRock : 0;
+                float wall = speaker ? VoiceWalls.Between(eye.position, speaker.position + Vector3.up * HeadHeight) : 0f;
+                // In steps of 4, so a small move does not send Vivox a new number every time.
+                int volume = wall <= 0f ? 0 : Mathf.RoundToInt(Mathf.Lerp(rules.behindWall, rules.behindRock, wall / rules.rockMetres) / 4f) * 4;
                 if (volumes.TryGetValue(voice, out int was) && was == volume) continue;
                 volumes[voice] = volume;
                 voice.SetLocalVolume(volume);

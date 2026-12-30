@@ -50,7 +50,7 @@ namespace CaveTest
         const float Page = 9;
         static void Wall(Canvas c, float t, bool blink)
         {
-            int p = (int)(t / Page) % 3; float u = Mathf.Repeat(t, Page), w = c.W; c.Text(10, 8, "SHAFT 09 HOLDINGS", Grey); for (int i = 0; i < 3; i++) c.Box((int)w - 34 + i * 9, 10, 6, 3, i == p ? White : Dim); c.Box(10, 20, (int)w - 20, 1, Dim);
+            int p = (int)(t / Page) % 3; float u = Mathf.Repeat(t, Page), w = c.W; c.Text(10, 8, "DEBT HOLE HOLDINGS", Grey); for (int i = 0; i < 3; i++) c.Box((int)w - 34 + i * 9, 10, 6, 3, i == p ? White : Dim); c.Box(10, 20, (int)w - 20, 1, Dim);
             if (p == 0)
             {
                 // zysk rosnie, place stoja

@@ -28,7 +28,7 @@ namespace CaveTest
             Open(shaft); if (pane) Open(pane);
             // ekran: szyba wklejona w istniejacy monitor na pulpicie
             var d = new Vector3(1, 0, 1).normalized; var side = new Vector3(1, 0, -1).normalized; glass = new GameObject("Ekran windy", typeof(MeshFilter), typeof(MeshRenderer)).transform; glass.SetParent(deck, false); glass.localPosition = d * 4.447f + side * -.22f + Vector3.up * 1.315f; glass.localRotation = Quaternion.LookRotation(d); crt = new Crt("lift", null); crt.Glass(glass.gameObject, .405f, .285f, .012f); LiftPage.Monitor(crt, 0, 0, 0, 0); crt.Send();
-            page = new LiftPage(new Canvas("Winda", LiftPage.W, LiftPage.H, FilterMode.Point)) { go = k => wait = .95f, exit = () => open = false }; made.Add(page.c.tex); lines = new Texture2D(1, 4, TextureFormat.RGBA32, false) { name = "linie", wrapMode = TextureWrapMode.Repeat }; lines.SetPixels32(new[] { new Color32(0, 0, 0, 55), new Color32(0, 0, 0, 55), new Color32(0, 0, 0, 0), new Color32(0, 0, 0, 0) }); lines.Apply(false); made.Add(lines); Cage(); return true;
+            Grate(); page = new LiftPage(new Canvas("Winda", LiftPage.W, LiftPage.H, FilterMode.Point)) { go = k => wait = .95f, exit = () => open = false }; made.Add(page.c.tex); lines = new Texture2D(1, 4, TextureFormat.RGBA32, false) { name = "linie", wrapMode = TextureWrapMode.Repeat }; lines.SetPixels32(new[] { new Color32(0, 0, 0, 55), new Color32(0, 0, 0, 55), new Color32(0, 0, 0, 0), new Color32(0, 0, 0, 0) }); lines.Apply(false); made.Add(lines); Cage(); return true;
         }
         /// Wycina dno szybu (posadzke, sprezyny i gruz), zeby platforma mogla jechac dalej
         void Open(Transform s)
@@ -36,6 +36,12 @@ namespace CaveTest
             var f = s.GetComponent<MeshFilter>(); var m = Instantiate(f.sharedMesh); m.name = f.sharedMesh.name + " (otwarty)"; made.Add(m); var p = m.vertices; var t = m.triangles; var k = new List<int>(t.Length);
             for (int i = 0; i < t.Length; i += 3) { bool low = true, mid = true; for (int j = 0; j < 3; j++) { var q = p[t[i + j]]; if (q.y > -33.7f) low = false; if (q.y > -31.4f || q.x * q.x + q.z * q.z > 5.62f * 5.62f) mid = false; } if (low || mid) continue; k.Add(t[i]); k.Add(t[i + 1]); k.Add(t[i + 2]); }
             m.triangles = k.ToArray(); f.sharedMesh = m; var c = s.GetComponent<MeshCollider>(); if (c) c.sharedMesh = m;
+        }
+        /// Krata dookola platformy ma w siatce prawdziwe dziury (do 28 cm), przez ktore spadaly male rudy. Pod jej wierzchem lezy wiec niewidzialne, pelne dno
+        void Grate()
+        {
+            const float In = 3.2f, Out = 5.4f, Top = .06f, Thick = .24f; const int N = 24; float wide = 2 * Out * Mathf.Tan(Mathf.PI / N) + .02f; var o = new GameObject("Dno kraty").transform; o.SetParent(deck, false);
+            for (int i = 0; i < N; i++) { var g = new GameObject("Dno"); g.transform.SetParent(o, false); var q = Quaternion.Euler(0, i * 360f / N, 0); g.transform.localRotation = q; g.transform.localPosition = q * new Vector3(0, Top - Thick / 2, (In + Out) / 2); g.AddComponent<BoxCollider>().size = new Vector3(wide, Thick, Out - In); }
         }
         /// Na czas jazdy: niewidzialna obrecz i swietlne szlabany w czterech wejsciach
         void Cage()
@@ -48,6 +54,8 @@ namespace CaveTest
 
         // ---------- pytania z zewnatrz ----------
         public bool On(Vector3 p) { return p.x * p.x + p.z * p.z < (R + .15f) * (R + .15f) && p.y - y > -.7f && p.y - y < 4.5f; }
+        /// Czy punkt jest w szybie pod platforma. W pokoju pracodawcy szyb to tylko okragly otwor w podlodze
+        public bool Under(Vector3 p) { float r = p.y > BossRoom.Floor + BossPlan.Top ? BossPlan.Shaft : BossPlan.Hole; return p.y - y < -.3f && p.x * p.x + p.z * p.z < r * r; }
         /// Gracz jest gleboko, ale nie spadl: jedzie winda albo jest u pracodawcy
         public bool Keeps(Vector3 p) { return On(p) || BossRoom.Inside(p); }
         /// Czy gracz stoi przed komputerem windy i na niego patrzy

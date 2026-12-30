@@ -101,7 +101,7 @@ namespace CaveTest
         IEnumerator Back()
         {
             busy = true; loadHome = true; loadT = Time.unscaledTime; menu = map = false; player.locked = true; yield return null; Clear(); yield return null; Home(); train.cargo.Strays(); lobby.life.Tidy(); train.Move(() => train.Return()); lobby.look.Tick(player.cam.transform.position, true); Physics.SyncTransforms(); while (Time.unscaledTime - loadT < 2.2f) yield return null;
-            player.locked = false; busy = false; Note("Back in Shaft 09. You brought $" + cash + ".", 5);
+            player.locked = false; busy = false; Note("Back in the Debt Hole. You brought $" + cash + ".", 5);
         }
 
         // ---------- network mode: the whole crew travels together ----------
@@ -130,7 +130,7 @@ namespace CaveTest
         IEnumerator NetBack()
         {
             busy = true; loadHome = true; loadT = Time.unscaledTime; CloseScreens(); player.locked = true; yield return Word(); bool live = Alive, ride = live && train.Aboard; Clear(); yield return null; Home(); train.cargo.Strays(); lobby.life.Tidy(); train.Move(() => train.Return(), ride); if (live && !ride) player.Teleport(home, homeYaw);
-            lobby.look.Tick(player.cam.transform.position, true); Physics.SyncTransforms(); var line = GameServices.Train; if (line != null) line.WorldReady(0); while (Time.unscaledTime - loadT < 2.2f || Held(false)) yield return null; player.locked = false; busy = false; Note("Back in Shaft 09.", 5);
+            lobby.look.Tick(player.cam.transform.position, true); Physics.SyncTransforms(); var line = GameServices.Train; if (line != null) line.WorldReady(0); while (Time.unscaledTime - loadT < 2.2f || Held(false)) yield return null; player.locked = false; busy = false; Note("Back in the Debt Hole.", 5);
         }
 
         System.Action act; string hint;
@@ -201,7 +201,7 @@ namespace CaveTest
         float loadT;
         void Loading(float W, float H, Color cream, Color dim)
         {
-            float t = Time.unscaledTime, y = H / 2 + 96, x = W / 2 - 235; var c = CaveSpec.Get(loadType); var ink = new Color(.020f, .017f, .016f, 1); Box(new Rect(0, 0, W, H), ink); Txt(new Rect(0, H / 2 - 178, W, 70), loadHome ? "SHAFT 09" : c.title, title, cream); Txt(new Rect(0, H / 2 - 112, W, 40), loadHome ? "Heading home" : c.blurb, mid, dim);
+            float t = Time.unscaledTime, y = H / 2 + 96, x = W / 2 - 235; var c = CaveSpec.Get(loadType); var ink = new Color(.020f, .017f, .016f, 1); Box(new Rect(0, 0, W, H), ink); Txt(new Rect(0, H / 2 - 178, W, 70), loadHome ? "DEBT HOLE" : c.title, title, cream); Txt(new Rect(0, H / 2 - 112, W, 40), loadHome ? "Heading home" : c.blurb, mid, dim);
             float off = Mathf.Repeat(t * 330, 46); for (float q = -46; q < W + 46; q += 46) Box(new Rect(q - off, y + 13, 24, 6), new Color(.16f, .105f, .07f)); Box(new Rect(0, y + 8, W, 4), new Color(.30f, .26f, .23f)); float o2 = Mathf.Repeat(t * 210, 260); for (float q = -260; q < W + 260; q += 260) { Box(new Rect(q - o2, y - 124, 14, 134), new Color(.055f, .042f, .036f)); Box(new Rect(q - o2 + 90, y - 112, 10, 8), new Color(.95f, .62f, .28f, .9f)); }
             var green = new Color(.30f, .345f, .20f); var iron = new Color(.105f, .10f, .098f); var glow = new Color(1, .70f, .36f); for (int i = 0; i < 4; i++)
             {
@@ -229,7 +229,7 @@ namespace CaveTest
         void Keys()
         {
             if (keysFor == Binds.Stamp) return; keysFor = Binds.Stamp; string a = Binds.Name(Key.W), b = Binds.Name(Key.A), c = Binds.Name(Key.S), d = Binds.Name(Key.D), gap = (a + b + c + d).Length > 4 ? " " : "";
-            keysHome = "<b>SHAFT 09</b>\n" + a + gap + b + gap + c + gap + d + " walk   " + Binds.Name(Key.LeftShift) + " run   " + Binds.Name(Key.Space) + " jump   " + Binds.Name(Key.T) + " lamp   " + Binds.Name(Key.E) + " use, pick up   ESC menu"; if (Net) { string hands = "RMB hold   " + Binds.Name(Key.Q) + " throw   " + Binds.Name(Key.Digit1) + " " + Binds.Name(Key.Digit2) + " " + Binds.Name(Key.Digit3) + " tools   " + Binds.Name(Key.F) + " left hand"; keysHome = keysHome.Replace(" run   ", " run   " + Binds.Name(Key.LeftCtrl) + " crouch   ").Replace(" use, pick up   ", " use   " + hands + "   "); keysCave = "<b>" + Binds.Name(Key.M) + "</b> map   <b>" + Binds.Name(Key.T) + "</b> lamp   <b>RMB</b> hold   <b>" + Binds.Name(Key.Q) + "</b> throw   <b>ESC</b> menu"; return; }
+            keysHome = "<b>DEBT HOLE</b>\n" + a + gap + b + gap + c + gap + d + " walk   " + Binds.Name(Key.LeftShift) + " run   " + Binds.Name(Key.Space) + " jump   " + Binds.Name(Key.T) + " lamp   " + Binds.Name(Key.E) + " use, pick up   ESC menu"; if (Net) { string hands = "RMB hold   " + Binds.Name(Key.Q) + " throw   " + Binds.Name(Key.Digit1) + " " + Binds.Name(Key.Digit2) + " " + Binds.Name(Key.Digit3) + " tools   " + Binds.Name(Key.F) + " left hand"; keysHome = keysHome.Replace(" run   ", " run   " + Binds.Name(Key.LeftCtrl) + " crouch   ").Replace(" use, pick up   ", " use   " + hands + "   "); keysCave = "<b>" + Binds.Name(Key.M) + "</b> map   <b>" + Binds.Name(Key.T) + "</b> lamp   <b>RMB</b> hold   <b>" + Binds.Name(Key.Q) + "</b> throw   <b>ESC</b> menu"; return; }
             keysCave = "<b>" + Binds.Name(Key.M) + "</b> map   <b>" + Binds.Name(Key.G) + "</b> dynamite   <b>" + Binds.Name(Key.T) + "</b> lamp   <b>" + Binds.Name(Key.R) + "</b> new cave   <b>" + Binds.Name(Key.H) + "</b> leave   <b>" + Binds.Name(Key.V) + "</b> fly   <b>ESC</b> menu";
         }
         void Txt(Rect r, string s, GUIStyle st, Color c) { GUI.color = new Color(0, 0, 0, .75f * c.a); GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), s, st); GUI.color = c; GUI.Label(r, s, st); GUI.color = Color.white; }

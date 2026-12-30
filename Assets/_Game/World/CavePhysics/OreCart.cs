@@ -7,18 +7,19 @@ using UnityEngine;
 namespace CaveTest
 {
     // The ore cart. The host moves it along the rails from what the players at its handles hold; the others follow what
-    // it reports. While it rolls, what lies in it is pinned to every machine's own cart (as CargoKeeper does with the
-    // train), and once it stands those things are loose again and can be picked up.
+    // it reports. What has come to rest in it is held there and pinned to every machine's own cart (as CargoKeeper does with
+    // the train), rolling or not, so a full cart loses nothing when it starts, stops or stands on a slope. Ore leaves it only
+    // in somebody's hands or when the cart is tipped. While the cart stands, held things can be picked up.
     public sealed class OreCart : MonoBehaviour
     {
         public const float Wide = 1.12f, Long = 1.64f, Rim = 1.14f, Deck = .52f; const float Stand = 1.44f, Axle = .36f, Wheel = .17f, Hit = 3, TipTime = 1.7f, Out = .6f;
-        const float Walk = 2.7f, Run = 4.1f, Seat = Deck + .06f, Kick = 1.1f;   // Kick: how fast a rider gets it going alone, with one foot
+        const float Walk = 2.7f, Run = 4.1f, Seat = Deck + .06f, Shove = .4f, MostShove = 2.4f, Kick = 1.1f;   // Kick: how fast a rider gets it going alone, with one foot
 
         internal struct Pin { public ulong id; public Vector3 at; public Quaternion turn; }
-        sealed class Load { public NetworkObject thing; public Rigidbody body; public ICargo cargo; public ILoose loose; public Vector3 at; public Quaternion turn; public bool Carried { get { return cargo != null && cargo.IsCarried || loose != null && loose.IsCarried; } } }
+        sealed class Load { public NetworkObject thing; public Rigidbody body; public ICargo cargo; public ILoose loose; public IResting rest; public Vector3 at; public Quaternion turn; public float quiet; public bool held, home; public bool Carried { get { return cargo != null && cargo.IsCarried || loose != null && loose.IsCarried; } } }
 
         internal int Id; internal CartSim Sim { get; private set; } CaveRig rig; Transform tub; Transform[] axles; Collider[] walls; readonly List<Load> load = new List<Load>(); readonly List<ulong> gone = new List<ulong>();
-        float lookAt, sendAt, stood, goalS, goalV, heardAt = -9, tipAt = -9; int tipSide, blows; bool tipped, rolling; Vector3 ahead = Vector3.forward;
+        float lookAt, sendAt, shareAt, stood, goalS, goalV, heardAt = -9, tipAt = -9; int tipSide, blows; bool tipped, rolling, share; Vector3 ahead = Vector3.forward;
         internal bool Moving { get { return Mathf.Abs(Sim.V) > .02f; } }
         internal int Cargo { get; private set; }
         internal bool Tipping { get { return Time.time - tipAt < TipTime; } }
@@ -78,20 +79,20 @@ namespace CaveTest
             bool was = Moving; float kg = 0; foreach (var l in load) if (l.cargo != null) kg += l.cargo.WeightKg; else kg += 3; Sim.Load = kg + riders * 80;
             int n = Mathf.Clamp(Mathf.CeilToInt(dt * 60), 1, 8); for (int i = 0; i < n; i++) Sim.Tick(hands, push, want, dt / n);
             if (Sim.Blows != blows) { blows = Sim.Blows; Blow(Sim.Blow); Send(true); }
-            if (Moving) { stood = 0; if (!rolling || Time.time > lookAt) { Look(); Grab(); } rolling = true; }
-            else { stood += dt; if (rolling && stood > .25f) { rolling = false; Unpin(); rig.net.Pins(this, null); } else if (!rolling && Time.time > lookAt) Look(); }
+            if (Moving) { stood = 0; if (!rolling) { Look(); rolling = share = true; } } else { stood += dt; if (stood > .25f) rolling = false; }
+            if (rolling || Time.time > lookAt) Look(); Keep(dt);
             if (was && !Moving) Send(true); else if (Time.time > sendAt) Send(false);
         }
         void Send(bool sure) { sendAt = Time.time + (Moving ? .07f : 1); rig.net.Cart(this, sure || !Moving); }
         void Blow(float v) { if (Mathf.Abs(v) > 1.2f) GameEvents.RaiseNoiseMade(new NoiseInfo { Kind = NoiseKind.ItemDrop, Position = transform.position, Radius = Mathf.Lerp(8, 22, Mathf.Abs(v) / 5.5f), SourceClientId = 0 }); Crash(v); }
         void Crash(float v) { var c = Crashed; if (c != null) c(v); }
 
-        // Host: something heavy hit it (another cart). It rolls off along its rails and throws out whoever sits in it; hit from the
+        // Host: something heavy hit it (another cart). Shoved along its rails it scrapes to a stop after a metre or so, and it throws out whoever sits in it; hit from the
         // side it tips over with what is in it.
         public void Struck(Vector3 velocity)
         {
-            if (!RigNet.Host || Sim == null) return; velocity.y = 0; float v = Mathf.Clamp(Vector3.Dot(velocity, ahead) * .85f, -6, 6), across = Vector3.Dot(velocity, transform.right);
-            Sim.Braked = false; Sim.Blow = Mathf.Abs(v) > 1 ? v : 1; Sim.Blows++; if (Mathf.Abs(v) > .3f) Sim.V = v; else if (!Moving && Mathf.Abs(across) > 1.5f) AskTip(across > 0 ? 1 : -1);
+            if (!RigNet.Host || Sim == null) return; velocity.y = 0; float blow = Mathf.Clamp(Vector3.Dot(velocity, ahead) * .85f, -6, 6), v = Mathf.Clamp(Vector3.Dot(velocity, ahead) * Shove, -MostShove, MostShove), across = Vector3.Dot(velocity, transform.right);
+            Sim.Blow = Mathf.Abs(blow) > 1 ? blow : 1; Sim.Blows++; if (Mathf.Abs(v) > .3f) { Sim.V = v; Sim.Braked = false; Sim.Scraping = true; } else if (!Moving && Mathf.Abs(across) > 1.5f) AskTip(across > 0 ? 1 : -1);
         }
 
         // What the host says
@@ -102,34 +103,80 @@ namespace CaveTest
         internal int Bumps { get { return Sim.Blows; } }
 
         // ---------- the load ----------
+        // New things in it. While it rolls only what comes down into it, not what flies past over the rim.
         void Look()
         {
             lookAt = Time.time + .3f; var nm = NetworkManager.Singleton; if (!nm || !nm.IsListening || nm.SpawnManager == null) return;
-            // taken out and dropped beside it while it rolls: no longer its load, and the others have to hear that too
-            int out_ = load.RemoveAll(l => !l.thing || !l.thing.IsSpawned || l.Carried || (!rolling || !l.body.isKinematic) && !Inside(l.thing.transform.position)); if (out_ > 0 && rolling) rig.net.Pins(this, List());
             foreach (var o in nm.SpawnManager.SpawnedObjectsList)
             {
                 if (!o || o.IsPlayerObject || !Inside(o.transform.position)) continue; bool have = false; foreach (var l in load) if (l.thing == o) { have = true; break; } if (have) continue;
                 var c = o.GetComponent<ICargo>(); var e = o.GetComponent<ILoose>(); var b = o.GetComponent<Rigidbody>(); if (c == null && e == null || !b) continue;
                 // somebody else holds it still: a thing of the lobby, which has the same coordinates as the cave
-                if (b.isKinematic) continue; var x = new Load { thing = o, cargo = c, loose = e, body = b }; if (!x.Carried) load.Add(x);
+                if (b.isKinematic) continue; if (rolling && (transform.InverseTransformPoint(o.transform.position).y > Rim + .15f || b.linearVelocity.y > .5f)) continue;
+                var x = new Load { thing = o, cargo = c, loose = e, body = b, rest = o.GetComponent<IResting>() }; if (!x.Carried) load.Add(x);
             }
             Cargo = load.Count;
         }
-        void Grab()
+        // Host, every frame: who has left it, and what lies still enough to be held.
+        void Keep(float dt)
         {
-            bool news = false; foreach (var l in load) if (!l.body.isKinematic) { l.body.linearVelocity = l.body.angularVelocity = Vector3.zero; l.body.isKinematic = true; l.at = transform.InverseTransformPoint(l.thing.transform.position); l.turn = Quaternion.Inverse(transform.rotation) * l.thing.transform.rotation; news = true; }
-            if (news) rig.net.Pins(this, List());
+            for (int i = load.Count - 1; i >= 0; i--)
+            {
+                var l = load[i]; bool there = l.thing && l.thing.IsSpawned, taken = there && l.Carried;
+                // held, but no longer kinematic: something else has moved it away. The other way round: something else holds it.
+                bool lost = there && !taken && l.held == !l.body.isKinematic;
+                if (there && !taken && !lost)
+                {
+                    if (l.held || Inside(l.thing.transform.position)) continue;
+                    // It had its place in here and nobody took it out, so it goes back there.
+                    if (l.home) { Pack(l, false); continue; }
+                }
+                load.RemoveAt(i); Cargo = load.Count; if (!l.held) continue; share = true; l.held = false; if (there && l.rest != null) l.rest.Resting = false;
+                // what lay on it may sink now
+                if (!rolling) foreach (var o in load) if (o.held && o.at.y > l.at.y) Free(o);
+            }
+            foreach (var l in load)
+            {
+                if (!l.held)
+                {
+                    float v = l.body.linearVelocity.magnitude; l.quiet = v < .15f ? l.quiet + dt : 0; if (!rolling && l.quiet < .35f) continue;
+                    // caught in the air while the cart rolls: it goes down to where it would have fallen
+                    if (v > .5f) Sink(l); l.at = transform.InverseTransformPoint(l.thing.transform.position); l.turn = Quaternion.Inverse(transform.rotation) * l.thing.transform.rotation; Pack(l, true);
+                }
+                if (l.rest != null) l.rest.Resting = !rolling;
+            }
+            // now and then again, for whoever joined after the last change
+            if (share || load.Count > 0 && Time.time > shareAt) { share = false; shareAt = Time.time + 2; rig.net.Pins(this, List()); }
         }
-        internal List<Pin> List() { var r = new List<Pin>(); foreach (var l in load) if (l.thing && l.body.isKinematic) r.Add(new Pin { id = l.thing.NetworkObjectId, at = l.at, turn = l.turn }); return r; }
+        void Pack(Load l, bool settled)
+        {
+            if (!l.body.isKinematic) l.body.linearVelocity = l.body.angularVelocity = Vector3.zero; l.body.isKinematic = true; l.held = l.home = share = true; l.quiet = 0;
+            if (!settled) l.thing.transform.SetPositionAndRotation(transform.TransformPoint(l.at), transform.rotation * l.turn);
+        }
+        void Free(Load l)
+        {
+            if (!l.held) return; l.held = false; l.quiet = 0; share = true; if (!l.thing || !l.thing.IsSpawned || l.Carried || !l.body) return; if (l.rest != null) l.rest.Resting = false;
+            l.body.isKinematic = false; l.body.linearVelocity = l.body.angularVelocity = Vector3.zero; l.body.WakeUp();
+        }
+        void Sink(Load l)
+        {
+            Physics.SyncTransforms(); var t = l.thing.transform; float r = Size(l.thing), floor = float.MinValue; var q = transform.InverseTransformPoint(t.position); q.x = Mathf.Clamp(q.x, -Mathf.Max(0, .4f - r), Mathf.Max(0, .4f - r)); q.z = Mathf.Clamp(q.z, -Mathf.Max(0, .6f - r), Mathf.Max(0, .6f - r));
+            foreach (var h in Physics.RaycastAll(transform.TransformPoint(q), -transform.up, 1.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                if (h.transform.IsChildOf(t)) continue; bool ours = h.transform.IsChildOf(transform); if (!ours) foreach (var o in load) if (o.held && h.transform.IsChildOf(o.thing.transform)) { ours = true; break; }
+                if (ours) floor = Mathf.Max(floor, transform.InverseTransformPoint(h.point).y);
+            }
+            q.y = Mathf.Min(q.y, (floor > float.MinValue ? floor : Deck) + r); t.position = transform.TransformPoint(q);
+        }
+        internal List<Pin> List() { var r = new List<Pin>(); foreach (var l in load) if (l.held && l.thing) r.Add(new Pin { id = l.thing.NetworkObjectId, at = l.at, turn = l.turn }); return r; }
         internal bool Rolling { get { return rolling; } }
-        void Unpin() { if (!RigNet.Host) { pins.Clear(); return; } foreach (var l in load) if (l.thing && l.thing.IsSpawned && !l.Carried && l.body && l.body.isKinematic) { l.body.isKinematic = false; l.body.linearVelocity = l.body.angularVelocity = Vector3.zero; l.body.WakeUp(); } }
+        void Unpin() { if (!RigNet.Host) { pins.Clear(); return; } foreach (var l in load) Free(l); }
 
         List<Pin> pins = new List<Pin>();
         internal void Pinned(List<Pin> p) { pins = p; }
         internal void PinLoad()
         {
-            if (RigNet.Host) { if (rolling) foreach (var l in load) if (l.thing && l.thing.IsSpawned && !l.Carried && l.body.isKinematic) l.thing.transform.SetPositionAndRotation(transform.TransformPoint(l.at), transform.rotation * l.turn); return; }
+            if (RigNet.Host) { foreach (var l in load) if (l.held && l.thing && l.thing.IsSpawned && !l.Carried) l.thing.transform.SetPositionAndRotation(transform.TransformPoint(l.at), transform.rotation * l.turn); return; }
             if (pins.Count == 0) return; var nm = NetworkManager.Singleton; if (!nm || nm.SpawnManager == null) return;
             foreach (var p in pins) { NetworkObject o; if (!nm.SpawnManager.SpawnedObjects.TryGetValue(p.id, out o) || !o) continue; var c = o.GetComponent<ICargo>(); var e = o.GetComponent<ILoose>(); if (c != null && c.IsCarried || e != null && e.IsCarried) continue; o.transform.SetPositionAndRotation(transform.TransformPoint(p.at), transform.rotation * p.turn); }
         }
@@ -144,12 +191,12 @@ namespace CaveTest
         // Set down beside the rails, a hand above the floor: a load of gems must not break when it is tipped out.
         void Empty()
         {
-            tipped = true; Look(); int i = 0; foreach (var l in load)
+            tipped = true; Look(); foreach (var l in load) Free(l); int i = 0; foreach (var l in load)
             {
                 if (l.Carried || !l.thing.IsSpawned) continue; int row = i / 4, col = i % 4; var at = transform.TransformPoint(new Vector3(tipSide * (Wide * .5f + .32f + .3f * (row % 2)), .7f, (col - 1.5f) * .38f)); RaycastHit h; float r = Size(l.thing); if (Physics.Raycast(at, Vector3.down, out h, 2.5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) at.y = h.point.y + r + .06f; at.y += (row / 2) * .3f; i++;
                 if (l.cargo != null) l.cargo.ServerTeleport(at); else { l.body.position = at; l.thing.transform.position = at; l.body.WakeUp(); }
             }
-            load.Clear(); Cargo = 0; Send(true);
+            load.Clear(); Cargo = 0; share = false; rig.net.Pins(this, null); Send(true);
         }
         static float Size(NetworkObject o) { float r = .1f; foreach (var c in o.GetComponentsInChildren<Collider>()) if (c.enabled && !c.isTrigger) r = Mathf.Max(r, o.transform.position.y - c.bounds.min.y); return Mathf.Min(r, .6f); }
 

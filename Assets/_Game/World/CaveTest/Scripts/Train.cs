@@ -121,6 +121,13 @@ namespace CaveTest
         public bool Inside(Vector3 at) { var p = Local(at); return p.y > .7f && p.y < 4 && Mathf.Abs(p.z) < Half - .1f && p.x < 4.2f && p.x > Floor0; }
         /// Czy punkt jest w srodku wagonu (na przedmioty)
         public bool Holds(Vector3 p) { var q = Local(p); return body.gameObject.activeSelf && q.y > .9f && q.y < 4.1f && Mathf.Abs(q.z) < Half && q.x < 4.2f && q.x > Floor0; }
+        /// Does a thing lie on the step of a door in use, where the closing leaves would push it out. inside = the place next to it in the car, a metre above the floor
+        public bool OnStep(Vector3 at, out Vector3 inside)
+        {
+            inside = at; if (!body.gameObject.activeSelf) return false; var p = Local(at); float z = Mathf.Abs(p.z); if (p.y < .7f || p.y > 3.6f || z < 1.75f || z > 2.5f) return false;
+            foreach (var d in all) if (d.use && d.side == (p.z < 0 ? -1 : 1) && Mathf.Abs(d.x - p.x) < d.w / 2 + .05f) { float half = d.w / 2 - .35f; inside = transform.TransformPoint(new Vector3(Mathf.Clamp(p.x, d.x - half, d.x + half), Deck + 1, d.side * 1.4f)); return true; }
+            return false;
+        }
         Vector3 Local(Vector3 p) { return transform.InverseTransformPoint(p); }
         /// Network mode: seconds until the doors close in the cave, 0 without a shift clock
         internal static float Left { get { var d = GameServices.Day; return d != null ? d.SecondsLeft : 0; } }

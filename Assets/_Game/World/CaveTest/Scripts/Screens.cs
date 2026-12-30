@@ -101,7 +101,7 @@ namespace CaveTest
         static readonly string[] Info = { "CAVE-INS. POWER CUTS.", "GIANT MUSHROOMS. SPORES.", "RISING WATER. NO WAY BACK." };
         void Train_(Crt c, float t)
         {
-            c.Clear(Back); var tr = game.train; bool blink = Mathf.Repeat(t, 1) < .55f; c.Box(0, 0, Crt.W, 17, Deep); c.Text(16, 6, "SHAFT 09 TRANSIT", Amber); string clock = ((int)(t / 60) % 24).ToString("00") + (blink ? ":" : " ") + ((int)t % 60).ToString("00"); c.Text(Crt.W - 16 - Crt.Wide(clock), 6, clock, Dim);
+            c.Clear(Back); var tr = game.train; bool blink = Mathf.Repeat(t, 1) < .55f; c.Box(0, 0, Crt.W, 17, Deep); c.Text(16, 6, "DEBT HOLE TRANSIT", Amber); string clock = ((int)(t / 60) % 24).ToString("00") + (blink ? ":" : " ") + ((int)t % 60).ToString("00"); c.Text(Crt.W - 16 - Crt.Wide(clock), 6, clock, Dim);
             var st = tr ? tr.stage : Train.Stage.Away;
             if (game.menu)
             {
@@ -119,7 +119,7 @@ namespace CaveTest
             if (st == Train.Stage.Closing || st == Train.Stage.Leaving) { c.Mid(40, "DEPARTED", Amber, 2); Cars(c, 20 - (int)Mathf.Repeat(t * 40, 60), 92, t, true); c.Box(0, 96, Crt.W, 1, Dim); c.Mid(116, "TRY NOT TO DIE", Dim); return; }
             if (st == Train.Stage.Arriving || st == Train.Stage.Open) { c.Mid(40, "WELCOME HOME", Pale, 2); Cars(c, 20, 92, t, false); c.Box(0, 96, Crt.W, 1, Dim); c.Mid(116, blink ? "PRESS E TO GO AGAIN" : "", Amber); return; }
             // nic nie jedzie: mapa linii i przejezdzajacy pociag
-            c.Mid(24, "NO TRAIN ON PLATFORM", Dim); for (int i = 0; i < 3; i++) { int x = 34 + i * 62; c.Line(96, 92, x, 58, Dim); Icon(c, i, x, 48, Amber, t); } c.Disc(96, 92, 4, 4, Pale); c.Disc(96, 92, 2, 2, Back); float u = Mathf.Repeat(t * .22f, 3); int l = (int)u; float w = Mathf.PingPong((u - l) * 2, 1); c.Disc(Mathf.Lerp(96, 34 + l * 62, w), Mathf.Lerp(92, 58, w), 2.4f, 2.4f, Red); c.Mid(101, "SHAFT 09", Dim);
+            c.Mid(24, "NO TRAIN ON PLATFORM", Dim); for (int i = 0; i < 3; i++) { int x = 34 + i * 62; c.Line(96, 92, x, 58, Dim); Icon(c, i, x, 48, Amber, t); } c.Disc(96, 92, 4, 4, Pale); c.Disc(96, 92, 2, 2, Back); float u = Mathf.Repeat(t * .22f, 3); int l = (int)u; float w = Mathf.PingPong((u - l) * 2, 1); c.Disc(Mathf.Lerp(96, 34 + l * 62, w), Mathf.Lerp(92, 58, w), 2.4f, 2.4f, Red); c.Mid(101, "DEBT HOLE", Dim);
             if (blink) c.Box(38, 116, 116, 15, Amber); else c.Frame(38, 116, 116, 15, Amber); c.Mid(120, "PRESS E TO CALL", blink ? Back : Amber);
         }
         static void Route(Crt c, int y, float k, float t) { c.Box(14, y, 164, 1, Dim); for (int i = 0; i <= 8; i++) c.Box(14 + i * 20, y - 2, 1, 5, Dim); c.Disc(176, y, 4, 4, Amber); int x = (int)Mathf.Lerp(16, 160, k); c.Box(x, y - 5, 12, 5, Pale); c.Box(x + 12, y - 4, 2, 4, Pale); c.Box(x + 14, y - 3, (int)(3 + 2 * Mathf.Sin(t * 9)), 1, Red); }

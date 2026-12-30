@@ -272,7 +272,7 @@ namespace MineYourBusiness.Player
                 if (toolOut && pickup <= .35f) drawn = Mathf.MoveTowards(drawn, 1f, dt * 6f);
                 else if (!toolOut) drawn = Mathf.MoveTowards(drawn, 0f, dt * 7f);
                 if (pickaxe && tool && drawn > 0f)
-                    pickaxe.Pose(right.hand, left.hand, tool, ref rightElbow, ref leftElbow);
+                    pickaxe.Pose(right.hand, tool, ref rightElbow);
                 right.hand.localPosition += Lowered * (1f - Mathf.SmoothStep(0f, 1f, drawn));
                 if (settle < 1f)
                 {

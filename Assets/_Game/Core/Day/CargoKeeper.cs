@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Unity.Netcode;
+using Unity.Netcode.Components;
 using UnityEngine;
 
 namespace MineYourBusiness.Core
@@ -13,7 +14,8 @@ namespace MineYourBusiness.Core
     // the other place the thing is stowed: frozen on the host, hidden on every machine, and it comes back exactly
     // where it was. A thing that lies inside the train when the doors close rides along: every machine pins it to
     // its own copy of the train, the way PlatformRider does with players. The same holds for a thing that lies on
-    // the lift platform when it starts to move, until the platform stops. A thing somebody carries is never touched,
+    // the lift platform when it starts to move or lands there on the way, until the platform stops. What gets under
+    // the platform is put back on it: nobody could reach it there. A thing somebody carries is never touched,
     // and picking up a thing that rides along frees it. Goods the shop or the rack holds (IGoods.IsStored) always
     // belong to the lobby, also when they get there while the crew is away.
     //
@@ -27,7 +29,14 @@ namespace MineYourBusiness.Core
         private const float LookEvery = .25f;   // seconds between the host's looks for new things
         private const float LiftAtRest = .01f;  // metres between the platform and its goal that still count as standing
         private const float HideEvery = .25f;   // seconds between looks for parts that came back on while hidden
+        private const float SlowApart = 1f;     // m/s at which things that lie inside one another are pushed apart
+        private const int Rings = 3;            // how far round it free floor is looked for, in rings of its own width
+        private const float WidestRest = .35f;  // metres round a thing that count when it is laid on the floor or on others
         private const float LiftHold = .5f;     // seconds a thing stays pinned after the host's platform has stopped
+
+        private const float LiftRim = 5.5f;     // metres from the middle of the platform to the guard that is up during a ride
+        private const float BackOnLift = 3f;    // no farther from the middle than this is a thing put back on the platform
+        private const float Settled = .3f;      // m/s below which a thing counts as lying still
 
         private struct Entry : INetworkSerializeByMemcpy, IEquatable<Entry>
         {
@@ -70,7 +79,9 @@ namespace MineYourBusiness.Core
         private readonly Dictionary<ulong, Item> items = new();
         private readonly Dictionary<ulong, Cover> covers = new();
         private readonly List<ulong> gone = new();
-        private readonly HashSet<ulong> ignored = new();
+        // The things themselves, not their ids: Netcode gives the id of a thing that is gone to a new one after a while
+        // (NetworkIdRecycleDelay). An ore that got the id of yesterday's rock was left behind by the train.
+        private readonly HashSet<NetworkObject> ignored = new();
         private TrainStage seen;
         private float lookAt, hideAt;
         private int lookCount;
@@ -115,7 +126,7 @@ namespace MineYourBusiness.Core
         public void Ignore(NetworkObject thing)
         {
             if (!thing || !IsServer) return;
-            ignored.Add(thing.NetworkObjectId);
+            ignored.Add(thing);
             if (items.Remove(thing.NetworkObjectId)) Forget(thing.NetworkObjectId);
         }
 
@@ -143,6 +154,7 @@ namespace MineYourBusiness.Core
             }
             Follow(here);
             LiftRide(here);
+            if (stage == TrainStage.Closing) ClearDoors();
             if (stage != seen)
             {
                 // The doors are shut and the train starts to move: what lies in it rides along, the rest stays.
@@ -167,11 +179,17 @@ namespace MineYourBusiness.Core
         {
             var spawned = NetworkManager.SpawnManager.SpawnedObjects;
             lookCount = spawned.Count;
+            ignored.RemoveWhere(thing => !thing || !thing.IsSpawned);
             foreach (var pair in spawned)
             {
                 var thing = pair.Value;
-                if (items.ContainsKey(pair.Key) || ignored.Contains(pair.Key) || !thing || thing.IsPlayerObject || thing == NetworkObject ||
-                    thing.transform.parent) continue;
+                if (!thing || ignored.Contains(thing) || thing.IsPlayerObject || thing == NetworkObject || thing.transform.parent) continue;
+                if (items.TryGetValue(pair.Key, out var known))
+                {
+                    if (known.Thing == thing) continue;
+                    // The id is the same, the thing is not.
+                    Forget(pair.Key);
+                }
                 items[pair.Key] = new Item
                 {
                     Thing = thing, Cargo = thing.GetComponent<ICargo>(), Goods = thing.GetComponent<IGoods>(), Loose = thing.GetComponent<ILoose>(),
@@ -228,7 +246,8 @@ namespace MineYourBusiness.Core
                     item.Place = InLobby;
                     if (away) Stow(pair.Key, item);
                 }
-                else if (held && !item.Frozen && Rolling && !(item.Goods != null && item.Goods.IsUsedUp)) PinDown(pair.Key, item);
+                // Put down, or made in the moving train. Before Depart only the first: it takes the rest as it lies.
+                else if (!item.Frozen && Rolling && (held || day.Stage == seen) && !(item.Goods != null && item.Goods.IsUsedUp)) PinDown(pair.Key, item);
             }
         }
 
@@ -239,27 +258,117 @@ namespace MineYourBusiness.Core
             var train = Platforms.Get(Platforms.Train);
             var at = item.Thing.transform;
             if (!train || world == null || !world.InTrain(at.position)) return;
+            item.Place = InTrain;
+            PinTo(train, InTrain, id, item, at.position);
+        }
+
+        // It stands on the floor of the train or the platform at or near this point and rides along from now on.
+        private void PinTo(Transform floor, byte place, ulong id, Item item, Vector3 point)
+        {
+            var at = item.Thing.transform;
             at.rotation = Quaternion.Euler(0f, at.eulerAngles.y, 0f);
-            float floor = float.NegativeInfinity;
-            foreach (var hit in Physics.RaycastAll(at.position + Vector3.up * .1f, Vector3.down, 3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
-                if (hit.transform.IsChildOf(train)) floor = Mathf.Max(floor, hit.point.y);
-            if (!float.IsNegativeInfinity(floor))
-            {
-                Physics.SyncTransforms();
-                float under = 0f;
-                foreach (var collider in item.Thing.GetComponentsInChildren<Collider>())
-                    if (collider.enabled && !collider.isTrigger) under = Mathf.Max(under, at.position.y - collider.bounds.min.y);
-                at.position = new Vector3(at.position.x, floor + under + .005f, at.position.z);
-            }
+            at.position = Rest(item, floor, point);
             Freeze(item);
             // Its own script may still be about to drop it.
             item.WasKinematic = false;
-            item.Place = InTrain;
             stowed.Add(new Entry
             {
-                Id = id, Place = InTrain, Position = train.InverseTransformPoint(at.position),
-                Rotation = Quaternion.Inverse(train.rotation) * at.rotation
+                Id = id, Place = place, Position = floor.InverseTransformPoint(at.position),
+                Rotation = Quaternion.Inverse(floor.rotation) * at.rotation
             });
+        }
+
+        // Where it comes to lie at or near this point of the train or the lift platform (train is either of them): on free floor, and only when there is none on top of the
+        // others. Two things pinned into one another would burst apart at the next stop, out of the doors.
+        private static Vector3 Rest(Item item, Transform train, Vector3 at)
+        {
+            var world = GameServices.World;
+            Physics.SyncTransforms();
+            var origin = item.Thing.transform.position;
+            float under = 0f, wide = .05f;
+            foreach (var collider in item.Thing.GetComponentsInChildren<Collider>())
+            {
+                if (!collider.enabled || collider.isTrigger) continue;
+                var bounds = collider.bounds;
+                under = Mathf.Max(under, origin.y - bounds.min.y);
+                wide = Mathf.Max(wide, bounds.extents.x, bounds.extents.z);
+            }
+            wide = Mathf.Min(wide, WidestRest);
+            // The platform comes up to a falling thing: the look down has to start above its floor.
+            bool lift = train == Platforms.Get(Platforms.Lift);
+            if (lift) at.y = Mathf.Max(at.y, train.position.y + wide + .2f);
+            var first = Lower(item, train, at, wide, under, out bool free);
+            for (int ring = 1; ring <= Rings && !free; ring++)
+                for (int i = 0; i < ring * 6; i++)
+                {
+                    var spot = at + Quaternion.Euler(0f, i * 60f / ring, 0f) * train.forward * (wide * 2.1f * ring);
+                    // Not in a wall or behind one.
+                    if (!(lift ? world.OnLift(spot) : world.InTrain(spot)) || Touches(item, train, spot, wide, true) || Behind(train, at, spot)) continue;
+                    var place = Lower(item, train, spot, wide, under, out bool empty);
+                    if (empty) return place;
+                }
+            return first;
+        }
+
+        // Straight down from there. free = it touches no other thing.
+        private static Vector3 Lower(Item item, Transform train, Vector3 at, float wide, float under, out bool free)
+        {
+            var from = at + Vector3.up * .1f;
+            // A heap can be higher than the hand that lets go.
+            for (float top = train.position.y + 3.5f; from.y < top && Touches(item, train, from, wide, false);) from.y += .1f;
+            float floor = float.NegativeInfinity;
+            foreach (var hit in Physics.SphereCastAll(from, wide, Vector3.down, 6f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                if (hit.distance > 0f && (hit.transform.IsChildOf(train) || OtherThing(item, hit.collider)))
+                    floor = Mathf.Max(floor, from.y - hit.distance - wide);
+            if (float.IsNegativeInfinity(floor))
+            {
+                free = false;
+                return at;
+            }
+            free = !Touches(item, train, new Vector3(at.x, floor + wide, at.z), wide, false);
+            at.y = floor + under + .005f;
+            return at;
+        }
+
+        // walls: does a ball there touch the train itself, otherwise: does it touch another thing.
+        private static bool Touches(Item item, Transform train, Vector3 at, float radius, bool walls)
+        {
+            foreach (var collider in Physics.OverlapSphere(at, radius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                if (walls ? collider.transform.IsChildOf(train) : OtherThing(item, collider)) return true;
+            return false;
+        }
+
+        private static bool Behind(Transform train, Vector3 from, Vector3 to)
+        {
+            foreach (var hit in Physics.RaycastAll(from, to - from, Vector3.Distance(from, to), Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                if (hit.transform.IsChildOf(train)) return true;
+            return false;
+        }
+
+        private static bool OtherThing(Item item, Collider collider)
+        {
+            var thing = collider.GetComponentInParent<NetworkObject>();
+            return thing && thing != item.Thing && !thing.IsPlayerObject;
+        }
+
+        // The doors close: what lies on a door step would be pushed out by the leaves, so it goes into the car.
+        private void ClearDoors()
+        {
+            var world = GameServices.World;
+            var train = Platforms.Get(Platforms.Train);
+            if (!train || world == null) return;
+            foreach (var item in items.Values)
+            {
+                if (!item.Thing || !item.Thing.IsSpawned || item.Frozen || Carried(item) || item.Goods != null && item.Goods.IsStored ||
+                    !world.InTrainDoor(item.Thing.transform.position, out var inside)) continue;
+                var at = Rest(item, train, inside);
+                item.Thing.transform.position = at;
+                if (!item.Body) continue;
+                item.Body.position = at;
+                if (item.Body.isKinematic) continue;
+                item.Body.linearVelocity = item.Body.angularVelocity = Vector3.zero;
+                item.Body.WakeUp();
+            }
         }
 
         // Its new holder decides about the body from now on.
@@ -295,7 +404,8 @@ namespace MineYourBusiness.Core
                     var item = pair.Value;
                     if (!item.Thing || !item.Thing.IsSpawned || item.Frozen || Carried(item) || item.Place != InLobby) continue;
                     var at = item.Thing.transform;
-                    if (!world.OnLift(at.position)) continue;
+                    // What is still in the air is put down below, with the things that come later.
+                    if (!world.OnLift(at.position) || Moves(item)) continue;
                     Freeze(item);
                     item.Lifted = true;
                     stowed.Add(new Entry
@@ -322,6 +432,46 @@ namespace MineYourBusiness.Core
                     Thaw(item);
                 }
             }
+            if (here != InLobby || !deck || world == null || !world.Ready || world.CaveReady) return;
+            foreach (var pair in items)
+            {
+                var item = pair.Value;
+                if (!item.Thing || !item.Thing.IsSpawned || item.Frozen || item.Place != InLobby || Carried(item) ||
+                    item.Goods != null && (item.Goods.IsStored || item.Goods.IsUsedUp)) continue;
+                var point = item.Thing.transform.position;
+                bool under = world.UnderLift(point);
+                if (under)
+                {
+                    var back = Vector3.ClampMagnitude(new Vector3(point.x - deck.position.x, 0f, point.z - deck.position.z), BackOnLift);
+                    point = deck.position + back + Vector3.up;
+                }
+                if (liftRide)
+                {
+                    // Let go or thrown during the ride. Left to physics it would jump on the platform that moves away
+                    // under it, lose value at every bounce and end up beside it.
+                    var flat = new Vector2(point.x - deck.position.x, point.z - deck.position.z);
+                    if (!under && (!world.OnLift(point) || flat.sqrMagnitude > LiftRim * LiftRim)) continue;
+                    PinTo(deck, OnLift, pair.Key, item, point);
+                    item.Lifted = true;
+                }
+                else if (under) PutAt(item, Rest(item, deck, point));
+            }
+        }
+
+        private static bool Moves(Item item) =>
+            item.Body && !item.Body.isKinematic && item.Body.linearVelocity.sqrMagnitude > Settled * Settled;
+
+        // Far from where it was, so the other machines must not see it glide there.
+        private static void PutAt(Item item, Vector3 at)
+        {
+            var thing = item.Thing.transform;
+            if (item.Thing.TryGetComponent<NetworkTransform>(out var net)) net.Teleport(at, thing.rotation, thing.localScale);
+            thing.position = at;
+            if (!item.Body) return;
+            item.Body.position = at;
+            if (item.Body.isKinematic) return;
+            item.Body.linearVelocity = item.Body.angularVelocity = Vector3.zero;
+            item.Body.WakeUp();
         }
 
         private void Depart()
@@ -391,7 +541,10 @@ namespace MineYourBusiness.Core
             item.Frozen = false;
             if (!item.Body) return;
             item.Body.isKinematic = item.WasKinematic;
-            if (!item.WasKinematic) item.Body.WakeUp();
+            if (item.WasKinematic) return;
+            item.Body.maxDepenetrationVelocity = SlowApart;
+            item.Body.linearVelocity = item.Body.angularVelocity = Vector3.zero;
+            item.Body.WakeUp();
         }
 
         private void Forget(ulong id)

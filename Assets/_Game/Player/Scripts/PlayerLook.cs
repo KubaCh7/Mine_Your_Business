@@ -253,7 +253,7 @@ namespace MineYourBusiness.Player
             return false;
         }
 
-        public void OnPickaxeImpact() => motion?.OnPickaxeImpact();
+        public void OnPickaxeImpact(float strength) => motion?.OnPickaxeImpact(strength);
 
         private float woundAt = -1, recoilSide;
         internal void Flinch(PlayerHealth.Zone zone)
