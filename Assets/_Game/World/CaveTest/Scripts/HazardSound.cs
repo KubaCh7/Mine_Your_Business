@@ -102,9 +102,10 @@ namespace CaveTest
         public void Init(Transform listener) { ear = listener; }
         /// The sounds are worked out during the calm part, one every now and then, so no event starts with a stutter
         void Update() { if (made >= All.Length || Time.time < next) return; next = Time.time + .4f; Clip(All[made++].Key); }
+        /// A recording from Files, else GameSounds/hazard_<name>_1, else the sound made in code
         static AudioClip Clip(string n)
         {
-            AudioClip c; if (clips.TryGetValue(n, out c) && c) return c; string file; if (Files.TryGetValue(n, out file) && (c = Resources.Load<AudioClip>("GameSounds/" + file))) { clips[n] = c; return c; } foreach (var a in All) if (a.Key == n) { var d = a.Value(); c = AudioClip.Create("Cave " + n, d.Length, 1, HazardTone.Rate, false); c.SetData(d, 0); clips[n] = c; return c; } return null;
+            AudioClip c; if (clips.TryGetValue(n, out c) && c) return c; string file; if (!Files.TryGetValue(n, out file)) file = "hazard_" + n + "_1"; c = Resources.Load<AudioClip>("GameSounds/" + file); if (c) { clips[n] = c; return c; } foreach (var a in All) if (a.Key == n) { var d = a.Value(); c = AudioClip.Create("Cave " + n, d.Length, 1, HazardTone.Rate, false); c.SetData(d, 0); clips[n] = c; return c; } return null;
         }
         /// Plays once at a point. far = how many metres away it can still be heard
         public HazardVoice Play(string n, Vector3 p, float volume, float far, float pitch = 1, bool loop = false)
