@@ -313,6 +313,40 @@ namespace MineYourBusiness.Core
             Check(says == offer, "shop: with empty hands the hint says \"" + says + "\"");
         }
 
+        // What a cast meets first, the way the hands see it: no players, and of the triggers only goods.
+        private static bool Closest(RaycastHit[] hits, out RaycastHit first)
+        {
+            first = hits.Where(h => h.collider is not CharacterController && !h.collider.transform.IsChildOf(Self) &&
+                (!h.collider.isTrigger || h.collider.GetComponent<NoiseLure>())).OrderBy(h => h.distance).FirstOrDefault();
+            return first.collider;
+        }
+
+        // Points at the counter just past a bottle on it, so close that the wide aim touches the bottle.
+        private IEnumerator PastTheBottle(string offer)
+        {
+            var body = GameServices.LocalBody;
+            var front = TheShop.transform;
+            bool found = false;
+            for (float side = -.8f; side <= .8f && !found; side += .08f)
+            {
+                yield return AimAt(Cashier, front, side);
+                var eyes = body.Eyes.transform;
+                for (float turn = -30f; turn <= 30f && !found; turn += .5f)
+                {
+                    var way = Quaternion.AngleAxis(turn, Vector3.up) * eyes.forward;
+                    if (!Closest(Physics.RaycastAll(eyes.position, way, 3f), out var exact) || !Closest(Physics.SphereCastAll(eyes.position, .095f, way, 3f), out var wide) ||
+                        exact.collider.GetComponentInParent<IInteractable>() is not ICashReceiver ||
+                        wide.collider.GetComponentInParent<IInteractable>() is not IGoods) continue;
+                    found = true;
+                    LookTo(exact.point);
+                    yield return Wait(.45f);
+                    string says = Press(false);
+                    Check(says == offer, "shop: past a bottle on the counter the hint says \"" + says + "\"");
+                }
+            }
+            Check(found, "shop: there is a place where the wide aim touches a bottle on the counter");
+        }
+
         // In the cave: nothing of the lobby is to be seen or touched, on either machine.
         private void CheckGone(string when)
         {
@@ -495,6 +529,7 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             yield return Take(OnShelf(Whisky), TheShop.transform, "Pick up whisky");
             yield return Hand("$90");
+            yield return PastTheBottle("Bring $90 in cash");
             yield return Pay("Bring $90 in cash");
             yield return View("short of cash", "Total $90 / Paid in $0", PoorLine);
             // The vodka comes along. The paid beer is forgotten on the counter, the whisky stays there unpaid.

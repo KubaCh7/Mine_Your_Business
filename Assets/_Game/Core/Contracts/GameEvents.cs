@@ -10,6 +10,8 @@ namespace MineYourBusiness.Core
         public static event Action<DayInfo> DayEnded;
         public static event Action<NoiseInfo> NoiseMade;
         public static event Action<PlayerDiedInfo> PlayerDied;
+        // Host only: a player is about to leave a game that goes on. Its pockets can still be emptied.
+        public static event Action<IPlayer> PlayerLeaving;
         public static event Action<OreDeliveredInfo> OreDelivered;
         public static event Action<QuotaResultInfo> QuotaMet;
         public static event Action<QuotaResultInfo> RunFailed;
@@ -19,6 +21,7 @@ namespace MineYourBusiness.Core
         public static void RaiseDayEnded(DayInfo info) => DayEnded?.Invoke(info);
         public static void RaiseNoiseMade(NoiseInfo info) => NoiseMade?.Invoke(info);
         public static void RaisePlayerDied(PlayerDiedInfo info) => PlayerDied?.Invoke(info);
+        public static void RaisePlayerLeaving(IPlayer player) => PlayerLeaving?.Invoke(player);
         public static void RaiseOreDelivered(OreDeliveredInfo info) => OreDelivered?.Invoke(info);
         public static void RaiseQuotaMet(QuotaResultInfo info) => QuotaMet?.Invoke(info);
         public static void RaiseRunFailed(QuotaResultInfo info) => RunFailed?.Invoke(info);
@@ -32,6 +35,7 @@ namespace MineYourBusiness.Core
             DayEnded = null;
             NoiseMade = null;
             PlayerDied = null;
+            PlayerLeaving = null;
             OreDelivered = null;
             QuotaMet = null;
             RunFailed = null;

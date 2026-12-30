@@ -12,11 +12,18 @@ namespace MineYourBusiness.Player
         private IPlayer target;
         private int survivors;
         private string caption;
+        private readonly PromptPlate name = new(), hint = new();
 
         public SpectatorCamera(Transform eyes)
         {
             this.eyes = eyes;
             home = eyes.localPosition;
+        }
+
+        public void Free()
+        {
+            name.Free();
+            hint.Free();
         }
 
         public void Follow()
@@ -51,7 +58,7 @@ namespace MineYourBusiness.Player
                     current = (current + step + players.Count) % players.Count;
                     target = players[current];
                 } while (!target.IsAlive || !target.Body);
-                caption = "SPECTATING   /   MINER " + (target.ClientId + 1);
+                caption = "MINER " + (target.ClientId + 1);
             }
 
             Transform body = target.Body;
@@ -67,14 +74,14 @@ namespace MineYourBusiness.Player
 
         public void Draw()
         {
-            float width = Mathf.Min(350, Screen.width - 16);
-            float x = (Screen.width - width) * .5f;
-            float y = Screen.height - 82;
-            GUI.Box(new Rect(x, y, width, 58), target == null ? "NO PLAYERS ALIVE" : caption);
-            var style = GUI.skin.box;
-            GUI.Box(new Rect(x + 5, y + 26, width - 10, 26),
-                survivors > 1 ? "Left and right arrows  •  Switch player" :
-                target == null ? "Waiting for respawn" : "Last miner alive", style);
+            if (Hud.Hidden) return;
+            if (target == null)
+            {
+                name.Draw("!", "NOBODY IS LEFT ALIVE. WAIT FOR THE NEXT SHIFT", Screen.height * .86f);
+                return;
+            }
+            name.Draw("WATCHING", caption, Screen.height * .8f);
+            hint.Draw(survivors > 1 ? "< >" : "!", survivors > 1 ? "NEXT MINER" : "THE LAST MINER ALIVE", Screen.height * .87f);
         }
     }
 }

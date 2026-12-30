@@ -14,7 +14,7 @@ namespace MineYourBusiness.Monsters
         public SkinwalkerSettings rules;
         public Phase CurrentPhase => phase.Value;
         internal ulong CopiedId => likeness.Value;
-        internal bool HasInvitation(ulong id) => Find(id)?.clip != null;
+        internal int InvitationCount(ulong id) => Find(id)?.calls.Count ?? 0;
         public Material skin, eye, hollow;
         private readonly NetworkVariable<Phase> phase = new();
         private readonly NetworkVariable<double> began = new();
@@ -29,13 +29,14 @@ namespace MineYourBusiness.Monsters
         private readonly Dictionary<(ulong, ulong), (Vector3 point, float time)> meetings = new();
         private Trace target, model;
         private float nextSample, nextPlan, started, previous;
-        private Vector3 previousFoot, lureStart, lureDirection;
+        private Vector3 previousFoot;
         private int population;
         private float cooldown, impactAt = -999, miningAt = -999;
         private Vector3 impactSite, miningSite;
         private bool atCover, solo;
         private Vector3 Position => transform.position;
-        private Vector3 Eyes => Position + Vector3.up * 1.77f;
+        private Vector3 Eyes => mind != null && mind.Deceiving ? Position + Vector3.up*1.56f :
+            body != null ? body.Eyes : Position + Vector3.up*2.52f;
         private static float D(Vector3 a, Vector3 b) => Vector3.Distance(a, b);
 
         private sealed class Trace
@@ -47,26 +48,27 @@ namespace MineYourBusiness.Monsters
             public Vector3 known;
             public float seen = -999, heard = -999, spoke = -999, study;
             public bool visible, looking;
-            public byte[] clip;
-            public SkinwalkerTrust.Meaning meaning;
+            public readonly List<Sample> calls = new(6);
+            public float contact = -999;
             public float recorded = -999, lastVoice = -999;
         }
 
         public override void OnNetworkSpawn()
         {
-            body = new SkinwalkerBody(transform, skin, eye, hollow);
+            body = new SkinwalkerBody(transform, eye);
             OpenVoice();
             if (!IsServer) return;
             path = new NavMeshPath();
             started = previous = Time.time;
             mind = new SkinwalkerMind(rules);
+            walls = FindObjectsByType<BoxCollider>(FindObjectsSortMode.None);
             lamps = FindObjectsByType<Light>(FindObjectsSortMode.None);
             if (NavMesh.SamplePosition(Position, out var floor, 3, NavMesh.AllAreas))
             {
                 transform.position = floor.position;
                 agent = gameObject.AddComponent<NavMeshAgent>();
                 agent.radius = .32f;
-                agent.height = 2.15f;
+                agent.height = 2.87f;
                 agent.angularSpeed = 360;
                 agent.acceleration = 15;
                 agent.stoppingDistance = .28f;
@@ -120,6 +122,14 @@ namespace MineYourBusiness.Monsters
             if (t == null || !t.player.IsAlive) return;
             bool voice = info.Kind == NoiseKind.Voice;
             if (voice) t.spoke = Time.time;
+            // Trust only server noise events. A third party hearing either end also breaks isolation.
+            foreach (var other in people)
+            {
+                if (other == t || !other.player.IsAlive) continue;
+                float attenuation = Clear(other.Head,info.Position) ? 1f : .48f;
+                if (D(other.Head,info.Position) <= info.Radius*attenuation)
+                    other.contact = t.contact = Time.time;
+            }
             if (D(Eyes, info.Position) > Mathf.Min(rules.hearing, info.Radius) *
                 (Clear(Eyes, info.Position) ? 1 : .48f)) return;
             if (info.Kind == NoiseKind.Mining)
@@ -136,11 +146,8 @@ namespace MineYourBusiness.Monsters
             t.known.y = t.Feet.y;
             t.heard = Time.time;
             if (voice) t.lastVoice = Time.time;
-            if (voice) t.study = Mathf.Min(rules.studySeconds, t.study + .17f);
-        }
 
-        private static bool Watching(Trace t, Vector3 point) =>
-            Vector3.Dot(t.player.Body.forward, (point - t.Head).normalized) > .52f;
+        }
 
         private void Observe(float now)
         {
@@ -156,8 +163,11 @@ namespace MineYourBusiness.Monsters
                         present = true;
                 if (!present)
                 {
+                    elevations.Remove(t.Id);
                     uploads.Remove(t.Id);
-                    t.clip = null;
+                    t.calls.Clear();
+                    if (target == t) target = null;
+                    if (model == t) model = null;
                     people.RemoveAt(i);
                 }
             }
@@ -176,7 +186,8 @@ namespace MineYourBusiness.Monsters
                     t.study = Mathf.Min(rules.studySeconds + 1, t.study + dt);
                 }
                 else if (now - Mathf.Max(t.seen, t.heard) > rules.memorySeconds) t.study = 0;
-                if (now - t.recorded > rules.forgetClip) t.clip = null;
+                for(int j=t.calls.Count-1;j>=0;j--)
+                    if (now-t.calls[j].at>rules.forgetClip) t.calls.RemoveAt(j);
             }
             foreach (var a in people)
                 foreach (var b in people)
@@ -203,13 +214,15 @@ namespace MineYourBusiness.Monsters
 
         private bool Witness(Trace victim)
         {
+            if (people.Count>1 && Time.time-victim.contact < rules.heardMemory) return true;
             foreach (var other in people)
             {
                 if (other == victim) continue;
                 float d = D(other.Head, Eyes);
-                if (D(other.Head, victim.Head) <= rules.witnessRange || d <= rules.voiceRange ||
+                if (D(other.Head, victim.Head) <= rules.isolation || d <= rules.voiceRange ||
                     (d < rules.sight && Watching(other, Eyes) && Clear(other.Head, Eyes)) ||
-                    (D(other.Head, victim.Head) < rules.sight && Watching(other, victim.Head) &&
+                    (D(other.Head, victim.Head) < rules.sight &&
+                        (Watching(other, victim.Head) || Watching(victim,other.Head)) &&
                         Clear(other.Head, victim.Head))) return true;
             }
             return false;
@@ -224,18 +237,22 @@ namespace MineYourBusiness.Monsters
                 if (now - Mathf.Max(a.seen, a.heard) > rules.memorySeconds) continue;
                 float value = -D(Position, a.known) + (a.visible ? 4 : 0) + (a == target ? 3 : 0);
                 if (people.Count == 1) { best = a; break; }
-                bool surrounded = Witness(a);
-                foreach (var b in people)
+                bool alone = !Witness(a);
+                Trace candidate = null;
+                int options=0;
+                foreach(var b in people)
                 {
-                    if (a == b || now - Mathf.Max(b.seen, b.heard) > rules.memorySeconds) continue;
-                    float score = value + b.study + (b.clip != null ? 3 : 0) + (model == b ? 2 : 0);
-                    if (!surrounded && !Conflict(a, b) && Plausible(a, b, now)) score += 32;
-                    if (score <= top) continue;
-                    top = score;
-                    best = a;
-                    copy = b;
+                    if (a == b || b.study < rules.studySeconds || now-b.seen > rules.memorySeconds ||
+                        Conflict(a,b) || !Plausible(a,b,now)) continue;
+                    // Reservoir sampling gives each credible identity the same chance.
+                    if (b == model && a == target) { candidate=b; break; }
+                    if (Random.Range(0,++options)==0) candidate=b;
                 }
-                if (best == null) { best = a; top = value - 20; }
+                if (alone && candidate != null) value += 50;
+                if (value<=top) continue;
+                top=value;
+                best=a;
+                copy=candidate;
             }
             if (best == target && copy == model && solo == (people.Count == 1)) return;
             target = best;
@@ -251,6 +268,7 @@ namespace MineYourBusiness.Monsters
         {
             if (!IsSpawned) return;
             UpdateVoice();
+            ReportAim();
             if (!IsServer || !agent || !agent.isOnNavMesh) return;
             float now = Time.time;
             if (now < nextSample) return;
@@ -258,7 +276,8 @@ namespace MineYourBusiness.Monsters
             Observe(now);
             if (now < started + rules.startDelay) return;
             var old = mind.State;
-            if (old == Phase.Watch) SelectPair(now);
+            if (old == Phase.Watch && !stationed && !approaching) SelectPair(now);
+            HideUpdate(now);
             bool valid = target != null && people.Contains(target) &&
                 (solo ? people.Count == 1 : model != null && people.Contains(model));
             bool exposed = false, talking = false;
@@ -271,12 +290,14 @@ namespace MineYourBusiness.Monsters
             float distance = valid ? D(Position, target.Feet) : 999;
             var miner = valid ? target.player as PlayerHealth : null;
             bool available = valid && (!miner || !miner.Grabbed || miner.HeldBy(NetworkObjectId));
+            int pick = valid && !solo && old==Phase.Beckon && !listener.HasValue ? PickCall(model,target,now) : -1;
             var facts = new SkinwalkerMind.Facts
             {
                 tracked = available && now - Mathf.Max(target.seen, target.heard) < rules.memorySeconds,
-                studied = valid && now >= cooldown && (solo ? target : model).study >= rules.studySeconds,
+                studied = !stationed && !approaching && valid && now >= cooldown && (solo ? target : model).study >= rules.studySeconds,
                 solo = solo, exposed = exposed, speaking = talking,
-                hidden = valid && !target.looking && !exposed,
+                hidden = valid && !target.looking && !exposed &&
+                    !Spotted(Position+Vector3.up*1.21f,rules.sight),
                 unsafePair = !valid || (!solo && Conflict(target, model)),
                 plausible = valid && (solo || Plausible(target, model, now)),
                 witness = !valid || Witness(target), distance = distance,
@@ -285,11 +306,8 @@ namespace MineYourBusiness.Monsters
                     Clear(Position + Vector3.up, target.Feet + Vector3.up),
                 holding = miner && miner.HeldBy(NetworkObjectId),
                 movingCloser = valid && Vector3.Dot(target.Feet - previousFoot, (Position - target.Feet).normalized) > .08f,
-                approach = valid ? Vector3.Dot(target.Feet - lureStart, lureDirection) : 0,
-                hasCall = valid && !solo && model.clip != null && now - model.recorded >= rules.callAge &&
-                    SkinwalkerTrust.Fits(model.meaning, now - target.lastVoice < rules.questionWindow,
-                        now - impactAt < rules.impactWindow && D(impactSite, Position) < rules.witnessRange,
-                        now - miningAt < rules.memorySeconds && D(miningSite, Position) < rules.witnessRange)
+                facing = valid && target.looking,
+                hasCall = pick >= 0
             };
             if (valid) previousFoot = target.Feet;
             mind.Tick(now, facts);
@@ -299,28 +317,30 @@ namespace MineYourBusiness.Monsters
                 began.Value = NetworkManager.ServerTime.Time;
                 nextPlan = 0;
                 if (mind.State == Phase.Change) likeness.Value = model.Id;
-                if (mind.State == Phase.Beckon)
-                {
-                    lureStart = target.Feet;
-                    lureDirection = (Position - lureStart).normalized;
-                }
+                if (mind.State == Phase.Reveal && !solo)
+                    SplitRpc(model.Id, Position, transform.rotation);
                 if (mind.State == Phase.Seize && miner)
                     miner.ServerGrab(NetworkObjectId, target.Feet + Vector3.up * 2.4f,
                         rules.breakSeconds * .42f, rules.breakSeconds * .58f);
                 if (mind.Kill && miner && miner.HeldBy(NetworkObjectId))
                 {
-                    SplitRpc(miner.OwnerClientId, miner.transform.position, miner.transform.rotation);
+                    ExtractRpc();
                     miner.ServerKill(DeathCause.Monster);
                 }
                 if (mind.State == Phase.Tear || mind.State == Phase.Retreat) cooldown = now + rules.retrySeconds;
                 if (mind.State == Phase.Retreat) Release();
                 if (mind.State == Phase.Watch) { likeness.Value = ulong.MaxValue; target = model = null; }
             }
-            if (mind.Call) { SendEcho(target.Id, model.clip); model.clip = null; }
-            if (!mind.CanSpeak) Silence();
-            if (now >= nextPlan)
+            if (mind.Call && pick >= 0)
             {
-                nextPlan = now + rules.planPeriod;
+                SendEcho(target.Id,model.calls[pick].clip);
+                model.calls.RemoveAt(pick);
+            }
+            if (!mind.CanSpeak) Silence();
+            UpdatePose(now);
+            if (!stationed && !approaching && now >= nextPlan)
+            {
+                nextPlan = now + (mind.State == Phase.Beckon ? rules.samplePeriod : rules.planPeriod);
                 Navigate(now);
             }
         }
@@ -328,6 +348,9 @@ namespace MineYourBusiness.Monsters
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
         private void SplitRpc(ulong id, Vector3 at, Quaternion facing) =>
             SkinwalkerBody.Split(id, at, facing);
+
+        [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+        private void ExtractRpc() => body?.Extract();
 
         private void LateUpdate()
         {
@@ -339,10 +362,26 @@ namespace MineYourBusiness.Monsters
                     mind.State == Phase.Reveal || look.sqrMagnitude < .04f))
                     look = target.known - Position;
                 look.y = 0;
+                if (stationed) look = hide.facing;
                 if (look.sqrMagnitude > .02f) transform.rotation = Quaternion.RotateTowards(transform.rotation,
                     Quaternion.LookRotation(look), 300 * Time.deltaTime);
             }
-            body?.Pose(phase.Value, (float)(NetworkManager.ServerTime.Time - began.Value), likeness.Value, rules);
+            if (IsClient && phase.Value == Phase.Seize)
+            {
+                var local=NetworkManager.LocalClient?.PlayerObject;
+                if (local && local.TryGetComponent<PlayerHealth>(out var held) && held.HeldBy(NetworkObjectId))
+                {
+                    var eye=local.transform.Find("Eyes");
+                    if (eye)
+                    {
+                        Vector3 focus=Position + Vector3.up*1.94f + transform.forward*.39f;
+                        float t=Mathf.Clamp01(held.GripAge / (rules.breakSeconds*.32f));
+                        eye.rotation=Quaternion.Slerp(eye.rotation,Quaternion.LookRotation(focus-eye.position),t);
+                    }
+                }
+            }
+            AnimatePose();
+            body?.Pose(phase.Value, (float)(NetworkManager.ServerTime.Time - began.Value), likeness.Value, rules, pose);
         }
     }
 }

@@ -24,7 +24,7 @@ namespace MineYourBusiness.Monsters
         {
             public ulong Owner;
             public int Slot;
-            public double Start, Last;
+            public double Start, Last, Attack;
         }
 
         private readonly Dictionary<ulong, Attempt> attempts = new();
@@ -121,22 +121,78 @@ namespace MineYourBusiness.Monsters
             return true;
         }
 
+        private const int Rescue = 5; // Slots 0–4 are embedded fangs.
+
+        private bool InReach(Pit pit, IPlayer helper, Vector3 eye, Vector3 aim, out Vector3 chest)
+        {
+            chest = default;
+            if (!pit.Active || pit.Done || pit.Timing.Saved || !Available(helper) ||
+                helper.ClientId == pit.Victim || Find(pit.Victim) is not PlayerHealth patient ||
+                !patient.HeldBy(NetworkObjectId) || patient.Ending != PlayerHealth.Finish.Pit) return false;
+            var pose = new PitMotion(pit.From,pit.Point,(float)(Now-pit.Began),rules.pullSeconds,
+                rules.darknessSeconds,rules.ejectSeconds,pit.Timing);
+            if (pose.Beat < PitMotion.Grounded || pose.Beat >= PitMotion.Submerge) return false;
+            // Aim at the visible torso, which moves independently of the replicated feet.
+            chest = pose.At(0,1.08f,.16f);
+            return Vector3.Distance(helper.Body.position,chest) <= rules.rescueRadius &&
+                Vector3.Angle(aim,chest-eye) <= 24 && PitSites.Clear(eye,chest,patient.Body,helper.Body);
+        }
+
+        private void TryRescue(IPlayer helper, ulong victim, double attack, Vector3 eyes, Vector3 aim)
+        {
+            ulong sender = helper.ClientId;
+            for (int i = 0; i < pits.Count; i++)
+            {
+                var pit = pits[i];
+                if (pit.Victim != victim || pit.Began != attack || !InReach(pit,helper,eyes,aim,out _)) continue;
+                if (!HeldLongEnough(sender,victim,Rescue,attack,rules.rescueSeconds)) return;
+                pit.Timing.SavedAt = (float)(Now-pit.Began);
+                pit.Timing.Rise = rules.riseSeconds;
+                pits[i] = pit;
+                ((PlayerHealth)Find(victim)).RescueFromPit(NetworkObjectId,pit.Timing);
+                immune[victim] = immune[sender] = Now + rules.riseSeconds + rules.rescueGraceSeconds;
+                return;
+            }
+            attempts.Remove(sender);
+        }
+
+        private bool HeldLongEnough(ulong sender, ulong owner, int slot, double attack, float duration)
+        {
+            if (!attempts.TryGetValue(sender,out var a) || a.Owner != owner || a.Slot != slot ||
+                a.Attack != attack || Now-a.Last > .35)
+                a = new Attempt { Owner = owner, Slot = slot, Attack = attack, Start = Now };
+            a.Last = Now;
+            attempts[sender] = a;
+            if (Now-a.Start < duration) return false;
+            attempts.Remove(sender);
+            return true;
+        }
+
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Everyone)]
-        private void ExtractRpc(ulong owner, int slot, Vector3 aim, RpcParams rpc = default)
+        private void CareRpc(ulong owner, int slot, double attack, Vector3 aim, RpcParams rpc = default)
         {
             ulong sender = rpc.Receive.SenderClientId;
             var helper = Find(sender);
+            if (slot < 0 || !Available(helper) || !(aim.sqrMagnitude > .98f && aim.sqrMagnitude < 1.02f))
+            {
+                attempts.Remove(sender);
+                return;
+            }
+            var eyes = helper.Body.position + Vector3.up * (helper is PlayerHealth hp ? hp.ChestHeight * 1.52f : 1.62f);
+            if (slot == Rescue)
+            {
+                TryRescue(helper,owner,attack,eyes,aim);
+                return;
+            }
             var patient = Find(owner);
             bool self = sender == owner;
             int index = Injury(owner);
-            if (index < 0 || slot < 0 || slot >= 5 || injuries[index].At(slot) == 0 ||
-                !Available(helper) || !Available(patient) || !(aim.sqrMagnitude > .98f && aim.sqrMagnitude < 1.02f))
+            if (index < 0 || slot >= 5 || injuries[index].At(slot) == 0 || !Available(patient))
             {
                 attempts.Remove(sender);
                 return;
             }
 
-            var eyes = helper.Body.position + Vector3.up * (helper is PlayerHealth hp ? hp.ChestHeight * 1.52f : 1.62f);
             var point = SeenFang(patient, slot);
             if (self ? Mathf.Abs(-aim.y - Mathf.Sin(FangView.Angle(slot) * Mathf.Deg2Rad)) > .065f :
                 (helper.Body.position - patient.Body.position).sqrMagnitude > 2.2f * 2.2f ||
@@ -145,11 +201,7 @@ namespace MineYourBusiness.Monsters
                 attempts.Remove(sender);
                 return;
             }
-            if (!attempts.TryGetValue(sender, out var a) || a.Owner != owner || a.Slot != slot || Now - a.Last > .35)
-                a = new Attempt { Owner = owner, Slot = slot, Start = Now };
-            a.Last = Now;
-            attempts[sender] = a;
-            if (Now - a.Start < (self ? rules.selfSeconds : rules.helpSeconds)) return;
+            if (!HeldLongEnough(sender,owner,slot,0,self ? rules.selfSeconds : rules.helpSeconds)) return;
             var b = injuries[index];
             b.Slots -= 1UL << (8 * slot);
             if (b.Slots == 0)
@@ -158,7 +210,6 @@ namespace MineYourBusiness.Monsters
                 nextTick.Remove(owner);
             }
             else injuries[index] = b;
-            attempts.Remove(sender);
             RemovedRpc(owner, slot);
         }
 
@@ -172,7 +223,7 @@ namespace MineYourBusiness.Monsters
         public int Focused => selected;
         public bool Pulling => holding;
         private ulong focus;
-        private double began, pulse;
+        private double began, pulse, focusedAttack;
         private bool holding;
         private Vector3 pointer;
         private readonly List<ulong> stale = new();
@@ -191,6 +242,7 @@ namespace MineYourBusiness.Monsters
             var local = Find(NetworkManager.LocalClientId);
             int best = -1;
             ulong target = 0;
+            double attack = 0;
             float error = float.MaxValue;
             stale.Clear();
             foreach (var pair in wounds)
@@ -230,22 +282,37 @@ namespace MineYourBusiness.Monsters
                         target = b.Owner;
                     }
                 }
+
+                // Saving a falling teammate takes priority over removing a fang.
+                float nearest = float.MaxValue;
+                foreach (var pit in pits)
+                {
+                    if (!InReach(pit,local,eye.position,eye.forward,out var chest)) continue;
+                    float angle = Vector3.Angle(eye.forward,chest-eye.position);
+                    if (angle >= nearest) continue;
+                    nearest = angle;
+                    best = Rescue;
+                    target = pit.Victim;
+                    attack = pit.Began;
+                    pointer = cam.WorldToScreenPoint(chest);
+                }
             }
             else foreach (var view in wounds.Values) view.Hide();
             var keys = Keyboard.current;
             bool pressing = best >= 0 && keys != null && keys[Binds.Of(Key.X)].isPressed;
-            if (best != selected || focus != target || !pressing || !holding)
+            if (best != selected || focus != target || attack != focusedAttack || !pressing || !holding)
             {
-                if (holding) ExtractRpc(focus, -1, Vector3.zero);
+                if (holding) CareRpc(focus,-1,0,Vector3.zero);
                 began = pulse = Now;
             }
             selected = best;
             focus = target;
+            focusedAttack = attack;
             holding = pressing;
             if (pressing && Now >= pulse)
             {
                 pulse = Now + .08;
-                ExtractRpc(focus, selected, cam.transform.forward);
+                CareRpc(focus,selected,focusedAttack,cam.transform.forward);
             }
         }
 
@@ -260,8 +327,16 @@ namespace MineYourBusiness.Monsters
             foreach (var pit in pits)
             {
                 if (!pit.Active || pit.Done || pit.Victim != id) continue;
-                float age = (float)(Now - pit.Began);
-                float close = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.79f, .94f, age / rules.pullSeconds));
+                float age = pit.Timing.AnimationAge((float)(Now-pit.Began),rules.pullSeconds);
+                if (pit.Timing.Saved)
+                {
+                    plate ??= new PromptPlate();
+                    plate.Draw("!", "YOUR MATE PULLED YOU OUT", Screen.height * .7f);
+                    GUI.color = saved;
+                    GUI.depth = depth;
+                    return;
+                }
+                float close = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.73f, .92f, age / rules.pullSeconds));
                 close *= 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.38f, .83f,
                     (age - rules.pullSeconds - rules.darknessSeconds) / rules.ejectSeconds));
                 GUI.color = new Color(0, 0, 0, close);
@@ -281,9 +356,11 @@ namespace MineYourBusiness.Monsters
                 return;
             }
             bool self = focus == id;
-            float done = holding ? (float)(Now - began) / (self ? rules.selfSeconds : rules.helpSeconds) : 0f;
-            plate.Draw(Binds.Name(Key.X), self ? "HOLD TO PULL OUT A FANG (" + left + ")" : "HOLD TO PULL OUT A FANG OF YOUR MATE", top, done);
-            // The fang it is about.
+            bool rescue = selected == Rescue;
+            float done = holding ? (float)(Now - began) / (rescue ? rules.rescueSeconds : self ? rules.selfSeconds : rules.helpSeconds) : 0f;
+            plate.Draw(Binds.Name(Key.X), rescue ? "HOLD TO PULL YOUR MATE OUT OF THE SWARM" :
+                self ? "HOLD TO PULL OUT A FANG (" + left + ")" : "HOLD TO PULL OUT A FANG OF YOUR MATE", top, done);
+            // The fang, or the mate, it is about.
             GUI.color = TermTheme.Ice.Warn;
             GUI.DrawTexture(new Rect(pointer.x - 9, Screen.height - pointer.y + 13, 18, 3), Texture2D.whiteTexture);
             GUI.color = saved;

@@ -19,10 +19,12 @@ namespace MineYourBusiness.Player.Fakes
         private ulong victim;
         private Vector3 origin;
         private float beckonAt, finishAfter;
-        private bool rescue, returning, sawGrab;
+        private bool rescue, returning, sawGrab, sawRupture;
         private bool voice, sentVoice, learned;
         private byte[] sample;
-        private int frame;
+        private int frame, callNumber;
+        private float nextContact, nextPhrase=1;
+        private int samples, calls;
 
         internal static void Attach(FakeNetworkManager network)
         {
@@ -96,11 +98,11 @@ namespace MineYourBusiness.Player.Fakes
             if (voice && !host && !sentVoice)
             {
                 m.EnableImitation();
-                if (m.CanReadVoice && elapsed > 1)
+                if (m.CanReadVoice && elapsed > nextPhrase)
                 {
                     if (sample == null)
                     {
-                        sample = System.IO.File.ReadAllBytes("Logs/polski0.wav");
+                        sample = System.IO.File.ReadAllBytes(callNumber==0 ? "Logs/polski0.wav" : "Logs/polski5.wav");
                         frame = System.Text.Encoding.ASCII.GetString(sample).IndexOf("data", StringComparison.Ordinal) + 8;
                     }
                     if (frame < sample.Length + 16000)
@@ -116,14 +118,28 @@ namespace MineYourBusiness.Player.Fakes
                         if (loud) b.Body.GetComponent<PlayerVoice>().Report(255);
                         frame += 1600;
                     }
-                    else sentVoice = true;
+                    else
+                    {
+                        sample=null;
+                        nextPhrase=elapsed+3.3f;
+                        Debug.Log($"TRIAL fixture {callNumber+1} sent at {elapsed:F1}");
+                        sentVoice=++callNumber==2;
+                    }
                 }
             }
-            if (host && !learned && m.HasInvitation(b.ClientId))
+            if (host && voice && !moved && m.InvitationCount(b.ClientId)!=samples)
             {
-                learned = true;
-                Debug.Log("TRIAL invitation learned");
+                samples=m.InvitationCount(b.ClientId);
+                learned=samples>=2;
+                Debug.Log($"TRIAL stored {samples} at {elapsed:F1}");
             }
+            if (host && voice && m.ReceivedCalls!=calls)
+            {
+                calls=m.ReceivedCalls;
+                Debug.Log($"TRIAL received {calls} at {elapsed:F1}");
+            }
+            if (host && voice && !learned && elapsed>20)
+            { Finish(false,"expected two stored invitations, got "+samples); return; }
             if (phase != m.CurrentPhase)
             {
                 phase = m.CurrentPhase;
@@ -131,34 +147,50 @@ namespace MineYourBusiness.Player.Fakes
             }
             if (elapsed < 9 && (phase == Phase.Change || phase == Phase.Beckon || phase == Phase.Seize))
             { Finish(false,"pair together"); return; }
-            if (host && !moved && elapsed >= 9)
+            if (host && !moved && elapsed >= 9 && (!voice || learned))
             {
                 moved = true;
                 b.ServerTeleport(new Vector3(-13,.05f,-12), Quaternion.Euler(0,225,0));
                 Debug.Log("TRIAL separated");
+            }
+            if (host && rescue && moved && elapsed<16)
+            {
+                if (phase==Phase.Change || phase==Phase.Beckon) { Finish(false,"still audible"); return; }
+                if (elapsed>=nextContact)
+                {
+                    nextContact=elapsed+.8f;
+                    GameEvents.RaiseNoiseMade(new NoiseInfo {SourceClientId=b.ClientId,Kind=NoiseKind.Voice,
+                        Position=b.Body.position+Vector3.up*1.5f,Radius=42});
+                }
             }
             if (phase == Phase.Beckon && !sawDouble)
             {
                 var coat = m.transform.Find("Borrowed coat");
                 if (!coat || !coat.gameObject.activeSelf || coat.GetComponentsInChildren<MeshRenderer>().Length < 10)
                     return;
+                if (m.CopiedId!=b.ClientId) { Finish(false,"wrong identity"); return; }
+                var band=coat.Find("Torso/Stripe");
+                if (!band || !band.GetComponent<MeshRenderer>().HasPropertyBlock())
+                { Finish(false,"missing identity colour"); return; }
                 if (beckonAt == 0) beckonAt = time;
                 if (host && voice)
                 {
                     if (!learned) { Finish(false,"no phrase captured"); return; }
-                    if (!m.ReceivedCall) return;
+                    if (m.ReceivedCalls<2) return;
                     if (time - beckonAt < 3.5f) return;
-                    Debug.Log("TRIAL host received invitation");
+                    Debug.Log("TRIAL host received two calls");
                 }
                 sawDouble = true;
                 var chosen = m.CopiedId == a.ClientId ? b : a;
                 victim = chosen.ClientId;
                 if (host)
                 {
-                    Vector3 spot = m.transform.position + m.transform.forward * 1.15f;
-                    chosen.ServerTeleport(spot + Vector3.up*.03f,Quaternion.LookRotation(-m.transform.forward));
+                    var toward = Vector3.ProjectOnPlane(m.transform.position-chosen.Body.position, Vector3.up);
+                    chosen.ServerTeleport(chosen.Body.position+Vector3.up*.02f,Quaternion.LookRotation(toward));
                 }
             }
+            if (phase==Phase.Reveal && GameObject.Find("Torn jacket") && GameObject.Find("Torn boots"))
+                sawRupture = true;
             if (rescue && phase == Phase.Seize)
             {
                 sawGrab = true;
@@ -180,8 +212,8 @@ namespace MineYourBusiness.Player.Fakes
             if (phase == Phase.Tear && sawDouble && (!host || split))
             {
                 bool dead = a.ClientId == victim ? !a.IsAlive : !b.IsAlive;
-                if (dead && GameObject.Find("Torn jacket") && GameObject.Find("Torn boots"))
-                    Finish(Vector3.Distance(origin,m.transform.position) > .1f,"double + isolation + death");
+                if (dead && sawRupture && GameObject.Find("Heart"))
+                    Finish(Vector3.Distance(origin,m.transform.position) > .1f,"autonomous approach + rupture + heart");
             }
         }
     }

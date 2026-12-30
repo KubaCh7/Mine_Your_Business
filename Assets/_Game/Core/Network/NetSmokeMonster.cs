@@ -559,9 +559,10 @@ namespace MineYourBusiness.Core
             {
                 var at = spot.Position + Vector3.up;
                 float away = Vector3.Distance(at, beast);
-                if (away < 6.5f || Mathf.Abs(spot.Position.y - beast.y) > 3f) continue;
-                // nearest first, a free line to the monster counts for ten metres
-                float cost = away + (Rock(beast, at, out _) ? 10f : 0f);
+                if (away < 6.5f) continue;
+                // Nearest first. A free line to the monster counts for ten metres, and more than 3 m up or down costs extra:
+                // the monster may be where no spot lies at its height, and across the cave it would hear nothing.
+                float cost = away + (Rock(beast, at, out _) ? 10f : 0f) + Mathf.Max(0f, Mathf.Abs(spot.Position.y - beast.y) - 3f) * 3f;
                 if (cost >= chosen) continue;
                 chosen = cost;
                 place = spot;

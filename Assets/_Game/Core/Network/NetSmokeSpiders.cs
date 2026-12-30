@@ -17,7 +17,7 @@ namespace MineYourBusiness.Core
     // on both screens, free to walk, with the ore lying in the cave and its slots as before. The venom takes health by
     // the number of fangs. The fangs sit on the surface of what is really seen, in every outfit. The client pulls one
     // out of its own arm, the host pulls one out of the client. Then the host is taken and the client helps it. Both go
-    // home hurt: colony and venom stay behind. Day 2: a new colony; the train leaves while the client is in a pit.
+    // home hurt: colony and venom stay behind. Day 2: a new colony; the host pulls the client out of the swarm in time; the train leaves while the client is in a pit.
     // The host cuts the shift short when its part is done, so a shift of 240 seconds does not make the run longer.
     public sealed partial class NetSmoke
     {
@@ -138,6 +138,15 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             Check(Colony.NetworkObjectId != first, "day 2: another colony, not yesterday's");
             Check(Fangs(MyId) == 0 && Fangs(patient) == 0, "day 2: yesterday's fangs are gone");
+            // The host pulls the client out of the swarm before it goes under.
+            if (!PitWithApproach(out pit, out stand)) yield break;
+            Write("SAVEPIT " + pit + " " + Numbers(stand) + " " + Numbers(Beside(stand, Colony.At(pit).Point, 4.2f, 6.5f)));
+            yield return PullOut(pit);
+            if (failed) yield break;
+            // A rescued player is left alone for a while, and a pit takes whoever else stands close. So the host steps
+            // back and waits that long before the client goes to a pit again.
+            StandAt(Beside(stand, Colony.At(pit).Point, 4.2f, 6.5f), Colony.At(pit).Point);
+            yield return Wait(Resources.Load<CaveEncounterSettings>("CaveEncounterSettings").scatterSeconds + 1f);
             // The colony is taken away while a pit holds the client, as when a trip is called off.
             if (!PitWithApproach(out pit, out stand)) yield break;
             Write("LATEPIT 1 " + pit + " " + Numbers(stand));
@@ -155,6 +164,8 @@ namespace MineYourBusiness.Core
 
             // The doors close while a pit holds the client: it is not on the train, so it dies with the others left behind.
             if (!PitWithApproach(out pit, out stand)) yield break;
+            // The host went out to the pit for the rescue. Only the client is to be left behind.
+            Check(Seat(HostSeat), "late: the host is back in the train");
             Write("LATEPIT 2 " + pit + " " + Numbers(stand));
             yield return Until(() => victim.Grabbed, 25f, "late: a pit has the client");
             if (failed) yield break;
@@ -265,6 +276,8 @@ namespace MineYourBusiness.Core
             // ---------- day 2 ----------
             yield return SeeColony(2);
             if (failed) yield break;
+            yield return PulledOut();
+            if (failed) yield break;
             yield return IntoLatePit(1);
             if (failed) yield break;
             var from = Colony.At(int.Parse(Read("host", "LATEPIT 1").Split(' ')[0], Plain)).From;
@@ -286,6 +299,87 @@ namespace MineYourBusiness.Core
             yield return Wait(1f);
             Check(!Colony, "late: no colony in the lobby");
             Mark("end");
+        }
+
+        // The host: the swarm drags the client over the ground, the host stands beside it, aims at its chest and holds the key.
+        private IEnumerator PullOut(int pit)
+        {
+            Film("Hold X to pull your mate out");
+            yield return Grab();
+            var rules = Resources.Load<CaveEncounterSettings>("CaveEncounterSettings");
+            var victim = Vital(Other().Body);
+            int healthy = victim.Health;
+            yield return Until(() => victim.Grabbed, 30f, "rescue: the swarm has the client");
+            if (failed) yield break;
+            var key = CaveTest.Binds.Of(Key.X);
+            var hole = Colony.At(pit).Point;
+            var from = Colony.At(pit).From;
+            var middle = Vector3.Lerp(from, hole, .4f);
+            // Beside the drag, close enough to reach the chest all the way.
+            var side = Aside(from, hole);
+            Vector3 place = default;
+            bool found = false;
+            foreach (float r in new[] { 1.3f, 1.1f, 1.6f, .9f })
+                foreach (float sign in new[] { 1f, -1f })
+                    if (!found && Ground(middle + side * (sign * r), from.y, .5f, out var floor))
+                    {
+                        place = floor;
+                        found = true;
+                    }
+            Check(found, "rescue: there is room beside the client");
+            if (!found) yield break;
+            StandAt(place, middle);
+            Pressed(CaveTest.Binds.Name(Key.X));
+            float began = Time.realtimeSinceStartup, whole = rules.pullSeconds + rules.extraDragSeconds;
+            bool aimed = false, shot = false, saved = false;
+            while (victim.Grabbed && Time.realtimeSinceStartup - began < whole + 6f)
+            {
+                LookAt(victim.SwarmMotion.At(0f, 1.08f, .16f));
+                aimed |= Colony.Focused >= 0;
+                saved |= Colony.At(pit).Timing.Saved;
+                Buttons(false, false, key);
+                if (!shot && Colony.Pulling)
+                {
+                    shot = true;
+                    if (shots != null) PitPicture("spiders_08_rescue");
+                }
+                yield return null;
+            }
+            Buttons(false);
+            Check(aimed, "rescue: the prompt aimed at the client");
+            Check(saved, "rescue: holding " + CaveTest.Binds.Name(Key.X) + " pulled it out after " + (Time.realtimeSinceStartup - began).ToString("0.0", Plain) + " s");
+            yield return Wait(.4f);
+            Check(!victim.Grabbed && Other().IsAlive && victim.Health == healthy && Fangs(Other().ClientId) == 0, "rescue: the client is free, not hurt, without fangs");
+            FilmEnd();
+            yield return Until(() => Marked("client", "rescued"), 15f, "rescue: the client looked at itself");
+        }
+
+        // The client in that: no dark, no fangs, it stands where it was taken from.
+        private IEnumerator PulledOut()
+        {
+            yield return Until(() => Read("host", "SAVEPIT") != null, 40f, "rescue: the host says where");
+            if (failed) yield break;
+            ReadPlace("SAVEPIT", out int pit, out var stand);
+            string[] part = Read("host", "SAVEPIT").Split(' ');
+            var away = Parse(part[4] + " " + part[5] + " " + part[6]);
+            StandAt(stand, Colony.At(pit).Point);
+            yield return Wait(.6f);
+            yield return Grab();
+            Buttons(false, false, Key.W);
+            yield return Until(() => Me.Grabbed, 8f, "rescue: the swarm has this player");
+            Buttons(false);
+            if (failed) yield break;
+            var from = Colony.At(pit).From;
+            yield return Until(() => !Me.Grabbed, 12f, "rescue: it let go");
+            yield return Wait(.4f);
+            float off = Vector3.Distance(Self.position, from);
+            Check(SelfAlive && off < .4f && Fangs(MyId) == 0 && Self.GetComponent<CharacterController>().enabled && !Me.Busy,
+                "rescue: it stands where it was taken from, free and without fangs (" + off.ToString("0.00", Plain) + " m off)");
+            yield return NotDark("rescue: it sees");
+            CheckOwnArms();
+            // Before the swarm may come again.
+            StandAt(away, stand);
+            Mark("rescued");
         }
 
         private IEnumerator IntoLatePit(int number)
@@ -365,7 +459,7 @@ namespace MineYourBusiness.Core
         // ---------- pieces both sides play ----------
 
         private const int Outfits = 4;
-        private const float Approach = 2.7f;
+        private const float Approach = 3.3f;     // outside CaveEncounterSettings.grabRadius, or the swarm comes too early
 
         private static Vector3 Aside(Vector3 from, Vector3 to) => Vector3.Cross(Vector3.up, Vector3.ProjectOnPlane(to - from, Vector3.up).normalized);
 
@@ -414,7 +508,7 @@ namespace MineYourBusiness.Core
                 {
                     var at = stand + Quaternion.Euler(0f, i * 15f, 0f) * Vector3.forward * r;
                     if (!Ground(at, stand.y, 1.2f, out var floor)) continue;
-                    if (Enumerable.Range(0, colony.Count).Any(p => Vector3.Distance(colony.At(p).Point, floor) < 2.6f)) continue;
+                    if (Enumerable.Range(0, colony.Count).Any(p => Vector3.Distance(colony.At(p).Point, floor) < 3.1f)) continue;
                     if (Physics.Linecast(floor + Vector3.up * 1.6f, eye, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
                     if (Physics.Linecast(floor + Vector3.up * 1.6f, hole + Vector3.up * .5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
                     return floor;
@@ -430,7 +524,7 @@ namespace MineYourBusiness.Core
             {
                 var way = Quaternion.Euler(0f, (i % 2 == 0 ? 1 : -1) * (i + 1) / 2 * 15f, 0f) * body.forward;
                 if (!Ground(body.position + way * metres, body.position.y, .5f, out var floor)) continue;
-                if (Enumerable.Range(0, colony.Count).Any(p => !colony.At(p).Done && Vector3.Distance(colony.At(p).Point, floor) < 2f)) continue;
+                if (Enumerable.Range(0, colony.Count).Any(p => !colony.At(p).Done && Vector3.Distance(colony.At(p).Point, floor) < 3.1f)) continue;
                 return floor;
             }
             return body.position + body.forward * metres;
@@ -441,7 +535,8 @@ namespace MineYourBusiness.Core
         {
             var colony = Colony;
             var rules = Resources.Load<CaveEncounterSettings>("CaveEncounterSettings");
-            float whole = rules.pullSeconds + rules.darknessSeconds + rules.ejectSeconds;
+            // Two are alive, so the drag over the ground is longer: time for a mate to help.
+            float pull = rules.pullSeconds + rules.extraDragSeconds, whole = pull + rules.darknessSeconds + rules.ejectSeconds;
             Film("The pit takes a miner");
             StandAt(stand, colony.At(pit).Point);
             yield return Wait(.8f);
@@ -471,13 +566,13 @@ namespace MineYourBusiness.Core
             {
                 deepest = Mathf.Max(deepest, from.y - Self.position.y);
                 float age = Time.realtimeSinceStartup - began;
-                if (!shot && age > rules.pullSeconds * .62f)
+                if (!shot && age > pull * .5f)
                 {
                     shot = true;
                     if (shots != null) PitPicture("spiders_02_pull_" + mode);
                 }
                 // The dark lies over the whole window, a camera alone does not see it, so this needs a window.
-                if (!dark && !Application.isBatchMode && age > rules.pullSeconds + rules.darknessSeconds * .5f)
+                if (!dark && !Application.isBatchMode && age > pull + rules.darknessSeconds * .5f)
                 {
                     dark = true;
                     yield return new WaitForEndOfFrame();
@@ -546,7 +641,7 @@ namespace MineYourBusiness.Core
             {
                 deepest = Mathf.Max(deepest, top - other.position.y);
                 LookAt(Vector3.Lerp(other.position, new Vector3(other.position.x, top, other.position.z), .7f) + Vector3.up * .8f);
-                if (!shot && Time.realtimeSinceStartup - began > 1.5f)
+                if (!shot && Time.realtimeSinceStartup - began > 2f)
                 {
                     shot = true;
                     if (shots != null) PitPicture("spiders_03_watched_" + role);

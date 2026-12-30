@@ -423,14 +423,15 @@ namespace MineYourBusiness.Core
             Check(MyHealth.Health >= health - 20, "descent: the slide costs little, health " + MyHealth.Health);
 
             // ---------- the railing ----------
-            yield return To(Spot(-3f, 0f, 78f), 90f);
+            // Between two posts (75 and 78): the ropes give way, a post is solid and stops the falling body.
+            yield return To(Spot(-3f, 0f, 76.5f), 90f);
             Keep(Key.W);
             yield return Wait(1.6f);
             Check(Self.position.x < RigArena.O.x && Self.position.x > RigArena.O.x - 1.2f && Upright, "railing: it holds back a walking player, " + Place3(Self.position));
             GameServices.LocalBody.LookAt(90f, 48f);
             yield return Wait(.2f);
             yield return RigSnap("rig_3_railing");
-            yield return To(Spot(-7f, 0f, 78f), 90f);
+            yield return To(Spot(-7f, 0f, 76.5f), 90f);
             Keep(Key.W, Key.LeftShift);
             float quickest = 0f, slowestFrame = 0f, nearest = 9f;
             FrameWatch.Now(() =>

@@ -108,6 +108,8 @@ namespace MineYourBusiness.Player
 
 #if UNITY_EDITOR
         public static GameObject TestOverride { get; set; }
+        public static bool TestLair(Game game,CaveEncounterSettings pools,out Pose site) =>
+            CaveLair.Choose(game.world,game.player.transform.position,pools,-1,out site,out _);
 #endif
         private void Spawn()
         {
@@ -119,6 +121,15 @@ namespace MineYourBusiness.Player
             if (!prefab)
             {
                 Debug.LogWarning($"CaveTest: no monster configured for {type}.");
+                return;
+            }
+            if (prefab.TryGetComponent<Monsters.BriarRing>(out _))
+            {
+                var ring = Instantiate(prefab).GetComponent<Monsters.BriarRing>();
+                ring.SetCave(current);
+                monster = ring.GetComponent<NetworkObject>();
+                monster.Spawn(true);
+                PlayerRegistry.Register(this);
                 return;
             }
             if (prefab.TryGetComponent<Monsters.SpiderColony>(out _))

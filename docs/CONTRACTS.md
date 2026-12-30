@@ -30,6 +30,7 @@ Zmiana kontraktu wymaga zgody Kuby, bo psuje kod innym.
 | `DayStarted` | DayManager (Core) | Player (odnowienie złóż), Monsters | pociąg dojechał do kopalni |
 | `NoiseMade` | Player: kroki, kopanie, kryształ. Core: głos | Monsters | każdy hałas |
 | `PlayerDied` | Player | DayManager | HP spadło do 0 |
+| `PlayerLeaving` | Player (tylko host) | StorageRack | gracz wychodzi z trwającej gry, kieszenie są jeszcze pełne |
 | `OreDelivered` | DeliveryZone (Economy) | QuotaManager | urobek przyjęty w strefie |
 | `DayEnded` | DayManager (Core) | QuotaManager, Player (sprzątanie urobku), Monsters | koniec rozliczenia |
 | `QuotaMet` | QuotaManager (Economy) | DayManager | norma wyrobiona |
@@ -525,7 +526,7 @@ Branch `kuba/one-game`. Opis dla ekipy: `docs/ONE_GAME.md`. Co się zmieniło pr
 - **Szyldy sklepu i podpowiedź przy celowniku** są rysowane zestawem terminala: `PixelPlate` (Economy) na obiektach, `PromptPlate` (Player) na ekranie. Test sklepu czyta litery z obrazka na szyldzie, więc nowy szyld nie potrzebuje niczego dodatkowego.
 - **Testy.** `-netsmoke host|client -shop -shift 40` to zakupy we dwóch i wyjazd z towarem (`NetSmokeShop.cs`). `-fps 60` ogranicza liczbę klatek w oknach, których nikt nie ogląda.
 
-## Jedno spotkanie na wyprawę: Vesper albo pająki
+## Jedno spotkanie na wyprawę: Vesper, pająki albo skrzaty
 
 - **Losuje host.** `CaveMonster` (Core) bierze jeden wpis z puli typu jaskini (`MonsterPool.Roll`). Pulę trzyma `Player/Resources/CaveEncounterSettings.asset`: Vesper i kolonia pająków, każde z taką samą szansą. Build Main scene wpisuje ją do prefabu `DayManager`, a `ConnectionManager` rejestruje wszystkie prefaby z puli u hosta i klientów.
 - **Kolonia** to prefab z `ICaveColony` (nowy interfejs, implementuje `SpiderColony`). Pojawia się dopiero, gdy stoją rudy (`CaveOres.Placing`), bo pająki kopią nory przy złożach. Przed `Spawn` dostaje jaskinię i odstęp między norami (`ServerEnter`).
@@ -536,8 +537,10 @@ Branch `kuba/one-game`. Opis dla ekipy: `docs/ONE_GAME.md`. Co się zmieniło pr
 - **Kto jest na pociągu** (`PlatformRider`), tego nora nie złapie.
 - **Kły widać na prawdziwej siatce** (`MinerSkin.cs`): własne na lewym przedramieniu przed oczami, cudze na ubraniu górnika, w każdym stroju. `PlayerMiner.HoldForearm` podnosi rękę, gdy gracz patrzy w dół.
 - **Klawisz X** („PULL OUT FANG") zmienisz w SETTINGS > CONTROLS. Napisy są po angielsku, na `PromptPlate`.
-- **Do testów**: `-encounter vesper|spiders|random` u hosta. Testy `NetSmoke` dostają Vespera, o ile nie poproszą o coś innego.
-- **Testy**: `-netsmoke host|client -day -spiders -shift 240` (dwa okna, dwa dni), `-netsmoke world -selftest pits -caves 10` (nory w wielu jaskiniach i dojście pieszo), `-netsmoke frames -seed 7 -encounter spiders` (klatki w jednym oknie).
+- **Rój** goni po ziemi od 2,85 m i łapie dopiero przy dotknięciu. Nie rusza nikogo na jadącej windzie i w pociągu, na linie, w wagoniku ani w głębokiej wodzie. Dopóki ofiara jest ciągnięta, kolega wyciąga ją, trzymając X (`rescueSeconds`).
+- **Skrzaty** (`BriarRing`, tylko Fungal Hollow) też są `ICaveColony`. Schodzą się dopiero przy graczach, poza stacją. Uderzony albo nadepnięty skrzat zwołuje resztę i rosną w wilki za plecami winnego.
+- **Do testów**: `-encounter vesper|spiders|briars|random` u hosta. Testy `NetSmoke` dostają Vespera, o ile nie poproszą o coś innego.
+- **Testy**: `-netsmoke host|client -day -spiders -shift 240` (dwa okna, dwa dni, z ratowaniem), `-netsmoke host|client -day -gnomes -cave 1 -shift 240` (skrzaty), `-netsmoke world -selftest pits -caves 10` (nory w wielu jaskiniach i dojście pieszo), `-netsmoke frames -seed 7 -encounter spiders` (klatki w jednym oknie).
 - **Skinwalker** jest w repo, ale nie w puli i nie w scenie `Main`. Uruchamia go tylko `Test_Antek`.
 
 ## Rudy w jaskini

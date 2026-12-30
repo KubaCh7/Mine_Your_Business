@@ -22,6 +22,24 @@ namespace MineYourBusiness.Player
             }
         }
 
+        internal void Struggle(Monsters.PitMotion motion)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                if (!legs[i] || !boots[i]) continue;
+                float side = i == 0 ? -1 : 1;
+                float kick = motion.Strain * (.5f+.5f*side*Mathf.Sin(motion.Beat*54));
+                var hip = new Vector3(.145f*side,.775f,0);
+                var foot = new Vector3((.145f+.058f*kick)*side,.11f+.045f*kick,.16f*kick);
+                boots[i].localPosition = foot + Vector3.forward*.039f;
+                boots[i].localRotation = Quaternion.Euler(-27*kick,9*side*kick,0);
+                var ankle = foot - Vector3.up*.025f;
+                legs[i].localPosition = (hip+ankle)*.5f;
+                legs[i].localRotation = Quaternion.FromToRotation(Vector3.down,ankle-hip);
+                legs[i].localScale = new Vector3(.23f,(ankle-hip).magnitude,.29f);
+            }
+        }
+
         internal float Step(Transform player, float dt)
         {
             var delta = player.position - previous;
