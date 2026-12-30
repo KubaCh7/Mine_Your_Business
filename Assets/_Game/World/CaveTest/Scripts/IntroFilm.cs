@@ -60,7 +60,7 @@ namespace CaveTest
 
         // ---------- przebieg ----------
         void Seat(Transform parent, Vector3 p, float yaw) { var a = actor.transform; a.SetParent(parent, false); a.localPosition = p; a.localRotation = Quaternion.Euler(0, yaw, 0); }
-        void Next() { if (IntroPlan.Paper(shot)) Hush(); shot++; t = 0; beats = 0; fresh = true; Cut(); }
+        void Next() { shot++; t = 0; beats = 0; fresh = true; Cut(); }
         /// Ile nagran lektora zagralo w ostatnim filmie. Dla testu
         public static int Heard { get; private set; }
         /// Lektor: puszcza nagrania po kolei. Te z ujecia, ktore gracz przewinal, przepadaja
@@ -70,8 +70,8 @@ namespace CaveTest
             while (cue < all.Length && (all[cue].shot < shot || all[cue].shot == shot && t >= all[cue].at)) { if (all[cue].shot == shot) { talk = cue; said = 0; voice.Stop(); if (says[cue]) { voice.clip = says[cue]; voice.Play(); Heard++; } } cue++; }
             voice.volume = Options.Effects * (leaveAt < 0 ? 1 : 1 - Mathf.Clamp01(dark));
         }
-        /// Urywa zdanie, gdy gracz przewinal kartke, o ktorej mowi lektor
-        void Hush() { talk = -1; voice.Stop(); }
+        /// Urywa zdanie, gdy gracz przewinal kartke, i pomija reszte zdan o tej kartce
+        void Hush() { talk = -1; voice.Stop(); while (cue < IntroPlan.Voice.Length && IntroPlan.Voice[cue].shot == shot) cue++; }
         /// Pomija reszte filmu (spacja, test)
         public void Skip() { if (leaveAt < 0) leaveAt = 0; }
         /// Zmiana miejsca akcji na poczatku ujecia
@@ -95,7 +95,7 @@ namespace CaveTest
             if (ended || !Ready) return; float dt = Mathf.Min(Time.deltaTime, .05f); clock += dt; t += dt; if (twin != null) twin.Tick(dt);
             held = Inp.Jump ? held + dt : 0; if (held > Hold) Skip(); if (leaveAt >= 0) { leaveAt += dt; dark = Mathf.Max(dark, leaveAt / .35f); if (leaveAt > .45f) { Finish(true); return; } }
             else Fade(dt);
-            float end = IntroPlan.Length(shot); if (IntroPlan.Paper(shot) && t > 1.2f && t < end - .35f && Inp.Use) t = end - .35f; Sounds(); Talk(dt);
+            float end = IntroPlan.Length(shot); if (IntroPlan.Paper(shot) && t > 1.2f && t < end - .35f && Inp.Use) { t = end - .35f; Hush(); } Sounds(); Talk(dt);
             if (shot == Shot.Eyes) { if (LiftMoving == 0) { if (topAt < 0) topAt = 0; topAt += dt; if (topAt > .25f && t > IntroPlan.IntoEyes) { /* cialo z sieci stoi w lobby, nie na windzie: krotka czern zamiast plynnego przejscia */ if (stand) Skip(); else { Finish(false); return; } } } if (t > end) { Finish(true); return; } } else if (t >= end) Next();
             Shoot(); if (fresh) { fresh = false; lobby.look.Tick(pl.cam.transform.position, true); }
         }
