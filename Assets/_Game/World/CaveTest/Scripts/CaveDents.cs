@@ -31,12 +31,8 @@ namespace CaveTest
         public static Vector3 Push(List<Dent> all, Vector3 p, out float deep)
         {
             var sum = Vector3.zero; foreach (var d in all) { float w = Weight(d, p); if (w > 0) sum -= d.n * (d.deep * w); }
-            deep = sum.magnitude; if (deep < .002f) { deep = 0; return p; } float hard = Limit(p); if (deep > hard) { sum *= hard / deep; deep = hard; } return p + sum;
+            deep = sum.magnitude; if (deep < .002f) { deep = 0; return p; } float hard = Cave.Deepest * (.84f + .16f * Rough(p, 1)); if (deep > hard) { sum *= hard / deep; deep = hard; } return p + sum;
         }
-        /// How deep the rock gives way just here. Not the same everywhere, or the bottom of a hollow would be flat
-        static float Limit(Vector3 p) { return Cave.Deepest * (.84f + .16f * Rough(p, 1)); }
-        /// Is this place dug out. It has to lie below the limit everywhere, or the wall would take blows for ever
-        public static bool Full(List<Dent> all, Vector3 p) { float deep; Push(all, p, out deep); return deep >= Mathf.Min(Cave.Deepest * .74f, Limit(p) * .98f); }
         /// A dent changes nothing farther away from its middle than this
         public static float Reach(Dent d) { return d.r + .62f; }
         /// Those of all dents that can touch a point within r of c, in the same order, so Push gives exactly the same with fewer

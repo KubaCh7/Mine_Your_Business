@@ -19,7 +19,7 @@ namespace CaveTest
         /// Can a pickaxe still break something off here: a wall with rock behind it, nothing hanging on it, and not at the deepest yet
         public bool CanDent(Vector3 p, Vector3 n)
         {
-            if (!cave.Diggable(p, n) || plan != null && !plan.Bare(p, .35f)) return false; return !Dents.Full(dents, p);
+            if (!cave.Diggable(p, n) || plan != null && !plan.Bare(p, .35f)) return false; float deep; Dents.Push(dents, p, out deep); return deep < Cave.Deepest * .74f;
         }
         public void Dent(WallDent w)
         {
