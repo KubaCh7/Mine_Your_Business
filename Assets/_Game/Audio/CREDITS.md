@@ -1,6 +1,6 @@
 # Dźwięki: skąd są
 
-Wszystkie dźwięki z tego folderu liczy kod gry (`Scripts/SoundTones.cs`). Nie ma tu nagrań, bibliotek ani plików z internetu, więc nie ma też cudzych licencji i można je sprzedawać razem z grą.
+Wszystkie dźwięki z tego folderu (bez lektora, patrz „Nagrania”) liczy kod gry (`Scripts/SoundTones.cs`). Nie ma tu nagrań, bibliotek ani plików z internetu, więc nie ma też cudzych licencji i można je sprzedawać razem z grą.
 
 | Co | Nazwy w `SoundTones` |
 |---|---|
@@ -17,3 +17,9 @@ Wszystkie dźwięki z tego folderu liczy kod gry (`Scripts/SoundTones.cs`). Nie 
 | Tło | `lobby`, `fire`, `cave_rusty`, `cave_fungal`, `cave_flooded`, `drip`, `pebbles`, `beams`, `spores`, `bubbles` |
 
 Gdy dojdzie prawdziwe nagranie, dopisz tu plik, autora, link i licencję. Licencja musi pozwalać na sprzedaż gry.
+
+## Nagrania
+
+| Plik | Co | Skąd |
+|---|---|---|
+| `Assets/_Game/World/CaveTest/Resources/CaveTest/Intro/01_home.mp3` do `13_nobody.mp3` | Lektor w intro (po angielsku) | ElevenLabs, model `eleven_v4`, głos „Sterling - Warm, Wry British Narrator” z biblioteki głosów, konto Kuby (plan pay as you go), 30.12.2026. Przed sprzedażą gry sprawdź w warunkach ElevenLabs, czy ten plan pozwala na użytek komercyjny. |

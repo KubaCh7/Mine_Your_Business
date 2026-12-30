@@ -99,20 +99,29 @@ namespace CaveTest
         /// Pracodawca pokazuje palcem w gore: tam jest praca
         public static Pose Point(float t) { float k = Go(t, .7f, 1.15f), jab = Mathf.Sin(Mathf.Clamp01((t - 1.3f) / .7f) * Mathf.PI * 4) * .035f; return new Pose { arms = k, right = V(.42f, 1.50f + jab, .20f), left = Vector3.zero, palmR = V(.08f, 1, .05f) }; }
 
-        // ---------- kwestie ----------
-        /// Napis pod obrazem. Pusty = nikt nic nie mowi
-        public static string Line(Shot s, float t)
+        // ---------- lektor ----------
+        /// Jedno nagranie lektora (Resources/CaveTest/Intro/clip). Rusza w ujeciu shot po at sekundach i moze przejsc na nastepne ujecie. length = dlugosc nagrania,
+        /// text i from = napisy pod obrazem i sekundy nagrania, od ktorych je widac
+        public struct Cue { public string clip; public Shot shot; public float at, length; public string[] text; public float[] from; }
+        static Cue Say(string clip, Shot shot, float at, float length, string[] text, params float[] from) { return new Cue { clip = clip, shot = shot, at = at, length = length, text = text, from = from }; }
+        /// W kolejnosci filmu. Zmiana nagrania = nowa dlugosc i nowe sekundy napisow
+        public static readonly Cue[] Voice =
         {
-            switch (s)
-            {
-                case Shot.Home: return t > 1 && t < 6.8f ? "Shaft 09 City, level 7. Rent day was three weeks ago." : "";
-                case Shot.Dark: return t > 2.6f && t < 4.4f ? "..." : "";
-                case Shot.Office: return t > 1 ? "\"Janusz. You owe me rent.\"" : "";
-                case Shot.Boss: return t > .3f ? "\"Lucky for you, I also own a mine.\"" : "";
-                case Shot.Nod: return t < 1.6f ? "\"Can you lift a pickaxe?\"" : t > 2.5f ? "\"Good enough.\"" : "";
-                case Shot.Order: return t > .5f ? "\"The lift is behind you. Up. Now.\"" : "";
-                default: return "";
-            }
-        }
+            Say("01_home", Shot.Home, 1, 6.08f, new[] { "Shaft 09 City, level 7. This is Janusz.", "Rent day was three weeks ago." }, 0, 4.2f),
+            Say("02_mail", Shot.Door, .3f, 3.68f, new[] { "Then came the mail.", "It was not a love letter." }, 0, 1.8f),
+            Say("03_debt", Shot.Letter, .5f, 8.72f, new[] { "His landlord wanted 490 dollars. Janusz had one cent.", "The power would go off at eight.", "It was now eight." }, 0, 5.4f, 7.4f),
+            Say("04_hiring", Shot.Letter, 9.35f, 6.24f, new[] { "The good news: the mine was hiring. No experience needed.", "That should have worried him." }, 0, 4.9f),
+            Say("05_dark", Shot.Dark, 2.2f, 1.68f, new[] { "Right on time." }, .4f),
+            Say("06_rent", Shot.Office, 1, 2.64f, new[] { "\"Janusz. You owe me rent.\"" }, 0),
+            Say("07_mine", Shot.Boss, .05f, 3.6f, new[] { "\"Lucky for you, I also own a mine.\"" }, 0),
+            Say("08_pickaxe", Shot.Nod, .1f, 1.84f, new[] { "\"Can you lift a pickaxe?\"" }, 0),
+            Say("09_enough", Shot.Nod, 2, 1.52f, new[] { "\"Good enough.\"" }, 0),
+            Say("10_contract", Shot.Contract, .6f, 6, new[] { "One cent a day. After rent, nothing.", "He signed it without reading a word." }, 0, 3.8f),
+            Say("11_lift", Shot.Order, .05f, 3.36f, new[] { "\"The lift is behind you. Up. Now.\"" }, 0),
+            Say("12_miner", Shot.Leave, .5f, 4.56f, new[] { "And so, miner number 4813 went up to work." }, 0),
+            Say("13_nobody", Shot.Ride, 1.9f, 4.24f, new[] { "Nobody mentioned what happened to the first 4812." }, 0),
+        };
+        /// Napis pod obrazem w sekundzie t nagrania. Pusty = lektor milczy
+        public static string Line(Cue c, float t) { string s = ""; if (t < c.length) for (int i = 0; i < c.text.Length; i++) if (t >= c.from[i]) s = c.text[i]; return s; }
     }
 }
