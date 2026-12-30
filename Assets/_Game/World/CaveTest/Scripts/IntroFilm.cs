@@ -53,7 +53,7 @@ namespace CaveTest
             yield return null; if (!lift || !lift.room || !lift.room.boss) { Finish(true); yield break; } set = IntroSet.Create(lobby); actor = set ? Miner.Create("Janusz", set.transform) : null; if (!actor) { Finish(true); yield break; }
             foreach (var r in actor.parts) r.updateWhenOffscreen = true; Seat(set.transform, IntroPlan.Seat, 180); set.part["umowa"].gameObject.SetActive(false); set.part["dlugopis"].gameObject.SetActive(false);
             var o = new GameObject("Dzwiek"); o.transform.SetParent(transform, false); voice = o.AddComponent<AudioSource>(); voice.spatialBlend = 0; voice.playOnAwake = false; says = new AudioClip[IntroPlan.Voice.Length]; for (int i = 0; i < says.Length; i++) { says[i] = Resources.Load<AudioClip>("CaveTest/Intro/" + IntroPlan.Voice[i].clip); if (!says[i]) Debug.LogError("CaveTest: brak nagrania lektora " + IntroPlan.Voice[i].clip + " (git lfs pull?), zostaje sam napis"); }
-            fx = new IntroSounds(o);
+            fx = new IntroSounds(o); yield return StartCoroutine(set.People());
             yield return null; Ready = fresh = true;
         }
         void OnDestroy() { if (set) Destroy(set.gameObject); if (actor) Destroy(actor.gameObject); if (Now == this) Now = null; }
