@@ -4,7 +4,7 @@ Część dźwięków to prawdziwe nagrania (`Resources/GameSounds`, lista w `Scr
 
 ## Nagrania
 
-Przycięte, czasem zwolnione, złożone z kilku i wyrównane głośnością. CC0 niczego nie wymaga, **CC BY wymaga podania autora w grze albo w jej opisie**.
+Przycięte, czasem zwolnione albo złożone z kilku i wyrównane głośnością. CC0 niczego nie wymaga, **CC BY wymaga podania autora w grze albo w jej opisie**.
 
 | Plik | Nagranie | Autor | Link | Licencja |
 |---|---|---|---|---|
@@ -52,12 +52,52 @@ Przycięte, czasem zwolnione, złożone z kilku i wyrównane głośnością. CC0
 | `ore_loose_1.wav` | bfh1_rock_breaking_01.ogg | rubberduck | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | CC0 |
 |  | stones_03.ogg | rubberduck | https://opengameart.org/content/80-cc0-rpg-sfx | CC0 |
 | `game_over_1.wav` | bong1.wav | BMacZero | https://opengameart.org/content/metal-impact-sounds | CC0 |
+| `cash_1.wav` | cash_pick_1.ogg | florianreichelt | https://freesound.org/s/447458/ | CC0 |
+| `cash_2.wav` | cash_pick_2.ogg | altfuture | https://freesound.org/s/174629/ | CC0 |
+| `cash_3.wav` | shop_sell_bills_0.ogg | mitchanary | https://freesound.org/s/522711/ | CC BY 4.0 |
+| `sale_1.wav` | register_1.ogg | Zott820 | https://freesound.org/s/209578/ | CC0 |
+| `horn_freight_1.wav` | horn-passing-kerala.mp3 | arundasstp | https://freesound.org/s/403930/ | CC BY 4.0 |
+| `train_idle_1.wav` | loco-compressor.mp3 | Yoyodaman234 | https://freesound.org/s/349145/ | CC0 |
+| `door_beep_1.wav` | trein_deur_piep.ogg | jrosin | https://freesound.org/s/209969/ | CC0 |
+| `stream_1.wav` | WATRFlow_CreekInWoods_LOOP_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `underwater_1.wav` | AMBUndwtr_Underwater_LOOP_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `spores_1.wav` | bellows_puff_1.ogg | rykenn | https://freesound.org/s/432170/ | CC0 |
+| `swing_1.wav` | WHSH_WhooshMedium_OS_03.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `hurt_1.wav` | VOXMale_Male01Hurt_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `hurt_2.wav` | VOXMale_Male02Hurt_OS_03.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `hurt_3.wav` | grunt_3.ogg | MrFossy | https://freesound.org/s/547204/ | CC0 |
+| `hurt_4.wav` | grunt_4.ogg | MrFossy | https://freesound.org/s/547205/ | CC0 |
+| `death_1.wav` | VOXMale_Male02DeathScream_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `gulp_1.wav` | drinking_gulps.mp3 | UnderASpell | https://freesound.org/s/693251/ | CC0 |
+| `bandage_1.wav` | curtain_pull_0.ogg | j1987 | https://freesound.org/s/106132/ | CC0 |
+|  | CLOTHMvmt_ClothingMovement_OS_02.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `splash_1.wav` | splash.ogg | Nox_Sound | https://freesound.org/s/585744/ | CC0 |
+| `wade_1.wav` | stap_wet_3.ogg | ChristopherJngs | https://freesound.org/s/861369/ | CC0 |
+| `rope_1.wav` | line_strain.ogg | kyles | https://freesound.org/s/450849/ | CC0 |
+| `cart_roll_1.wav` | cart_roll_loop.ogg | Sonicorchestra | https://freesound.org/s/434885/ | CC0 |
+| `railcart_roll_1.wav` | rattle.mp3 | aktivfilm | https://freesound.org/s/465000/ | CC0 |
+| `railcart_roll_2.wav` | wheels.mp3 | KayleRustone | https://freesound.org/s/474977/ | CC0 |
+| `railcart_roll_3.wav` | roll-ext-mid.mp3 | kyles | https://freesound.org/s/637908/ | CC0 |
+| `cart_bang_1.wav` | METLImpt_MetalObjDrop_OS_04.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `ore_paid_1.wav` | OBJCoin_CoinsUI_LOOP_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `pipe_1.wav` | train_air_brake_1.ogg | vacuumfan7072 | https://freesound.org/s/422442/ | CC0 |
+| `quota_paid_1.wav` | MUSCStngr_VictoryOrchestral_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
 
 Wiersze z dopiskiem „z ESC-50”: plik wzięty z paczki [ESC-50: Dataset for Environmental Sound Classification](https://github.com/karolpiczak/ESC-50) (Karol J. Piczak), która jako całość jest na licencji [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/), a każde nagranie ma w niej własną licencję, podaną w tabeli. Dotyczy: `train_inside_1.wav`, `lift_motor_1.wav`, `lift_start_1.wav`, `fire_1.wav`, `horn_1.wav`, `train_roll_1.wav`, `freight_1.wav`, `rail_joint_1.wav`, `train_brake_1.wav`, `cave_fungal_1.wav`, `cave_flooded_1.wav`, `drip_1.wav`, `beams_1.wav`. Przed sprzedażą gry podmień je na oryginały spod linków.
 
 Do podania graczom (opis wydania i napisy w grze):
 
-> Freight train recordings: "06-2011 Freight Train Pass #1.wav" and "#2.wav" by lonemonk (freesound.org/s/122066, freesound.org/s/122067), CC BY 3.0 (creativecommons.org/licenses/by/3.0), edited. Other recordings: see Assets/_Game/Audio/CREDITS.md.
+> Sounds from the Oculus Audio Pack by Meta (https://github.com/facebookincubator/Meta-open-sound), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited.
+> "06-2011 Freight Train Pass #1.wav" and "#2.wav" by lonemonk (https://freesound.org/s/122066, https://freesound.org/s/122067), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), edited.
+> "Sound of passing train.wav" by arundasstp (https://freesound.org/s/403930), CC BY 4.0, edited.
+> "Money Collect 1.wav" by mitchanary (https://freesound.org/s/522711), CC BY 4.0, edited.
+> Other recordings: Assets/_Game/Audio/CREDITS.md.
+
+## Lektor w intro
+
+| Plik | Co | Skąd |
+|---|---|---|
+| `Assets/_Game/World/CaveTest/Resources/CaveTest/Intro/01_home.mp3` do `13_nobody.mp3` | Lektor w intro (po angielsku) | ElevenLabs, model `eleven_v4`, głos „Sterling - Warm, Wry British Narrator” z biblioteki głosów, https://elevenlabs.io, 30.12.2026. ElevenLabs daje licencję komercyjną na planach płatnych. Przed sprzedażą gry sprawdź, czy obejmuje konto, na którym powstały nagrania. |
 
 ## Dźwięki z kodu
 
