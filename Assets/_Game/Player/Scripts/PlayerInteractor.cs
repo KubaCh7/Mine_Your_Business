@@ -297,6 +297,10 @@ namespace MineYourBusiness.Player
             if (exact.collider && (exact.collider.GetComponent<CaveTest.Loose>() ||
                 exact.collider.GetComponentInParent<IInteractable>() is { } aimed &&
                 (aimed is OreItem or NoiseLure or LooseItem || !hit.collider || hit.collider.GetComponentInParent<IInteractable>() == null))) hit = exact;
+            // While money is owed, a player who points at the counter wants to pay, even if the wide aim touches a bottle on it.
+            bool pays = exact.collider && hit.collider && exact.collider.GetComponentInParent<IInteractable>() is ICashReceiver { CashPrompt: not null } &&
+                        hit.collider.GetComponentInParent<IInteractable>() is IGoods;
+            if (pays) hit = exact;
             if (!hit.collider) return null;
             var loose = hit.collider.GetComponent<CaveTest.Loose>();
             if (loose && (loose.taken || loose.Gone || !LooseKeeper.Current)) loose = null;
@@ -304,6 +308,11 @@ namespace MineYourBusiness.Player
             // One network object can have several spots, e.g. a shop with a counter and shelves.
             var found = loose ? null : hit.collider.GetComponentInParent<IInteractable>();
             if (!loose && (!target || !target.IsSpawned || found == null)) return null;
+            if (pays)
+            {
+                spot = found;
+                return target;
+            }
             // Do not let the forgiving aim radius reach around a wall.
             var offset = hit.collider.bounds.center - origin;
             count = Physics.RaycastNonAlloc(origin, offset.normalized, hits, offset.magnitude,
