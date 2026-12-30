@@ -399,8 +399,17 @@ namespace MineYourBusiness.Core
             yield return RigSnap("rig_host_7_heap");
             Mark("heaped");
 
-            // The lowest piece is taken from under the others: they settle and stay.
+            // The client picks one out of the standing cart with its own hands.
             full.RemoveAll(o => !o || !cart.Inside(o.transform.position));
+            yield return Until(() => Marked("client", "took"), 40f, "heap: the client had its hands in it");
+            if (failed) yield break;
+            ulong took = ulong.Parse(Read("client", "TOOK").Trim());
+            var hers = full.FirstOrDefault(o => o.NetworkObjectId == took);
+            Check(hers && !cart.Inside(hers.transform.position), "heap: what the client took is out of the cart and stays out");
+            full.Remove(hers);
+            Check(full.All(o => o && cart.Inside(o.transform.position)), "heap: the others stayed when the client took one, out: " + full.Count(o => !o || !cart.Inside(o.transform.position)));
+
+            // The lowest piece is taken from under the others: they settle and stay.
             var low = full.OrderBy(o => cart.transform.InverseTransformPoint(o.transform.position).y).First();
             yield return To(cart.transform.position - cart.transform.right * 1.2f, 0f);
             low.ServerInteract(NetworkManager.Singleton.LocalClientId);
@@ -410,18 +419,40 @@ namespace MineYourBusiness.Core
             Check(full.All(o => o && cart.Inside(o.transform.position)), "heap: the others stay when one is taken, out: " + full.Count(o => !o || !cart.Inside(o.transform.position)));
             Check(!cart.Inside(low.transform.position) || low.IsCarried, "heap: the taken piece does not jump back");
 
-            // Thrown into an empty cart that rolls.
+            // Somebody joins while the loaded cart stands, and then it rolls.
+            full.RemoveAll(o => !o || !cart.Inside(o.transform.position));
+            Write("LATE " + string.Join(" ", full.Select(o => o.NetworkObjectId)));
+            Mark("stands");
+            yield return Until(() => Marked("client", "again"), 120f, "late: the client has left and joined again");
+            if (failed) yield break;
+            cart.Sim.Braked = false;
+            cart.Sim.V = 3.5f;
+            yield return Wait(1.1f);
+            cart.Sim.V = 0f;
+            cart.Sim.Braked = true;
+            yield return Wait(1.3f);
+            Write("CARTLATE " + cart.Sim.S.ToString("0.000", Plain));
+            Mark("rolled");
+            Check(full.All(o => o && cart.Inside(o.transform.position)), "late: the load is still in it");
+            yield return Until(() => Marked("client", "saw"), 30f, "late: the client has seen it roll");
+
+            // A carrier lets ore go over an empty cart that rolls.
             foreach (var o in all) if (o) o.GetComponent<NetworkObject>().Despawn();
             all.Clear();
             yield return Wait(.6f);
+            var late = Drop(new Vector3(-2.2f, .8f, 0f), 4f, 1);
+            yield return Wait(1f);
+            cart.Sim.S = 14f;
             cart.Sim.Braked = false;
             cart.Sim.V = 3.5f;
-            yield return Wait(.2f);
-            var late = Drop(new Vector3(0f, 1.3f, .2f), 4f, 1);
-            late.GetComponent<Rigidbody>().linearVelocity = cart.transform.forward * cart.Sim.V;
+            yield return Wait(.3f);
+            late.SetCarrier(Hands(Self));
+            Check(late.IsCarried, "heap: the host carries a piece");
+            late.ServerRelease(cart.transform.TransformPoint(new Vector3(0f, 1.3f, .2f)), Quaternion.identity, false);
+            late.Throw(cart.transform.forward * cart.Sim.V);
             yield return Wait(1f);
             var spot = cart.transform.InverseTransformPoint(late.transform.position);
-            Check(cart.Inside(late.transform.position) && spot.y < .95f, "heap: thrown into the rolling cart it lies at the bottom, " + spot.ToString("0.00"));
+            Check(cart.Inside(late.transform.position) && spot.y < .95f, "heap: let go over the rolling cart it lies at the bottom, " + spot.ToString("0.00"));
             cart.Sim.V = 0f;
             cart.Sim.Braked = true;
             yield return Wait(1.5f);
@@ -650,6 +681,61 @@ namespace MineYourBusiness.Core
             yield return Until(() => Marked("host", "heaped"), 40f, "heap: the cart has stopped eight times");
             FrameWatch.Now(null);
             Check(outside == 0, "heap: the client never saw one outside, most " + outside + " of " + heap.Length);
+
+            // The topmost piece, taken with the right button while the cart stands.
+            var top1 = heap.OrderByDescending(o => truck.transform.InverseTransformPoint(o.transform.position).y).First();
+            Write("TOOK " + top1.NetworkObjectId);
+            yield return To(truck.transform.position + truck.transform.right * 1.25f, 0f);
+            yield return Grab();
+            LookAt(top1.transform.position);
+            yield return Wait(.5f);
+            Check(Prompt == "Pick up ore", "heap: held ore offers itself, the hint says \"" + Prompt + "\"");
+            Buttons(true);
+            yield return Until(() => HasInHand(top1), 3f, "heap: the client holds a piece from the cart");
+            yield return Wait(.5f);
+            // Away from the cart, and there it is let go.
+            GameServices.LocalBody.LookAt(180f, 0f);
+            yield return Wait(.5f);
+            Buttons(false);
+            yield return Until(() => !HasInHand(top1), 3f, "heap: and lets it go beside the cart");
+            yield return Wait(1.5f);
+            Check(!truck.Inside(top1.transform.position), "heap: the client sees it lie outside");
+            Mark("took");
+
+            // Leaves and joins again while the loaded cart stands.
+            yield return Until(() => Marked("host", "stands"), 40f, "late: the loaded cart stands");
+            if (failed) yield break;
+            RigArena.Clear();
+            connection.Leave();
+            yield return Until(InMenu, 15f, "late: the client left");
+            yield return Wait(2f);
+            yield return Join("late join");
+            if (failed) yield break;
+            yield return Until(() => InLobby() && Players == 2, 60f, "late: it is back");
+            if (failed) yield break;
+            yield return Wait(1f);
+            RigArena.Build();
+            truck = RigArena.TheCart;
+            GameServices.LocalBody.Teleport(RigArena.Rail(6.4f) + new Vector3(0f, .1f, -3.5f), 45f);
+            yield return Wait(3.5f);
+            heap = Read("host", "LATE").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Where(w => ulong.TryParse(w, out _)).Select(w => NetworkManager.Singleton.SpawnManager.SpawnedObjects[ulong.Parse(w)]).ToArray();
+            int Out() => heap.Count(o => !o || !truck.Inside(o.transform.position));
+            Check(heap.Length > 0 && Out() == 0, "late: whoever joins sees the load in the standing cart, outside " + Out() + " of " + heap.Length);
+            var lay = heap.Select(o => truck.transform.InverseTransformPoint(o.transform.position)).ToArray();
+            float slid = 0f;
+            outside = 0;
+            FrameWatch.Now(() =>
+            {
+                outside = Mathf.Max(outside, Out());
+                for (int i = 0; i < heap.Length; i++) if (heap[i]) slid = Mathf.Max(slid, (truck.transform.InverseTransformPoint(heap[i].transform.position) - lay[i]).magnitude);
+            });
+            Mark("again");
+            yield return Until(() => Marked("host", "rolled"), 30f, "late: the cart has rolled");
+            FrameWatch.Now(null);
+            Check(outside == 0 && slid < .3f, "late: nothing leaves it as it rolls, outside " + outside + ", moved in it by " + slid.ToString("0.00", Plain));
+            float there = float.Parse(Read("host", "CARTLATE").Trim(), Plain);
+            Check(Mathf.Abs(there - truck.Sim.S) < .05f, "late: both see the cart in the same place, " + there.ToString("0.00", Plain) + " and " + truck.Sim.S.ToString("0.00", Plain));
+            Mark("saw");
             yield return Until(() => Marked("host", "end"), 40f, "rig: the host is through");
             RigArena.Clear();
         }

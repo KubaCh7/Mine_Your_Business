@@ -19,7 +19,7 @@ namespace CaveTest
         sealed class Load { public NetworkObject thing; public Rigidbody body; public ICargo cargo; public ILoose loose; public IResting rest; public Vector3 at; public Quaternion turn; public float quiet; public bool held, home; public bool Carried { get { return cargo != null && cargo.IsCarried || loose != null && loose.IsCarried; } } }
 
         internal int Id; internal CartSim Sim { get; private set; } CaveRig rig; Transform tub; Transform[] axles; Collider[] walls; readonly List<Load> load = new List<Load>(); readonly List<ulong> gone = new List<ulong>();
-        float lookAt, sendAt, stood, goalS, goalV, heardAt = -9, tipAt = -9; int tipSide, blows; bool tipped, rolling, share; Vector3 ahead = Vector3.forward;
+        float lookAt, sendAt, shareAt, stood, goalS, goalV, heardAt = -9, tipAt = -9; int tipSide, blows; bool tipped, rolling, share; Vector3 ahead = Vector3.forward;
         internal bool Moving { get { return Mathf.Abs(Sim.V) > .02f; } }
         internal int Cargo { get; private set; }
         internal bool Tipping { get { return Time.time - tipAt < TipTime; } }
@@ -145,7 +145,8 @@ namespace CaveTest
                 }
                 if (l.rest != null) l.rest.Resting = !rolling;
             }
-            if (share) { share = false; rig.net.Pins(this, List()); }
+            // now and then again, for whoever joined after the last change
+            if (share || load.Count > 0 && Time.time > shareAt) { share = false; shareAt = Time.time + 2; rig.net.Pins(this, List()); }
         }
         void Pack(Load l, bool settled)
         {
