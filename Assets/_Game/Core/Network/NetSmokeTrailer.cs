@@ -284,20 +284,50 @@ namespace MineYourBusiness.Core
             }
             yield return Beat(.6f);
             foreach (var actor in crew) actor.Go(actor.At + Vector3.left * (most - 1f));
-            var lead = crew[0];
+            TrailerActor lead = crew[0], sleepy = crew[1], loud = crew[2], boss = crew[3];
+            studio.Light = 6f;
+            loud.Mood = FaceMood.Happy;
+            sleepy.Mood = FaceMood.Tired;
+            StartCoroutine(Chat());
+            IEnumerator Chat()
+            {
+                loud.Talks = true;
+                for (float t = 0f; t < 6.5f; t += Time.deltaTime)
+                {
+                    loud.Eyes = t < 2.6f ? sleepy.Head : lead.Head;
+                    lead.Eyes = t is > .9f and < 2.3f || t > 4.4f ? loud.Head : null;
+                    sleepy.Eyes = t is > 1.6f and < 3.4f ? loud.Head : null;
+                    boss.Eyes = t > 3.2f ? lead.Head : null;
+                    loud.Does = t is > 1.2f and < 2.9f ? Gesture.Cheer : Gesture.None;
+                    boss.Does = t is > 3f and < 5f ? Gesture.Wave : Gesture.None;
+                    lead.Mood = t > 4.4f ? FaceMood.Happy : FaceMood.Calm;
+                    yield return null;
+                }
+                foreach (var actor in crew)
+                {
+                    actor.Talks = false;
+                    actor.Does = Gesture.None;
+                    actor.Eyes = null;
+                    actor.Mood = FaceMood.Calm;
+                }
+            }
             yield return Shoot("01_crew", 6f, t => new TrailerView(
-                new Vector3(lead.At.x - Mathf.Lerp(3.1f, 2.5f, t / 6f), Mathf.Lerp(.55f, .95f, t / 6f), lane + Mathf.Lerp(1.1f, -.5f, t / 6f)),
-                new Vector3(lead.At.x + .4f, 1.15f, lane + .1f), 48f, -2f));
+                new Vector3(lead.At.x - Mathf.Lerp(3.3f, 2.7f, t / 6f), Mathf.Lerp(.6f, 1.05f, t / 6f), lane + Mathf.Lerp(1.2f, -.4f, t / 6f)),
+                new Vector3(lead.At.x + .4f, 1.12f, lane + .1f), 50f, -2f));
 
             // One of them stands where he should not.
+            studio.Light = 4f;
+            studio.Eye(null);
             var place = new Vector3(-40f, 0f, -5f);
             var victim = crew[3];
             victim.Put(TrailerActor.Ground(new Vector3(-40f, -.4f, -5f), 1.2f, out var rail) ? rail : new Vector3(-40f, -.7f, -5f), 90f);
             for (int i = 0; i < 3; i++)
             {
-                crew[i].Put(Floor(new Vector3(-36.5f + .3f * i, 0f, -5.6f + 1.5f * i)), -90f);
-                crew[i].Look = victim.Body.position;
+                crew[i].Put(Floor(new Vector3(-37.1f + .5f * (i % 2), 0f, -6.1f - 1.25f * i)), -90f);
+                crew[i].Look = victim.Body.position + Vector3.forward * .6f;
             }
+            victim.EmptyHands();
+            victim.Look = new Vector3(-36.6f, 1f, 3f);
             Line.Order(CaveWanted);
             yield return Await(() => Stage(TrainStage.Coming, true), 20f, "trailer: the train is coming");
             var train = TrainFloor;
@@ -308,19 +338,35 @@ namespace MineYourBusiness.Core
             StartCoroutine(Struck());
             IEnumerator Struck()
             {
-                for (float t = 0f; t < 8f && nose() < victim.At.z - .75f; t += Time.deltaTime)
+                victim.Mood = FaceMood.Happy;
+                victim.Does = Gesture.Wave;
+                victim.Talks = true;
+                foreach (var actor in crew.Take(3)) actor.Mood = FaceMood.Scared;
+                for (float t = 0f; t < 8f && nose() < victim.At.z - 2.5f; t += Time.deltaTime)
                 {
-                    if (nose() > victim.At.z - 13f) victim.Look = new Vector3(-40f, 1f, victim.At.z - 12f);
+                    float left = victim.At.z - nose();
+                    if (left < 22f) foreach (var actor in crew.Take(3)) actor.Does = Gesture.Panic;
+                    if (left < 6f)
+                    {
+                        // Too late.
+                        victim.Talks = false;
+                        victim.Mood = FaceMood.Terror;
+                        victim.Does = Gesture.Panic;
+                        victim.Eyes = new Vector3(-40f, 1.4f, nose());
+                    }
                     yield return null;
                 }
                 hit = true;
-                victim.Fly(new Vector3(3.6f, 6.5f, Mathf.Max(9f, trainScript.v * 1.15f)));
-                yield return Beat(.35f);
-                foreach (var actor in crew.Take(3)) actor.Look = new Vector3(-37f, 1f, 6f);
-                yield return Beat(1.2f);
-                foreach (var actor in crew.Take(3)) actor.Look = new Vector3(-33f, 1.5f, -2f);
+                Step("trailer: the train hits him at " + trainScript.v.ToString("0.0", Plain) + " m/s");
+                victim.Fly(new Vector3(3.2f, 6.6f, 10.8f));
+                foreach (var actor in crew.Take(3)) { actor.Does = Gesture.None; actor.Look = null; actor.Mood = FaceMood.Terror; }
+                for (float t = 0f; t < 3f; t += Time.deltaTime)
+                {
+                    foreach (var actor in crew.Take(3)) actor.Eyes = victim.Middle;
+                    yield return null;
+                }
             }
-            yield return Shoot("02_train", 6f, t => new TrailerView(new Vector3(-33.1f, 1.45f, -1.9f + .25f * t), new Vector3(-39.4f, .75f, -4.4f), 52f), () => hit, false, 2.6f);
+            yield return Shoot("02_train", 7f, t => new TrailerView(new Vector3(-36.3f, 1.6f, 2.4f), hit ? Vector3.Lerp(victim.Middle, new Vector3(-39f, 1f, -5f), .12f) : new Vector3(-39.4f, .8f, -5f), 42f), () => hit, false, 2.4f);
             Exit(victim);
         }
 
@@ -330,16 +376,38 @@ namespace MineYourBusiness.Core
             if (!Stage(TrainStage.Coming, true) && !Stage(TrainStage.Boarding, true)) Line.Order(CaveWanted);
             yield return Await(() => Stage(TrainStage.Boarding, true), 60f, "trailer: the train stands at the platform");
             yield return Beat(1f);
-            while (crew.Count < 4) Enter(crew.Count, Self.position, 0f);
+            while (crew.Count < 4) Enter(3, Self.position, 0f);
+            yield return Beat(.6f);
             var seats = new[] { new Vector3(-1.5f, 1.13f, -.75f), new Vector3(-2.2f, 1.13f, .8f), new Vector3(-3.4f, 1.13f, -.55f), new Vector3(-4.2f, 1.13f, .6f) };
             var turns = new[] { 60f, 125f, 85f, 100f };
             for (int i = 0; i < 4; i++) crew[i].Ride(Platforms.Train, seats[i], turns[i]);
+            for (int i = 0; i < 4; i++)
+            {
+                crew[i].Sway = 4.5f;
+                crew[i].Eyes = null;
+                crew[i].Does = Gesture.None;
+                crew[i].Mood = new[] { FaceMood.Scared, FaceMood.Tired, FaceMood.Happy, FaceMood.Calm }[i];
+            }
+            crew[2].Talks = true;
+            StartCoroutine(Glances());
+            IEnumerator Glances()
+            {
+                for (float t = 0f; crew.Count == 4 && !crew[0].Limp && t < 60f; t += Time.deltaTime)
+                {
+                    crew[0].Eyes = t % 3f < 1.4f ? crew[1].Head : null;
+                    crew[1].Eyes = t % 4f > 2.6f ? crew[2].Head : null;
+                    crew[2].Eyes = t % 5f < 3f ? crew[0].Head : crew[3].Head;
+                    crew[3].Eyes = t % 3.4f > 1.8f ? crew[2].Head : null;
+                    crew[2].Does = t % 3f > 1.8f ? Gesture.Cheer : Gesture.None;
+                    yield return null;
+                }
+            }
             Seat(new Vector3(-7.4f, 1.13f, 0f));
             yield return Await(() => Stage(TrainStage.Leaving, true) && Age > 1f, 60f, "trailer: the train leaves");
             if (!came) yield break;
             var floor = TrainFloor;
             yield return Shoot("03_ride", 4.5f, t => new TrailerView(
-                floor.TransformPoint(new Vector3(.75f, 2.35f + .02f * Mathf.Sin(t * 9f), .15f)), floor.TransformPoint(new Vector3(-3f, 2.15f, .05f)), 62f, 1.5f * Mathf.Sin(t * 2.1f)), null, true);
+                floor.TransformPoint(new Vector3(.45f, 2.3f + .035f * Mathf.Sin(t * 11f), .15f)), floor.TransformPoint(new Vector3(-3f, 2.15f + .04f * Mathf.Sin(t * 13f), .05f)), 62f, 3f * Mathf.Sin(t * 2.6f)), null, true);
             studio.Eye(null);
         }
 
@@ -362,13 +430,45 @@ namespace MineYourBusiness.Core
             var bets = (NetworkList<int>)typeof(RouletteTable).GetField("bets", Inside).GetValue(table);
             bets[RouletteLayout.Red] = 1000;
             RouletteTable.Forced = 26;
+            foreach (var actor in crew)
+            {
+                actor.Mood = FaceMood.Happy;
+                actor.Does = Gesture.Cheer;
+                actor.Hop = .07f;
+            }
+            crew[1].Talks = true;
             yield return Beat(1.2f);
             typeof(RouletteTable).GetMethod("Spin", Inside).Invoke(table, null);
             var wheel = at.TransformPoint(new Vector3(RouletteLayout.Wheel.x, RouletteLayout.Felt + .1f, RouletteLayout.Wheel.y));
             yield return Shoot("40_roulette", 3.4f, t => new TrailerView(
-                at.TransformPoint(new Vector3(.5f - .22f * t, 1.55f, 1.75f)), at.TransformPoint(new Vector3(.05f, 1.2f, -1.2f)), 55f));
-            yield return Shoot("41_wheel", 8f, t => new TrailerView(
-                wheel + at.rotation * Quaternion.Euler(0f, -20f + 7f * t, 0f) * new Vector3(0f, .62f - .03f * t, -.85f + .04f * t), wheel, 42f), () => !table.Spinning, false, 1.4f);
+                at.TransformPoint(new Vector3(.45f - .05f * t, 1.55f, 1.7f - .1f * t)), at.TransformPoint(new Vector3(.05f, 1.2f, -1.2f)), 55f));
+            float stood = 0f;
+            yield return Shoot("41_wheel", 8f, t =>
+            {
+                if (!table.Spinning) stood += Time.deltaTime;
+                float near = Mathf.SmoothStep(0f, 1f, stood / .7f);
+                return new TrailerView(wheel + at.rotation * new Vector3(.12f - .03f * t, 1.05f - .35f * near, -.62f),
+                    wheel + at.rotation * new Vector3(0f, 0f, -.06f - .2f * near), 50f - 14f * near);
+            }, () => !table.Spinning, false, 1.6f);
+            foreach (var actor in crew)
+            {
+                actor.Does = Gesture.None;
+                actor.Hop = 0f;
+                actor.Talks = false;
+                actor.Mood = FaceMood.Terror;
+            }
+            StartCoroutine(Lost());
+            IEnumerator Lost()
+            {
+                yield return Beat(1.3f);
+                crew[1].Mood = FaceMood.Sad;
+                yield return Beat(.5f);
+                crew[0].Mood = crew[2].Mood = FaceMood.Sad;
+                yield return Beat(.6f);
+                crew[0].Eyes = crew[2].Eyes = crew[1].Head;
+            }
+            yield return Shoot("42_lost", 3.6f, t => new TrailerView(
+                at.TransformPoint(new Vector3(.1f, 1.5f, 1.35f - .12f * t)), at.TransformPoint(new Vector3(0f, 1.35f, -1.4f)), 46f - 1.5f * t));
             RouletteTable.Forced = -1;
         }
 
@@ -385,12 +485,14 @@ namespace MineYourBusiness.Core
                 var actor = Enter(i, In(-2.1f + 1.4f * i, .05f, 21.6f - .5f * Mathf.Abs(i - 1.5f)), at.eulerAngles.y);
                 actor.EmptyHands();
                 actor.Speed = 1.5f;
+                actor.Mood = i == 1 ? FaceMood.Weak : FaceMood.Scared;
+                actor.Eyes = In(0f, 4f, 33f);
                 actor.Go(In(-1.8f + 1.2f * i, .05f, 25.2f - .5f * Mathf.Abs(i - 1.5f)));
             }
             GameServices.LocalBody.Teleport(In(0f, .1f, 8f), at.eulerAngles.y);
             yield return Beat(.4f);
             yield return Shoot("50_boss", 5f, t => new TrailerView(In(.5f, 1.15f + .1f * t, 18.4f + .5f * t), In(0f, 3.1f, 33f), 50f));
-            yield return Shoot("51_crew_small", 4f, t => new TrailerView(In(-1.6f + .2f * t, 4.6f, 32.2f), In(0f, 1f, 24.6f), 45f));
+            yield return Shoot("51_crew_small", 4f, t => new TrailerView(In(-1.1f + .2f * t, 2.5f - .1f * t, 29.2f - .12f * t), In(0f, 1.25f, 25.2f), 52f));
             GameServices.LocalBody.Teleport(Place(0), -90f);
             yield return Beat(1f);
         }
@@ -441,8 +543,9 @@ namespace MineYourBusiness.Core
         private IEnumerator SceneDigging()
         {
             // ---------- through the own eyes ----------
-            var rocks = Veins.Places.Where(p => Vector3.Distance(p.Stand, p.Spot.Position) < 2.2f && p.Spot.Position.y - p.Stand.y is > .5f and < 1.7f).ToArray();
+            var rocks = Veins.Places.Where(p => Vector3.Distance(p.Stand, p.Spot.Position) < 2.2f && p.Spot.Position.y - p.Stand.y is > .5f and < 1.7f).OrderByDescending(p => p.Ore.Value).ToArray();
             int shots = 0;
+            studio.Torch(4.5f);
             foreach (var rock in rocks.Take(3))
             {
                 studio.Eye(null);
@@ -471,6 +574,9 @@ namespace MineYourBusiness.Core
                 digging = false;
                 shots++;
             }
+            studio.Torch(0f);
+            studio.Reach = 14f;
+            studio.Light = 4f;
             Seat(HostSeat);
             yield return Beat(.3f);
 
@@ -480,18 +586,21 @@ namespace MineYourBusiness.Core
             {
                 var outward = Vector3.ProjectOnPlane(rock.Stand - rock.Spot.Position, Vector3.up).normalized;
                 var along = new Vector3(outward.z, 0f, -outward.x);
-                Vector3 one = rock.Stand + along * .72f, two = rock.Stand - along * .72f;
+                Vector3 one = rock.Stand + along * .98f, two = rock.Stand - along * .98f;
                 if (!TrailerActor.Ground(one, .7f, out one) || !TrailerActor.Ground(two, .7f, out two)) continue;
                 var middle = rock.Stand + Vector3.up * 1.15f;
-                float side = BestSide(middle, Quaternion.LookRotation(outward + along * .9f).eulerAngles.y, 2.7f, .25f, 12f);
+                float side = BestSide(middle, Quaternion.LookRotation(outward * .55f + along).eulerAngles.y, 2.7f, .25f, 12f);
                 if (!Clear(middle, Round(middle, side, 2.4f, .2f), .2f)) continue;
                 Enter(made * 2 % 4, one, 0f).Look = rock.Spot.Position;
                 Enter((made * 2 + 1) % 4, two, 0f).Look = rock.Spot.Position;
                 bool on = true;
+                crew[0].Mood = FaceMood.Strain;
+                crew[1].Mood = FaceMood.Happy;
+                crew[1].Talks = true;
                 for (int i = 0; i < 2; i++) StartCoroutine(Swings(crew[i], rock.Spot.Position, .36f * i, () => on));
                 yield return Beat(.8f);
                 yield return Shoot("2" + made + "_two_dig", 6f, t => new TrailerView(
-                    Round(middle, side - 12f + 4f * t, 2.75f - .12f * t, -.1f + .1f * t), Vector3.Lerp(middle, rock.Spot.Position, .45f), 50f));
+                    Round(middle, side - 6f + 2f * t, 2.85f - .12f * t, -.1f + .1f * t), Vector3.Lerp(middle, rock.Spot.Position, .45f), 50f));
                 on = false;
                 yield return Beat(.8f);
                 ExitAll();
@@ -521,6 +630,8 @@ namespace MineYourBusiness.Core
             var cart = rig.carts[0];
             var track = cart.Sim.Track;
             Step("trailer: the track is " + track.Length.ToString("0", Plain) + " m long" + (track.Closed ? ", a loop" : ""));
+            studio.Eye(null);
+            studio.Light = 11f;
             // ---------- ore in, and a push ----------
             for (int i = 0; i < 6; i++)
             {
@@ -531,6 +642,11 @@ namespace MineYourBusiness.Core
             var pusher = Enter(0, cart.StandAt(false, 0f, cart.transform.position.y), cart.transform.eulerAngles.y);
             var friend = Enter(2, cart.StandAt(false, .3f, cart.transform.position.y) - cart.Ahead * 1.2f, cart.transform.eulerAngles.y);
             friend.Speed = 3.6f;
+            pusher.Mood = FaceMood.Strain;
+            friend.Mood = FaceMood.Happy;
+            friend.EmptyHands();
+            friend.Does = Gesture.Cheer;
+            friend.Talks = true;
             bool pushing = true;
             StartCoroutine(Push());
             IEnumerator Push()
@@ -555,6 +671,9 @@ namespace MineYourBusiness.Core
             var rider = Enter(1, cart.SeatAt, 0f);
             rider.Hold(new Hold(HoldKind.CartRide, cart.Id));
             rider.Low(true);
+            rider.Mood = FaceMood.Happy;
+            rider.Does = Gesture.Cheer;
+            rider.Talks = true;
             pusher.Put(cart.StandAt(false, 0f, cart.transform.position.y), cart.transform.eulerAngles.y);
             float from = Mathf.Clamp(track.Length * .35f, cart.Sim.First, track.Length);
             if (!track.Closed) from = Mathf.Max(cart.Sim.First, Mathf.Min(from, cart.Sim.Last - 26f));
@@ -599,6 +718,8 @@ namespace MineYourBusiness.Core
         // Everybody runs home with a rock in the arms.
         private IEnumerator SceneRun()
         {
+            studio.Eye(null);
+            studio.Light = 8f;
             var lane = Lane(Floors(60), 16f, 1.3f);
             if (lane == null) { Step("NOT: trailer: no way to run"); yield break; }
             var way = (lane[lane.Count - 1] - lane[0]).normalized;
@@ -608,6 +729,7 @@ namespace MineYourBusiness.Core
             {
                 var actor = Enter(i, On(lane, 2.6f - 1.2f * i) + side * new[] { 0f, .85f, -.75f }[i], yaw);
                 actor.Speed = 4.9f;
+                actor.Mood = i == 1 ? FaceMood.Tired : FaceMood.Terror;
                 actor.Take(Rock(actor.At + Vector3.up, 3 + i * 3, 14f, 21 + i).GetComponent<OreItem>());
             }
             yield return Beat(.7f);
@@ -637,6 +759,8 @@ namespace MineYourBusiness.Core
             if (!ore.Heavy || !ore.Heavy.TryJoin(front.Carry)) { Step("NOT: trailer: two hold the crystal"); yield break; }
             yield return Beat(1f);
             back.Speed = front.Speed = 1.25f;
+            back.Mood = front.Mood = FaceMood.Strain;
+            front.Talks = true;
             front.Fixed = yaw + 180f;
             back.Fixed = yaw;
             back.Go(On(lane, 9f));
@@ -649,6 +773,8 @@ namespace MineYourBusiness.Core
                 yield return Beat(5.1f);
                 front.Fly(way * 3.4f + Vector3.up * 3.2f + side * (1.2f * seen));
                 back.Stop();
+                back.Mood = FaceMood.Terror;
+                back.Eyes = front.Middle;
                 yield return Beat(.7f);
                 back.Speed = .8f;
                 back.Go(On(lane, 10.5f));
@@ -660,6 +786,8 @@ namespace MineYourBusiness.Core
 
         private IEnumerator SceneMonster()
         {
+            studio.Reach = 14f;
+            studio.Light = 7f;
             if (Lairs) Lairs.AtOnce = true;
             yield return Await(() => Lairs && Lairs.Current, 120f, "trailer: the monster is in the cave");
             if (!came) yield break;
@@ -682,6 +810,7 @@ namespace MineYourBusiness.Core
                 var two = Enter(take + 2, On(lane, 2.7f) - side * .55f, yaw);
                 one.Low(true);
                 two.Low(true);
+                one.Mood = two.Mood = FaceMood.Scared;
                 studio.Eye(() => new TrailerView(On(lane, .2f) + Vector3.up * .8f, On(lane, 5f) + Vector3.up * 1.1f, 50f));
                 for (float t = 0f; t < 40f && Vector3.Distance(body(), On(lane, 6f)) > 6f; t += 2f)
                 {
@@ -712,6 +841,9 @@ namespace MineYourBusiness.Core
                 two.Put(On(run, 2.8f) + new Vector3(ahead.z, 0f, -ahead.x) * .7f, Quaternion.LookRotation(ahead).eulerAngles.y);
                 one.Speed = 5.4f;
                 two.Speed = 5.2f;
+                one.Mood = two.Mood = FaceMood.Terror;
+                two.EmptyHands();
+                two.Does = Gesture.Panic;
                 for (int i = 0; i < 6 && Vector3.Distance(body(), On(run, 0f)) > 5f; i++)
                 {
                     Crash(On(run, 1.5f));
@@ -752,6 +884,8 @@ namespace MineYourBusiness.Core
 
         private IEnumerator SceneGnomes()
         {
+            studio.Reach = 14f;
+            studio.Light = 7f;
             if (Lairs) Lairs.AtOnce = true;
             yield return Await(() => Ring, 60f, "trailer: the ring is in the cave");
             if (!came) yield break;
@@ -765,6 +899,10 @@ namespace MineYourBusiness.Core
             var two = Enter(2, TrailerActor.Ground(place + Vector3.right * 1.1f, .7f, out var next) ? next : place + Vector3.right * .8f, 0f);
             two.Low(true);
             Vector3 Nearest() => Enumerable.Range(0, ring.Count).Select(i => ring.At(i).feet).OrderBy(f => Vector3.Distance(f, one.At)).First();
+            one.Mood = two.Mood = FaceMood.Happy;
+            two.EmptyHands();
+            two.Does = Gesture.Wave;
+            two.Talks = true;
             bool watching = true;
             StartCoroutine(Watch());
             IEnumerator Watch()
@@ -811,6 +949,9 @@ namespace MineYourBusiness.Core
             one.Look = two.Look = null;
             if (!angry) { Step("NOT: trailer: no gnome was hit"); yield break; }
             two.Low(false);
+            two.Does = Gesture.None;
+            two.Talks = false;
+            one.Mood = two.Mood = FaceMood.Scared;
             var away = Quaternion.Euler(0f, side, 0f) * Vector3.forward;
             one.Look = one.At + away * 4f + Vector3.up * 1.5f;
             two.Look = two.At + away * 4f + Vector3.up * 1.5f;
@@ -823,6 +964,8 @@ namespace MineYourBusiness.Core
                 one.Look = two.Look = null;
                 one.Speed = 5.4f;
                 two.Speed = 5.1f;
+                one.Mood = two.Mood = FaceMood.Terror;
+                two.Does = Gesture.Panic;
                 var way = (lane[lane.Count - 1] - lane[0]).normalized;
                 one.Go(lane[lane.Count - 1]);
                 two.Go(On(lane, lane.Count - 2.2f));

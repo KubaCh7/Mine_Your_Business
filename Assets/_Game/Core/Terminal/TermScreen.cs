@@ -78,9 +78,13 @@ namespace MineYourBusiness.Core
             Fit();
         }
 
+        // The trailer has no boxes in the corners.
+        internal static bool Hidden;
+
         // From OnGUI. Only the repaint draws; input events are not used.
         public void Draw()
         {
+            if (Hidden) return;
             if (Shown <= 0f || drawn < 0f || Event.current == null || Event.current.type != EventType.Repaint) return;
             var matrix = GUI.matrix;
             var colour = GUI.color;

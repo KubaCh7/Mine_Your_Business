@@ -19,7 +19,25 @@ namespace MineYourBusiness.Core
             if (Time.deltaTime <= 0f) return;
             foreach (var actor in Actors) actor.Tick(Time.deltaTime);
         }
+
+        private void Awake() => gameObject.AddComponent<TrailerActing>().Cast = this;
     }
+
+    // What a player cannot do in the game: turn only the head, wave, cheer. On top of the finished pose.
+    [DefaultExecutionOrder(70)]   // LateUpdate after PlayerMiner (50) and Backpack (60), before the camera (100)
+    internal sealed class TrailerActing : MonoBehaviour
+    {
+        internal TrailerCast Cast;
+
+        private void LateUpdate()
+        {
+            if (Time.deltaTime <= 0f) return;
+            foreach (var actor in Cast.Actors) actor.Perform(Time.deltaTime);
+        }
+    }
+
+    // Cheer and Panic take both arms when the hands are empty, the left one when the right one has the pickaxe.
+    internal enum Gesture { None, Wave, Cheer, Panic, Point }
 
     // One of the crew: a real player body that belongs to a client who does not exist. The game draws it like any other
     // player, with steps, dust and sounds. What the owner's machine would do, this does.
@@ -35,6 +53,12 @@ namespace MineYourBusiness.Core
         public float Speed = 2f;            // m/s, the walk gets there softly
         public Vector3? Look;               // where it looks while it stands
         public float? Fixed;                // walks this way round, whatever the direction
+        public Vector3? Eyes;               // where only the head turns to
+        public FaceMood Mood;
+        public bool Talks;
+        public Gesture Does;
+        public float Sway;                  // degrees, for a floor that shakes
+        public float Hop;                   // metres, jumps for joy
 
         private readonly PlayerHealth health;
         private readonly PlayerMovement movement;
@@ -47,6 +71,13 @@ namespace MineYourBusiness.Core
         private float yaw, pace;
         private bool dressed, thrown, seated;
         private Hold holding;
+        private FaceMood shown;
+        private float headYaw, headPitch, hop, flown;
+        private readonly float[] raised = new float[2];
+        private Gesture last;
+        private readonly Transform tool;
+        private Quaternion toolWas;
+        private bool toolMoved;
 
         public TrailerActor(GameObject body, ulong id, int look, Vector3 at, float yaw)
         {
@@ -59,6 +90,7 @@ namespace MineYourBusiness.Core
             movement = body.GetComponent<PlayerMovement>();
             rider = body.GetComponent<PlatformRider>();
             miner = body.GetComponent<PlayerMiner>();
+            tool = (Transform)typeof(PlayerMiner).GetField("tool", Inside).GetValue(miner);
             // Nobody sends its place. NGO leaves a switched off NetworkTransform alone.
             body.GetComponent<NetworkTransform>().enabled = false;
             skin = movement.Controller ? movement.Controller.skinWidth : 0f;
@@ -67,6 +99,9 @@ namespace MineYourBusiness.Core
         }
 
         public Vector3 At => at;
+        // Where it is in the picture, also while it flies.
+        public Vector3 Middle => miner.Tumble != null ? miner.Tumble.Hips : (Body ? Body.position : at) + Vector3.up;
+        public Vector3 Head => miner.Body ? miner.Body.pose.head.position : at + Vector3.up * 1.6f;
         public bool Limp => thrown || !Body || !health.IsAlive;
 
         // ---------- orders ----------
@@ -76,7 +111,7 @@ namespace MineYourBusiness.Core
             at = Ground(where, .9f, out var floor) ? floor : where;
             yaw = turn;
             goal = null;
-            Look = null;
+            Look = Eyes = null;
             pace = 0f;
             Show();
         }
@@ -123,11 +158,79 @@ namespace MineYourBusiness.Core
             health.StageThrow(velocity);
         }
 
+        // ---------- the acting ----------
+
+        public void Perform(float dt)
+        {
+            if (!Body || !miner.Body) return;
+            float t = Time.time + own;
+            if (thrown) flown += dt;
+            var mood = thrown ? flown < 1.6f ? FaceMood.Terror : FaceMood.Dazed : health.Grabbed ? FaceMood.Terror : Mood;
+            if (mood != shown) Set(miner, "mood", shown = mood);
+            miner.TestVoice = Talks && !Limp ? Mathf.Clamp01(.15f + .85f * Mathf.PerlinNoise(t * 5f, own)) * (Mathf.PerlinNoise(t * .9f, 7f + own) > .32f ? 1f : 0f) : 0f;
+            if (Limp || health.Grabbed) return;
+            var pose = miner.Body.pose;
+            Vector3 right = Body.right, up = Vector3.up, ahead = Body.forward;
+            // A pickaxe goes with the hand that holds it. What is carried stays where it is, and so do the arms.
+            var hand = pose.ha[0];
+            Vector3 from = hand.position;
+            var turned = hand.rotation;
+            bool loaded = Carry.Occupied;
+            if (Sway > 0f && !loaded)
+            {
+                var lean = Quaternion.AngleAxis(Sway * (Mathf.Sin(t * 2.6f) + .5f * Mathf.Sin(t * 5.7f)), ahead) * Quaternion.AngleAxis(Sway * .6f * Mathf.Sin(t * 3.7f), right);
+                pose.spine.rotation = lean * pose.spine.rotation;
+            }
+
+            float yawTo = 7f * Mathf.Sin(t * .8f), pitchTo = 3f * Mathf.Sin(t * 1.3f);
+            if (Eyes.HasValue)
+            {
+                var way = Quaternion.Inverse(Body.rotation) * (Eyes.Value - pose.head.position);
+                yawTo = Mathf.Clamp(Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, -52f, 52f);
+                pitchTo = Mathf.Clamp(-Mathf.Atan2(way.y, new Vector2(way.x, way.z).magnitude) * Mathf.Rad2Deg, -35f, 35f);
+            }
+            if (Talks) pitchTo += 6f * Mathf.Sin(t * 7f) * Mathf.PerlinNoise(t * 1.5f, 3f);
+            headYaw = Mathf.Lerp(headYaw, yawTo, 1f - Mathf.Exp(-9f * dt));
+            headPitch = Mathf.Lerp(headPitch, pitchTo, 1f - Mathf.Exp(-9f * dt));
+            var part = Quaternion.AngleAxis(headYaw * .3f, up);
+            if (!loaded) pose.chest.rotation = part * pose.chest.rotation;
+            pose.head.rotation = Quaternion.AngleAxis(headYaw * .7f, up) * Quaternion.AngleAxis(headPitch, right) * pose.head.rotation;
+
+            if (Carry.PickaxeOut && tool)
+            {
+                var by = hand.rotation * Quaternion.Inverse(turned);
+                toolWas = tool.localRotation;
+                toolMoved = true;
+                tool.SetPositionAndRotation(hand.position + by * (tool.position - from), by * tool.rotation);
+            }
+
+            if (Does != Gesture.None) last = Does;
+            bool free = !Carry.PickaxeOut && !Carry.Occupied && holding.Kind != HoldKind.CartPush;
+            for (int side = 0; side < 2; side++)
+            {
+                bool wanted = Does != Gesture.None && (side == 0 ? free && Does is Gesture.Cheer or Gesture.Panic : !Carry.Occupied && holding.Kind != HoldKind.CartPush);
+                raised[side] = Mathf.MoveTowards(raised[side], wanted ? 1f : 0f, 4.5f * dt);
+                if (raised[side] <= 0f) continue;
+                float s = side == 0 ? 1f : -1f, beat = t + side * .13f;
+                var shoulder = pose.ua[side].position;
+                var palm = shoulder + last switch
+                {
+                    Gesture.Wave => up * .40f + right * (s * (.22f + .15f * Mathf.Sin(beat * 10f))) + ahead * .10f,
+                    Gesture.Cheer => up * (.46f + .09f * Mathf.Sin(beat * 11f)) + right * (s * .20f) + ahead * .08f,
+                    Gesture.Panic => up * (.34f + .16f * Mathf.Sin(beat * 15f + side * 2.4f)) + right * (s * (.28f + .12f * Mathf.Cos(beat * 13f))) + ahead * .06f,
+                    _ => ((Eyes ?? shoulder + ahead) - shoulder).normalized * .52f
+                };
+                MinerReach.Reach(pose, side, palm, last == Gesture.Point ? up : -ahead, false, right * (s * .7f) - up * .4f, Mathf.SmoothStep(0f, 1f, raised[side]));
+            }
+        }
+
         // ---------- every frame ----------
 
         public void Tick(float dt)
         {
             if (!Body) return;
+            if (toolMoved && tool) tool.localRotation = toolWas;
+            toolMoved = false;
             if (!dressed && miner.Body)
             {
                 dressed = true;
@@ -147,12 +250,19 @@ namespace MineYourBusiness.Core
             }
             if (holding.Kind == HoldKind.CartRide || holding.Kind == HoldKind.CartPush)
             {
+                var rig = CaveTest.CaveRig.On;
+                if (rig && holding.Id < rig.carts.Count)
+                {
+                    var cart = rig.carts[holding.Id];
+                    Body.position = holding.Kind == HoldKind.CartRide ? cart.SeatAt : cart.StandAt(holding.Far, 0f, Body.position.y);
+                }
                 at = Body.position - Vector3.up * skin;
                 if (Ground(at, .6f, out var under) && holding.Kind == HoldKind.CartPush) Body.position = new Vector3(Body.position.x, under.y + skin, Body.position.z);
                 Body.rotation = Quaternion.Euler(0f, yaw, 0f);
                 return;
             }
             Walk(dt);
+            hop = Hop > 0f && Time.time >= 0f ? Hop * Mathf.Abs(Mathf.Sin((Time.time + own) * 6.5f)) : Mathf.MoveTowards(hop, 0f, 2f * dt);
             Show();
         }
 
@@ -184,7 +294,7 @@ namespace MineYourBusiness.Core
             if (Ground(at, .8f, out var floor)) at.y = Mathf.Lerp(at.y, floor.y, 1f - Mathf.Exp(-18f * dt));
         }
 
-        private void Show() => Body.SetPositionAndRotation(at + Vector3.up * skin, Quaternion.Euler(0f, yaw, 0f));
+        private void Show() => Body.SetPositionAndRotation(at + Vector3.up * (skin + hop), Quaternion.Euler(0f, yaw, 0f));
 
         // The floor within so many metres above or below a point. Players and loose things are no floor.
         public static bool Ground(Vector3 near, float range, out Vector3 floor)

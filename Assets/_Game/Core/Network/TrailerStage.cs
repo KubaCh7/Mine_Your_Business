@@ -33,7 +33,7 @@ namespace MineYourBusiness.Core
     // The camera, the clock and the recorder of the trailer (NetSmokeTrailer.cs).
     // Every picture is exactly 1/60 s of the game: Unity counts it so with captureFramerate, the network clock is turned
     // to match (NGO counts real seconds, and the train, the monsters and the roulette follow it), and the sound is
-    // rendered in step with the pictures. No picture is ever left out: when the disk is slow, the game waits.
+    // recorded in step with the pictures. No picture is ever left out: when the disk is slow, the game waits.
     [DefaultExecutionOrder(100)]   // LateUpdate after the bodies are posed
     internal sealed class TrailerStage : MonoBehaviour, INetworkUpdateSystem
     {
@@ -49,6 +49,8 @@ namespace MineYourBusiness.Core
         private AudioListener ownEar, ear;
         private Lamp key;
         private Look lit;
+        public float Reach = 7f;
+        public float Light = 2.6f;          // how bright the lamp beside the camera is, for the next Eye
         private Func<TrailerView> view;
         private bool rigid, fresh, lampWas, spillWas, quietWas, open;
         private float musicWas;
@@ -79,13 +81,15 @@ namespace MineYourBusiness.Core
             if (second == null) write("ERROR trailer: NGO has no m_TimeSec any more, the train will not run in step");
             NetworkUpdateLoop.RegisterNetworkUpdate(this, NetworkUpdateStage.Initialization);
             // From here on the sound goes into the file, the speakers stay silent.
-            AudioRenderer.Start();
             channels = AudioSettings.speakerMode == AudioSpeakerMode.Mono ? 1 : 2;
             if (AudioSettings.speakerMode != AudioSpeakerMode.Mono && AudioSettings.speakerMode != AudioSpeakerMode.Stereo)
                 write("ERROR trailer: the sound is " + AudioSettings.speakerMode + ", only stereo can be saved");
+            TrailerEar.Begin(AudioSettings.outputSampleRate, channels);
+            TermScreen.Hidden = true;
             quietWas = Options.Quiet;
             musicWas = Options.Music;
             Options.Quiet = Options.Silent = false;
+            Options.Hear();
             Options.Music = 0f;                       // the trailer gets music of its own
             game.cut = true;
             packers = new Thread[Mathf.Clamp(SystemInfo.processorCount / 2, 2, 6)];
@@ -110,11 +114,12 @@ namespace MineYourBusiness.Core
             RenderPipelineManager.beginCameraRendering -= Veil;
             RenderPipelineManager.endCameraRendering -= Unveil;
             NetworkUpdateLoop.UnregisterNetworkUpdate(this, NetworkUpdateStage.Initialization);
+            TermScreen.Hidden = false;
             Options.Silent = true;
             Options.Quiet = quietWas;
             Options.Music = musicWas;
             AudioListener.volume = 0f;
-            AudioRenderer.Stop();
+            TrailerEar.End();
             Time.captureFramerate = 0;
         }
 
@@ -179,12 +184,35 @@ namespace MineYourBusiness.Core
             var lamp = new GameObject("Trailer lamp").AddComponent<Light>();
             lamp.transform.SetParent(cam.transform, false);
             lamp.type = LightType.Point;
-            lamp.range = 7f;
+            lamp.range = Reach;
             lamp.color = new Color(1f, .84f, .66f);
             lamp.shadows = LightShadows.None;
-            key = new Lamp { l = lamp, i = 1.6f, glow = 0f, power = false, on = true };
+            key = new Lamp { l = lamp, i = Light, glow = 0f, power = false, on = true };
             lit = game.world ? game.world.look : game.lobby.look;
             lit.lamps.Add(key);
+        }
+
+        private Lamp torch;
+        private Look torchIn;
+
+        // A lamp for a shot through the eyes of the player. 0 takes it away.
+        public void Torch(float power)
+        {
+            if (torch != null)
+            {
+                if (torchIn != null) torchIn.lamps.Remove(torch);
+                if (torch.l) Destroy(torch.l.gameObject);
+                torch = null;
+            }
+            if (power <= 0f) return;
+            var lamp = new GameObject("Trailer torch").AddComponent<Light>();
+            lamp.type = LightType.Point;
+            lamp.range = 9f;
+            lamp.color = new Color(1f, .87f, .72f);
+            lamp.shadows = LightShadows.None;
+            torch = new Lamp { l = lamp, i = power, glow = 0f, power = false, on = true };
+            torchIn = game.world ? game.world.look : game.lobby.look;
+            torchIn.lamps.Add(torch);
         }
 
         private void Leave()
@@ -210,6 +238,11 @@ namespace MineYourBusiness.Core
 
         private void LateUpdate()
         {
+            if (torch != null)
+            {
+                var head = game.player.cam.transform;
+                torch.p = torch.l.transform.position = head.position + head.rotation * new Vector3(-.55f, .5f, .1f);
+            }
             if (!cam || view == null) return;
             var want = view();
             float dt = Time.deltaTime;
@@ -286,7 +319,8 @@ namespace MineYourBusiness.Core
         private RenderTexture screen;
         private string shot;
         private int count, waiting, bad, channels = 2;
-        private readonly List<short> sound = new List<short>();
+        private AudioListener heard;
+        private double due, from, latest;
 
         public void Roll(string name)
         {
@@ -295,7 +329,8 @@ namespace MineYourBusiness.Core
             if (Directory.Exists(frames)) Directory.Delete(frames, true);
             Directory.CreateDirectory(frames);
             count = 0;
-            sound.Clear();
+            latest = 0;
+            from = due;
         }
 
         // How many pictures the shot has.
@@ -365,19 +400,34 @@ namespace MineYourBusiness.Core
             }
         }
 
-        // The sound of this one picture. It has to be fetched for every frame, also between the shots.
+        // Unity plays the sound in real time and its AudioRenderer stands still in a built game. So the pictures keep to
+        // real time too: a fast one waits, a slow one is made up for by the next ones. The film stays 1/60 s a picture.
         private void Listen()
         {
-            int samples = AudioRenderer.GetSampleCountForCaptureFrame();
-            if (samples <= 0) return;
-            using var piece = new NativeArray<float>(samples * channels, Allocator.TempJob);
-            if (!AudioRenderer.Render(piece) || shot == null) return;
-            for (int i = 0; i < piece.Length; i++) sound.Add((short)(Mathf.Clamp(piece[i], -1f, 1f) * short.MaxValue));
+            if (!heard || !heard.isActiveAndEnabled || !heard.GetComponent<TrailerEar>())
+            {
+                heard = null;
+                foreach (var one in FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
+                    if (one.isActiveAndEnabled)
+                    {
+                        heard = one;
+                        if (!one.GetComponent<TrailerEar>()) one.gameObject.AddComponent<TrailerEar>();
+                    }
+            }
+            due += 1.0 / Fps;
+            double late = TrailerEar.Now - due;
+            // Something was loaded between two shots.
+            if (shot == null && late > .1) due = TrailerEar.Now;
+            else if (late > latest) latest = late;
+            while (TrailerEar.Now < due)
+                if (due - TrailerEar.Now > .003) Thread.Sleep(1);
         }
 
         private void SaveSound(string file)
         {
-            int rate = AudioSettings.outputSampleRate, bytes = sound.Count * 2;
+            var sound = TrailerEar.Take(from, count / (double)Fps);
+            int rate = AudioSettings.outputSampleRate, bytes = sound.Length * 2;
+            write("trailer: the pictures were at most " + (latest * 1000).ToString("0") + " ms behind the sound");
             using var to = new BinaryWriter(File.Create(file));
             void Word(string word) => to.Write(System.Text.Encoding.ASCII.GetBytes(word));
             Word("RIFF");
@@ -395,5 +445,60 @@ namespace MineYourBusiness.Core
             to.Write(bytes);
             foreach (short sample in sound) to.Write(sample);
         }
+    }
+
+    // Sits beside the listener, writes down what it hears and lets nothing out to the speakers.
+    internal sealed class TrailerEar : MonoBehaviour
+    {
+        private static readonly object gate = new object();
+        private static readonly System.Diagnostics.Stopwatch watch = new System.Diagnostics.Stopwatch();
+        private static readonly List<short> heard = new List<short>();
+        private static int rate = 48000, channels = 2;
+        private static bool on;
+
+        public static double Now => watch.Elapsed.TotalSeconds;
+
+        public static void Begin(int samples, int wide)
+        {
+            lock (gate)
+            {
+                rate = samples;
+                channels = wide;
+                heard.Clear();
+                on = true;
+                watch.Restart();
+            }
+        }
+
+        public static void End() { lock (gate) { on = false; heard.Clear(); } }
+
+        // The sound thread calls this.
+        private void OnAudioFilterRead(float[] data, int count)
+        {
+            lock (gate)
+            {
+                if (!on || count != channels) return;
+                // While no listener was there nothing was heard. Silence takes that place.
+                long due = (long)(Now * rate) * channels - data.Length;
+                if (due - heard.Count > rate / 10 * channels) while (heard.Count < due) heard.Add(0);
+                foreach (float x in data) heard.Add((short)(Mathf.Clamp(x, -1f, 1f) * short.MaxValue));
+            }
+            Array.Clear(data, 0, data.Length);
+        }
+
+        public static short[] Take(double from, double seconds)
+        {
+            var part = new short[(long)Math.Round(seconds * rate) * channels];
+            // The end of the shot may still be on its way.
+            for (int i = 0; i < 200 && (long)((from + seconds) * rate) * channels > Heard; i++) Thread.Sleep(1);
+            lock (gate)
+            {
+                long at = (long)(from * rate) * channels;
+                for (long i = 0; i < part.Length && at + i < heard.Count; i++) part[i] = heard[(int)(at + i)];
+            }
+            return part;
+        }
+
+        private static long Heard { get { lock (gate) return heard.Count; } }
     }
 }
