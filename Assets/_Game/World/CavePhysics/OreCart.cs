@@ -12,7 +12,7 @@ namespace CaveTest
     // in somebody's hands or when the cart is tipped. While the cart stands, held things can be picked up.
     public sealed class OreCart : MonoBehaviour
     {
-        public const float Wide = 1.12f, Long = 1.64f, Rim = 1.14f, Deck = .52f; const float Stand = 1.44f, Axle = .36f, Wheel = .17f, Hit = 3, TipTime = 1.7f, Out = .6f;
+        public const float Wide = 1.12f, Long = 1.64f, Rim = 1.14f, Deck = .52f; const float Stand = 1.44f, Axle = .36f, Wheel = .17f, Hit = CartSim.Knock, TipTime = 1.7f, Out = .6f;
         const float Walk = 2.7f, Run = 4.1f, Seat = Deck + .06f, Shove = .4f, MostShove = 2.4f, Kick = 1.1f;   // Kick: how fast a rider gets it going alone, with one foot
 
         internal struct Pin { public ulong id; public Vector3 at; public Quaternion turn; }
@@ -69,8 +69,23 @@ namespace CaveTest
             if (host && !tipped && tip > .42f && tip < TipTime) Empty();
         }
 
+        // How far from its middle somebody stands who touches that end of it (the handle sticks out at the back), and how far off the middle of the rails a body still holds it.
+        const float NoseAt = 1.22f, TailAt = 1.4f, Square = .62f;
+        static float Touch(float s) { return s < 0 ? TailAt : NoseAt; }
+        // Host: who stands in its way. The place of the others comes a moment late, so they count a little earlier. Whoever stands in the tub does not count.
+        void Bodies()
+        {
+            Sim.Before = Sim.Behind = 0; foreach (var m in rig.crew)
+            {
+                if (!m.Body || !m.Player.IsAlive) continue; var q = transform.InverseTransformPoint(m.Body.position); float v = Mathf.Abs(Sim.V), s = q.z < 0 ? -1 : 1; if (q.y < -1.2f || q.y > Rim - .15f) continue;
+                if (m.Fell && v > Hit * .8f && q.z * Mathf.Sign(Sim.V) > -1 && Mathf.Abs(q.z) < 3 && Mathf.Abs(q.x) < 1.5f) { Sim.Bowl(); continue; }
+                if (m.Down || m.Holds.Kind != HoldKind.None || Mathf.Abs(q.x) > Square || Mathf.Abs(q.z) < .6f || Mathf.Abs(q.z) > Touch(s) + .04f + (m.Own ? 0 : v * .1f)) continue; if (s > 0) Sim.Before++; else Sim.Behind++;
+            }
+        }
+
         void Drive(float dt)
         {
+            Bodies();
             int hands = 0, push = 0, riders = 0; float want = 0; foreach (var m in rig.crew)
             {
                 var h = m.Holds; if (h.Id != Id || !m.Body || !m.Player.IsAlive) continue; if (h.Kind == HoldKind.CartRide) { riders++; if (h.Push != 0 && (Sim.V * h.Push < 0 || Mathf.Abs(Sim.V) < Kick)) { hands++; push++; want += h.Push * Kick; } } if (h.Kind != HoldKind.CartPush) continue; hands++; if (h.Push != 0) { push++; want += h.Push * (h.Fast ? Run : Walk); }
@@ -231,12 +246,13 @@ namespace CaveTest
             }
             return null;
         }
-        // The rolling cart reaches the player: slowly it shoves, fast it bowls over.
+        // The rolling cart reaches the player: slowly it is held by the body, which gives way a little until it stands (Bodies), or shoves aside who only stands at its edge. Fast it bowls over.
         internal bool Meets(ILocalBody body, float dt, out Vector3 push)
         {
             push = Vector3.zero; if (!Moving || body.Driver is PushDriver || body.Driver is RideDriver) return false; var q = transform.InverseTransformPoint(body.Root.position); float s = Mathf.Sign(Sim.V), front = q.z * s;
-            if (q.y < -1.2f || q.y > Rim - .15f || Mathf.Abs(q.x) > Wide * .5f + .3f || front < 0 || front > Long * .5f + .42f) return false; float v = Mathf.Abs(Sim.V);
+            if (q.y < -1.2f || q.y > Rim - .15f || Mathf.Abs(q.x) > Wide * .5f + .3f || front < 0 || front > Touch(s) + .02f) return false; float v = Mathf.Abs(Sim.V);
             if (v > Hit) { push = ahead * (Sim.V * 1.15f) + transform.right * (Mathf.Sign(q.x) * 1.6f) + Vector3.up * 3; return true; }
+            if (Mathf.Abs(q.x) <= Square) { float back = Mathf.Min(Touch(s) - front, v * dt * 1.1f + .02f); if (back > 0 && body.Controller.enabled) body.Controller.Move(ahead * (s * back)); return false; }
             if (body.Controller.enabled) body.Controller.Move(ahead * (s * Mathf.Min(v * dt * 1.1f + .01f, .25f)) + transform.right * (Mathf.Sign(q.x) * dt * .8f)); return false;
         }
         internal void Ghost(CharacterController cc, bool on) { foreach (var w in walls) if (w && cc) Physics.IgnoreCollision(w, cc, on); }
