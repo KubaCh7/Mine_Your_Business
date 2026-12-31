@@ -42,6 +42,7 @@ namespace MineYourBusiness.Economy
         private float lookAt, nextStack;
 
         public OreItem CashPrefab => cashPrefab;
+        internal QuotaSettings Settings => settings;   // for tests
         public int Round => bill.Value.Round;
         public int Target => bill.Value.Target;
         public int Earned => bill.Value.Earned;
@@ -106,6 +107,8 @@ namespace MineYourBusiness.Economy
             {
                 b.Paid = false;
                 bill.Value = b;
+                // Round already counts the one that was just paid.
+                if (b.Round == settings.winAfter) GameEvents.RaiseRunWon();
             }
             else if (!Off) GameEvents.RaiseRunFailed(new QuotaResultInfo { Earned = b.Earned, Target = b.Target });
         }

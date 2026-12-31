@@ -7,13 +7,17 @@ namespace MineYourBusiness.Core
     // The cutscene of a lost game (CaveTest.LossFilm).
     // -loss: one window, -netsmoke host -loss -shots <folder>. The film alone, from the lobby, without the three trips
     // before it: the whole of it with pictures, then once more and skipped.
+    // -win: the same run with the film of the winners (CaveTest.WinPlan). It ends with the night itself: the host is told
+    // that the last quota is paid, the film runs in NightPart.Win and the same game goes on.
     // -sleep -cutscene: the real thing at the end of the sleep test, in two windows. Each writes the age of the film at
     // every cut, so the logs of both show whether they saw it at the same time.
     public sealed partial class NetSmoke
     {
-        private bool lossRun;
+        private bool lossRun, winRun;
 
         private static CaveTest.LossFilm LossNow => CaveTest.LossFilm.Now;
+
+        private string Reel => winRun ? "win_" : "loss_";
 
         // Two pictures of every shot, near its beginning and near its end.
         private IEnumerator WatchLoss(string who)
@@ -26,13 +30,14 @@ namespace MineYourBusiness.Core
                 float length = CaveTest.LossPlan.Length(shot);
                 yield return Until(() => LossNow && LossNow.shot == shot, 12f, "loss: " + shot + " on the " + who + ", server time " + Line.Now.ToString("0.00", Plain));
                 yield return Until(() => !LossNow || LossNow.shot != shot || LossNow.t > length * .3f, 6f, "loss: into " + shot);
-                yield return Snap("loss_" + who + "_" + (int)shot + "a_" + shot);
+                yield return Snap(Reel + who + "_" + (int)shot + "a_" + shot);
                 yield return Until(() => !LossNow || LossNow.shot != shot || LossNow.t > length * .62f, 6f, "loss: further into " + shot);
-                yield return Snap("loss_" + who + "_" + (int)shot + "b_" + shot);
+                yield return Snap(Reel + who + "_" + (int)shot + "b_" + shot);
             }
             yield return Until(() => !LossNow, 8f, "loss: the film is over");
-            Check(CaveTest.LossFilm.Heard == CaveTest.LossPlan.Voice.Length, "loss: every line was said (" + CaveTest.LossFilm.Heard + " of " + CaveTest.LossPlan.Voice.Length + ")");
-            Check(CaveTest.LossFilm.Played == CaveTest.LossPlan.Sounds.Length, "loss: every sound was played (" + CaveTest.LossFilm.Played + " of " + CaveTest.LossPlan.Sounds.Length + ")");
+            int lines = winRun ? CaveTest.WinPlan.Voice.Length : CaveTest.LossPlan.Voice.Length, sounds = winRun ? CaveTest.WinPlan.Sounds.Length : CaveTest.LossPlan.Sounds.Length;
+            Check(CaveTest.LossFilm.Heard == lines, "loss: every line was said (" + CaveTest.LossFilm.Heard + " of " + lines + ")");
+            Check(CaveTest.LossFilm.Played == sounds, "loss: every sound was played (" + CaveTest.LossFilm.Played + " of " + sounds + ")");
             // The picture follows the clock of the host: a clock that stands for a frame is a film that stutters.
             Check(CaveTest.LossFilm.Still < CaveTest.LossFilm.Frames * .05f, "loss: the picture moved in every frame (" + CaveTest.LossFilm.Frames + " frames, " + (CaveTest.LossFilm.Frames / CaveTest.LossPlan.Seconds).ToString("0", Plain) + " a second, " + CaveTest.LossFilm.Still + " stood still)");
         }
@@ -50,6 +55,7 @@ namespace MineYourBusiness.Core
             var game = FindFirstObjectByType<CaveTest.Game>();
             var eyes = game.player.cam;
             int lamps = game.lobby.look.lamps.Count, lit = game.lobby.look.lamps.Count(a => a.on), done = 0;
+            CaveTest.LossFilm.Test = winRun;
             for (int round = 0; round < 2; round++)
             {
                 game.cut = true;
@@ -68,8 +74,33 @@ namespace MineYourBusiness.Core
                 Check(game.player.cam == eyes && eyes.enabled && Camera.allCameras.Count(c => c.targetTexture == null) == 1, "loss: the player has the own camera again");
                 Check(game.lobby.look.lamps.Count == lamps && game.lobby.look.lamps.Count(a => a.on) == lit, "loss: the lamps of the lobby are as before (" + game.lobby.look.lamps.Count + " of " + lamps + ")");
                 Check(!GameObject.Find("Film przegranej"), "loss: nothing of the film is left");
-                yield return Snap("loss_after_" + round);
+                yield return Snap(Reel + "after_" + round);
             }
+            if (!winRun) yield break;
+            CaveTest.LossFilm.Test = false;
+
+            // ---------- the real night ----------
+            // Everything else about the end of a day is tested by -sleep, here only what a won game does differently.
+            // This run turns the short nights off, and nothing but the event itself is made up.
+            DayManager.SleepOnOrder = false;
+            int runs = 0, films = 0;
+            GameEvents.RunStarted += () => runs++;
+            GameEvents.DayEnded += _ => GameEvents.RaiseRunWon();
+            var film = CaveTest.Game.Loss;
+            CaveTest.Game.Loss = (g, finished) => { films++; film(g, finished); };
+            yield return SleepTrip(1);
+            if (failed) yield break;
+            ((DayManager)Day).ServerSleepNow();
+            yield return Until(() => GameServices.Night.Part == NightPart.Win, 12f, "win: the night of the winners");
+            if (failed) yield break;
+            float began = Time.realtimeSinceStartup;
+            yield return Until(() => LossNow && LossNow.Ready && LossNow.Won, 5f, "win: the film of the winners runs");
+            yield return Until(() => GameServices.Night.Part == NightPart.Rising, CaveTest.LossPlan.Seconds + 4f, "win: the night goes on after the film");
+            Check(Mathf.Abs(Time.realtimeSinceStartup - began - CaveTest.LossPlan.Seconds) < 1.5f, "win: it lasted " + (Time.realtimeSinceStartup - began).ToString("0.0", Plain) + " s");
+            yield return Until(() => GameServices.Night.Part == NightPart.None, 8f, "win: morning");
+            Check(films == 1 && runs == 0 && Day.Phase == DayPhase.Lobby && Day.DayNumber == 2, "win: the same game goes on, films " + films + ", new games " + runs + ":" + DayText);
+            Check(!LossNow && game.player.cam == eyes && eyes.enabled, "win: the player has the own camera again");
+            CaveTest.Game.Loss = film;
         }
     }
 }

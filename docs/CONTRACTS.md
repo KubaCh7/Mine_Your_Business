@@ -35,6 +35,7 @@ Zmiana kontraktu wymaga zgody Kuby, bo psuje kod innym.
 | `DayEnded` | DayManager (Core) | QuotaManager, Player (sprzątanie urobku), Monsters | koniec rozliczenia |
 | `QuotaMet` | QuotaManager (Economy) | DayManager | norma wyrobiona |
 | `RunFailed` | QuotaManager (Economy) | DayManager | norma niewyrobiona |
+| `RunWon` | QuotaManager (Economy) | DayManager | ostatnia norma spłacona, gra trwa dalej |
 
 ## Kod kontraktów
 
@@ -99,6 +100,7 @@ namespace MineYourBusiness.Core
         public static event Action<OreDeliveredInfo> OreDelivered;
         public static event Action<QuotaResultInfo> QuotaMet;
         public static event Action<QuotaResultInfo> RunFailed;
+        public static event Action RunWon;
 
         public static void RaiseRunStarted() => RunStarted?.Invoke();
         public static void RaiseDayStarted(DayInfo info) => DayStarted?.Invoke(info);
@@ -108,6 +110,7 @@ namespace MineYourBusiness.Core
         public static void RaiseOreDelivered(OreDeliveredInfo info) => OreDelivered?.Invoke(info);
         public static void RaiseQuotaMet(QuotaResultInfo info) => QuotaMet?.Invoke(info);
         public static void RaiseRunFailed(QuotaResultInfo info) => RunFailed?.Invoke(info);
+        public static void RaiseRunWon() => RunWon?.Invoke();
 
         // Czyści zdarzenia przy każdym Play, także gdy Unity nie przeładowuje domeny.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -121,6 +124,7 @@ namespace MineYourBusiness.Core
             OreDelivered = null;
             QuotaMet = null;
             RunFailed = null;
+            RunWon = null;
         }
     }
 
@@ -678,9 +682,10 @@ Decyzja Kuby z 30.12: jeden przejazd pociągiem dziennie, potem wszyscy śpią w
 - **Łóżko:** E przy łóżku w kwaterze (`IWorldService.GetBed`), tylko w `Settlement`. Każde łóżko mieści jedną osobę. E jeszcze raz: wstajesz, dopóki noc nie zapadła. To, co było w rękach, spada na podłogę, sloty zostają.
 - **Kiedy zapada noc:** gdy leżą wszyscy w grze. Gdy leży co najmniej połowa, reszta ma `DaySettings.sleepWaitSeconds` (90 s) i potem host sam kładzie ją do wolnych łóżek. Kto wyszedł z gry, nie liczy się.
 - Zegar stoi, dopóki kwota jest do spłaty i ekipa ma na nią dość rudy. Nikt nie przegra przez kolegę, który poszedł spać za wcześnie. Gdy położą się wszyscy, noc zapada mimo to.
-- **Części nocy (`NightPart`):** `Falling` (oczy się zamykają, 4,5 s), potem `DayEnded`, potem `Rising` (pobudka, 3,2 s) albo `Loss`.
+- **Części nocy (`NightPart`):** `Falling` (oczy się zamykają, 4,5 s), potem `DayEnded`, potem `Rising` (pobudka, 3,2 s) albo `Loss`, albo `Win`.
 - **Przegrana:** `Loss` trwa `DaySettings.lossSeconds`, potem nowa gra i `Rising`. Cutscenkę wpina się w `Game.Loss`. Czas liczy się z `INight.LossAge`, żeby wszyscy widzieli to samo. Bez cutscenki jest czarny ekran z GAME OVER.
 - **Cutscenka przegranej:** `CaveTest/Scripts/LossPlan.cs` (ujęcia, kwestie, dźwięki, same liczby) i `LossFilm.cs` (odtwarzanie). `LossPlan.Seconds` i `DaySettings.lossSeconds` muszą być równe. Lektor: `Resources/CaveTest/Loss/<clip>.mp3`, zmiana nagrania = nowa długość w `LossPlan.Voice`. Przytrzymana spacja pomija film tylko u tego gracza. Test: `-netsmoke host -loss -shots <folder>`, na dwa okna `-sleep -cutscene`.
+- **Wygrana:** po spłacie kwoty numer `QuotaSettings.winAfter` (5, 0 = nigdy) QuotaManager w odpowiedzi na `DayEnded` zgłasza `RunWon`. Noc ma wtedy część `Win`: tak samo długa jak `Loss`, ta sama cutscenka z innym końcem (`WinPlan.cs`, `WinDancer.cs`, odtwarza ją `LossFilm` z `Won`), a potem `Rising` i ta sama gra trwa dalej. Test: `-netsmoke host -win -shots <folder>`.
 - W nocy nikt nie dołączy do gry („Crew is asleep”).
 - Test na dwa okna: `-netsmoke host|client -sleep`. Inne testy mają włączone `DayManager.SleepOnOrder`: zamówienie po wyprawie robi krótką noc i dopiero potem woła pociąg. W prawdziwej grze jest zawsze wyłączone.
 
