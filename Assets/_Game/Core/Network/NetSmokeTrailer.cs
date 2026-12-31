@@ -774,11 +774,11 @@ namespace MineYourBusiness.Core
             var side = new Vector3(way.z, 0f, -way.x);
             float seen = Clear(On(lane, 4f) + Vector3.up, On(lane, 4f) + Vector3.up + side * 2.4f, .3f) ? 1f : -1f;
             var near = side * seen;     // towards the camera
-            yield return Safely(Carried("16_cart_a", way * 4.2f + Vector3.down * 8f, way * 6.2f + Vector3.up * 5.6f));
+            yield return Safely(Carried("16_cart_a", way * 6f + Vector3.down * 5f, way * 6.5f + Vector3.up * 5.6f));
             ExitAll();
-            yield return Safely(Carried("16_cart_b", way * 2.2f - near * 3f + Vector3.down * 8f, way * 4.6f + near * .6f + Vector3.up * 7f));
+            yield return Safely(Carried("16_cart_b", way * 4.5f - near * 2.5f + Vector3.down * 5f, way * 5f + near * .4f + Vector3.up * 6.8f));
             ExitAll();
-            yield return Safely(Carried("16_cart_c", -way * 5f + Vector3.down * 6.5f, -way * 4.4f - near * 1f + Vector3.up * 7.2f));
+            yield return Safely(Carried("16_cart_c", -way * 6f + Vector3.down * 4.5f, -way * 4.6f - near * .8f + Vector3.up * 7.2f));
 
             // coming: how fast the cart is when it hits. thrown: how fast he flies off.
             IEnumerator Carried(string name, Vector3 coming, Vector3 thrown)
@@ -804,15 +804,19 @@ namespace MineYourBusiness.Core
                 back.Go(On(lane, 9f));
                 front.Go(On(lane, 11.2f));
                 Vector3 struck = Vector3.zero;
-                float hitAt = -1f;
+                float hitAt = -1f, falls = -1f;
+                var label = FindFirstObjectByType<OreHologram>();
                 GameObject cart = null;
                 Func<Vector3> middle = () => hitAt < 0f ? (back.At + front.At) * .5f : struck;
                 StartCoroutine(Trip());
                 IEnumerator Trip()
                 {
-                    const float fall = .75f;
+                    const float fall = 1f;
                     yield return Beat(5.1f - fall);
                     cart = LooseCart();
+                    falls = Time.time;
+                    // The name of the crystal hangs right where the cart comes down.
+                    if (label) label.gameObject.SetActive(false);
                     var turn = Quaternion.LookRotation(Vector3.ProjectOnPlane(coming, Vector3.up)) * Quaternion.Euler(28f, 0f, 0f);
                     var centre = Vector3.up * .75f;
                     var dash = coming.normalized;
@@ -822,7 +826,7 @@ namespace MineYourBusiness.Core
                         float s = Mathf.Max(0f, t);
                         var q = turn * Quaternion.Euler(-95f * s, 0f, 24f * s);
                         var aim = front.At + Vector3.up * 1.35f - dash * .85f;
-                        cart.transform.SetPositionAndRotation(aim - coming * s + Vector3.down * (4.9f * s * s) - q * centre, q);
+                        cart.transform.SetPositionAndRotation(aim - coming * s + Vector3.down * (2f * s * s) - q * centre, q);
                         if (t < .35f) back.Eyes = cart.transform.position;
                         if (t <= 0f) break;
                         yield return null;
@@ -830,10 +834,23 @@ namespace MineYourBusiness.Core
                     struck = (back.At + front.At) * .5f;
                     hitAt = Time.time;
                     front.Talks = false;
+                    // His own capsule must not hold him, and nothing touches him until he is up in the air.
+                    foreach (var actor in new[] { front, back })
+                        if (actor.Body.TryGetComponent<CharacterController>(out var capsule)) capsule.enabled = false;
                     front.Fly(thrown);
                     Step("trailer: " + name + ": the cart hits him at " + Text(front.At));
                     CartBang(cart.transform.position);
                     var body = cart.GetComponent<Rigidbody>();
+                    // The falling body is made at the end of this picture, before the next step of the physics.
+                    yield return new WaitForEndOfFrame();
+                    var spin = Vector3.Cross(Vector3.up, Vector3.ProjectOnPlane(thrown, Vector3.up).normalized) * 5f;
+                    foreach (var part in front.Parts)
+                    {
+                        part.detectCollisions = false;
+                        part.linearVelocity = thrown + Vector3.Cross(spin, part.worldCenterOfMass - front.Middle);
+                        foreach (var limb in part.GetComponents<Collider>())
+                            foreach (var box in cart.GetComponents<Collider>()) Physics.IgnoreCollision(limb, box, true);
+                    }
                     body.isKinematic = false;
                     foreach (var box in cart.GetComponents<Collider>()) box.enabled = true;
                     body.linearVelocity = coming * .35f;
@@ -844,10 +861,7 @@ namespace MineYourBusiness.Core
                     float told = 0f;
                     for (float t = 0f; t < 3f && cart; t += Time.deltaTime)
                     {
-                        // He is thrown clear of the cart, not dragged along in it.
-                        foreach (var part in front.Parts)
-                            foreach (var limb in part.GetComponents<Collider>())
-                                foreach (var box in cart.GetComponents<Collider>()) Physics.IgnoreCollision(limb, box, true);
+                        foreach (var part in front.Parts) part.detectCollisions = t > .4f;
                         back.Eyes = front.Middle;
                         if (!rang && t > .15f && body.linearVelocity.y > -.5f) { rang = true; CartBang(cart.transform.position); }
                         if (t >= told) { told += .3f; Step("trailer: he is at " + Text(front.Middle)); }
@@ -859,17 +873,20 @@ namespace MineYourBusiness.Core
                 {
                     float since = hitAt < 0f ? 0f : Time.time - hitAt, wide = Mathf.SmoothStep(0f, 1f, since / .45f);
                     var gone = hitAt < 0f ? Vector3.zero : front.Middle - (struck + Vector3.up);
-                    var shift = Vector3.ProjectOnPlane(gone, Vector3.up) * .5f;
+                    var shift = Vector3.ProjectOnPlane(gone, Vector3.up) * .72f;
+                    // It opens up a little before, so that the cart is seen coming.
+                    float early = falls < 0f ? 0f : Mathf.SmoothStep(0f, 1f, (Time.time - falls + .1f) / .45f);
                     float shake = hitAt < 0f ? 0f : Mathf.Exp(-since * 6f);
                     var jolt = new Vector3(Mathf.Sin(since * 61f), Mathf.Sin(since * 73f + 1f), 0f) * (.09f * shake);
                     float calm = Mathf.Min(t, 4.6f);
                     return new TrailerView(
-                        middle() + shift + near * (2.75f - .05f * calm + .55f * wide) + way * (.9f - .2f * calm) + Vector3.up * .95f + jolt,
-                        middle() + shift + Vector3.up * (1f + .4f * Mathf.Max(0f, gone.y)) + jolt * 1.6f, 55f + 15f * wide, 3f * shake * Mathf.Sin(since * 47f));
+                        middle() + shift + near * (2.75f - .05f * calm + .4f * early + .4f * wide) + way * (.9f - .2f * calm) + Vector3.up * .95f + jolt,
+                        middle() + shift + Vector3.up * (1f + .25f * early + .4f * Mathf.Max(0f, gone.y)) + jolt * 1.6f, 55f + 11f * early + 6f * wide, 3f * shake * Mathf.Sin(since * 47f));
                 });
                 studio.Eye(null);
                 back.Carry.ServerReleaseCargo();
                 if (cart) Destroy(cart);
+                if (label) label.gameObject.SetActive(true);
                 yield return Beat(.3f);
             }
         }
