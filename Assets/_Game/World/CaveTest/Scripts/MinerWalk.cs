@@ -30,8 +30,10 @@ namespace CaveTest
 
         // w animacji prawa reka jest najbardziej z przodu tuz po poczatku cyklu, wtedy laduje lewa stopa
         const float Contact = .06f; float Duty { get { return Mathf.Lerp(.60f, .27f, Mathf.InverseLerp(.8f, 5.5f, Speed)); } } float Jog { get { return Mathf.InverseLerp(.56f, .44f, Duty); } }
+        /// Film przegranej: dlugosc kroku wzgledem gracza (wiecej = rzadsze i dluzsze kroki) i ugiecie kolan (0 = proste nogi). U gracza oba sa 1
+        public float Stride = 1, Soft = 1;
         /// Droga ciala nad stojaca stopa i czas dwoch krokow
-        float Reach { get { return Mathf.Lerp(.30f, .84f, Mathf.InverseLerp(.4f, 6.5f, Speed)); } } float Cycle { get { return Mathf.Clamp(Reach / (Mathf.Max(Speed, .3f) * Duty), .34f, 1.1f); } }
+        float Reach { get { return Stride * Mathf.Lerp(.30f, .84f, Mathf.InverseLerp(.4f, 6.5f, Speed)); } } float Cycle { get { return Mathf.Clamp(Reach / (Mathf.Max(Speed, .3f) * Duty), .34f, 1.1f); } }
 
         public MinerWalk(MinerPose pose)
         {
@@ -107,7 +109,7 @@ namespace CaveTest
             b.hips.rotation = tip * Quaternion.AngleAxis(turn * w + beat * 6, up) * Quaternion.AngleAxis(Mathf.Sin((phase - Contact) * Mathf.PI * 2) * 3 * m * w, fwd) * b.hips.rotation; /* tulow skreca sie juz w animacji, mocniejszy skret bujal dlonmi na boki */ b.spine.rotation = Quaternion.AngleAxis(beat, up) * Quaternion.Slerp(Quaternion.identity, tip, .8f) * chest;
             for (int i = 0; i < 2; i++) { var l = legs[i]; float a = l.pitch * Mathf.Deg2Rad; var ahead = Quaternion.Euler(0, l.yaw, 0) * Vector3.forward; l.ankle = l.at + l.up * Ankle; /* but jest sztywny: przetacza sie po czubku albo po piecie i nie wchodzi w ziemie */ float edge = a > 0 ? Tip : Heel; l.ankle += ahead * (edge * (1 - Mathf.Cos(a)) + Ankle * Mathf.Sin(a)) + up * (edge * Mathf.Sin(a) - Ankle * (1 - Mathf.Cos(a))); }
             // biodra: naturalna wysokosc, troche nizej w biegu i tak nisko, zeby stojaca noga siegala ziemi
-            float tall = Ankle + thigh + shin + hipUp - .012f, bob = Mathf.Cos((phase - Top) * Mathf.PI * 4) * Mathf.Lerp(.008f, .022f, Jog) * m, want = level + tall - (.015f + .014f * s) * m - squat + bob, limit = want, reach = (thigh + shin) * .992f;
+            float tall = Ankle + thigh + shin + hipUp - .012f, bob = Mathf.Cos((phase - Top) * Mathf.PI * 4) * Mathf.Lerp(.008f, .022f, Jog) * m, want = level + tall - (.015f + .014f * s) * m * Soft - squat + bob, limit = want, reach = (thigh + shin) * .992f;
             var hip = b.hips.position; hip.x = Mathf.Lerp(hip.x, root.x, .5f * m * w); hip.z = Mathf.Lerp(hip.z, root.z, .5f * m * w); for (int i = 0; i < 2; i++) { var l = legs[i]; if (!l.down) continue; var j = hip + (b.th[i].position - b.hips.position); float d = Flat(l.ankle - j).sqrMagnitude; limit = Mathf.Min(limit, l.ankle.y + Mathf.Sqrt(Mathf.Max(.04f, reach * reach - d)) + (hip.y - j.y)); }
             drop = Mathf.Lerp(drop, Mathf.Min(.20f, want - limit), 1 - Mathf.Exp(-dt * 15)); float idle = Mathf.Min(hip.y + level - root.y, level + tall); hip.y = Mathf.Lerp(b.hips.position.y, Mathf.Lerp(idle, want, m) - drop, w); b.hips.position = Vector3.Lerp(b.hips.position, hip, w);
             Bend(0, was0); Bend(1, was1);

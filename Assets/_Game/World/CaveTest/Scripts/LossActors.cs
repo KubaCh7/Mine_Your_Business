@@ -6,14 +6,16 @@ namespace CaveTest
     /// Ludzie szefa ida na tych samych nogach co gracz (MinerWalk): stopa stoi na podlodze, az cialo nad nia przejdzie.
     public class LossWalker
     {
-        readonly Miner m; readonly int i; readonly MinerWalk walk; LossShot shot = (LossShot)(-1); int heard;
+        readonly Miner m; readonly int i; readonly MinerWalk walk; LossShot shot = (LossShot)(-1); int heard; Quaternion[] calm;
         const float Step = 1 / 60f;
 
-        public LossWalker(Miner miner, int index) { m = miner; i = index; m.pose.walk = walk = new MinerWalk(m.pose); }
+        public LossWalker(Miner miner, int index) { m = miner; i = index; m.pose.walk = walk = new MinerWalk(m.pose) { Stride = LossPlan.Stride, Soft = LossPlan.Soft }; }
 
         /// Raz na klatke w Update, zeby cialo stalo juz na miejscu, gdy Miner uklada poze
         public void Tick(LossShot s, float t, float dt)
         {
+            // postac stoi od kilku klatek pod czernia: tak wisza rece na postoju
+            if (calm == null) { var b = m.pose; calm = new[] { b.ua[0].localRotation, b.ua[1].localRotation, b.la[0].localRotation, b.la[1].localRotation, b.ha[0].localRotation, b.ha[1].localRotation }; }
             bool fresh = s != shot; shot = s;
             // poza kadrem trzyma poze marszu, zeby w nastepnym ujeciu nie przechodzil do niej na oczach widza
             if (!LossPlan.Crew(s)) { walk.Stop(); m.Stride("Walk"); return; }
@@ -22,14 +24,18 @@ namespace CaveTest
             if (fresh) { walk.Stop(); for (float q = -1.3f - .23f * i; q < 0; q += Step) Go(s, t + q, Step); heard = walk.Steps; }
             Go(s, t, dt); if (walk.Speed > .35f) m.Stride("Walk"); else Stand();
         }
-        /// Czy teraz slychac but: jak u gracza, co drugi krok
-        public bool Boot() { if (walk.Steps - heard < 2) return false; heard = walk.Steps; return true; }
+        /// Czy teraz slychac but: kazdy krok osobno
+        public bool Boot() { if (walk.Steps == heard) return false; heard = walk.Steps; return true; }
         void Stand() { m.Play("Idle", .6f + .05f * i); }
         void Go(LossShot s, float t, float dt) { if (dt <= 0) return; var a = Place(s, t - dt); var b = Place(s, t); walk.Tick((b - a) / dt, true, dt); }
         Vector3 Place(LossShot s, float t) { var o = LossPlan.Man(s, t, i); m.transform.localPosition = o.p; m.transform.localRotation = Quaternion.LookRotation(o.ahead, Vector3.up); return m.transform.position; }
 
-        /// Po animacji: nad lozkiem patrzy w dol na spiacego
-        public void Look(LossShot s) { LossSleeper.Turn(m.pose.head, m.pose.root.right, LossPlan.Gaze(s)); }
+        /// Po animacji: w marszu rece prawie wisza, a nad lozkiem patrzy w dol na spiacego
+        public void Look(LossShot s)
+        {
+            var b = m.pose; if (LossPlan.Walks(s)) for (int k = 0; k < 6; k++) { var a = (k < 2 ? b.ua : k < 4 ? b.la : b.ha)[k % 2]; a.localRotation = Quaternion.Slerp(calm[k], a.localRotation, LossPlan.Swing); }
+            LossSleeper.Turn(m.pose.head, m.pose.root.right, LossPlan.Gaze(s));
+        }
     }
 
     /// Spiacy: na plecach, glowa przechylona na poduszce, jedna reka pod glowa, druga na brzuchu, jedno kolano ugiete. Oddycha.
