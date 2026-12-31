@@ -49,7 +49,7 @@ namespace CaveTest
                 var sp = CaveSpec.Get((CaveType)i); int y = 30 + i * 58; bool s = i == p, shut = !g.train.CanOrder((CaveType)i); Color32 a = C(Accent[i], s ? 1 : .62f), d = C(Accent[i], s ? .62f : .36f); if (shut) { a = s ? W1 : G; d = G; } if (s) c.Box(16, y, 196, 54, shut ? C(0x1A2721) : C(Accent[i], .20f)); c.Frame(16, y, 196, 54, d); if (s) { c.Box(16, y, 4, 54, a); Corner(16, y, 196, 54, a); }
                 c.Text(28, y + 9, (i + 1).ToString(), a, 3); c.Text(52, y + 9, sp.title, s ? W1 : a);
                 // network mode: a cave that sells no tickets yet
-                if (shut) { c.Text(204 - Canvas.Wide("SEALED"), y + 9, "SEALED", C(0xFF6A40)); c.Text(52, y + 24, "LINE CLOSED", d); c.Text(52, y + 38, "NO TRAINS YET", d); continue; }
+                if (shut) { c.Text(204 - Canvas.Wide("SEALED"), y + 9, "SEALED", C(0xFF6A40)); c.Text(52, y + 24, "LINE CLOSED", d); c.Text(52, y + 38, Train.Opens(g.train.OpensOn((CaveType)i)), s ? W1 : d); continue; }
                 string x = Pay(sp.pay); c.Text(204 - Canvas.Wide(x), y + 9, x, a); c.Text(52, y + 24, "TRIP " + Text[i][8], d); c.Text(52, y + 38, "DANGER", d); for (int k = 0; k < 5; k++) if (k < sp.danger) c.Box(94 + k * 11, y + 38, 8, 7, a); else c.Frame(94 + k * 11, y + 38, 8, 7, d);
             }
             c.Text(16, 210, "NO TICKET YET", G); c.Box(100, 213, 112, 1, C(0x26322C)); for (int i = 0; i < 7; i++) { int y = 223 + i * 13; c.Text(16, y, (i + 4).ToString("00"), G); c.Text(36, y, Closed[i], G); c.Text(212 - Canvas.Wide(ClosedPay[i]), y, ClosedPay[i], G); }
@@ -58,7 +58,7 @@ namespace CaveTest
             // opis pojawia sie litera po literze
             var sel = CaveSpec.Get((CaveType)p); int left = (int)(since * 110); c.Text(PX, 258, sel.title, W1, 2); Type(PX, 277, Text[p][0], C(Accent[p], .85f), ref left); Type(PX, 287, Text[p][1], C(Accent[p], .85f), ref left); for (int k = 0; k < 3; k++) { int y = 301 + k * 10; if (left <= 0) break; for (int j = 0; j < 6; j++) c.Box(PX + 3 - j / 2, y + j, 1 + j / 2 * 2, 1, C(0xFF6A40)); Type(PX + 12, y, Text[p][2 + k * 2], W1, ref left); Type(PX + 98, y, Text[p][3 + k * 2], D, ref left); }
             c.Box(520, 258, 104, 71, K); c.Frame(520, 258, 104, 71, D); Center(572, 264, "ORE GRADE", A, 1); float pop = Mathf.Clamp01(1 - since / .5f); string m = Pay(sel.pay); Center(572, 278, m, pop > 0 && Mathf.Repeat(since * 12, 1) < .5f ? A : W1, m.Length > 4 ? 3 : 4); Center(572, 315, "MAX $" + Mathf.RoundToInt(MineYourBusiness.Core.OreCatalog.Main.PoolFor(sel.pay)), D, 1);
-            if (!g.train.CanOrder((CaveType)p)) { c.Frame(PX, 335, PW, 20, G); Center(PX + PW / 2, 342, "LINE SEALED  -  NO TRAINS YET", C(0xFF6A40), 1); }
+            if (!g.train.CanOrder((CaveType)p)) { c.Frame(PX, 335, PW, 20, G); Center(PX + PW / 2, 342, "LINE SEALED  -  " + Train.Opens(g.train.OpensOn((CaveType)p)), C(0xFF6A40), 1); }
             else { c.Box(PX, 335, PW, 20, blink ? A : C(Accent[p], .72f)); string go = "E  -  CALL THE TRAIN  -  " + (int)g.train.WaitTime + " S"; Center(PX + PW / 2, 342, go, bg, 1); }
             c.Text(16, 342, "W/S CHOOSE    ESC BACK", G);
         }

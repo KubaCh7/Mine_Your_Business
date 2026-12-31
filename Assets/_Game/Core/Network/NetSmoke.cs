@@ -185,6 +185,7 @@ namespace MineYourBusiness.Core
             smoke.lossRun = Array.IndexOf(args, "-loss") >= 0;
             // Every other run is about something else: there an order after a trip brings a short night first.
             DayManager.SleepOnOrder = !smoke.sleepRun && role != "manual";
+            DayManager.AllCavesOpen = DayManager.SleepOnOrder;
             if (int.TryParse(Arg(args, "-seat"), out int seat)) smoke.seat = seat;
             smoke.wallsRun = Array.IndexOf(args, "-walls") >= 0;
             smoke.casinoRun = Array.IndexOf(args, "-casino") >= 0;

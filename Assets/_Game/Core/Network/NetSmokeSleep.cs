@@ -10,6 +10,7 @@ namespace MineYourBusiness.Core
     // -sleep: two windows, -netsmoke host -sleep and -netsmoke client -sleep. How a day ends.
     // Trip 1: the train takes no second order, both go to bed with E, one gets up again, then the night falls.
     // Trip 2: only the host goes to bed, the client is put there when the clock runs out.
+    // Every morning one more cave is open, and in the new game only the first one again.
     // Trip 3: the quota is not paid. The crew sleeps, the cutscene runs, a new game starts and everybody lives.
     public sealed partial class NetSmoke
     {
@@ -49,11 +50,27 @@ namespace MineYourBusiness.Core
             Check(Vector3.Distance(GameServices.LocalBody.Eyes.transform.position, bed) < .8f, step + ": the eyes look from the pillow");
         }
 
+        // The caves that sell tickets on this machine on that day, and an order for the first one that does not.
+        private IEnumerator OpenCaves(int day)
+        {
+            var caves = Settings.openCaves;
+            int open = Mathf.Min(day, caves.Length);
+            Check(caves.Select((c, i) => Line.CanOrder(c) == i < open && Line.OpensOn(c) == i + 1).All(x => x),
+                "day " + day + ": the first " + open + " cave(s) are open, open are " + string.Join(", ", caves.Where(c => Line.CanOrder(c))));
+            if (!Host || open == caves.Length) yield break;
+            Line.Order(caves[open]);
+            yield return Wait(.7f);
+            Check(Line.Stage == TrainStage.Away || Stage(TrainStage.Waiting, false), "day " + day + ": the order for the closed cave " + caves[open] + " is ignored");
+        }
+
         private IEnumerator SleepTrip(int trip)
         {
-            if (Host) Line.Order(0);
+            // Each day to the cave that opened on it.
+            int cave = Settings.openCaves[Mathf.Min(trip, Settings.openCaves.Length) - 1];
+            if (Host) Line.Order(cave);
             yield return Until(() => Stage(TrainStage.Waiting, true) && Day.Phase == DayPhase.Expedition && GameServices.World.CaveReady, 180f, "sleep " + trip + ": in the cave");
             if (failed) yield break;
+            Check(Line.CaveType == cave, "sleep " + trip + ": the train went to cave " + cave + " (" + Line.CaveType + ")");
             if (Host)
             {
                 yield return Wait(1.5f);
@@ -92,6 +109,7 @@ namespace MineYourBusiness.Core
             settings.lossSeconds = TestLoss;
 
             // ---------- before the trip nobody is tired ----------
+            yield return OpenCaves(1);
             yield return StandAtBed(0);
             Night.LieDown(0);
             yield return Wait(.5f);
@@ -123,6 +141,7 @@ namespace MineYourBusiness.Core
             Check(ended == 1 && missed == 0 && runs == 1 && Day.DayInQuota == 2, "night 1: DayEnded raised once (" + ended + ")");
 
             // ---------- trip 2: the client does not come ----------
+            yield return OpenCaves(2);
             yield return SleepTrip(2);
             if (failed) yield break;
             yield return GoToBed(0, "night 2");
@@ -132,6 +151,7 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
 
             // ---------- trip 3: not paid ----------
+            yield return OpenCaves(3);
             yield return SleepTrip(3);
             if (failed) yield break;
             Check(GameServices.Quota.Open, "night 3: the quota is due");
@@ -153,6 +173,7 @@ namespace MineYourBusiness.Core
             yield return Morning(1, 0);
             if (failed) yield break;
             Check(runs == 2 && GameServices.Quota.Target == QuotaTargetAtStart && Day.DayInQuota == 1, "new game: day 1, the first quota again:" + DayText);
+            yield return OpenCaves(1);
             Line.Order(0);
             yield return Until(() => Stage(TrainStage.Boarding, true), 5f, "new game: the train can be ordered");
             Mark("sleepdone");
@@ -169,6 +190,7 @@ namespace MineYourBusiness.Core
             yield return Until(() => InLobby() && Players == 2 && Day != null && Night != null && Line != null, 60f, "the client sees 2 players");
             if (failed) yield break;
 
+            yield return OpenCaves(1);
             yield return SleepTrip(1);
             yield return Until(() => Marked("host", "bed1"), 20f, "night 1: the host is ready");
             yield return GoToBed(1, "night 1");
@@ -181,12 +203,14 @@ namespace MineYourBusiness.Core
             yield return GoToBed(1, "night 1 again");
             yield return Morning(2, 1);
             if (failed) yield break;
+            yield return OpenCaves(2);
 
             yield return SleepTrip(2);
             GameServices.LocalBody.Teleport(Place(1), -90f);
             yield return Until(() => Night.BedOf(OwnId) == 1, TestWait + 15f, "night 2: put to bed by the clock");
             yield return Morning(3, 1);
             if (failed) yield break;
+            yield return OpenCaves(3);
 
             int films = 0;
             // This machine is done at once and has to wait in the dark for the others.
@@ -200,6 +224,7 @@ namespace MineYourBusiness.Core
             Check(films == 1 && Night.LossAge > .5f && GameServices.LocalBody.InputLocked, "night 3: the cutscene was called once here too (" + films + ")");
             if (realLoss) yield return WatchLoss("client");
             yield return Morning(1, 1);
+            yield return OpenCaves(1);
             yield return Until(() => Marked("host", "sleepdone"), 20f, "new game: the host is done");
         }
     }

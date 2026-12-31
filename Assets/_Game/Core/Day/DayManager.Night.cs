@@ -23,6 +23,9 @@ namespace MineYourBusiness.Core
         // train comes when it is over. Never set in the game.
         public static bool SleepOnOrder { get; set; }
 
+        // For tests that ride to any cave on day 1. Set on every machine, because each one asks for itself.
+        public static bool AllCavesOpen { get; set; }
+
         private struct Rest : INetworkSerializeByMemcpy
         {
             public NightPart Part;
@@ -48,7 +51,7 @@ namespace MineYourBusiness.Core
         private int orderAfter = -1;   // host, SleepOnOrder: the cave of the order that waits for the morning
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetNight() => SleepOnOrder = false;
+        private static void ResetNight() => SleepOnOrder = AllCavesOpen = false;
 
         // ---------- INight ----------
         public NightPart Part => night.Value.Part;

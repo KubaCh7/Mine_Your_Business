@@ -22,3 +22,4 @@ MonoBehaviour:
   loadTimeoutSeconds: 30
   freightGapSeconds: 6
   openCaves: 000000000100000002000000
+  daysPerCave: 1
