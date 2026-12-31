@@ -12,7 +12,9 @@ namespace CaveTest
         /* Wait: tyle czeka zmiana strony po kliknieciu, reszta odlamkow spada juz na nowej stronie */ const int Frames = 20; const float Rate = 45, Wait = .1f, Regrow = .38f; const float Edge = 4;
         /// Pekajacy przycisk: gdzie, z jakiego arkusza, ktora czesc arkusza to klatka i co zrobic na koncu
         class Break { public Rect at; public string sheet, name, under; public float since; public Action then; }
-        Break crack; string grown; float grownAt = -9, turn;
+        Break crack; string grown; float grownAt = -9, turn, openedAt = -9; Vector2 openedBy;
+        /// Drugie klikniecie w to samo miejsce tuz po otwarciu strony: gracz kliknal dwa razy poprzednia skale, nie te nowa pod kursorem
+        bool Echo(Vector2 p) { return Time.unscaledTime - openedAt < .4f && (p - openedBy).sqrMagnitude < 200; }
         /// Skala peka i za chwile zmieni strone: menu nie przyjmuje polecen
         public bool Busy { get { return crack != null && crack.then != null; } }
 
@@ -53,7 +55,7 @@ namespace CaveTest
         {
             if (crack == null) return false; var k = crack; float t = Time.unscaledTime - k.since;
             // strona sie zmienia, a odlamki leca dalej na wierzchu. Show() gasi pekanie, wiec wraca ono tutaj
-            if (k.then != null) { if (t < Wait) return true; var act = k.then; k.then = null; k.name = null; act(); crack = On ? k : null; return true; }
+            if (k.then != null) { if (t < Wait) return true; var act = k.then; k.then = null; k.name = null; act(); crack = On ? k : null; openedAt = Time.unscaledTime; openedBy = Point(); return true; }
             if (t < Frames / Rate) return false; crack = null; if (k.name != null) { grown = k.name; grownAt = Time.unscaledTime; } return false;
         }
         void Shatter()
