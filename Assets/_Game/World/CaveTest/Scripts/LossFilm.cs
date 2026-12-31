@@ -337,7 +337,7 @@ namespace CaveTest
                 else if (q > .5f && target > 0) { var d = Parlor.Cream; d.a *= a * Mathf.Clamp01((q - .5f) / .3f); Put(new Rect(0, 330, W, 44), "Quota $" + target + ".  Paid $" + paid + ".", sum, d); }
             }
             if (talk >= 0 && said < lines[talk].length) Put(new Rect(0, H - Bars - 62, W, 44), lines[talk].text, say, Parlor.Cream);
-            if (Ready && !(shot == LossShot.Helmets && t > LossPlan.Stamp) && !Free) { if (held > .15f) Put(new Rect(W - 400, H - 50, 370, 30), Cutscenes.Locked, small, Parlor.Faint); }
+            if (Ready && !(shot == LossShot.Helmets && t > LossPlan.Stamp) && !Free) { if (held > .15f) { /* gorny pas: na dolnym stoja napisy */ small.fontSize = 24; Put(new Rect(W - 630, 12, 600, 38), Cutscenes.Locked, small, Parlor.Cream); small.fontSize = 17; } }
             else if (Ready && !(shot == LossShot.Helmets && t > LossPlan.Stamp)) { Put(new Rect(W - 400, H - 50, 370, 30), "[Space] Hold to skip", small, Parlor.Faint); if (held > 0) Box(new Rect(W - 30 - 160 * Mathf.Clamp01(held / Hold), H - 18, 160 * Mathf.Clamp01(held / Hold), 3), Parlor.Amber); }
         }
         /// Postrzelony widzi na czerwono, a blysk na chwile oslepia
