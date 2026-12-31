@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using MineYourBusiness.Player;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -15,7 +16,7 @@ namespace CaveTest
         const float Hold = .7f, Bars = 62;
         /// Trwajace intro albo null. Stan dla testu
         public static IntroFilm Now { get; private set; } public Shot shot { get; private set; } public float t { get; private set; } public bool Ready { get; private set; }
-        Game g; Action done; Player pl; Lobby lobby; Lift lift; IntroSet set; Miner actor; public Miner Actor { get { return actor; } } float fov, dark = 1, held, leaveAt = -1, topAt = -1, clock; bool lamp, spill, ended, fresh; Light front; readonly System.Collections.Generic.List<Lamp> haze = new System.Collections.Generic.List<Lamp>(); readonly System.Collections.Generic.List<float> was = new System.Collections.Generic.List<float>(); AudioSource voice; IntroSounds fx; AudioClip[] says; int cue, talk = -1; float said;
+        Game g; Action done; Player pl; Lobby lobby; Lift lift; IntroSet set; Miner actor; public Miner Actor { get { return actor; } } float fov, dark = 1, held, leaveAt = -1, topAt = -1, clock; bool lamp, spill, ended, fresh; Light front; readonly System.Collections.Generic.List<Lamp> haze = new System.Collections.Generic.List<Lamp>(); readonly System.Collections.Generic.List<float> was = new System.Collections.Generic.List<float>(); AudioSource voice; IntroSounds fx; AudioClip[] says; MinerFace face, bossFace; int cue, talk = -1; float said;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Hook() { Now = null; Game.Intro = Play; }
@@ -51,7 +52,7 @@ namespace CaveTest
         {
             // jedna klatka czerni, zanim wczytaja sie modele
             yield return null; if (!lift || !lift.room || !lift.room.boss) { Finish(true); yield break; } set = IntroSet.Create(lobby); actor = set ? Miner.Create("Janusz", set.transform) : null; if (!actor) { Finish(true); yield break; }
-            foreach (var r in actor.parts) r.updateWhenOffscreen = true; Seat(set.transform, IntroPlan.Seat, 180); set.part["umowa"].gameObject.SetActive(false); set.part["dlugopis"].gameObject.SetActive(false);
+            foreach (var r in actor.parts) r.updateWhenOffscreen = true; face = new MinerFace(actor); bossFace = new MinerFace(lift.room.boss); Seat(set.transform, IntroPlan.Seat, 180); set.part["umowa"].gameObject.SetActive(false); set.part["dlugopis"].gameObject.SetActive(false);
             var o = new GameObject("Dzwiek"); o.transform.SetParent(transform, false); voice = o.AddComponent<AudioSource>(); voice.spatialBlend = 0; voice.playOnAwake = false; says = new AudioClip[IntroPlan.Voice.Length]; for (int i = 0; i < says.Length; i++) { says[i] = Resources.Load<AudioClip>("CaveTest/Intro/" + IntroPlan.Voice[i].clip); if (!says[i]) Debug.LogError("CaveTest: brak nagrania lektora " + IntroPlan.Voice[i].clip + " (git lfs pull?), zostaje sam napis"); }
             fx = new IntroSounds(o); yield return StartCoroutine(set.People());
             yield return null; Ready = fresh = true;
@@ -97,7 +98,7 @@ namespace CaveTest
             else Fade(dt);
             float end = IntroPlan.Length(shot); if (IntroPlan.Paper(shot) && t > 1.2f && t < end - .35f && Inp.Use) { t = end - .35f; Hush(); } Talk(dt);
             if (shot == Shot.Eyes) { if (LiftMoving == 0) { if (topAt < 0) topAt = 0; topAt += dt; if (topAt > .25f && t > IntroPlan.IntoEyes) { /* cialo z sieci stoi w lobby, nie na windzie: krotka czern zamiast plynnego przejscia */ if (stand) Skip(); else { Finish(false); return; } } } if (t > end) { Finish(true); return; } } else if (t >= end) Next();
-            Shoot(); if (fresh) { fresh = false; lobby.look.Tick(pl.cam.transform.position, true); }
+            Shoot(); Faces(dt); if (fresh) { fresh = false; lobby.look.Tick(pl.cam.transform.position, true); }
         }
         /// Czern miedzy miejscami akcji: na starcie, przed pokojem pracodawcy i przed winda
         void Fade(float dt)
@@ -115,6 +116,11 @@ namespace CaveTest
                 set.Air(cam); set.Live(clock); set.Power(IntroPlan.Lit(shot, t)); set.Set("herbata", IntroPlan.Tea(shot, t)); set.Set("list", IntroPlan.List(shot, t)); set.Set("koperta", IntroPlan.Mail(shot, t)); set.part["klapka"].localRotation = Quaternion.Euler(0, 0, shot == Shot.Door ? -IntroPlan.Flap(t) : 0);
             }
             if (actor && actor.gameObject.activeSelf) Act(actor, home ? IntroPlan.Sit(shot, t) : IntroPlan.Stand(shot, t)); if (shot == Shot.Order) Act(lift.room.boss, IntroPlan.Point(t));
+        }
+        /// Miny, te same co u graczy w grze. Pracodawca rusza ustami, gdy lektor mowi jego kwestie
+        void Faces(float dt)
+        {
+            face.Tick(IntroPlan.Mood(shot, t), 0, dt); if (!IntroPlan.InOffice(shot)) return; bool says = talk >= 0 && said < IntroPlan.Voice[talk].length && IntroPlan.BossSays(IntroPlan.Voice[talk]); bossFace.Tick(IntroPlan.BossMood(shot, t), says ? .8f : 0, dt);
         }
         /// Kamera wchodzi zza plecow do glowy gracza i juz tam zostaje
         void Enter(Camera cam)
@@ -144,7 +150,7 @@ namespace CaveTest
         /// cut = film przerwany: gracz staje na zwyklym miejscu startu. Inaczej stoi na windzie i gra plynnie przejmuje jego oczy
         void Finish(bool cut)
         {
-            if (ended) return; ended = true; bool shared = stand; Rejoin(); if (front) Destroy(front.gameObject); for (int i = 0; i < haze.Count; i++) haze[i].glow = was[i]; var c = pl.cam.transform; if (actor) actor.gameObject.SetActive(false); if (set) set.gameObject.SetActive(false); if (!shared && lift && (cut || lift.Moving != 0)) { cut = true; lift.Put(false); } pl.cam.fieldOfView = fov; pl.lamp.enabled = lamp; pl.spill.enabled = spill;
+            if (ended) return; ended = true; bool shared = stand; Rejoin(); /* pracodawca zostaje w grze, wiec dostaje z powrotem spokojna twarz */ if (bossFace != null && lift && lift.room && lift.room.boss) bossFace.Tick(FaceMood.Calm, 0, 10); if (front) Destroy(front.gameObject); for (int i = 0; i < haze.Count; i++) haze[i].glow = was[i]; var c = pl.cam.transform; if (actor) actor.gameObject.SetActive(false); if (set) set.gameObject.SetActive(false); if (!shared && lift && (cut || lift.Moving != 0)) { cut = true; lift.Put(false); } pl.cam.fieldOfView = fov; pl.lamp.enabled = lamp; pl.spill.enabled = spill;
             if (shared) { if (!g.world && !g.busy) g.fade = 1; } else { if (cut) { pl.Teleport(Lobby.Spawn, -90); g.fade = 1; } c.localPosition = new Vector3(0, 1.62f, 0); c.localRotation = Quaternion.identity; } if (!g.world) { lobby.look.Apply(lobby.spec); pl.cam.backgroundColor = lobby.spec.fog; lobby.look.Tick(c.position, true); } var f = done; done = null; Destroy(gameObject); if (f != null) f();
         }
 

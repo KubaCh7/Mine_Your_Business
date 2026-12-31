@@ -1,3 +1,4 @@
+using MineYourBusiness.Player;
 using UnityEngine;
 
 namespace CaveTest
@@ -152,6 +153,14 @@ namespace CaveTest
         public const float Wake = 1.5f; public static bool Shut(LossShot s, float t) { return s < LossShot.Face || s == LossShot.Face && t < Wake; }
         /// Powieki: srodek nad okiem w ukladzie stojacej postaci (x w obie strony) i polosie
         public static readonly Vector3 Lid = V(.082f, 1.537f, .186f), LidSize = V(.066f, .068f, .046f);
+
+        // ---------- miny ----------
+        /// Spiacy: spokojny, a po otwarciu oczu najpierw nie rozumie, potem juz tak
+        public static FaceMood Mood(LossShot s, float t) { return s != LossShot.Face || t < Wake ? FaceMood.Calm : t < Wake + .45f ? FaceMood.Scared : FaceMood.Terror; }
+        /// Ludzie szefa: pierwszy jest zly, trzeciego to bawi, a srodkowy, ten z pistoletem, robi swoje
+        public static FaceMood MenMood(LossShot s, float t, int i) { return i == 0 ? FaceMood.Strain : i == 2 ? s == LossShot.Walk ? FaceMood.Calm : FaceMood.Happy : s == LossShot.Gun ? FaceMood.Strain : FaceMood.Calm; }
+        /// Kto mowi "Shh. Don't get up."
+        public const int Speaker = 1;
 
         // ---------- swiatlo i czern ----------
         static readonly Color Warm = new Color(1, .72f, .42f), Cold = new Color(.45f, .80f, .95f), Day = new Color(1, .81f, .64f);
