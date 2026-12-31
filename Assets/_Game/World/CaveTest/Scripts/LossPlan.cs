@@ -129,8 +129,8 @@ namespace CaveTest
             new[] { new Vector2(21.2f, -2.4f), new Vector2(21.35f, 1.5f), new Vector2(21.95f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(25.5f, 2.6f) },
             new[] { new Vector2(21.2f, -2.4f), new Vector2(21.35f, 1.5f), new Vector2(21.95f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(24.3f, 4.1f) },
         };
-        /// Ida na tych samych nogach co gracz (MinerWalk), troche wolniej niz jego 4.2 m/s. Brake = czas wyhamowania
-        const float Pace = 3.2f, Brake = .35f;
+        /// Ida powoli, dlugim i ciezkim krokiem, na tych samych nogach co gracz (MinerWalk). Swing = ile zostaje z machania rekami. Brake = czas wyhamowania
+        const float Pace = .8f, Brake = .5f; public const float Stride = 1.7f, Soft = .15f, Swing = .3f;
         static float Long(Vector2[] w) { float d = 0; for (int i = 1; i < w.Length; i++) d += Vector2.Distance(w[i - 1], w[i]); return d; }
         /// Punkt sciezki; przed jej poczatkiem prosta idzie dalej wstecz
         static Vector2 Point(Vector2[] w, float d) { if (d < 0) return w[0] + (w[1] - w[0]).normalized * d; for (int i = 1; i < w.Length; i++) { float l = Vector2.Distance(w[i - 1], w[i]); if (d <= l) return Vector2.Lerp(w[i - 1], w[i], d / l); d -= l; } return w[w.Length - 1]; }
@@ -139,7 +139,7 @@ namespace CaveTest
         /// Droga po t sekundach: rowny marsz, a na koncu wyhamowanie zamiast staniecia w miejscu
         static float Way(float l, float t) { float a = t - (l / Pace - Brake * .5f); return a < 0 ? Pace * t : l - Pace * Brake * .5f * Mathf.Pow(1 - Mathf.Clamp01(a / Brake), 2); }
         static readonly Vector2[] face = { new Vector2(28, 5.75f), new Vector2(29.7f, 5.7f), new Vector2(27, 5.2f) }, over = { new Vector2(27.85f, 6.05f), new Vector2(28.6f, 6.05f), new Vector2(29.4f, 6.05f) };
-        static readonly float[] lane = { 21.12f, 20.74f, 21.6f }, behind = { 0, 1.3f, 2.4f }, late = { -1.05f, 0, 1 };
+        static readonly float[] lane = { 21.12f, 20.74f, 21.6f }, behind = { 0, 1.1f, 1.7f }, late = { -5.75f, -4.35f, -2.95f };
         /// Galeria: gesiego zza rogu przy korytarzu, a na prostej kazdy swoim torem na kamere
         static Vector2[] Gallery(int i) { return new[] { new Vector2(12.1f, -17.3f), new Vector2(21.1f, -8.3f), new Vector2(lane[i], -4.5f), new Vector2(lane[i], 4) }; }
         public static bool Crew(LossShot s) { return s != LossShot.Sleep && s != LossShot.Helmets; }
@@ -158,8 +158,8 @@ namespace CaveTest
 
         /// Ujecia, w ktorych ida
         public static bool Walks(LossShot s) { return s == LossShot.Walk || s == LossShot.Door; }
-        /// O ile stopni w dol patrzy. W marszu glowa jest taka jak u gracza
-        public static float Gaze(LossShot s) { return s == LossShot.Face ? 14 : 0; }
+        /// O ile stopni w dol patrzy: w marszu spode lba
+        public static float Gaze(LossShot s) { return s == LossShot.Face ? 14 : Walks(s) ? 6 : 0; }
 
         // ---------- spiacy ----------
         /// Koniec konczyny, dokad idzie lokiec albo kolano, kierunek palcow i grzbiet dloni. Uklad postaci: x = jej prawa, y = do glowy, z = w gore, bo lezy na plecach
