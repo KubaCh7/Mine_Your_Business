@@ -14,7 +14,9 @@ namespace CaveTest
     {
         /// Seconds before the train leaves, from which the way back is all that counts
         public const float Late = 240;
-        const float Hold = .8f, Gap = 1.4f, Wide = 372;
+        const float Hold = .8f, Gap = 1.4f;
+        /// The card, and the room it keeps on every side: the ends of the stone are slanted, and letters must not hang over them
+        const float Wide = 432, Side = 58, Top = 24, Foot = 26;
 
         public Game game;
         /// The running one, for tests
@@ -209,18 +211,18 @@ namespace CaveTest
         void OnGUI()
         {
             if (At < 0 || shown <= .01f || Event.current.type != EventType.Repaint || Off || game.map) return; var body = GameServices.LocalBody; if (body == null || body.InputLocked) return;
-            var l = (Lesson)At; if (near && !done) Mark(); if (stamp != Binds.Stamp || goalSaid == null) { stamp = Binds.Stamp; goalSaid = Goal(l) ?? ""; Wrap(goalSaid, 18, Wide - 56, goal); }
+            var l = (Lesson)At; if (near && !done) Mark(); if (stamp != Binds.Stamp || goalSaid == null) { stamp = Binds.Stamp; goalSaid = Goal(l) ?? ""; Wrap(goalSaid, 18, Wide - 2 * Side, goal); }
             float unit = Stone.Unit; Stone.Begin(26 * unit, 176 * Screen.height / 900f, unit, shown); Card(At, TutorialPlan.Line(TutorialPlan.Steps[At], t), goal, Mathf.Clamp01(held / Hold)); Stone.End();
         }
         static readonly List<string> said = new List<string>(); static string saidOf;
         /// Without the state of the game, so a picture of it can be made anywhere
         public static void Card(int step, string line, List<string> goal, float skip)
         {
-            if (saidOf != line) { saidOf = line; Wrap(line, 21, Wide - 56, said); }
-            float high = 52 + said.Count * 26 + (goal.Count > 0 ? 12 + goal.Count * 23 : 0) + 18; Stone.Slab(new Rect(0, 0, Wide, high));
-            Stone.Text(new Rect(28, 14, 200, 24), "TUTORIAL " + (step + 1) + "/" + TutorialPlan.Count, 14, Stone.Amber, true); Stone.Text(new Rect(28, 14, Wide - 56, 24), "Hold " + K(Key.N) + " to skip", 15, Stone.Soft, anchor: TextAnchor.MiddleRight);
-            if (skip > 0) Stone.Fill(new Rect(Wide - 28 - 110 * skip, 38, 110 * skip, 3), Stone.Amber); float y = 46; foreach (var s in said) { Stone.Text(new Rect(28, y, Wide - 56, 26), s, 21, Stone.Cream); y += 26; }
-            if (goal.Count == 0) return; y += 5; Stone.Fill(new Rect(28, y, Wide - 56, 1.5f), new Color(1, 1, 1, .16f)); y += 7; foreach (var s in goal) { Stone.Text(new Rect(28, y, Wide - 56, 23), s, 18, Stone.Amber); y += 23; }
+            if (saidOf != line) { saidOf = line; Wrap(line, 21, Wide - 2 * Side, said); }
+            float high = Top + 32 + said.Count * 26 + (goal.Count > 0 ? 12 + goal.Count * 23 : 0) + Foot; Stone.Slab(new Rect(0, 0, Wide, high));
+            Stone.Text(new Rect(Side, Top, 200, 24), "TUTORIAL " + (step + 1) + "/" + TutorialPlan.Count, 14, Stone.Amber, true); Stone.Text(new Rect(Side, Top, Wide - 2 * Side, 24), "Hold " + K(Key.N) + " to skip", 15, Stone.Soft, anchor: TextAnchor.MiddleRight);
+            if (skip > 0) Stone.Fill(new Rect(Wide - Side - 110 * skip, Top + 24, 110 * skip, 3), Stone.Amber); float y = Top + 32; foreach (var s in said) { Stone.Text(new Rect(Side, y, Wide - 2 * Side, 26), s, 21, Stone.Cream); y += 26; }
+            if (goal.Count == 0) return; y += 5; Stone.Fill(new Rect(Side, y, Wide - 2 * Side, 1.5f), new Color(1, 1, 1, .16f)); y += 7; foreach (var s in goal) { Stone.Text(new Rect(Side, y, Wide - 2 * Side, 23), s, 18, Stone.Amber); y += 23; }
         }
         /// A diamond over the place with the metres to it. Beside or behind the player it waits at the edge of the picture.
         void Mark()
