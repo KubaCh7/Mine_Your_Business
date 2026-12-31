@@ -89,6 +89,8 @@ namespace MineYourBusiness.Core
             Check(Flat(Self.position, Quarter(room)) < 1.2f && Self.position.y > 4f && SelfAlive, "morning " + day + ": stands in quarter " + room + ", " + Text(Self.position));
             Check(Self.GetComponent<CharacterController>().enabled && !GameServices.LocalBody.InputLocked, "morning " + day + ": it can walk");
             Check(!Night.Tired && Night.BedOf(OwnId) < 0, "morning " + day + ": rested");
+            var health = Self.GetComponent<PlayerHealth>();
+            Check(health.Health == health.MaxHealth && !health.Injured, "morning " + day + ": healthy, " + health.Health + "/" + health.MaxHealth);
         }
 
         private IEnumerator SleepHost()
@@ -144,6 +146,12 @@ namespace MineYourBusiness.Core
             yield return OpenCaves(2);
             yield return SleepTrip(2);
             if (failed) yield break;
+            // Both go into the night hurt, the client with an open wound. Morning() looks at the health on both machines.
+            var own = Self.GetComponent<PlayerHealth>();
+            var other = Other().Body.GetComponent<PlayerHealth>();
+            own.ServerTakeDamage(40, DeathCause.Other);
+            other.Pierce(PlayerHealth.Zone.LeftArm);
+            Check(own.Health < own.MaxHealth && other.Health < other.MaxHealth && other.Injured, "night 2: both are hurt, " + own.Health + " and " + other.Health);
             yield return GoToBed(0, "night 2");
             yield return Until(() => Night.Part == NightPart.Falling, TestWait + 3f, "night 2: the clock ran out, the night falls without the client");
             Check(Night.BedOf(OtherId) == 1, "night 2: the client was put to bed");

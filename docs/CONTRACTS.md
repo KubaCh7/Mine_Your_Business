@@ -690,6 +690,7 @@ Decyzja Kuby z 30.12: jeden przejazd pociągiem dziennie, potem wszyscy śpią w
 
 - Kod: `Core/Day/DayManager.Night.cs`, dostęp przez `GameServices.Night` (`INight`). O nocy decyduje host.
 - **Łóżko:** E przy łóżku w kwaterze (`IWorldService.GetBed`), tylko w `Settlement`. Każde łóżko mieści jedną osobę. E jeszcze raz: wstajesz, dopóki noc nie zapadła. To, co było w rękach, spada na podłogę, sloty zostają.
+- **Zdrowie:** po nocy każdy budzi się z pełnym HP (100, z ulepszeniem więcej) i bez ran, także położony przez zegar (decyzja Kuby z 31.12). Robi to `PlayerHealth` na `DayEnded`. Bandaże zostają w kieszeni.
 - **Kiedy zapada noc:** gdy leżą wszyscy w grze. Gdy leży co najmniej połowa, reszta ma `DaySettings.sleepWaitSeconds` (90 s) i potem host sam kładzie ją do wolnych łóżek. Kto wyszedł z gry, nie liczy się.
 - Zegar stoi, dopóki kwota jest do spłaty i ekipa ma na nią dość rudy. Nikt nie przegra przez kolegę, który poszedł spać za wcześnie. Gdy położą się wszyscy, noc zapada mimo to.
 - **Części nocy (`NightPart`):** `Falling` (oczy się zamykają, 4,5 s), potem `DayEnded`, potem `Rising` (pobudka, 3,2 s) albo `Loss`.
