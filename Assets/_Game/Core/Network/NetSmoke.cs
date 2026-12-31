@@ -1234,6 +1234,13 @@ namespace MineYourBusiness.Core
             InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer });
             yield return null;
             yield return null;
+            yield return Broken();
+        }
+
+        // The stones of the menu break before they open a page (0.7 s): wait for that.
+        private IEnumerator Broken()
+        {
+            while (menu && menu.Front && menu.Front.Busy) yield return null;
         }
 
         // One key of the simulated keyboard, pressed and let go.
@@ -1244,6 +1251,7 @@ namespace MineYourBusiness.Core
             for (int i = 0; i < frames; i++) yield return null;
             InputSystem.QueueStateEvent(keys, new KeyboardState());
             for (int i = 0; i < frames; i++) yield return null;
+            yield return Broken();
         }
 
         private void Pressed(string name)
