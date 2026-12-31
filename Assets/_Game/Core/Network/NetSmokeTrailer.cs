@@ -14,7 +14,7 @@ namespace MineYourBusiness.Core
 {
     // The shots of the trailer. One window, no second game:
     //     -netsmoke host -trailer <scenes> -film <folder> -fps 1000 -screen-width 1920 -screen-height 1080
-    // scenes: any of lobby, casino, boss, night, cave, crystal (the last shot of cave alone), monster, gnomes, joined with commas. cave and crystal need -nomonster,
+    // scenes: any of menu, lobby, casino, boss, night, cave, crystal (the last shot of cave alone), monster, gnomes, joined with commas. cave and crystal need -nomonster,
     // monster needs -encounter vesper, gnomes needs -cave 1. Only one of the last three in a run.
     // The game counts every picture as exactly 1/60 s, however long the computer needs for it (TrailerStage.cs), so the
     // film cannot stutter. The crew are real player bodies on the host that belong to nobody: TrailerCast moves them.
@@ -201,6 +201,7 @@ namespace MineYourBusiness.Core
             // The monster of a shift is drawn when the shift starts.
             if ((Wants("monster") || Wants("gnomes")) && Lairs) Lairs.AtOnce = true;
             yield return Beat(.5f);
+            if (Wants("menu")) yield return Safely(SceneMenu());
             if (Wants("casino")) yield return Safely(SceneCasino());
             ExitAll();
             if (Wants("boss")) yield return Safely(SceneBoss());
@@ -266,6 +267,34 @@ namespace MineYourBusiness.Core
                 else if (next is IEnumerator inner) open.Push(inner);
                 else yield return next;
             }
+        }
+
+        // ---------- the picture for the end card ----------
+
+        // The train behind the main menu, without any words on it.
+        private IEnumerator SceneMenu()
+        {
+            studio.Eye(null);
+            float light = studio.Light;
+            studio.Light = 0f;
+            var look = trailerGame.lobby.look;
+            var scene = MenuScene.Create(look);
+            var eye = new GameObject("Menu view").AddComponent<Camera>();
+            eye.enabled = false;
+            eye.aspect = 16f / 9f;
+            yield return Beat(1f);
+            yield return Shoot("70_menu", 11f, t =>
+            {
+                scene.View(eye);
+                var from = eye.transform;
+                return new TrailerView(from.position, from.position + from.forward * 4f, eye.fieldOfView);
+            }, null, true);
+            studio.Eye(null);
+            studio.Light = light;
+            Destroy(scene.gameObject);
+            Destroy(eye.gameObject);
+            yield return null;
+            look.lamps.RemoveAll(old => !old.l);
         }
 
         // ---------- the lobby and the train ----------
