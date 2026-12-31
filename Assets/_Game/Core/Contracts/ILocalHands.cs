@@ -1,0 +1,26 @@
+using UnityEngine;
+
+namespace MineYourBusiness.Core
+{
+    // What the local player carries and which ore lies near it, for the tutorial. Implemented by Player (PlayerCarry),
+    // registered only on the owner. Nothing here goes over the network.
+    public interface ILocalHands
+    {
+        bool HasPickaxe { get; }      // on the belt, not only held in the hand
+        bool HasPack { get; }         // a backpack, on the back or in the hands
+        int PackedOres { get; }       // in that backpack
+        bool HoldsOre { get; }        // in one of the hands, cash does not count
+
+        // The nearest ore that still sits in a wall, and the nearest one that lies loose. False: none within that distance.
+        bool OreInWall(float within, out Vector3 point);
+        bool OreOnFloor(float within, out Vector3 point);
+    }
+
+    public static class LocalHands
+    {
+        public static ILocalHands Mine { get; set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void Reset() => Mine = null;
+    }
+}

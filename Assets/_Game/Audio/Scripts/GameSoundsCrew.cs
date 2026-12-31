@@ -150,7 +150,7 @@ namespace MineYourBusiness.Audio
         private void TickSwing(Member m)
         {
             float lean = m.Pickaxe.CameraSwing.magnitude;
-            if (lean < m.Swing && m.Swing > .8f && !m.Swung) { m.Swung = true; Own("swing", .26f, 1, .06f); }
+            if (lean < m.Swing && m.Swing > .8f && !m.Swung) { m.Swung = true; Own("swing", .52f, 1, .06f); }
             if (lean <= 0) m.Swung = false;
             m.Swing = lean;
         }

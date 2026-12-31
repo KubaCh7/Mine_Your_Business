@@ -18,6 +18,8 @@ namespace CaveTest
 
         // ---------- gra ----------
         public static float Fov; public static bool Shake, Hints;
+        /// The tutorial with the narrator (Tutorial): is it on, and one bit for every step this player has heard. Not part of RESET
+        public static bool Tutorial = true; public static int Lessons;
         // ---------- grafika ----------
         public static bool Grain;
         /// Jasnosc od -1 do 1, 0 = tak, jak zaprojektowano
@@ -45,7 +47,7 @@ namespace CaveTest
         {
             post = p; cam = c; Live = true; ColorAdjustments ca; exposure = p.TryGet(out ca) ? ca.postExposure.value : 0;
             Defaults(); Fov = Get("fov", Fov, 60, 100); Bright = Get("bright", Bright, -1, 1); Master = Get("master", Master, 0, 1); Effects = Get("effects", Effects, 0, 1); Music = Get("music", Music, 0, 1); Sense = Get("sense", Sense, .2f, 3);
-            Shake = Get("shake", Shake); Hints = Get("hints", Hints); Grain = Get("grain", Grain); Quiet = Get("quiet", Quiet); Invert = Get("invert", Invert);
+            Shake = Get("shake", Shake); Hints = Get("hints", Hints); Grain = Get("grain", Grain); Quiet = Get("quiet", Quiet); Invert = Get("invert", Invert); Tutorial = Get("tutorial", true); Lessons = PlayerPrefs.GetInt(Key + "lessons", 0);
             Binds.Load(); Apply();
         }
         public static void End() { Save(); AudioListener.volume = Silent ? 0 : 1; post = null; cam = null; Live = false; }
@@ -61,7 +63,7 @@ namespace CaveTest
         public static void Hear() { AudioListener.volume = Silent || Quiet && !Application.isFocused ? 0 : Master; }
         public static void Save()
         {
-            Put("fov", Fov); Put("bright", Bright); Put("master", Master); Put("effects", Effects); Put("music", Music); Put("sense", Sense); Put("shake", Shake); Put("hints", Hints); Put("grain", Grain); Put("quiet", Quiet); Put("invert", Invert);
+            Put("fov", Fov); Put("bright", Bright); Put("master", Master); Put("effects", Effects); Put("music", Music); Put("sense", Sense); Put("shake", Shake); Put("hints", Hints); Put("grain", Grain); Put("quiet", Quiet); Put("invert", Invert); Put("tutorial", Tutorial); PlayerPrefs.SetInt(Key + "lessons", Lessons);
             Binds.Save(); PlayerPrefs.Save();
         }
         static float Get(string n, float d, float lo, float hi) { return Mathf.Clamp(PlayerPrefs.GetFloat(Key + n, d), lo, hi); }
@@ -82,14 +84,14 @@ namespace CaveTest
             Row(Key.E, "USE, PICK UP"), Row(Key.T, "HELMET LAMP"), Row(Key.G, "DYNAMITE"), Row(Key.M, "MAP"), Row(Key.Q, "MAP FLOOR")
         };
         /// To samo w grze sieciowej: nie ma tam dynamitu, a jest kucanie, karta zdrowia i wyciaganie klow pajaka; rzeczy trzyma prawy przycisk, a Q rzuca (na mapie dalej zmienia pietro)
-        public static readonly KeyValuePair<Key, string>[] Net = List.Where(b => b.Key != Key.G).Select(b => b.Key == Key.E ? Row(Key.E, "USE") : b.Key == Key.Q ? Row(Key.Q, "THROW, FLOOR") : b).Concat(new[] { Row(Key.LeftCtrl, "CROUCH"), Row(Key.B, "CHECK WOUNDS"), Row(Key.F, "LEFT HAND"), Row(Key.G, "BACKPACK"), Row(Key.X, "PULL OUT FANG"), Row(Key.V, "TALK, MUTE MIC"), Row(Key.Digit1, "TOOL SLOT 1"), Row(Key.Digit2, "TOOL SLOT 2"), Row(Key.Digit3, "TOOL SLOT 3") }).ToArray();
+        public static readonly KeyValuePair<Key, string>[] Net = List.Where(b => b.Key != Key.G).Select(b => b.Key == Key.E ? Row(Key.E, "USE") : b.Key == Key.Q ? Row(Key.Q, "THROW, FLOOR") : b).Concat(new[] { Row(Key.LeftCtrl, "CROUCH"), Row(Key.B, "CHECK WOUNDS"), Row(Key.F, "LEFT HAND"), Row(Key.G, "BACKPACK"), Row(Key.X, "PULL OUT FANG"), Row(Key.V, "TALK, MUTE MIC"), Row(Key.Digit1, "TOOL SLOT 1"), Row(Key.Digit2, "TOOL SLOT 2"), Row(Key.Digit3, "TOOL SLOT 3"), Row(Key.N, "SKIP TUTORIAL") }).ToArray();
         /// Rosnie po kazdej zmianie klawiszy, zeby napisy wiedzialy, kiedy sie odswiezyc
         public static int Stamp { get; private set; }
         static KeyValuePair<Key, string> Row(Key k, string n) { return new KeyValuePair<Key, string>(k, n); }
 
         public static Key Of(Key k) { Key to; return map.TryGetValue(k, out to) ? to : k; }
         /// Te klawisze maja stale znaczenie: menu, licznik, jakosc, zatwierdzanie
-        public static bool Free(Key k) { return k != Key.None && k != Key.Escape && k != Key.Enter && k != Key.NumpadEnter && k != Key.F8 && k != Key.F9 && k != Key.LeftMeta && k != Key.RightMeta && k != Key.PrintScreen; }
+        public static bool Free(Key k) { return k != Key.None && k != Key.Escape && k != Key.Enter && k != Key.NumpadEnter && k != Key.F7 && k != Key.F8 && k != Key.F9 && k != Key.LeftMeta && k != Key.RightMeta && k != Key.PrintScreen; }
         public static bool Set(Key action, Key to)
         {
             if (!Free(to)) return false; var was = Of(action); if (was == to) return true;

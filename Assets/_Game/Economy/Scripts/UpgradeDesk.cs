@@ -124,6 +124,15 @@ namespace MineYourBusiness.Economy
             levels.Value = 0;
         }
 
+        // For the team menu, host only: every upgrade to its last level, for nothing.
+        public void ServerFill()
+        {
+            if (!IsServer || !IsSpawned) return;
+            uint all = 0;
+            for (int i = 0; i < CrewUpgrades.Count; i++) all |= (uint)Mathf.Min(15, Top((Upgrade)i)) << i * Bits;
+            levels.Value = all;
+        }
+
         // ---------- called by UpgradeCard ----------
 
         internal string BuyPrompt(Upgrade kind)

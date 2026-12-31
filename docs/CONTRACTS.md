@@ -244,7 +244,7 @@ Kod: `Core/Contracts/IGoods.cs` i `IGoodsReceiver.cs`, prefaby `Economy/Prefabs/
 - **Pieniądze** to tylko stosy gotówki (`ICash`), wspólnej kasy nie ma. Kasjer bierze stos z ręki albo z lady, dopóki `PaidIn` < `Total`, a resztę kładzie na ladzie (stosy do 500 $). Za mało: E u kasjera oddaje wpłatę. Zakupy nie zmniejszają normy.
 - **Start:** nowa gra kładzie na ladzie stos z `ShopSettings.startingCash` (200 $).
 - **Wózek** zamawia się małym wózkiem na dolnej półce, po zapłacie (1370 $) staje przed sklepem.
-- **Kilof** ze ściany kosztuje 150 $. Jest tą samą rzeczą (`LooseItem`) co cztery kilofy na windzie. Gdy nigdzie nie ma kilofa (w slotach, w rękach, na windzie, w lobby) ani 150 $, szef kładzie jeden za darmo (`HelpOut`).
+- **Kilof** ze ściany kosztuje 150 $. Jest tą samą rzeczą (`LooseItem`) co cztery kilofy na stojaku przed windą. Gdy nigdzie nie ma kilofa (w slotach, w rękach, na stojaku, w lobby) ani 150 $, szef kładzie jeden za darmo (`HelpOut`).
 - **Kasjer** (`Economy/Prefabs/Clerk.prefab`, `Clerk.cs`) ma 4 wyglądy, zmienia się co dzień. Prefab da się wstawić w inny sklep.
 - **Śmierć:** na `PlayerDied` opłacone przedmioty, które gracz ostatni niósł, i bandaże z kieszeni trafiają na regał. Urobek nie, on zostaje w kopalni.
 - **Wyjście z gry:** na `PlayerLeaving` bandaże z kieszeni wychodzącego gracza trafiają na regał. To, co trzymał w rękach, spada na ziemię.
@@ -461,7 +461,7 @@ IReadOnlyList<CaveSpot> CaveSpots { get; }    // wszystkie wolne miejsca jaskini
 int PickCaveSpots(float nearest, float farthest, int count, float spacing, List<CaveSpot> into);
 ```
 
-`ILocalBody` dostał `void Hurt(int amount, bool canKill)`: świat zranił lokalnego gracza (otchłań, pociąg), właściciel prosi hosta o odjęcie zdrowia. Z `canKill = false` zawsze zostaje trochę zdrowia.
+`ILocalBody` dostał `void Hurt(int amount, bool canKill)`: świat zranił lokalnego gracza (otchłań zabija, pociąg rani), właściciel prosi hosta o odjęcie zdrowia. Z `canKill = false` zawsze zostaje trochę zdrowia.
 
 W `GameServices` doszły pola `Train` i `Lift`. Oba są `null`, dopóki `DayManager` nie pojawi się na danym komputerze.
 
@@ -478,7 +478,7 @@ W `GameServices` doszły pola `Train` i `Lift`. Oba są `null`, dopóki `DayMana
 - **Rzeczy zostawione.** `CargoKeeper` (Core) pilnuje każdego obiektu sieciowego, który nie jest graczem. Co leży w lobby, gdy ekipa jest w jaskini, jest zamrożone u hosta i schowane u wszystkich, a po powrocie leży tam, gdzie leżało. Co leży w wagonie przy zamknięciu drzwi, jedzie razem z pociągiem. Co zostało w jaskini, zostaje schowane na dobre (ta jaskinia już nie wróci), a usunięcie tych obiektów na `DayEnded` dalej należy do systemu, który je stworzył. Skrypty rudy nie musiały się zmieniać. Rzecz niesiona przez gracza nie jest ruszana: jest tam, gdzie jej tragarz.
 - **Luźne rzeczy na windzie.** Co leży na platformie, gdy ta rusza, jedzie przypięte do niej tak samo jak rzeczy w wagonie i po zatrzymaniu znów jest zwykłą luźną rzeczą. Rzeczy niesionej przez gracza `CargoKeeper` nie rusza. To, co ktoś upuści albo rzuci na platformę już w czasie jazdy, od razu staje na jej podłodze i też jedzie przypięte. Co wpadnie do szybu pod platformę, wraca na nią. Krata platformy ma pod spodem niewidzialne, pełne dno (`Lift.Grate`), bo małe rudy przelatywały przez jej dziury.
 - **Gracz na ruchomej podłodze.** Komponent `PlatformRider` na prefabie gracza wysyła „która podłoga i gdzie na niej”, a pozostałe komputery stawiają ciało na swojej kopii pociągu albo windy. Host z tego samego wie, kto jest w pociągu przy odjeździe.
-- **Czego jeszcze nie ma w sieci.** W jaskini wyłączone są wydarzenia (zawał, brak prądu, wózek), dynamit i klawisze testowe gry solo. Drabina przenosi gracza od razu na drugi koniec (bez wspinania szczebel po szczeblu), lina jest wyłączona i mówi, żeby szukać innej drogi, a pływanie nie działa: to etap 3. Zawory, bramy i skrzynie działają tylko u tego, kto ich użył. Upadek w otchłań odstawia gracza na ostatnie bezpieczne miejsce i zabiera 30 zdrowia przez hosta, ale nie zabija.
+- **Czego jeszcze nie ma w sieci.** W jaskini wyłączone są wydarzenia (zawał, brak prądu, wózek), dynamit i klawisze testowe gry solo. Drabina przenosi gracza od razu na drugi koniec (bez wspinania szczebel po szczeblu), lina jest wyłączona i mówi, żeby szukać innej drogi, a pływanie nie działa: to etap 3. Zawory, bramy i skrzynie działają tylko u tego, kto ich użył. Upadek w otchłań zabija (decyzja Kuby z 31.12, `World.Falling`): gracz ginie przy dnie, a to, co niósł, zostaje na dole. Tylko ciało, które wypadło pod jaskinię poza przepaścią (błąd kolizji), wraca na ostatnie bezpieczne miejsce i traci 30 zdrowia.
 - **Jak głęboko da się dojść pieszo.** W Rusty Vein bez lin i drabin dochodzi się do wszystkich komór poza schowkami za przeszkodą (skarbiec za barykadą, komora za drabiną, czasem komora za liną): w testach 31 z 33 i 32 z 34 komór, najdalsza ponad 320 m marszu od pociągu. Punkty z `CaveSpots` leżą tylko w komorach osiągalnych pieszo.
 
 Panel zmiany w prawym górnym rogu (`ShiftPanel`, zestaw terminala) pokazuje zegar zmiany, dzień normy i co robi pociąg. Znika, gdy świat blokuje sterowanie albo gdy mysz jest wolna.
@@ -556,19 +556,19 @@ Branch `kuba/one-game`. Opis dla ekipy: `docs/ONE_GAME.md`. Co się zmieniło pr
 
 ## Rudy w jaskini
 
-Host rozstawia rudy na każdą zmianę. Robi to `CaveOres` (Core, komponent na prefabie `DayManager`): po `DayStarted` losuje rudy, aż ich suma dojdzie do puli jaskini (`OreCatalog.PoolFor`: Rusty Vein 1650 $, Fungal Hollow 1800 $, Flooded Shaft 2000 $, nigdy więcej, najwyżej 2% mniej), i osadza je w ścianach (`Player/Prefabs/OreDeposit.prefab`) w miejscach z `IWorldService.WallSpots`. Osobnych głazów na podłodze już nie ma. Droższe leżą raczej głębiej. Ta sama jaskinia (typ i seed) daje te same rudy.
+Host rozstawia rudy na każdą zmianę. Robi to `CaveOres` (Core, komponent na prefabie `DayManager`): po `DayStarted` szuka miejsc w ścianach (najpierw po jednym w każdej komorze, potem kolejne) i dzieli na nie pulę jaskini (`OreCatalog.PoolFor`: Rusty Vein 1800 $, Fungal Hollow 1890 $, Flooded Shaft 2000 $, nigdy więcej, najwyżej 2% mniej), i osadza je w ścianach (`Player/Prefabs/OreDeposit.prefab`) w miejscach z `IWorldService.WallSpots`. Osobnych głazów na podłodze już nie ma. Rud jest około 100-115 w każdej jaskini: większość po 6-15 $, około 10% po 30-100 $, kilka po 100-250 $ (`averageValue`, `cheapest`, `dearest`, `spread`, `rare` w `CaveOreSettings`). Droższe leżą raczej głębiej, a warta ponad 100 $ nigdy bliżej niż 90 m od pociągu (`dearNear`, `nearestDear`). Ta sama jaskinia (typ i seed) daje te same rudy.
 
 - `IOreDeposit` (nowy, implementuje `OreDeposit` z Player): kamień z rudą widziany przez Core. `ServerSetup(typ, kg, seed)` między `Instantiate` a `Spawn`. Lokalna oś +Y patrzy ze ściany (albo z podłogi). Gdy patrzy w bok, ruda siedzi wprost w ścianie, bez osobnej skały wokół, a każde uderzenie wgniata ścianę przy niej. Na podłodze buduje głaz jak dawniej, a ruda wystaje wtedy po stronie +Z.
 - `IWorldService.WallSpots`: miejsca na rudę w gołym kamieniu ścian, od najbliższego. `Position` leży na ścianie na wysokości rąk, `Normal` patrzy ze ściany, przed nią jest wolna, równa podłoga. Nigdy na mchu ani trawie. Są tu też ściany na dnie szybów z liną, za syfonami i za bramą. Liczy je `Cave.Seams` (`CaveSeams.cs`).
 - `IWorldService.WallLook(punkt)`: materiał skały i kolor ściany w tym miejscu, żeby okruchy przy rudzie wyglądały jak ściana.
 - **Kopanie gołej ściany:** każda skalna ściana daje się wgnieść najwyżej o około 40 cm, więc tunelu nie da się zrobić. Kilof woła na hoście `GameServices.Digger.ServerDig(punkt, normalna, promień, głębokość)` (`IWallDigger`, robi to `CaveOres`). Host pyta `IWorldService.CanDent`, zapisuje `WallDent` na liście sieciowej, a każdy komputer pokazuje go przez `DentWall`, zawsze w tej samej kolejności. Kolizje ściany się nie zmieniają. `WallFace(punkt, normalna)` daje widoczną powierzchnię skały razem z wgnieceniami. Wielkość jednego uderzenia: `dentRadius` i `dentDepth` w `MiningSettings`. Wyłącznik kopania gołych ścian: `digWalls` w `Player/Data/MiningSettings.asset`, liczy się wartość u hosta (do testów `-nodig` u obu). Rudy dalej wychodzą ze ścian.
-- `IWorldService.CaveMultiplier`: ile płaci ta jaskinia (1 na Rusty Vein, 1,8 na Fungal Hollow, 2,2 na Flooded Shaft), 0 poza jaskinią. Decyduje o puli, rzadkości i o tym, jak daleko od pociągu leży najdalsza ruda (`farthestInWorst` 220 m, `farthestInBest` 420 m w `CaveOreSettings`). Wartości rudy nie mnoży się przez to drugi raz.
+- `IWorldService.CaveMultiplier`: ile płaci ta jaskinia (1 na Rusty Vein, 1,8 na Fungal Hollow, 2,2 na Flooded Shaft), 0 poza jaskinią. Decyduje o puli i o tym, jak daleko od pociągu leży najdalsza ruda (`farthestInWorst`, `farthestInBest` w `CaveOreSettings`, teraz oba 420 m). Wartości rudy nie mnoży się przez to drugi raz.
 - `IWorldService.RockBetween` pomija głazy z rudą, żeby nie wygłuszały potworowi kroków.
 - Sprzątanie: gdy pociąg jest już w tunelu, host usuwa wszystkie głazy i każdą rudę (`ICargo`), która została w jaskini (`CargoKeeper.LeftInCave`). Ruda w lobby, w wagonie i w rękach zostaje.
 - Liczby są w `Core/Data/CaveOreSettings.asset`: odstęp głazów, najbliższy głaz od pociągu, jak mocno głębokość decyduje o wartości.
 - Host uruchomiony z `-noores` zostawia jaskinie bez rud. Testy `NetSmoke` też ich nie stawiają, bo same używają wolnych punktów. Wyjątek to `-ores`.
 - Testy: `-netsmoke host|client -day -ores` (dwa okna, dwa dni) i `-netsmoke world -selftest ores -caves 100` (wiele jaskiń każdego typu: suma i dojście pieszo do każdej rudy).
-- **Wielki kryształ na 2 osoby** (`Player/Prefabs/HeavyCrystal.prefab`, ruda nr 25, Heart of the Mountain) stoi luzem na podłodze w mniej więcej co drugiej jaskini, 60-150 m od pociągu. Waży 20-35 kg, jest wart 480-840 $, a ta kwota mieści się w puli jaskini, więc zwykłych rud jest wtedy mniej. Liczby: `crystalChance`, `crystalNearest`, `crystalFarthest` w `CaveOreSettings`. Miejsce wybiera `CaveOres.PlanCrystal`, Core zna kryształ tylko jako `ICargo` i `ICrystal`. Zostawiony w jaskini przepada.
+- **Wielki kryształ na 2 osoby** (`Player/Prefabs/HeavyCrystal.prefab`, ruda nr 25, Heart of the Mountain) stoi luzem na podłodze w mniej więcej co drugiej jaskini, 100-220 m od pociągu. Waży 20-35 kg, jest wart 280-490 $, a ta kwota mieści się w puli jaskini, więc zwykłe rudy są wtedy trochę tańsze. Liczby: `crystalChance`, `crystalNearest`, `crystalFarthest` w `CaveOreSettings`. Miejsce wybiera `CaveOres.PlanCrystal`, Core zna kryształ tylko jako `ICargo` i `ICrystal`. Zostawiony w jaskini przepada.
 - Kryształ jedzie pociągiem i windą w rękach: na ruchomej podłodze każdy komputer sam kładzie go między swoimi kopiami graczy (`HeavyCrystal.Ride`). Gdy nosiciele zostaną przeniesieni w inne miejsce, kryształ przeskakuje za nimi, a para rozpada się dopiero po 0,75 s za dużej odległości.
 - Test kryształu: `-netsmoke host|client -day -crystal -nomonster` (dwa okna). Samo `-crystal` u hosta stawia kryształ w każdej jaskini.
 - Jest 100 rud (`OreCatalog.Defaults`). Nowe dopisuje się tylko na końcu listy, bo numer rudy to jej miejsce. Potem w Unity: Mine Your Business > Ores > Copy all ores from the code. Nowe kształty (`OreShape`) też tylko na końcu.
@@ -618,13 +618,23 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - `ConnectMenu`, `ConnectPage` i `PausePage` zostają w repo, ale scena `Main` ich nie używa.
 - **Test.** `-netsmoke host|client -menu` to menu, ustawienia, poczekalnia (`NetSmokeRoom.cs`: imię, wyjście i powrót, start, wyjście hosta), intro u obu, pauza, wyjście i błędy połączenia. Z `-whole` jest PLAY bez poczekalni i dołączenie w trakcie intra i po nim.
 
+## Tutorial z lektorem
+
+- **`Tutorial`** (World, na obiekcie `Game`, tylko gra sieciowa) mówi głosem z intro. Kwestie, napisy i czasy są w `TutorialPlan.cs`, nagrania w `Resources/CaveTest/Tutorial/*.mp3`. Bez nagrania zostaje sam napis.
+- **Każdy ma swój.** Nic nie idzie przez sieć, nikt na nikogo nie czeka, potwór lektora nie słyszy.
+- **Krok włącza się, gdy pasuje do chwili** (`When`), i kończy, gdy gracz zrobi swoje (`Did`), chwila minie albo skończy się cierpliwość (`Step.wait`). Kwestia raz powiedziana nie wraca, także w następnej grze (`Options.Lessons`, jeden bit na krok, dlatego nowe kroki dopisuj na końcu). Ostatnie 4 minuty zmiany należą do powrotu do pociągu.
+- **Pomijanie:** przytrzymane N. TUTORIAL w ustawieniach (GAME) włącza go od początku.
+- **Klawiszy lektor nie nazywa**, bo gracz może je zmienić. Są w bursztynowej linijce na karcie (`Tutorial.Goal`, przez `Binds.Name`).
+- **`ILocalHands`** (`LocalHands.Mine`, robi to `PlayerCarry`) mówi, co lokalny gracz ma przy sobie i gdzie jest najbliższa ruda.
+- **Testy:** `-netsmoke` wyłącza tutorial, chyba że jest `-tutorial` (wtedy zaczyna od zera i nie zapisuje kroków). Sprawdzian nagrań, napisów i znaczników: `-netsmoke world -selftest tutorial -tutorial`.
+
 ## Ręka, rzut i sloty
 
 - **Trzymanie.** Rzecz jest w ręce tak długo, jak gracz trzyma prawy przycisk (`Grab`). Po puszczeniu `PlayerInteractor` prosi hosta o upuszczenie i ponawia prośbę co 0,25 s, dopóki rzecz jest w ręce. Nad ladą i regałem puszczenie oddaje towar. Nieopłacony towar wraca na półkę.
 - **Rzut.** Q (`Throw`) ładuje rzut do 1,2 s, siła 0-1 idzie do hosta. Ruda: 3-13 m/s podzielone przez √(1 + kg/9), więc 30 kg leci wolniej niż połowa prędkości lekkiej. Dużego kryształu nie da się rzucić.
 - **Puste ręce** są poniżej kadru. Prawa podnosi się tylko z rzeczą albo z kilofem ze slotu, lewa tylko z tym, co włożył do niej klawisz F.
 - **Sloty.** Trzy na gracza, trzyma je host w `PlayerCarry`. Na początku są puste. Rzecz w ręce i 1/2/3 przypisuje ją do slotu, bez niczego w ręce 1/2/3 wyjmuje narzędzie. Do slotu wchodzi kilof i opłacony towar. Rudy, zwykłe rzeczy i nieopłacony towar nie wchodzą. W slotach mieści się jeden kilof, drugi można tylko trzymać, rzucić albo komuś dać.
-- **Kilof** to zwykła rzecz (`LooseItem`). Cztery leżą w lobby na platformie windy, od strony, z której przychodzi ekipa. `LooseKeeper` kładzie je raz na początku gry. Zgubiony nie wraca, dopiero nowa gra zabiera stare kilofy (także ze slotów) i kładzie cztery nowe. Kilof ze sklepu to ta sama rzecz (`ItemId` 7, tylko kilof jest wśród `LooseItem` towarem `IGoods`). Rzecz od 12 kg albo dłuższa niż 60 cm gracz niesie oburącz, jeśli lewa ręka jest wolna, i nie da się jej przełożyć pod F (`HandItems.Big`). Ze slotu wyrzuca go przytrzymane Q (co najmniej 0,4 naładowania, krótkie naciśnięcie nic nie robi). Wbudowany kilof w slocie 1 (`PlayerCarry.BuiltInPickaxe`) mają tylko testy i sceny bez świata.
+- **Kilof** to zwykła rzecz (`LooseItem`). Cztery wiszą w lobby na stojaku przed windą (`PickaxeRack`, miejsce `LobbyPlaces.PickaxeRack`, decyzja Kuby z 31.12). `LooseKeeper` wiesza je raz na początku gry. Zgubiony nie wraca, dopiero nowa gra zabiera stare kilofy (także ze slotów) i wiesza cztery nowe. Kilof ze sklepu to ta sama rzecz (`ItemId` 7, tylko kilof jest wśród `LooseItem` towarem `IGoods`). Rzecz od 12 kg albo dłuższa niż 60 cm gracz niesie oburącz, jeśli lewa ręka jest wolna, i nie da się jej przełożyć pod F (`HandItems.Big`). Ze slotu wyrzuca go przytrzymane Q (co najmniej 0,4 naładowania, krótkie naciśnięcie nic nie robi). Wbudowany kilof w slocie 1 (`PlayerCarry.BuiltInPickaxe`) mają tylko testy i sceny bez świata.
 - **Lewa ręka.** F przekłada trzymaną rzecz do lewej ręki i nie trzeba już trzymać przycisku. Prawa wraca do kilofa i może kopać. F + Q rzuca z lewej ręki, samo Q z prawej. Duży kryształ potrzebuje obu rąk.
 - **Rzeczy świata.** Kubki, stołki, beczki i graty z jaskini każdy komputer buduje sam jako `CaveTest.Loose`. Gdy ktoś jedną ruszy, host stawia w jej miejsce `LooseItem` i od tej chwili widzą ją wszyscy tak samo. Numerem rzeczy jest jej miejsce na liście, więc lista musi być na każdym komputerze w tej samej kolejności. Im cięższa rzecz, tym wolniej idzie gracz (od 6 kg, przy 30 kg 55% prędkości).
 - **Lampa na kasku** jest pod T. Jej stan zna cała ekipa (`ILamp.LampOn` na graczu).
@@ -752,3 +762,17 @@ Kod: `Player/Scripts/PlayerContact.cs`, wartości w `PlayerSettings` (Other play
 - Kto przez sekundę idzie w drugiego gracza, powoli się obok niego przeciska. Tunel, drzwi, winda i miejsce startu nie dają się zablokować.
 - Leżący, wiszący na linie, płynący, siedzący w wagoniku, złapani i martwi nie blokują. W skoku nad przepaścią też nikt nie zatrzymuje.
 - Test na dwa okna: `-netsmoke host|client -contact`, działa z `-batchmode`.
+
+## Menu ekipy (narzędzia do testów)
+
+Kod: `Core/Team/TeamKey.cs` (kto jest w ekipie), `Core/Team/TeamMenu.cs` (ekran), `Core/Day/DayManager.Team.cs` (robi to host), `Core/Contracts/TeamPerks.cs`.
+
+- **Wejście:** skopiuj kod ekipy i wciśnij F7 w grze. Komputer go zapamiętuje. Bez kodu F7 nic nie robi.
+- **Kodu nie ma w repo i nie wolno go tu wpisać**, także w logach i commitach. Jest tylko jego skrót SHA-256. Po wycieku: nowy losowy kod (co najmniej 25 znaków, wielkie litery i cyfry) i jego skrót w `TeamKey`.
+- **Sieć:** kod musi mieć też host. Klient nie wysyła kodu, tylko odpowiedź HMAC na losowe pytanie hosta. Host sprawdza przy każdym życzeniu, czy gracz jest w ekipie.
+- **Tylko do własnych gier.** Kasa, ruda, norma, ulepszenia, zegar i potwory są wspólne, więc menu zmienia grę wszystkim. Pozostali gracze widzą skutki (np. nową rudę), ale nie dostają żadnej informacji, że ktoś użył menu. Nie używaj go w grze z obcymi.
+- **Obsługa:** strzałki, Enter, Backspace, F7. Gracz może w tym czasie chodzić. Latanie: skok w górę, kucanie w dół, sprint szybciej.
+- **Nowe narzędzie:** pozycja w `TeamAct`, obsługa w `DayManager.TeamDo`, wiersz w `TeamMenu.Fill`. Inny kod pyta o włączone ułatwienia przez `TeamPerks.Has`.
+- Nieśmiertelność nie działa na `DeathCause.LeftBehind`: nikt nie może żyć w jaskini, z której odjechał pociąg. W przepaści nieśmiertelny gracz wraca na ostatnie bezpieczne miejsce, a latający nie spada.
+- **Kod w testach** gra czyta tylko z pliku, nigdy z linii poleceń, i nie pisze go do logu.
+- **Test na dwa okna:** `-netsmoke host|client -team -teamcodefile <plik z kodem>`, drugi raz klient bez kodu. Działa z `-batchmode`, klawisze menu sprawdza tylko z oknem.

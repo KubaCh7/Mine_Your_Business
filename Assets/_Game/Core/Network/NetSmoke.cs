@@ -203,7 +203,7 @@ namespace MineYourBusiness.Core
                 CaveMonster.Wanted = CaveMonster.Encounter.Spiders;
                 Player.PlayerLook.Unattended = Application.isBatchMode;
             }
-            if (!smoke.oreRun && !smoke.crystalRun && !smoke.wallsRun && !smoke.spiderRun && role != "frames" && role != "manual") CaveOres.Off = true;
+            if (!smoke.oreRun && !smoke.crystalRun && !smoke.wallsRun && !smoke.spiderRun && !smoke.teamRun && role != "frames" && role != "manual") CaveOres.Off = true;
             smoke.gnomeRun = Array.IndexOf(args, "-gnomes") >= 0;
             if (smoke.gnomeRun) CaveMonster.Wanted = CaveMonster.Encounter.Briars;
             smoke.petrifiedRun = Array.IndexOf(args, "-petrified") >= 0;
@@ -216,9 +216,10 @@ namespace MineYourBusiness.Core
             smoke.cartRun = Array.IndexOf(args, "-cart") >= 0;
             smoke.packRun = Array.IndexOf(args, "-pack") >= 0;
             smoke.bayRun = Array.IndexOf(args, "-bay") >= 0;
+            smoke.teamRun = Array.IndexOf(args, "-team") >= 0;
             smoke.leaveRun = Array.IndexOf(args, "-leave") >= 0;
             smoke.voyageRun = Array.IndexOf(args, "-voyage") >= 0;
-            if (!smoke.quotaRun && !smoke.billRun && !smoke.cartRun && !smoke.packRun && !smoke.sleepRun && role != "manual") QuotaManager.Off = true;
+            if (!smoke.quotaRun && !smoke.billRun && !smoke.cartRun && !smoke.packRun && !smoke.sleepRun && !smoke.teamRun && role != "manual") QuotaManager.Off = true;
             // The sums in these runs were made for ore at five times the price: a few pieces pay a whole quota.
             if (smoke.quotaRun || smoke.billRun)
                 for (int i = 0; i < OreCatalog.Main.types.Length; i++) OreCatalog.Main.types[i].pricePerKg *= 5f;
@@ -298,6 +299,7 @@ namespace MineYourBusiness.Core
                 }
                 else if (voyageRun) yield return Host ? VoyageHost() : VoyageClient();
                 else if (bayRun) yield return Host ? BayHost() : BayClient();
+                else if (teamRun) yield return Host ? TeamHost() : TeamClient();
                 else if (leaveRun) yield return Host ? LeaveHost() : LeaveClient();
                 else if (cartRun && film == null) yield return Host ? CartHost() : CartClient();
                 else if (cartRun)
@@ -972,9 +974,9 @@ namespace MineYourBusiness.Core
             CheckOwnArms();
             var lifted = GameObject.Find("Platforma windy");
             Check(lifted && !GameObject.Find("Platforma windy (film)") && lifted.GetComponentsInChildren<Renderer>().Any(r => !r.forceRenderingOff), "the real lift is drawn again and the one of the intro is gone");
-            var lying = FindObjectsByType<Player.LooseItem>(FindObjectsSortMode.None).Where(i => i.IsPickaxe && !i.IsCarried && new Vector2(i.transform.position.x, i.transform.position.z).magnitude < 5.6f).ToArray();
-            Check(lying.Length > 0 && CaveTest.Lift.Twin.Carried >= lying.Length, "the " + lying.Length + " pickaxes on the lift rode along in the intro (" + CaveTest.Lift.Twin.Carried + ")");
-            Check(lying.All(i => i.GetComponentsInChildren<MeshRenderer>().Any(r => r.enabled && !r.forceRenderingOff)), "and they are drawn again after it");
+            var hanging = FindObjectsByType<Player.LooseItem>(FindObjectsSortMode.None).Where(i => i.IsPickaxe && i.IsPaid && i.IsStored).ToArray();
+            Check(hanging.Length == CaveTest.PickaxeRack.Hooks && hanging.All(i => !GameServices.World.OnLift(i.transform.position)), "after the intro " + hanging.Length + " pickaxes hang on the rack in front of the lift");
+            Check(hanging.All(i => i.GetComponentsInChildren<MeshRenderer>().Any(r => r.enabled && !r.forceRenderingOff)), "and they are drawn");
             yield return Snap("menu_11_lobby_address");
             Mark("intro_over");
             if (wholeIntro) yield return Until(() => Marked("client", "late_done"), 150f, "the client saw the intro from its start and came back after it");
@@ -1241,13 +1243,6 @@ namespace MineYourBusiness.Core
             InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer });
             yield return null;
             yield return null;
-            yield return Broken();
-        }
-
-        // The stones of the menu break before they open a page (0.1 s): wait for that.
-        private IEnumerator Broken()
-        {
-            while (menu && menu.Front && menu.Front.Busy) yield return null;
         }
 
         // One key of the simulated keyboard, pressed and let go.
@@ -1258,7 +1253,6 @@ namespace MineYourBusiness.Core
             for (int i = 0; i < frames; i++) yield return null;
             InputSystem.QueueStateEvent(keys, new KeyboardState());
             for (int i = 0; i < frames; i++) yield return null;
-            yield return Broken();
         }
 
         private void Pressed(string name)

@@ -6,12 +6,12 @@ using UnityEngine;
 
 namespace MineYourBusiness.Core
 {
-    // The ores of every shift. When the shift starts (DayStarted) the host rolls ores until their value reaches the
-    // pool of this cave (OreCatalog.PoolFor), and sets them into the bare stone of the cave walls, the better
-    // ones rather deeper. The same cave gets the same ores. When the train is gone, the rocks and every ore left in
+    // The ores of every shift. When the shift starts (DayStarted) the host looks for places in the bare stone
+    // of the cave walls, some in every room, and shares the pool of this cave (OreCatalog.PoolFor) out among them:
+    // many cheap ores and a few dear ones, the better ones rather deeper and never close to the train. The same cave gets the same ores. When the train is gone, the rocks and every ore left in
     // the cave are removed. Ores in the lobby, in the train and in somebody's hands are never touched.
     // In about every second cave a big crystal for two people stands free on the floor. Its value is a part of the
-    // pool, so such a cave has fewer small ores and is worth the same.
+    // pool, so in such a cave the small ones are cheaper and the whole is worth the same.
     //
     // Core knows a rock only as a network prefab with an IOreDeposit. The prefab and the numbers come from the
     // DayManager prefab, wired by Mine Your Business > Build Main scene.
@@ -23,7 +23,6 @@ namespace MineYourBusiness.Core
         private const string OffArgument = "-noores", CrystalArgument = "-crystal";
         private const int Layers = Physics.DefaultRaycastLayers;
         private const int Ways = 8;                 // directions tried for the side the ore looks to
-        private const int Patience = 40;            // rolls that may be too expensive before the rest is made to fit
         private const float BodyRadius = .36f;      // of a player who stands in front of a rock
         private const int Around = 16;              // places looked at round a rock, to see whether it stands in a way
         private const float AroundRock = 1.3f;      // metres from the middle of a rock where a player gets past it
@@ -199,25 +198,31 @@ namespace MineYourBusiness.Core
             System.Random random, Vector3? monster, List<Place> into, float taken = 0f)
         {
             into.Clear();
-            var ores = Roll(catalog, multiplier, settings.tolerance, random, taken);
-            Choose(settings, spots, random, monster, ores.Count,
-                Mathf.Lerp(settings.farthestInWorst, settings.farthestInBest, catalog.QualityOf(multiplier)), into);
+            float better = catalog.QualityOf(multiplier), whole = catalog.PoolFor(multiplier), pool = whole - taken;
+            Choose(settings, spots, random, monster, Mathf.FloorToInt(whole / settings.averageValue),
+                Mathf.Lerp(settings.farthestInWorst, settings.farthestInBest, better), into);
+            var ores = Roll(catalog, settings, into.Count, pool, random);
+            if (ores.Count == 0) into.Clear();
+            if (into.Count > ores.Count) into.RemoveRange(ores.Count, into.Count - ores.Count);
             if (into.Count == 0) return;
-            Merge(catalog, ores, into.Count, catalog.PoolFor(multiplier) - taken);
             into.Sort((a, b) => a.Spot.Distance.CompareTo(b.Spot.Distance));
 
-            // The value says how deep an ore lies, mixed up a little so nobody can read the cave from the train.
-            ores.Sort((a, b) => a.Value.CompareTo(b.Value));
-            var order = new List<(float depth, Ore ore)>(ores.Count);
+            // The dearest first: each takes a free place, rather a deep one, and never one close to the train when it is
+            // worth much. Mixed up, so there is something cheap and something good in every part of the cave.
+            ores.Sort((a, b) => b.Value.CompareTo(a.Value));
+            var free = new List<int>(into.Count);
+            for (int i = 0; i < into.Count; i++) free.Add(i);
             for (int i = 0; i < ores.Count; i++)
-                order.Add((Mathf.Lerp((i + .5f) / ores.Count, (float)random.NextDouble(), settings.mixing), ores[i]));
-            order.Sort((a, b) => a.depth.CompareTo(b.depth));
-            if (into.Count > order.Count) into.RemoveRange(order.Count, into.Count - order.Count);
-            for (int i = 0; i < into.Count; i++)
             {
-                var place = into[i];
-                place.Ore = order[i].ore;
-                into[i] = place;
+                float nearest = settings.NearestFor(ores[i].Value), depth = 1f - (i + .5f) / ores.Count;
+                int first = 0;
+                while (first < free.Count - 1 && into[free[first]].Spot.Distance < nearest) first++;
+                float want = Mathf.Lerp(depth, (float)random.NextDouble(), settings.mixing);
+                int at = Mathf.Clamp(Mathf.FloorToInt(want * free.Count), first, free.Count - 1);
+                var place = into[free[at]];
+                place.Ore = ores[i];
+                into[free[at]] = place;
+                free.RemoveAt(at);
             }
         }
 
@@ -243,49 +248,45 @@ namespace MineYourBusiness.Core
             return false;
         }
 
-        // Ores worth the pool of the cave together: never more, and less by the tolerance at most.
-        public static List<Ore> Roll(OreCatalog catalog, float multiplier, float tolerance, System.Random random, float taken = 0f)
+        // "count" ores worth the pool together: never more, and less by the tolerance at most. Most are cheap, some are
+        // worth a detour and a few are dear, in every cave alike. The curve gets as steep as the pool asks for.
+        public static List<Ore> Roll(OreCatalog catalog, CaveOreSettings settings, int count, float pool, System.Random random)
         {
-            var ores = new List<Ore>();
-            float left = catalog.PoolFor(multiplier) - taken, slack = left * tolerance;
-            int misses = 0;
-            while (left > slack)
+            var ores = new List<Ore>(count);
+            if (count <= 0) return ores;
+            var luck = new float[count];
+            for (int i = 0; i < count; i++) luck[i] = (i + (float)random.NextDouble()) / count;
+            float low = 0f, high = 60f;
+            for (int step = 0; step < 24; step++)
             {
-                Ore ore;
-                if (misses < Patience)
-                {
-                    catalog.Roll(random, multiplier, out int typeId, out float kg);
-                    ore = Of(catalog, typeId, kg);
-                }
-                else if (!Worth(catalog, left, random, out ore)) break;
-                if (ore.Value > left)
-                {
-                    misses++;
-                    continue;
-                }
+                float middle = (low + high) * .5f, sum = 0f;
+                for (int i = 0; i < count; i++) sum += Wanted(settings, luck[i], middle);
+                if (sum > pool) high = middle;
+                else low = middle;
+            }
+            // Weights are round numbers, so each ore comes out a little cheaper than wanted. The next one makes up for it.
+            float left = pool, due = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                due += Wanted(settings, luck[i], low);
+                if (!Worth(catalog, Mathf.Min(due, Mathf.Min(left, settings.dearest)), random, out var ore)) continue;
                 ores.Add(ore);
                 left -= ore.Value;
+                due -= ore.Value;
+            }
+            // Too few places for the pool even with dear ores, or a rest: the dearest ones grow by it, one after another.
+            for (int i = ores.Count - 1; i >= 0 && left > pool * settings.tolerance * .5f; i--)
+            {
+                if (!Worth(catalog, Mathf.Min(ores[i].Value + left, settings.dearest), random, out var ore) || ore.Value <= ores[i].Value) continue;
+                left -= ore.Value - ores[i].Value;
+                ores[i] = ore;
             }
             return ores;
         }
 
-        // More ores than places: the two cheapest become one of the same value. Weights are round numbers, so each time
-        // a few dollars get lost; the new ore also makes up for half of what the cave is below its pool.
-        private static void Merge(OreCatalog catalog, List<Ore> ores, int most, float pool)
-        {
-            var random = new System.Random(most);
-            foreach (var ore in ores) pool -= ore.Value;
-            while (ores.Count > most && ores.Count > 1)
-            {
-                ores.Sort((a, b) => b.Value.CompareTo(a.Value));
-                int last = ores.Count - 1;
-                int value = ores[last].Value + ores[last - 1].Value;
-                if (!Worth(catalog, value + pool * .5f, random, out var both) && !Worth(catalog, value, random, out both)) return;
-                pool -= both.Value - value;
-                ores.RemoveRange(last - 1, 2);
-                ores.Add(both);
-            }
-        }
+        // luck 0 = the cheapest ore of the cave, 1 = the dearest.
+        private static float Wanted(CaveOreSettings settings, float luck, float steep) =>
+            Mathf.Min(settings.dearest, settings.cheapest * Mathf.Exp(luck * settings.spread + steep * Mathf.Pow(luck, settings.rare)));
 
         // An ore of about that value, never above it. The big two-person crystal has its own prefab and is left out, as in OreCatalog.Roll.
         private static bool Worth(OreCatalog catalog, float value, System.Random random, out Ore ore)
@@ -306,45 +307,75 @@ namespace MineYourBusiness.Core
         private static Ore Of(OreCatalog catalog, int typeId, float kg) =>
             new() { TypeId = typeId, Kg = kg, Value = catalog.ValueOf(typeId, kg) };
 
-        // Up to "count" spots, picked at random over the whole cave, where a rock fits and somebody can stand before it.
+        // Up to "count" spots where a rock fits and somebody can stand before it. First one for every room, then more
+        // for all of them in turn, the big ones more often.
         private static void Choose(CaveOreSettings settings, IReadOnlyList<CaveSpot> spots, System.Random random, Vector3? monster,
             int count, float farthest, List<Place> into)
         {
             var middles = new Dictionary<int, (Vector3 sum, int count)>();
-            var pick = new List<int>(spots.Count);
+            var rooms = new List<(float turn, float pace, List<int> spots)>();
+            var numbers = new Dictionary<int, int>();
             for (int i = 0; i < spots.Count; i++)
             {
                 middles.TryGetValue(spots[i].Room, out var room);
                 middles[spots[i].Room] = (room.sum + spots[i].Position, room.count + 1);
-                if (spots[i].Distance >= settings.nearestWalk && spots[i].Distance <= farthest) pick.Add(i);
-            }
-            for (int i = pick.Count - 1; i > 0; i--)
-            {
-                int other = random.Next(i + 1);
-                (pick[i], pick[other]) = (pick[other], pick[i]);
-            }
-            foreach (int index in pick)
-            {
-                if (into.Count >= count) return;
-                var spot = spots[index];
-                if (monster.HasValue && Vector3.Distance(monster.Value, spot.Position) < MonsterRoom || !Apart(into, spot, settings.spacing)) continue;
-                if (spot.Normal.y < .7f)
+                if (spots[i].Distance < settings.nearestWalk || spots[i].Distance > farthest) continue;
+                if (!numbers.TryGetValue(spots[i].Room, out int number))
                 {
-                    if (!BeforeWall(spot, out var before)) continue;
-                    into.Add(new Place
-                    {
-                        Spot = spot, Stand = before, Rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(Vector3.up, spot.Normal), spot.Normal)
-                    });
-                    continue;
+                    numbers[spots[i].Room] = number = rooms.Count;
+                    rooms.Add((0f, 0f, new List<int>()));
                 }
-                var room = middles[spot.Room];
-                if (InTheWay(spot.Position) || !Facing(spot, room.sum / room.count, out var way, out var stand)) continue;
-                var up = Vector3.Slerp(Vector3.up, spot.Normal, .5f);
-                into.Add(new Place
-                {
-                    Spot = spot, Stand = stand, Rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(way, up), up)
-                });
+                rooms[number].spots.Add(i);
             }
+            for (int r = 0; r < rooms.Count; r++)
+            {
+                var pick = rooms[r].spots;
+                for (int i = pick.Count - 1; i > 0; i--)
+                {
+                    int other = random.Next(i + 1);
+                    (pick[i], pick[other]) = (pick[other], pick[i]);
+                }
+                rooms[r] = ((float)random.NextDouble(), 1f / Mathf.Sqrt(pick.Count), pick);
+            }
+            while (into.Count < count && rooms.Count > 0)
+            {
+                int next = 0;
+                for (int r = 1; r < rooms.Count; r++)
+                    if (rooms[r].turn < rooms[next].turn) next = r;
+                var (turn, pace, pick) = rooms[next];
+                bool found = false;
+                while (!found && pick.Count > 0)
+                {
+                    var spot = spots[pick[pick.Count - 1]];
+                    pick.RemoveAt(pick.Count - 1);
+                    if (monster.HasValue && Vector3.Distance(monster.Value, spot.Position) < MonsterRoom || !Apart(into, spot, settings.spacing) ||
+                        !Fits(spot, middles, out var place)) continue;
+                    into.Add(place);
+                    found = true;
+                }
+                if (pick.Count == 0) rooms.RemoveAt(next);
+                // Everybody's first turn comes before anybody's second.
+                else rooms[next] = ((turn < 1f ? 1f : turn) + pace * (.5f + (float)random.NextDouble()), pace, pick);
+            }
+        }
+
+        private static bool Fits(CaveSpot spot, Dictionary<int, (Vector3 sum, int count)> middles, out Place place)
+        {
+            place = default;
+            if (spot.Normal.y < .7f)
+            {
+                if (!BeforeWall(spot, out var before)) return false;
+                place = new Place
+                {
+                    Spot = spot, Stand = before, Rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(Vector3.up, spot.Normal), spot.Normal)
+                };
+                return true;
+            }
+            var room = middles[spot.Room];
+            if (InTheWay(spot.Position) || !Facing(spot, room.sum / room.count, out var way, out var stand)) return false;
+            var up = Vector3.Slerp(Vector3.up, spot.Normal, .5f);
+            place = new Place { Spot = spot, Stand = stand, Rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(way, up), up) };
+            return true;
         }
 
         private static bool Apart(List<Place> places, CaveSpot spot, float spacing)

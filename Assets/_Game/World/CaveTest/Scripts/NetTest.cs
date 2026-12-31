@@ -13,7 +13,9 @@ namespace CaveTest
     /// "screens": the wardrobe screen and the lift screen, opened and closed. "lift": one ride down on the platform.
     /// "ladder": in a cave, up and down the first ladder with [E].
     /// "places": the floor kept in the lobby for the shop and the storage rack is free; saves net_places.png, the lobby seen from above.
+    /// "abyss": in a cave with a chasm, the player drops into it and dies at the bottom, or is pulled back up in god mode.
     /// "ores": the ores of many caves, see NetTestOres.cs. "pits": the spider pits of many caves, see NetTestPits.cs. "routes": the ways of the monster, see NetTestRoutes.cs.
+    /// "tutorial": the recordings, subtitles and marks of the tutorial, see NetTestTutorial.cs.
     /// Log: Logs/CaveTest/net_screens.txt or net_lift.txt, last line "END errors n". A failed check is also a Debug.LogError.
     public partial class NetTest : MonoBehaviour
     {
@@ -22,7 +24,7 @@ namespace CaveTest
         public static void Run(Game game, ILocalBody b, string what)
         {
             var t = game.gameObject.AddComponent<NetTest>(); t.g = game; t.body = b; Directory.CreateDirectory(AutoTest.Dir);
-            t.log = new StreamWriter(Path.Combine(AutoTest.Dir, "net_" + what + ".txt"), false) { AutoFlush = true }; t.W("START " + what); t.StartCoroutine(what == "lift" ? t.Ride() : what == "places" ? t.Places() : what == "ladder" ? t.Ladder() : what == "ores" ? t.Ores() : what == "pits" ? t.Pits() : what == "routes" ? t.Routes() : t.Screens());
+            t.log = new StreamWriter(Path.Combine(AutoTest.Dir, "net_" + what + ".txt"), false) { AutoFlush = true }; t.W("START " + what); t.StartCoroutine(what == "lift" ? t.Ride() : what == "places" ? t.Places() : what == "ladder" ? t.Ladder() : what == "abyss" ? t.Chasm() : what == "ores" ? t.Ores() : what == "pits" ? t.Pits() : what == "routes" ? t.Routes() : what == "tutorial" ? t.Lessons() : t.Screens());
         }
         void OnDestroy() { if (log != null) { log.Close(); log = null; } }
         void W(string s) { if (log != null) log.WriteLine(Time.realtimeSinceStartup.ToString("0.0", CultureInfo.InvariantCulture) + " " + s); }
@@ -60,6 +62,18 @@ namespace CaveTest
             Ok((eye.localPosition - home).magnitude < .08f, "the camera is back in the head, off by " + N((eye.localPosition - home).magnitude) + " m"); End();
         }
 
+        // ---------- a fall into the chasm ----------
+        IEnumerator Chasm()
+        {
+            yield return null; var w = g.world; Ok(w, "a cave is loaded"); if (!w) { End(); yield break; } var z = w.cave.zones.Find(x => !x.exit); if (z == null) { W("this cave has no chasm"); End(); yield break; }
+            // a free column of air down to the bed, away from the walkways
+            bool found = false; var top = Vector3.zero; for (int i = 0; i < 240 && !found; i++) { var p = z.At(i * .7f, (i % 24) * .03f); float bed = w.cave.BedAt(z, p.x, p.z); if (bed > z.floor + 2.5f) continue; p.y = z.floor + 12; found = !Physics.CheckSphere(p, 1.2f, MinerBody.Solid, QueryTriggerInteraction.Ignore) && !Physics.SphereCast(p, .6f, Vector3.down, out _, p.y - bed - 2, MinerBody.Solid, QueryTriggerInteraction.Ignore); if (found) top = p; }
+            Ok(found, "there is free air over the bottom of the chasm"); if (!found) { End(); yield break; }
+            Ok(g.Alive, "the player is alive before the fall"); g.player.Teleport(top, 0); float t = Time.time, low = top.y; bool up = false, god = TeamPerks.Mine(TeamPerk.God); while (g.Alive && Time.time - t < 8) { float y = g.player.transform.position.y; low = Mathf.Min(low, y); up |= y > top.y + 2; if (god && y > low + 3) break; yield return null; }
+            if (god) { yield return new WaitForSeconds(1); Ok(g.Alive, "god mode: the fall did not kill"); Ok(g.player.transform.position.y > low + 3, "god mode: the player was pulled back up from " + N(low) + " to " + N(g.player.transform.position.y)); End(); yield break; }
+            Ok(!g.Alive, "the fall killed, after " + N(Time.time - t) + " s and " + N(top.y - low) + " m"); Ok(!up, "nobody was pulled back up"); Ok(top.y - low > 4, "it died at the bottom and not at the edge"); End();
+        }
+
         // ---------- a ladder in the cave ----------
         IEnumerator Ladder()
         {
@@ -87,7 +101,7 @@ namespace CaveTest
         }
         IEnumerator Places()
         {
-            foreach (var b in g.lobby.GetComponentsInChildren<QuotaBoard>()) b.gameObject.SetActive(false); yield return new WaitForSeconds(.5f);
+            foreach (var b in g.lobby.GetComponentsInChildren<QuotaBoard>()) b.gameObject.SetActive(false); foreach (var b in g.lobby.GetComponentsInChildren<PickaxeRack>()) b.gameObject.SetActive(false); yield return new WaitForSeconds(.5f);
             // the shop and the rack stand on their places already: the question is whether the lobby itself leaves them free
             var placed = new List<Collider>(); foreach (var c in FindObjectsByType<Collider>(FindObjectsSortMode.None)) if (c.enabled && c.GetComponentInParent<Unity.Netcode.NetworkObject>()) { c.enabled = false; placed.Add(c); }
             const float X0 = -56, Z0 = -34, S = .2f; const int PW = 460, PH = 340; var px = new Color32[PW * PH]; int ground = ~((1 << Loose.Man) | (1 << Loose.Small) | (1 << 2)), solid = ~((1 << Loose.Man) | (1 << 2)); RaycastHit hit;
@@ -120,7 +134,7 @@ namespace CaveTest
                 // the outline in white, the served side in orange
                 var q = Quaternion.Euler(0, yaw, 0); for (float u = -.5f; u <= .5f; u += .01f) { dot(p + q * new Vector3(u * size.x, 0, size.z * .5f), new Color32(255, 255, 255, 255)); dot(p + q * new Vector3(u * size.x, 0, -size.z * .5f), new Color32(255, 150, 40, 255)); dot(p + q * new Vector3(size.x * .5f, 0, u * size.z), new Color32(255, 255, 255, 255)); dot(p + q * new Vector3(-size.x * .5f, 0, u * size.z), new Color32(255, 255, 255, 255)); dot(p + q * new Vector3(u * size.x, 0, -size.z * .5f - front), new Color32(255, 150, 40, 255)); }
             }
-            var tex = new Texture2D(PW, PH, TextureFormat.RGBA32, false); tex.SetPixels32(px); tex.Apply(false); File.WriteAllBytes(Path.Combine(AutoTest.Dir, "net_places.png"), tex.EncodeToPNG()); Destroy(tex); foreach (var b in g.lobby.GetComponentsInChildren<QuotaBoard>(true)) b.gameObject.SetActive(true); foreach (var c in placed) if (c) c.enabled = true; End();
+            var tex = new Texture2D(PW, PH, TextureFormat.RGBA32, false); tex.SetPixels32(px); tex.Apply(false); File.WriteAllBytes(Path.Combine(AutoTest.Dir, "net_places.png"), tex.EncodeToPNG()); Destroy(tex); foreach (var b in g.lobby.GetComponentsInChildren<QuotaBoard>(true)) b.gameObject.SetActive(true); foreach (var b in g.lobby.GetComponentsInChildren<PickaxeRack>(true)) b.gameObject.SetActive(true); foreach (var c in placed) if (c) c.enabled = true; End();
         }
 
         IEnumerator Ride()
