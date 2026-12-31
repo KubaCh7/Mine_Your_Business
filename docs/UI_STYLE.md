@@ -201,7 +201,8 @@ quota board) keep the pixel look above.
 - Code: `Core/UI/Stone.cs` (pictures, fonts, slab, meter, text) and `World/CaveTest/Scripts/MainMenuStone.cs` (menu).
 - Pictures: `Core/UI/Resources/Stone/*.bytes`. They are PNG files with another ending, so that no import setting changes
   them. Still pictures are drawn at twice their size with 4 pixels of room on every side. `_lit` is the same stone with
-  glowing ore, `_sheet` is the breaking animation: 4 x 5 frames, 45 per second.
+  glowing ore, `_sheet` holds the cracked stone and its pieces for the breaking animation, `pieces.bytes` their paths
+  (`Core/UI/StoneBreak.cs`).
 - Layout: units of a window 900 high. In a window narrower than 16:10 panels get smaller.
 - Colours: cream text, amber for what is chosen, gold stone for what is in use and for SAVE, red for danger.
 - Fonts: Bungee for titles and buttons, Barlow for the rest. All text in English.
@@ -221,6 +222,5 @@ A panel over the game is a `TermPage` with a size in `Slab` that draws itself in
         }
     }
 
-Buttons that open another page act 0.1 s after the click; the shards go on falling over the new page (0.44 s in all).
-`MainMenu.Busy` is true during the 0.1 s. `MainMenu.Do()` for
-tests acts at once. All pictures are read once, when the menu is made (`Stone.Ready`).
+Buttons act at once, nothing waits for the animation. The stone breaks on top of the page that opened (0.67 s, in the
+settings 0.4 s), and several can break at the same time. All pictures are read once, when the menu is made (`Stone.Ready`).
