@@ -656,7 +656,7 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **Skąd:** 4 wiszą w pociągu przy przednich drzwiach, E zdejmuje jeden, tylko w kopalni i jeden na gracza (`Backpacks`, `TrainInsidePlan.Hooks`). Zgubiony wraca na hak, nowa gra zabiera wszystkie.
 - **Klawisze:** G z pustymi rękami bierze plecak z pleców albo z podłogi do rąk, drugie G zakłada go na plecy. Q stawia go otwartego na podłodze. Przytrzymany lewy przycisk wysypuje rudy po kolei, prawy przycisk wyjmuje jedną z plecaka na podłodze.
 - **Ładunek:** `MiningSettings.packRoom` (10) rud, bez dużego kryształu i gotówki. Ruda musi wpaść przez otwór (trigger nad krawędzią) albo zostać nad nim puszczona. W środku to tylko liczby (`CartLoad`), jak w wózku. Dna nie widać.
-- **Na plecach** to `PlayerCarry.Pack`, w rękach `PlayerCarry.HeldPack`. Waga liczy się do `LoadKg`, powyżej 30 kg zwalnia dodatkowo (`PlayerMovement`), więc pełny wózek jest szybszy.
+- **Na plecach** to `PlayerCarry.Pack`, w rękach `PlayerCarry.HeldPack`. Waga liczy się do `LoadKg`, ale zwalnia osobno i lekko: do 20 kg wcale, przy 60 kg do 80% prędkości (`PlayerSettings.packSpeedMultiplier`, `PlayerMovement.Burden`). Rzecz w rękach zwalnia dodatkowo.
 - **Śmierć:** plecak zostaje obok ciała z rudami i może go wziąć ktoś inny. Przewrócenie zabiera go tylko z rąk.
 - Test na dwa okna: `-netsmoke host|client -pack -nomonster -shift 130`.
 ## Zagroda na rudy (ORE BAY)

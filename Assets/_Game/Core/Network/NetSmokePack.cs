@@ -273,6 +273,8 @@ namespace MineYourBusiness.Core
             yield return Tap(Key.G);
             yield return Until(() => Hands(Self).Pack == pack, 3f, "back: G puts it on");
             yield return SamePack("back", pack);
+            float burden = Self.GetComponent<PlayerMovement>().Burden;
+            Check(burden >= .8f && burden < .95f, "back: with " + pack.WeightKg.ToString("0", Plain) + " kg on the back it keeps " + (burden * 100f).ToString("0", Plain) + "% of its speed");
             yield return CartTripHome(1);
             if (failed) yield break;
             Check(Hands(Self).Pack == pack && pack.Count == 10, "home: the full backpack is still on the back");
