@@ -22,6 +22,7 @@ namespace MineYourBusiness.Core
     // It works on any NetworkObject from the outside; the ore scripts know nothing about it. What is left in a cave
     // stays stowed for good (that cave never comes back); its own system removes it (LeftInCave, see CaveOres).
     // Sits on the DayManager prefab.
+    [DefaultExecutionOrder(-18)]   // LateUpdate after the lift and the train, before the scripts that look where a thing is
     [RequireComponent(typeof(DayManager))]
     public sealed class CargoKeeper : NetworkBehaviour
     {
@@ -63,6 +64,8 @@ namespace MineYourBusiness.Core
             public int Day;
             public bool Frozen, WasKinematic;
             public bool Lifted;           // frozen because it rides the lift platform right now
+            public NetworkTransform Silent;   // it rides along and sends no positions, null = it sends them as usual
+            public float MoveStep, TurnStep;  // what it sends from normally
         }
 
         // On every machine: what this machine switched off to hide a thing.
@@ -271,6 +274,7 @@ namespace MineYourBusiness.Core
             at.rotation = Quaternion.Euler(0f, at.eulerAngles.y, 0f);
             at.position = Rest(item, floor, point);
             Freeze(item);
+            Hush(item);
             // Its own script may still be about to drop it.
             item.WasKinematic = false;
             stowed.Add(new Entry
@@ -377,6 +381,7 @@ namespace MineYourBusiness.Core
         private void LetGo(ulong id, Item item)
         {
             item.Frozen = item.Lifted = false;
+            Speak(item);
             Forget(id);
         }
 
@@ -409,6 +414,7 @@ namespace MineYourBusiness.Core
                     // What is still in the air is put down below, with the things that come later.
                     if (!world.OnLift(at.position) || Moves(item)) continue;
                     Freeze(item);
+                    Hush(item);
                     item.Lifted = true;
                     stowed.Add(new Entry
                     {
@@ -489,6 +495,7 @@ namespace MineYourBusiness.Core
                 if (item.Lifted)
                 {
                     item.Lifted = false;
+                    Speak(item);
                     Forget(pair.Key);
                     stowed.Add(new Entry { Id = pair.Key, Place = item.Place, Day = item.Day, Position = at.position, Rotation = at.rotation });
                     continue;
@@ -498,6 +505,7 @@ namespace MineYourBusiness.Core
                 if (rides)
                 {
                     Freeze(item);
+                    Hush(item);
                     item.Place = InTrain;
                     stowed.Add(new Entry
                     {
@@ -538,9 +546,35 @@ namespace MineYourBusiness.Core
             item.Body.isKinematic = true;
         }
 
+        // What rides along moves with the train or the platform, and every machine pins it to its own copy. Its
+        // NetworkTransform would still send a new position 30 times a second, for each of maybe a hundred ores and to
+        // every player, and nobody uses them. So it sends nothing until it is let go.
+        private static void Hush(Item item)
+        {
+            if (item.Silent || !item.Thing.TryGetComponent<NetworkTransform>(out var net) || !net.CanCommitToTransform) return;
+            item.Silent = net;
+            item.MoveStep = net.PositionThreshold;
+            item.TurnStep = net.RotAngleThreshold;
+            net.PositionThreshold = net.RotAngleThreshold = float.MaxValue;
+        }
+
+        // Call it before the entry goes from the list: the others get the place first and unpin the thing after that.
+        private static void Speak(Item item)
+        {
+            var net = item.Silent;
+            item.Silent = null;
+            if (!net) return;
+            net.PositionThreshold = item.MoveStep;
+            net.RotAngleThreshold = item.TurnStep;
+            if (!net.IsSpawned || !net.CanCommitToTransform) return;
+            var thing = net.transform;
+            net.Teleport(thing.position, thing.rotation, thing.localScale);
+        }
+
         private static void Thaw(Item item)
         {
             item.Frozen = false;
+            Speak(item);
             if (!item.Body) return;
             item.Body.isKinematic = item.WasKinematic;
             if (item.WasKinematic) return;

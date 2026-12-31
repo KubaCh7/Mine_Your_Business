@@ -466,6 +466,8 @@ namespace MineYourBusiness.Core.EditorTools
                 connection.ApplyModifiedPropertiesWithoutUndo();
                 // Ten one-second attempts instead of sixty before a client gives up on an address.
                 transport.MaxConnectAttempts = 10;
+                // A machine that builds a cave takes no packets for seconds. With the usual 128 its queue runs over.
+                transport.MaxPacketQueueSize = 512;
                 manager.NetworkConfig = new NetworkConfig
                 {
                     NetworkTransport = transport,

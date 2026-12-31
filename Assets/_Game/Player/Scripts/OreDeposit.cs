@@ -192,11 +192,30 @@ namespace MineYourBusiness.Player
                 crumbs.Add(crumb);
             }
 
+            if (wall) HideFarAway();
+
             // Late joiners get the current state without replaying the hits.
             for (applied = 0; applied < bites.Count; applied++) Bite(bites[applied]);
             Refresh();
             core.SetActive(!released.Value);
             if (wall) inWalls.Add(this);
+        }
+
+        // A cave has about a hundred ores with a handful of crumbs each. From about 60 m on nobody sees them in the dark,
+        // so they are not drawn there, and the crumbs throw no shadows.
+        private void HideFarAway()
+        {
+            var seen = new List<Renderer> { core.GetComponent<MeshRenderer>() };
+            foreach (var crumb in crumbs)
+            {
+                if (!crumb) continue;
+                var draw = crumb.GetComponent<MeshRenderer>();
+                draw.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                seen.Add(draw);
+            }
+            if (!TryGetComponent<LODGroup>(out var group)) group = gameObject.AddComponent<LODGroup>();
+            group.SetLODs(new[] { new LOD(.03f, seen.ToArray()) });
+            group.RecalculateBounds();
         }
 
         private GameObject Part(string name, Mesh shape)

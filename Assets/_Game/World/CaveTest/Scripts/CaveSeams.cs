@@ -45,8 +45,8 @@ namespace CaveTest
         }
         void Search(Room a, int id, float walk, System.Random r, Func<Vector3, float, bool> bare, Func<Vector3, float, bool> vacant, List<Seam> list)
         {
-            int want = Mathf.Clamp((int)(a.R * 1.5f), 3, 16), got = 0;
-            for (int k = 0; k < want * 9 && got < want; k++)
+            int want = Mathf.Clamp((int)(a.R * 1.5f), 4, 16), got = 0; // a room with hardly any place is searched longer, so that every room can have its ore
+            for (int k = 0; k < (got < 3 ? want * 60 : want * 12) && got < want; k++)
             {
                 float an = (float)r.NextDouble() * 6.283f; Vector3 g; Seam s; var from = a.At(an, .30f + .45f * (float)r.NextDouble()); if (!Ground(from + Vector3.up * 2.4f, out g) || Mathf.Abs(g.y - a.pos.y) > 3.2f) continue;
                 float turn = an + ((float)r.NextDouble() - .5f) * 1.6f; if (!SeamAt(g, new Vector3(Mathf.Cos(turn), 0, Mathf.Sin(turn)), a.R + 4, r, bare, vacant, list, out s)) continue; s.room = id; s.walk = walk + D2(s.at, a.pos); list.Add(s); got++;

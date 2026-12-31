@@ -14,8 +14,18 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Core.CaveOreSettings
   tolerance: 0.02
   nearestWalk: 10
-  farthestInWorst: 220
+  farthestInWorst: 420
   farthestInBest: 420
-  spacing: 3.4
-  mixing: 0.45
+  spacing: 2.6
+  averageValue: 17
+  cheapest: 6
+  dearest: 250
+  spread: 0.7
+  rare: 12
+  dearNear: 100
+  nearestDear: 90
+  mixing: 0.9
   spawnsPerFrame: 2
+  crystalChance: 0.5
+  crystalNearest: 100
+  crystalFarthest: 220
