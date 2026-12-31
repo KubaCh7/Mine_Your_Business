@@ -31,7 +31,7 @@ Foldery: `Assets/_Game/Core`, scena `Main`, `ProjectSettings`, `Packages`, `docs
   - Cel: pełna pętla Lobby, Expedition, Settlement z `docs/CONTRACTS.md`.
   - Pliki: `Core/Day/DayManager.cs`, `Core/Day/TrainController.cs`, `Core/Day/TrainLever.cs` (implementuje `IInteractable`), `Core/Data/DaySettings.asset`, scena `Main`
   - Gotowe, gdy: po upływie czasu pociąg wraca z tymi, co są w `TrainZone`, reszta ginie (`ServerKill`), martwi wracają następnego dnia, a po niewyrobionej normie gra startuje od zera. Odjazd woła `LocalSounds.Play(TrainHorn)`. W `Main` jest NavMesh.
-  - Sprawdź w Unity: w `DaySettings` ustaw czas na 30 sekund i przejdź 3 dni w dwóch graczy, raz z kimś zostawionym w kopalni. Na końcu wróć do 600 sekund.
+  - Sprawdź w Unity: w `DaySettings` ustaw czas na 30 sekund i przejdź 3 dni w dwóch graczy, raz z kimś zostawionym w kopalni. Na końcu wróć do 900 sekund.
 
 ## Stałe obowiązki
 

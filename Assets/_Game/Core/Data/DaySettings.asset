@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 673fa5be7da96cd43bdcf00b9a9af0b0, type: 3}
   m_Name: DaySettings
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Core.DaySettings
-  shiftSeconds: 600
+  shiftSeconds: 900
   daysPerQuota: 3
   warningSeconds:
   - 60

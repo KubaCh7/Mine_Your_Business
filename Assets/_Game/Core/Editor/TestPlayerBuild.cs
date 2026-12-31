@@ -55,7 +55,7 @@ namespace MineYourBusiness.Core.EditorTools
                 const string window = "\" -screen-fullscreen 0 -screen-width 1280 -screen-height 720";
                 File.WriteAllText(Path.Combine(folder, "start-okno.cmd"),
                     "@echo off\r\nstart \"\" \"%~dp0" + ExeName + window + "\r\n");
-                // The same window with a shift of three minutes instead of ten, enough to dig an ore out and carry it home.
+                // The same window with a shift of three minutes instead of fifteen, enough to dig an ore out and carry it home.
                 // Only the instance that hosts uses the number.
                 File.WriteAllText(Path.Combine(folder, "start-okno-krotka-zmiana.cmd"),
                     "@echo off\r\nstart \"\" \"%~dp0" + ExeName + window + " -shift 180\r\n");

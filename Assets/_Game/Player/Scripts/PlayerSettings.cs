@@ -59,6 +59,7 @@ namespace MineYourBusiness.Player
 
         [Header("Carrying ore")]
         [Range(.1f, 1f)] public float oreSpeedMultiplier = .75f;
+        [Range(.1f, 1f)] public float packSpeedMultiplier = .8f;    // a backpack of 60 kg, less weight slows down less
         [Range(.1f, 1f)] public float oreJumpHeightMultiplier = .65f;
 
         [Header("First person")]

@@ -21,7 +21,7 @@ namespace CaveTest
 
         public void Init(World world)
         {
-            w = world; fx = new GameObject("Efekty").transform; fx.SetParent(w.transform, false); born = Time.time; rise = T == CaveType.FloodedShaft ? .004f : 0; w.cave.FindHazards();
+            w = world; fx = new GameObject("Efekty").transform; fx.SetParent(w.transform, false); born = Time.time; rise = T == CaveType.FloodedShaft ? .0027f : 0; w.cave.FindHazards();
             keys = T == CaveType.RustyVein ? new[] { HazardKind.CeilingFall, HazardKind.Blackout, HazardKind.RunawayCart } : T == CaveType.FungalHollow ? new[] { HazardKind.Spores, HazardKind.Blackout, HazardKind.SuperBounce } : new[] { HazardKind.Surge, HazardKind.Blackout, HazardKind.CeilingFall };
             names = System.Array.ConvertAll(keys, k => k.ToString()); picker = new HazardPicker(w.cave, w.cave.seed);
             sound = new GameObject("Dzwieki eventow").AddComponent<HazardSound>(); sound.transform.SetParent(w.transform, false); sound.Init(w.game.player.cam.transform);
@@ -37,7 +37,7 @@ namespace CaveTest
         /// Only the host (or the solo game) decides. next = no events before that time (tests hold them back with it)
         void Conduct()
         {
-            float past; if (net != null) { var d = MineYourBusiness.Core.GameServices.Day; if (!net.Host || d == null || d.Phase != MineYourBusiness.Core.DayPhase.Expedition || d.SecondsLeft <= 0) return; if (shift <= 0) shift = d.SecondsLeft; past = shift - d.SecondsLeft; } else { shift = 600; past = Time.time - born; }
+            float past; if (net != null) { var d = MineYourBusiness.Core.GameServices.Day; if (!net.Host || d == null || d.Phase != MineYourBusiness.Core.DayPhase.Expedition || d.SecondsLeft <= 0) return; if (shift <= 0) shift = d.SecondsLeft; past = shift - d.SecondsLeft; } else { shift = 900; past = Time.time - born; }
             if (beats == null) beats = HazardClock.Beats(w.cave.seed, shift, T); if (beat >= beats.Count || past < beats[beat] || Time.time < next) return;
             picker.parked = Parked(); double start = HazardNet.Now + Lead; float share = past / shift; var crew = Crew(); if (crew.Count > 0) Give(beat == 0 ? picker.Arrival(start) : picker.Next(share, shift - past, crew, w.track, start)); beat++;
         }

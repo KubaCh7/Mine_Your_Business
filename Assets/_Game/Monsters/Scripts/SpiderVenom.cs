@@ -153,13 +153,15 @@ namespace MineYourBusiness.Monsters
                 immune[victim] = immune[sender] = Now + rules.riseSeconds + rules.rescueGraceSeconds;
                 return;
             }
-            attempts.Remove(sender);
         }
+
+        // How long a started hold survives without a valid aim: a stagger, a step, a late packet.
+        private const double HostGrace = .6, Grace = .4;
 
         private bool HeldLongEnough(ulong sender, ulong owner, int slot, double attack, float duration)
         {
             if (!attempts.TryGetValue(sender,out var a) || a.Owner != owner || a.Slot != slot ||
-                a.Attack != attack || Now-a.Last > .35)
+                a.Attack != attack || Now-a.Last > HostGrace)
                 a = new Attempt { Owner = owner, Slot = slot, Attack = attack, Start = Now };
             a.Last = Now;
             attempts[sender] = a;
@@ -194,13 +196,11 @@ namespace MineYourBusiness.Monsters
             }
 
             var point = SeenFang(patient, slot);
-            if (self ? Mathf.Abs(-aim.y - Mathf.Sin(FangView.Angle(slot) * Mathf.Deg2Rad)) > .065f :
-                (helper.Body.position - patient.Body.position).sqrMagnitude > 2.2f * 2.2f ||
-                Vector3.Angle(aim, point - eyes) > 22 || !PitSites.Clear(eyes, point, patient.Body, helper.Body))
-            {
-                attempts.Remove(sender);
-                return;
-            }
+            // Wider than the limits on the helper's machine (StillHeld). A short miss does not end the attempt, a long
+            // one does: HeldLongEnough then starts it again.
+            if (self ? aim.y > -.2f :
+                (helper.Body.position - patient.Body.position).sqrMagnitude > 2.8f * 2.8f ||
+                Vector3.Angle(aim, point - eyes) > 35 || !PitSites.Clear(eyes, point, patient.Body, helper.Body)) return;
             if (!HeldLongEnough(sender,owner,slot,0,self ? rules.selfSeconds : rules.helpSeconds)) return;
             var b = injuries[index];
             b.Slots -= 1UL << (8 * slot);
@@ -223,7 +223,7 @@ namespace MineYourBusiness.Monsters
         public int Focused => selected;
         public bool Pulling => holding;
         private ulong focus;
-        private double began, pulse, focusedAttack;
+        private double began, pulse, focusedAttack, steadyAt;
         private bool holding;
         private Vector3 pointer;
         private readonly List<ulong> stale = new();
@@ -235,6 +235,46 @@ namespace MineYourBusiness.Monsters
             plate?.Free();
             plate = null;
         }
+
+        // A hold that has begun keeps its fang, or its mate in the swarm, until it is done or the key is let go. The aim
+        // may drift much further than where a hold can start, and no other fang or prompt takes over.
+        private bool StillHeld(IPlayer local, Camera cam)
+        {
+            var eye = cam.transform;
+            Vector3 point = default;
+            bool steady = false;
+            if (selected == Rescue)
+            {
+                bool there = false;
+                foreach (var pit in pits)
+                {
+                    if (pit.Victim != focus || pit.Began != focusedAttack || !pit.Active || pit.Timing.Saved) continue;
+                    there = true;
+                    steady = InReach(pit, local, eye.position, eye.forward, out point);
+                }
+                if (!there) return false;
+            }
+            else
+            {
+                var p = Find(focus);
+                if (!Available(p) || Wounds(focus).At(selected) == 0 || !wounds.TryGetValue(focus, out var view)) return false;
+                bool self = local.ClientId == focus;
+                point = self ? view.Position(selected) : SeenFang(p, selected);
+                float delta = Vector3.Angle(eye.forward, point - eye.position);
+                steady = self ? delta <= 35f && Down(eye) > 15f :
+                    delta <= 20f && Vector3.Distance(local.Body.position, p.Body.position) <= 2.6f &&
+                    PitSites.Clear(eye.position, point, p.Body, local.Body);
+            }
+            if (steady)
+            {
+                steadyAt = Now;
+                pointer = cam.WorldToScreenPoint(point);
+            }
+            return Now - steadyAt <= Grace;
+        }
+
+        // How far below the horizon the eyes look, in degrees.
+        private static float Down(Transform eye) => Mathf.Asin(Mathf.Clamp(-eye.forward.y, -1f, 1f)) * Mathf.Rad2Deg;
 
         private void CareInput()
         {
@@ -251,10 +291,13 @@ namespace MineYourBusiness.Monsters
 
             // The world holds the player while one of its screens is open.
             bool free = GameServices.LocalBody is not { InputLocked: true };
+            var keys = Keyboard.current;
+            bool key = keys != null && keys[Binds.Of(Key.X)].isPressed;
+            bool held = holding && key && selected >= 0;
             if (cam && free && Available(local))
             {
                 var eye = cam.transform;
-                float down = Mathf.Asin(-eye.forward.y) * Mathf.Rad2Deg;
+                float down = Down(eye);
                 foreach (var b in injuries)
                 {
                     var p = Find(b.Owner);
@@ -264,7 +307,7 @@ namespace MineYourBusiness.Monsters
                         wounds[b.Owner] = view = new FangView(art, transform, self, p.Body.GetComponent<PlayerMiner>());
                     // Somebody who lies there keeps the fangs, but nobody can treat them now.
                     bool ready = Available(p);
-                    bool show = self ? ready && down > 32 : p.IsAlive;
+                    bool show = self ? ready && (down > 32 || held && focus == b.Owner && selected != Rescue) : p.IsAlive;
                     view.Show(show, eye, p.Body);
                     if (!show) continue;
                     for (int i = 0; i < 5; i++)
@@ -275,7 +318,8 @@ namespace MineYourBusiness.Monsters
                         if (!self && (Vector3.Distance(local.Body.position, p.Body.position) > 2.2f ||
                             !PitSites.Clear(eye.position, point, p.Body, local.Body))) continue;
                         float delta = Vector3.Angle(eye.forward, point - eye.position);
-                        if (delta > (self ? 3.2f : 7f) || delta >= error) continue;
+                        // The nearest one, without gaps between them: on the own arm they are 9 degrees apart.
+                        if (delta > (self ? 20f : 10f) || delta >= error) continue;
                         error = delta;
                         pointer = cam.WorldToScreenPoint(point);
                         best = i;
@@ -296,19 +340,26 @@ namespace MineYourBusiness.Monsters
                     attack = pit.Began;
                     pointer = cam.WorldToScreenPoint(chest);
                 }
+
+                if (held && StillHeld(local, cam))
+                {
+                    best = selected;
+                    target = focus;
+                    attack = focusedAttack;
+                }
             }
             else foreach (var view in wounds.Values) view.Hide();
-            var keys = Keyboard.current;
-            bool pressing = best >= 0 && keys != null && keys[Binds.Of(Key.X)].isPressed;
+            bool pressing = best >= 0 && key;
             if (best != selected || focus != target || attack != focusedAttack || !pressing || !holding)
             {
                 if (holding) CareRpc(focus,-1,0,Vector3.zero);
-                began = pulse = Now;
+                began = pulse = steadyAt = Now;
             }
             selected = best;
             focus = target;
             focusedAttack = attack;
             holding = pressing;
+            if (pressing) PlayerInteractor.QuietUntil = Time.time + .15f;
             if (pressing && Now >= pulse)
             {
                 pulse = Now + .08;

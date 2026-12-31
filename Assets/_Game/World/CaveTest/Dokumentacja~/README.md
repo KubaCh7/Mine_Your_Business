@@ -89,7 +89,7 @@ Plac z barem, kasynem, ulepszeniami, magazynem, kwaterami i peronem. Większoś�
 - cztery puste budynki: magazyn, Zed's Gear, bar i kasyno. Bilard i pianino czekają w kodzie (`Parlor.Placed`),
 - kwatery nad barem: otwartych jest tyle, ilu graczy na serwerze (1-4), w każdej komputer z garderobą i lustro. Pozostałe są zamknięte (`Quarters.cs`),
 - komputer na windzie pośrodku placu,
-- dwoje schodów na galerię, przy ścianach od strony peronu,
+- czworo schodów na galerię: dwoje przy ścianach od strony peronu i dwoje po obu stronach baru, na skróty do łóżek (`LobbyNew.Beds`),
 - kolejka pod sufitem: wózki jadą z tunelu do tunelu, zawsze w jedną stronę,
 - 638 przedmiotów z fizyką. Leżą uśpione i ruszają się dopiero po dotknięciu.
 

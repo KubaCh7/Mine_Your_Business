@@ -89,6 +89,8 @@ namespace MineYourBusiness.Player
 
         // Kilograms in both hands and in the backpack. The tools in the slots weigh nothing.
         internal float LoadKg => KgOf(Right) + KgOf(Left) + (Pack ? Pack.WeightKg : 0f);
+        // The part of it that is a backpack, on the back or in the hands.
+        internal float PackKg => (Pack ? Pack.WeightKg : 0f) + (HeldPack ? HeldPack.WeightKg : 0f);
         private float KgOf(IHandItem item) => item is LooseItem prop ? prop.IsPickaxe ? 0f : prop.Kg : item is OreItem ore ? ore.WeightKg : item is Backpack pack ? pack.WeightKg : 0f;
 
         // Host: a number key. With a tool held in the hand it goes into that slot, otherwise the slot is drawn.

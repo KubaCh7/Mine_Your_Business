@@ -51,13 +51,14 @@ namespace CaveTest
             if (!Load()) return; var t = l.transform; Banners(t); Posts(t); foreach (var b in Props.lights) if (Hall(b.p) && Chandelier(b)) Props.Put(N9 + "P_pend", new Vector3(b.p.x, 3.8f, b.p.z), Quaternion.identity, Vector3.one, t);
             // schody przy scianie z kaczka i przy scianie z kartami; kolizja to osobna, gladka rampa
             foreach (var n in new[] { "schody", "schody2" }) { Props.Put(n, Vector3.zero, Quaternion.identity, Vector3.one, t); Hull(n + "_kol", Vector3.zero, Quaternion.identity, 1, t); }
-            // trzy rogi galerii po starych schodach: dwa odcinki barierki schodza sie w narozniku
+            foreach (float a in Beds) Flight(a, t);
+            // trzy rogi galerii po starych schodach: dwa odcinki barierki schodza sie w narozniku, a przy schodach do kwater koncza sie na ich poreczy
             foreach (float a in new[] { 22.5f, 112.5f, -67.5f })
                 for (int k = -1; k <= 1; k += 2)
                 {
                     float side = (a + k * 22.5f) * Mathf.Deg2Rad; var n = new Vector3(Mathf.Cos(side), 0, Mathf.Sin(side)); var c = new Vector3(Mathf.Cos(a * Mathf.Deg2Rad), 0, Mathf.Sin(a * Mathf.Deg2Rad)) * (Ring / Mathf.Cos(22.5f * Mathf.Deg2Rad)); var s = new Vector3(-n.z, 0, n.x) * -k;
                     // stare barierki koncza sie 6 m od srodka boku, naroznik jest 8.35 m od niego
-                    const float Len = 2.355f; Props.Solid(Props.Put(Rail, c - s * (Len * .5f) + Vector3.up * Deck, Quaternion.LookRotation(n), new Vector3(Len * .5f, 1, 1), t), false);
+                    float gap = System.Array.IndexOf(Beds, a) >= 0 ? 1.1f : 0, len = 2.355f - gap; Props.Solid(Props.Put(Rail, c - s * (gap + len * .5f) + Vector3.up * Deck, Quaternion.LookRotation(n), new Vector3(len * .5f, 1, 1), t), false);
                 }
             // donice z drzewami w tych samych miejscach
             Pot(new Vector3(12.6f, .02f, 0), 90, 1.1f, t); Pot(new Vector3(-11.83f, .04f, 6.29f), 298, .95f, t);
@@ -66,6 +67,16 @@ namespace CaveTest
             // konce tasm: rzeczy wjezdzaja do oslony i z niej wyjezdzaja
             foreach (float x in new[] { -6.28f, -2.34f, 2.34f, 6.28f }) Props.Put("oslona", new Vector3(x, .97f, 30.6f), Quaternion.identity, Vector3.one, t);
             CartLine.Create(t);
+        }
+        /// Rogi galerii (stopnie), z ktorych schodza schody na plac: po jednym z kazdej strony czterech otwieranych kwater, zeby do lozka nie chodzic naokolo
+        public static readonly float[] Beds = { 22.5f, -67.5f };
+        /// Odleglosc od srodka placu: dol schodow i ostatni stopien, ktory dotyka galerii
+        public const float StairLow = 16.01f, StairHigh = 21.1f;
+        /// Stary model schodow, wysuniety o .7 m do galerii, bo w lobby.bytes konczyl sie przed nia dziura. Porecze i stopnie maja swoja kolizje, a po noskach stopni idzie gladka rampa.
+        static void Flight(float a, Transform t)
+        {
+            const float Top = 4.221f; var d = new Vector3(Mathf.Cos(a * Mathf.Deg2Rad), 0, Mathf.Sin(a * Mathf.Deg2Rad)); var q = Quaternion.LookRotation(d); Props.Solid(Props.Put("L_S09.Schody_35", d * 16.27f, q, new Vector3(1, 1.207f, 1.271f), t), false);
+            var run = d * (StairHigh - StairLow) + Vector3.up * Top; var g = new GameObject("schody_rampa"); g.transform.SetParent(t, false); g.transform.localRotation = Quaternion.LookRotation(run); g.transform.localPosition = d * StairLow + run * .5f - g.transform.localRotation * Vector3.up * .04f; g.AddComponent<BoxCollider>().size = new Vector3(1.84f, .08f, run.magnitude);
         }
         static void Pot(Vector3 p, float yaw, float s, Transform t) { var q = Quaternion.Euler(0, yaw, 0); Props.Put("donica", p, q, Vector3.one * s, t); Hull("donica_kol", p, q, s, t); }
         /// Niewidoczna, uproszczona kolizja
