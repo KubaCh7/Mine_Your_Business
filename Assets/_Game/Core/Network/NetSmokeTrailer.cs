@@ -14,6 +14,8 @@ namespace MineYourBusiness.Core
 {
     // The shots of the trailer. One window, no second game:
     //     -netsmoke host -trailer <scenes> -film <folder> -fps 1000 -screen-width 1920 -screen-height 1080
+    // intro and ending film the whole intro and the whole losing cutscene as the player sees them, only without the line about skipping.
+    // Not together with the scenes of the trailer: -trailer intro,ending
     // scenes: any of lobby, casino, boss, night, cave, crystal (the last shot of cave alone), monster, gnomes, joined with commas. cave and crystal need -nomonster,
     // monster needs -encounter vesper, gnomes needs -cave 1. Only one of the last three in a run.
     // The game counts every picture as exactly 1/60 s, however long the computer needs for it (TrailerStage.cs), so the
@@ -36,6 +38,13 @@ namespace MineYourBusiness.Core
             clean = true;
             Options.Film = true;
             CaveOres.CrystalAlways = true;
+            if (Wants("intro") || Wants("ending"))
+            {
+                // Whole films of the game itself, not cuts for the trailer: the game's own sounds and its best picture.
+                Options.Whole = true;
+                Gfx.Set(GfxLevel.High, false);
+                return;
+            }
             // These six still come from ESC-50, which is non-commercial (Audio/CREDITS.md). The trailer goes to Steam.
             foreach (string sound in new[] { "train_inside", "freight", "lift_start", "lift_motor", "cave_fungal", "beams" }) Audio.SoundBank.Muted.Add(sound);
             Player.PlayerLook.Unattended = true;
@@ -201,6 +210,13 @@ namespace MineYourBusiness.Core
             // The monster of a shift is drawn when the shift starts.
             if ((Wants("monster") || Wants("gnomes")) && Lairs) Lairs.AtOnce = true;
             yield return Beat(.5f);
+            if (Options.Whole)
+            {
+                if (Wants("intro")) yield return Safely(SceneIntro());
+                if (Wants("ending")) yield return Safely(SceneEnding());
+                studio.Close();
+                yield break;
+            }
             if (Wants("casino")) yield return Safely(SceneCasino());
             ExitAll();
             if (Wants("boss")) yield return Safely(SceneBoss());
@@ -512,6 +528,51 @@ namespace MineYourBusiness.Core
             yield return Shoot("51_crew_small", 4f, t => new TrailerView(In(-1.1f + .2f * t, 2.5f - .1f * t, 29.2f - .12f * t), In(0f, 1.25f, 25.2f), 52f));
             GameServices.LocalBody.Teleport(Place(0), -90f);
             yield return Beat(1f);
+        }
+
+        // ---------- the films of the game, from the first picture to the last ----------
+
+        private IEnumerator SceneIntro()
+        {
+            studio.Eye(null);
+            trailerGame.cut = true;
+            bool over = false;
+            Game.Intro(trailerGame, () => over = true);
+            // Black until its people are loaded.
+            yield return Await(() => over || IntroFilm.Now && IntroFilm.Now.Ready, 60f, "film: the intro is ready");
+            if (came && !over) yield return Whole("intro", 120f, () => over);
+            Check(IntroFilm.Heard == IntroPlan.Voice.Length, "film: the narrator said every line (" + IntroFilm.Heard + " of " + IntroPlan.Voice.Length + ")");
+            Check(IntroSounds.Played == IntroSounds.All, "film: the intro played every sound (" + IntroSounds.Played + " of " + IntroSounds.All + ")");
+            trailerGame.cut = true;
+            yield return Beat(1f);
+        }
+
+        private IEnumerator SceneEnding()
+        {
+            studio.Eye(null);
+            trailerGame.cut = true;
+            bool over = false;
+            Game.Loss(trailerGame, () => over = true);
+            // Two seconds of black come first, and its people are loaded in them.
+            yield return Await(() => over || LossNow && LossNow.Ready, 60f, "film: the losing cutscene is ready");
+            if (came && !over)
+            {
+                Step("film: " + (LossNow.shot == LossShot.Walk ? "ready at second " + LossNow.t.ToString("0.00", Plain) + " of the first shot" : "NOT: ready too late, the first shot is over"));
+                yield return Whole("ending", 45f, () => over);
+            }
+            Check(LossFilm.Heard == LossPlan.Voice.Length, "film: the narrator said every line (" + LossFilm.Heard + " of " + LossPlan.Voice.Length + ")");
+            Check(LossFilm.Played == LossPlan.Sounds.Length, "film: the losing cutscene played every sound (" + LossFilm.Played + " of " + LossPlan.Sounds.Length + ")");
+            trailerGame.cut = true;
+            yield return Beat(.5f);
+        }
+
+        // From the very next picture until the film of the game is over. Nothing is left out at the start, unlike in Shoot.
+        private IEnumerator Whole(string name, float most, Func<bool> over)
+        {
+            studio.Roll(name);
+            for (float t = 0f; t < most && !over(); t += Time.deltaTime) yield return null;
+            Step("SHOT " + name + " " + studio.Cut() + " pictures");
+            Check(over(), "film: " + name + " came to its end");
         }
 
         // ---------- the night after the last day ----------

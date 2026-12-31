@@ -57,6 +57,8 @@ namespace CaveTest
         }
         /// A film is being recorded: no FPS counter, list of keys or line about skipping. Never saved, the settings of the player stay
         public static bool Film;
+        /// Together with Film: the losing cutscene is recorded as the player sees it, with the narrator, his lines and the black bars. The trailer has a narrator of its own
+        public static bool Whole;
         /// Test runs make no sound at all
         public static bool Silent;
         /// Co klatke, bo zalezy tez od tego, czy okno gry jest na wierzchu
