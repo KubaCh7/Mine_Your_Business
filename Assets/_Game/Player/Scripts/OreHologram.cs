@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace MineYourBusiness.Player
 {
-    // Look at an ore to see its name in green digital letters. Weight and value show only once it is dug out.
+    // Look at an ore to see its name in digital letters, coloured by rarity. Weight and value show only once it is dug out.
     // One local text per machine. It follows the main camera and sends nothing.
     internal sealed class OreHologram : MonoBehaviour
     {
@@ -108,7 +108,8 @@ namespace MineYourBusiness.Player
         }
 
         internal static string TitleOf(OreType type) =>
-            type.name.ToUpperInvariant() + "\n<size=70%>" + OreCatalog.NameOf(type.rarity).ToUpperInvariant() + "</size>";
+            "<color=#" + ColorUtility.ToHtmlStringRGB(OreCatalog.ColorOf(type.rarity)) + ">" + type.name.ToUpperInvariant() +
+            "\n<size=70%>" + OreCatalog.NameOf(type.rarity).ToUpperInvariant() + "</size></color>";
 
         private IOreInfo Find(Transform eye)
         {
