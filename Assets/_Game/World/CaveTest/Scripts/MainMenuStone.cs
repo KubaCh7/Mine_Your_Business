@@ -9,7 +9,7 @@ namespace CaveTest
     /// Do(Enter) z testow dziala zawsze od razu.
     public partial class MainMenu
     {
-        const int Frames = 20; const float Rate = 30, Regrow = .38f; const float Edge = 4;
+        /* Wait: tyle czeka zmiana strony po kliknieciu, reszta odlamkow spada juz na nowej stronie */ const int Frames = 20; const float Rate = 45, Wait = .1f, Regrow = .38f; const float Edge = 4;
         /// Pekajacy przycisk: gdzie, z jakiego arkusza, ktora czesc arkusza to klatka i co zrobic na koncu
         class Break { public Rect at; public string sheet, name, under; public float since; public Action then; }
         Break crack; string grown; float grownAt = -9, turn;
@@ -51,8 +51,10 @@ namespace CaveTest
         /// Prawda, dopoki skala peka i menu ma czekac
         bool Cracking()
         {
-            if (crack == null) return false; if (Time.unscaledTime - crack.since < Frames / Rate) return crack.then != null;
-            var k = crack; crack = null; if (k.name != null) { grown = k.name; grownAt = Time.unscaledTime; } if (k.then == null) return false; k.then(); return true;
+            if (crack == null) return false; var k = crack; float t = Time.unscaledTime - k.since;
+            // strona sie zmienia, a odlamki leca dalej na wierzchu. Show() gasi pekanie, wiec wraca ono tutaj
+            if (k.then != null) { if (t < Wait) return true; var act = k.then; k.then = null; k.name = null; act(); crack = On ? k : null; return true; }
+            if (t < Frames / Rate) return false; crack = null; if (k.name != null) { grown = k.name; grownAt = Time.unscaledTime; } return false;
         }
         void Shatter()
         {
