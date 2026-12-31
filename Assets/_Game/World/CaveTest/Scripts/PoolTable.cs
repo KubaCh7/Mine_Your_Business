@@ -67,7 +67,7 @@ namespace CaveTest
             angle -= m.x * Mathf.Deg2Rad * (Inp.Run ? .08f : .5f); lift = Mathf.Clamp(lift - m.y * .5f, 13, 55); spin = Mathf.Clamp(spin + Inp.Move.y * dt * 1.6f, -1, 1); if (press && !up) { held = true; hold = 0; power = 0; }
         }
         /// Uderza biala bile w kierunku, w ktory patrzy kij
-        public bool Fire(float k) { bool ok = game.Shoot(new Pool.Shot { angle = angle, power = k, spin = spin }); if (ok) { from = At(game.balls[0].p, 0); Hear(Pool.Sound.Hit, game.balls[0].p, k * .5f, "pool_cue"); } return ok; }
+        public bool Fire(float k) { bool ok = game.Shoot(new Pool.Shot { angle = angle, power = k, spin = spin }); if (ok) { from = At(game.balls[0].p, 0); Hear(Pool.Sound.Hit, game.balls[0].p, k * 1.5f, "pool_cue"); } return ok; }
         public void Turn(float a) { angle = a; }
         void Drop(float dt, Vector2 m, bool press) { spot += m * .010f + Inp.Move * dt * .6f; bool ok = game.Put(spot, press && !up); spot = game.balls[0].p; Place(0); if (press) { if (ok) shown = -9; up = true; } }
 
