@@ -173,7 +173,7 @@ namespace MineYourBusiness.Audio
 
         // ---------- backpacks ----------
 
-        private sealed class Sack { public bool Carried, Worn, Pouring; public int Count; }
+        private sealed class Sack { public bool Carried, Worn, Pouring; public int Count; public AudioSource Pour; public AudioClip Poured; public float Loud; }
         private readonly Dictionary<Backpack, Sack> sacks = new Dictionary<Backpack, Sack>();
         private Backpack[] packs = System.Array.Empty<Backpack>();
         private float packsAt, startedAt;
@@ -195,7 +195,15 @@ namespace MineYourBusiness.Audio
                 if (worn && !was.Worn || carried && !was.Carried) At("pack_on", at, .5f, 14, 1, .05f, 2);
                 else if (was.Carried && !carried) At("pack_off", at, .5f, 16, 1, .05f, 2);
                 else if (was.Worn && !worn) At("pack_on", at, .35f, 12, .94f, .05f, 2);
-                if (pouring && !was.Pouring) At("pack_pour", at, .6f, 24, 1, .04f, 2.5f);
+                if (pouring && !was.Pouring)
+                {
+                    was.Pour = At("pack_pour", at, .6f, 24, 1, .04f, 2.5f);
+                    if (was.Pour) { was.Poured = was.Pour.clip; was.Loud = was.Pour.volume; }
+                }
+                // The rustle makes room for the ores that land. The voice may already belong to another sound.
+                if (was.Pour && (!was.Pour.isPlaying || was.Pour.clip != was.Poured)) was.Pour = null;
+                if (was.Pour) was.Pour.volume = Mathf.MoveTowards(was.Pour.volume,
+                    was.Loud * Mathf.Lerp(1, .5f, MineYourBusiness.Player.OreImpact.Crowd("drop_ore", at) * 2), Time.deltaTime * 6);
                 if (count > was.Count) At("drop_soft", at, .35f, 14, 1, .06f, 2);
                 was.Carried = carried;
                 was.Worn = worn;
