@@ -1,0 +1,143 @@
+using System.Collections;
+using System.IO;
+using System.Linq;
+using MineYourBusiness.Economy;
+using MineYourBusiness.Player;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace MineYourBusiness.Core
+{
+    // -saves: one window, -netsmoke host -saves -nomonster -shift 60. The saved game.
+    // A new game writes nothing until the crew orders a train. Then the host leaves and goes on with it from the
+    // list under PLAY: day, quota, money, ore, crystal, upgrades, goods and pickaxes have to be the same. After a missed
+    // quota the same save is a new game. Delete removes it. The files lie in the folder of the test, never in the player's.
+    public sealed partial class NetSmoke
+    {
+        private bool savesRun;
+
+        private static DayManager Saver => (DayManager)GameServices.Day;
+
+        private static string Belongings(SaveGame s) => "day " + s.day + " (" + s.inQuota + ") home " + s.home + ", quota " + s.round + " $" + s.earned + "/" + s.target + " paid " + s.paid + ", cash $" + s.cash + ", ore $" + s.ore +
+            ", upgrades " + s.upgrades + ", pickaxes " + s.pickaxes + ", goods " + string.Join(",", s.goods) + ", things " + string.Join(",", s.things.GroupBy(t => t.kind).OrderBy(g => g.Key).Select(g => g.Key + " " + g.Count()));
+
+        private void Lay(Unity.Netcode.NetworkObject prefab, CartLoad load, Vector3 at)
+        {
+            var ore = Instantiate(prefab, at, Quaternion.identity).GetComponent<OreItem>();
+            ore.ServerUnpack(load);
+            ore.NetworkObject.Spawn(true);
+            ore.ServerSettle();
+        }
+
+        // From the menu into the newest save.
+        private IEnumerator LoadNewest(string step)
+        {
+            yield return MenuReady();
+            if (failed) yield break;
+            var front = menu.Front;
+            front.Find("PLAY");
+            front.Do(CaveTest.MainMenu.Cmd.Enter);
+            yield return Wait(.5f);
+            var saves = SaveFiles.All();
+            Check(front.page == CaveTest.MainMenu.Page.Saves && saves.Count > 0 && front.Picked == saves[0].id && front.Names.Length == saves.Count + 2, step + ": PLAY shows " + saves.Count + " save(s), the newest is chosen, page " + front.page + ", on " + front.Picked);
+            yield return Snap("saves_list_" + step);
+            front.Do(CaveTest.MainMenu.Cmd.Enter);
+            yield return Until(() => InLobby() && Players == 1 && Day != null && Line != null, 60f, step + ": the save opens the lobby");
+            yield return Wait(4f);
+            Check(!GameServices.LocalBody.InputLocked, step + ": no intro, the player can walk");
+        }
+
+        private IEnumerator LeaveGame(string step)
+        {
+            connection.Leave();
+            yield return Until(InMenu, 20f, step + ": back in the menu");
+        }
+
+        private IEnumerator SavesHost()
+        {
+            Devices();
+            SaveFiles.Folder = Path.Combine(folder, "Saves");
+            if (Directory.Exists(SaveFiles.Folder)) foreach (string old in Directory.GetFiles(SaveFiles.Folder)) File.Delete(old);
+            SaveFiles.Off = false;
+            yield return MenuReady();
+            if (failed) yield break;
+
+            // ---------- a new game ----------
+            connection.Save = SaveFiles.New();
+            var hosting = connection.HostAsync();
+            yield return Until(() => hosting.IsCompleted && InLobby() && Players == 1 && Day != null && Line != null, 60f, "a new game runs");
+            if (failed) yield break;
+            yield return Wait(5f);
+            var start = Saver.ServerTake();
+            Saver.ServerSave();
+            Check(Saver.Saves && SaveFiles.All().Count == 0, "a new game that has not begun writes no file: " + Belongings(start));
+
+            // ---------- something of everything ----------
+            var desk = FindFirstObjectByType<UpgradeDesk>();
+            desk.Levels = 1u | 1u << 4;
+            TheRack.ServerRestore(new System.Collections.Generic.List<int> { 1, 2, 6 });
+            Saver.TryGetComponent<QuotaManager>(out var quota);
+            Saver.TryGetComponent<CaveOres>(out var caveOres);
+            Lay(quota.CashPrefab.GetComponent<Unity.Netcode.NetworkObject>(), new CartLoad { Kind = 3, Seed = 77, Kg = 5f, Condition = .8f }, Place(1) + Vector3.up * .4f);
+            Lay(caveOres.CrystalPrefab, new CartLoad { Kind = 5, Seed = 78, Kg = 40f, Condition = 1f }, Place(2) + Vector3.up * .8f);
+            yield return Wait(3f);
+
+            // ---------- a trip, then home ----------
+            yield return SleepTrip(1);
+            if (failed) yield break;
+            yield return Until(() => SaveFiles.All().Count == 1 && SaveFiles.All()[0].home, 6f, "home again the game saves itself");
+            if (failed) yield break;
+            var before = Saver.ServerTake();
+            Check(before.home && before.goods.Count >= 3 && before.upgrades == 17 && before.things.Any(t => t.kind == SavedKind.Crystal), "before: " + Belongings(before));
+            yield return LeaveGame("evening");
+            yield return LoadNewest("evening");
+            if (failed) yield break;
+            var after = Saver.ServerTake();
+            Check(Belongings(after) == Belongings(before), "after:  " + Belongings(after));
+            float far = 0f;
+            foreach (var thing in before.things.Where(t => !t.moved)) far = Mathf.Max(far, after.things.Where(t => t.kind == thing.kind).Min(t => Vector3.Distance(t.at, thing.at)));
+            Check(far < .5f, "everything lies where it lay, at most " + far.ToString("0.00", Plain) + " m away");
+            Check(Night.Tired, "the crew still has to sleep");
+            yield return Snap("saves_loaded");
+
+            // ---------- the night, then away in the middle of a trip ----------
+            yield return GoToBed(0, "night");
+            yield return Morning(2, 0);
+            if (failed) yield break;
+            yield return Until(() => SaveFiles.All()[0].day == 2, 5f, "the morning is saved");
+            Line.Order(0);
+            yield return Until(() => Day.Phase == DayPhase.Expedition, 180f, "on the second trip");
+            if (failed) yield break;
+            Check(!Saver.SavesNow, "on a trip nothing is saved");
+            yield return LeaveGame("trip");
+            yield return LoadNewest("trip");
+            if (failed) yield break;
+            Check(Day.DayNumber == 2 && Day.Phase == DayPhase.Lobby && Line.Stage == TrainStage.Away, "whoever leaves on a trip goes on before it:" + DayText);
+
+            // ---------- lost ----------
+            GameEvents.RaiseRunFailed(new QuotaResultInfo { Earned = 0, Target = 1000 });
+            var lost = SaveFiles.All()[0];
+            Check(lost.fresh && lost.day == 1 && lost.lost == 1, "a missed quota is written down at once");
+            yield return LeaveGame("lost");
+            yield return LoadNewest("lost");
+            if (failed) yield break;
+            var again = Saver.ServerTake();
+            Check(Belongings(again) == Belongings(start), "the lost save starts over: " + Belongings(again));
+            yield return LeaveGame("again");
+
+            // ---------- delete ----------
+            yield return MenuReady();
+            var front = menu.Front;
+            front.Find("PLAY");
+            front.Do(CaveTest.MainMenu.Cmd.Enter);
+            yield return Wait(.5f);
+            yield return Tap(Key.Delete);
+            yield return Wait(.3f);
+            Check(SaveFiles.All().Count == 1, "the first Delete only asks");
+            yield return Snap("saves_delete");
+            yield return Tap(Key.Delete);
+            yield return Wait(.3f);
+            Check(SaveFiles.All().Count == 0 && front.page == CaveTest.MainMenu.Page.Title, "the second one deletes, no save is left, page " + front.page);
+        }
+    }
+}

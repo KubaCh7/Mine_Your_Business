@@ -42,6 +42,7 @@ namespace MineYourBusiness.Economy
         private float lookAt, nextStack;
 
         public OreItem CashPrefab => cashPrefab;
+        internal int FirstTarget => settings.TargetOf(0);
         public int Round => bill.Value.Round;
         public int Target => bill.Value.Target;
         public int Earned => bill.Value.Earned;
@@ -95,6 +96,29 @@ namespace MineYourBusiness.Economy
                 if (thing.TryGetComponent<ICargo>(out _)) leftovers.Add(thing);
             foreach (var thing in leftovers) thing.Despawn();
             leftovers.Clear();
+        }
+
+        // Host: for the saved game, and out of it.
+        internal void ServerTake(SaveGame game)
+        {
+            var b = bill.Value;
+            game.round = b.Round;
+            game.target = b.Target;
+            game.earned = b.Earned;
+            game.change = b.Change;
+            game.paid = b.Paid;
+            game.daysLeft = DaysLeft;
+        }
+
+        internal void ServerRestore(SaveGame game)
+        {
+            bill.Value = new Bill
+            {
+                Round = game.round, Target = settings.TargetOf(game.round), Earned = Mathf.Max(0, game.earned), Change = Mathf.Max(0, game.change), Paid = game.paid
+            };
+            // What has not come out of the pipe yet.
+            stacks.Clear();
+            for (int change = game.change; change > 0; change -= settings.stack) stacks.Enqueue(Mathf.Min(change, settings.stack));
         }
 
         // Somebody ordered the next train. DayManager waits for the answer to this very event.

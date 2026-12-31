@@ -13,6 +13,9 @@ namespace MineYourBusiness.Core
         public float[] warningSeconds = { 60f, 10f };      // horn and a line on screen this long before the doors close
         [Min(0f)] public float leverSeconds = 10f;         // from the pull of the lever until the doors close; 0 = the lever only tells the time
 
+        [Header("Saved game")]
+        [Min(1f)] public float autosaveSeconds = 15f;      // between two saves while the crew is in the lobby
+
         [Header("Night")]
         [Min(1f)] public float sleepWaitSeconds = 90f;     // with half of the crew in bed, the others are put to bed after that
         [Min(1f)] public float lossSeconds = 39f;          // length of the cutscene when the quota was not paid (CaveTest.LossPlan.Seconds)

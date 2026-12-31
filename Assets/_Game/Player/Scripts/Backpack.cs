@@ -298,6 +298,17 @@ namespace MineYourBusiness.Player
             return true;
         }
 
+        // Host: for the saved game, and out of it.
+        internal void ServerTake(List<SavedLoad> into)
+        {
+            for (int i = 0; i < loads.Count; i++) into.Add(loads[i].Saved);
+        }
+
+        internal void ServerFill(List<SavedLoad> from)
+        {
+            foreach (var load in from) loads.Add(new CartLoad(load));
+        }
+
         private void OnTriggerEnter(Collider other)
         {
             if (!IsSpawned || !IsServer) return;

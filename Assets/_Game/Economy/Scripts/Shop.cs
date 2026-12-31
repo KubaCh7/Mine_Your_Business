@@ -201,6 +201,13 @@ namespace MineYourBusiness.Economy
             startStack = settings.startingCash > 0 ? Give(settings.startingCash, 0) : null;
         }
 
+        // Host: a saved game goes on. No money to start with, only what the cashier still held.
+        internal void ServerRestore(int dollars)
+        {
+            startAt = 0f;
+            GiveBack(dollars);
+        }
+
         private OreItem Give(int dollars, int place)
         {
             var stack = Instantiate(settings.cashPrefab, changeSpot.position + changeSpot.up * (.12f + .22f * place), changeSpot.rotation);
