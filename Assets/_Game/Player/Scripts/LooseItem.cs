@@ -443,7 +443,7 @@ namespace MineYourBusiness.Player
             Audio.Ground.Made(this, out var made);
             string recording = shape.Value.Glass != 0 ? "glass_clink" : made == Audio.Ground.Kind.Metal ? "drop_metal" :
                 made == Audio.Ground.Kind.Dirt || made == Audio.Ground.Kind.Carpet ? "drop_soft" : "drop_wood";
-            Instantiate(impactEffect, point, Quaternion.FromToRotation(Vector3.up, normal)).Play(strength, null, recording);
+            Instantiate(impactEffect, point, Quaternion.FromToRotation(Vector3.up, normal)).Play(strength, null, recording, this);
         }
 
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]

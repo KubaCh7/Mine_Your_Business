@@ -125,7 +125,7 @@ namespace MineYourBusiness.Economy
             // lastWin is written and sent before the history, so it already belongs to this spin.
             if (now == 0) return;
             GameEvents.RaiseLuckTurned(transform.position, lastWin.Value > 0);
-            if (lastWin.Value > 0) Hear("chips_win", .7f);
+            if (lastWin.Value > 0) Hear("chips_win", 1f);
         }
         protected override void Repaint() => dirty = true;
 
