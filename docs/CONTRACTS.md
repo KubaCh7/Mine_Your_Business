@@ -752,3 +752,15 @@ Kod: `Player/Scripts/PlayerContact.cs`, wartości w `PlayerSettings` (Other play
 - Kto przez sekundę idzie w drugiego gracza, powoli się obok niego przeciska. Tunel, drzwi, winda i miejsce startu nie dają się zablokować.
 - Leżący, wiszący na linie, płynący, siedzący w wagoniku, złapani i martwi nie blokują. W skoku nad przepaścią też nikt nie zatrzymuje.
 - Test na dwa okna: `-netsmoke host|client -contact`, działa z `-batchmode`.
+
+## Menu ekipy (narzędzia do testów)
+
+Kod: `Core/Team/TeamKey.cs` (kto jest w ekipie), `Core/Team/TeamMenu.cs` (ekran), `Core/Day/DayManager.Team.cs` (robi to host), `Core/Contracts/TeamPerks.cs`.
+
+- **Wejście:** skopiuj kod ekipy i wciśnij F7 w grze. Komputer go zapamiętuje. Bez kodu F7 nic nie robi.
+- **Kodu nie ma w repo i nie wolno go tu wpisać**, także w logach i commitach. Jest tylko jego skrót SHA-256. Po wycieku: nowy losowy kod (co najmniej 25 znaków, wielkie litery i cyfry) i jego skrót w `TeamKey`.
+- **Sieć:** kod musi mieć też host. Klient nie wysyła kodu, tylko odpowiedź HMAC na losowe pytanie hosta. Host sprawdza przy każdym życzeniu, czy gracz jest w ekipie.
+- **Obsługa:** strzałki, Enter, Backspace, F7. Gracz może w tym czasie chodzić. Latanie: skok w górę, kucanie w dół, sprint szybciej.
+- **Nowe narzędzie:** pozycja w `TeamAct`, obsługa w `DayManager.TeamDo`, wiersz w `TeamMenu.Fill`. Inny kod pyta o włączone ułatwienia przez `TeamPerks.Has`.
+- Nieśmiertelność nie działa na `DeathCause.LeftBehind`: nikt nie może żyć w jaskini, z której odjechał pociąg.
+- **Test na dwa okna:** `-netsmoke host|client -team -teamcode <kod>`, drugi raz klient bez kodu. Działa z `-batchmode`, klawisze menu sprawdza tylko z oknem.

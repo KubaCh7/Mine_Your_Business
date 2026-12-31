@@ -160,6 +160,22 @@ namespace MineYourBusiness.Economy
             var b = bill.Value;
             var world = GameServices.World;
             if (!Open || b.Earned < b.Target || world == null || !Near(rpc.Receive.SenderClientId, world.Intake)) return;
+            Pay(b);
+        }
+
+        // For the team menu, host only: the boss forgets this quota, on any day. Ore that was already handed in counts as
+        // usual, so what lies above the quota comes out of the pipe. False when it is paid already.
+        public bool ServerForgive()
+        {
+            var b = bill.Value;
+            if (!IsSpawned || !IsServer || b.Paid) return false;
+            b.Earned = Mathf.Max(b.Earned, b.Target);
+            Pay(b);
+            return true;
+        }
+
+        private void Pay(Bill b)
+        {
             var result = new QuotaResultInfo { Earned = b.Earned, Target = b.Target };
             int change = b.Earned - b.Target;
             b.Change += change;

@@ -1,0 +1,40 @@
+using System;
+using UnityEngine;
+
+namespace MineYourBusiness.Core
+{
+    // What the team menu (DayManager.Team.cs) has switched on for one player. For the developers only.
+    [Flags]
+    public enum TeamPerk : byte { None = 0, Member = 1, God = 2, Stamina = 4, Fast = 8, Fly = 16 }
+
+    // The perks of every player, on every machine. DayManager keeps them up to date, whoever has to act on one reads Has.
+    // Nobody has any in a normal game.
+    public static class TeamPerks
+    {
+        public const float FastTimes = 2f, FlySpeed = 7f, FlySprint = 20f;   // speed x2, and m/s while flying
+
+        private const int Places = 4;
+        private static readonly ulong[] Ids = new ulong[Places];      // client id + 1, 0 = nobody
+        private static readonly TeamPerk[] Owned = new TeamPerk[Places];
+
+        public static bool Has(ulong clientId, TeamPerk perk)
+        {
+            for (int i = 0; i < Places; i++)
+                if (Ids[i] == clientId + 1) return (Owned[i] & perk) != 0;
+            return false;
+        }
+
+        public static void Set(int place, ulong idPlusOne, TeamPerk perks)
+        {
+            Ids[place] = idPlusOne;
+            Owned[place] = perks;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void Clear()
+        {
+            Array.Clear(Ids, 0, Places);
+            Array.Clear(Owned, 0, Places);
+        }
+    }
+}

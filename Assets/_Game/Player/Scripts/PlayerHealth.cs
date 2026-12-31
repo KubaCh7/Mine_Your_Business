@@ -266,6 +266,7 @@ namespace MineYourBusiness.Player
             // The monster lets go of what is left, and the body drops out of its mouth.
             var out_ = Vector3.ProjectOnPlane(grip.Value.From - grip.Value.Mouth, Vector3.up).normalized;
             ServerKill(DeathCause.Monster);
+            if (IsAlive) return;   // spared
             ServerThrow(out_ * 2.2f + Vector3.up * .8f, ThrowKind.Death);
         }
 
@@ -383,7 +384,7 @@ namespace MineYourBusiness.Player
 
         public void ServerTakeDamage(int amount, DeathCause cause)
         {
-            if (!IsServer || !IsAlive || amount <= 0) return;
+            if (!IsServer || !IsAlive || amount <= 0 || Immortal) return;
             if (amount >= Health) ServerKill(cause);
             else hp.Value -= amount * HealthUnit;
         }
@@ -391,6 +392,12 @@ namespace MineYourBusiness.Player
         public void ServerKill(DeathCause cause)
         {
             if (!IsServer || !IsAlive) return;
+            // Nobody may stay alive in a cave the train has left.
+            if (Immortal && cause != DeathCause.LeftBehind)
+            {
+                Spare();
+                return;
+            }
             ResetDrinks();
             hp.Value = 0;
             ResetSurvival();
@@ -403,6 +410,26 @@ namespace MineYourBusiness.Player
 
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
         private void DeathRpc(Vector3 point) => LocalSounds.Play(SoundId.PlayerDeath, point);
+
+        // ---------- the team menu, host only ----------
+        private bool Immortal => TeamPerks.Has(OwnerClientId, TeamPerk.God);
+
+        // What would have killed lets go. Who was held stands where it was caught.
+        private void Spare()
+        {
+            bool held = Grabbed;
+            var from = held ? grip.Value.From : transform.position;
+            safeUntil = Time.time + 3.8f;
+            if (held) ServerTeleport(from, transform.rotation);
+        }
+
+        internal void ServerHeal()
+        {
+            if (!IsServer || !IsAlive) return;
+            wrapping.Value = -1;
+            wounds.Value = 0;
+            hp.Value = FullUnits;
+        }
 
         public void ServerRevive(Vector3 position)
         {

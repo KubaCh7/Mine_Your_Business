@@ -89,7 +89,7 @@ namespace CaveTest
 
         public static Key Of(Key k) { Key to; return map.TryGetValue(k, out to) ? to : k; }
         /// Te klawisze maja stale znaczenie: menu, licznik, jakosc, zatwierdzanie
-        public static bool Free(Key k) { return k != Key.None && k != Key.Escape && k != Key.Enter && k != Key.NumpadEnter && k != Key.F8 && k != Key.F9 && k != Key.LeftMeta && k != Key.RightMeta && k != Key.PrintScreen; }
+        public static bool Free(Key k) { return k != Key.None && k != Key.Escape && k != Key.Enter && k != Key.NumpadEnter && k != Key.F7 && k != Key.F8 && k != Key.F9 && k != Key.LeftMeta && k != Key.RightMeta && k != Key.PrintScreen; }
         public static bool Set(Key action, Key to)
         {
             if (!Free(to)) return false; var was = Of(action); if (was == to) return true;

@@ -482,6 +482,11 @@ namespace MineYourBusiness.Player
             if (!body.enabled) return;
             legs = Mathf.MoveTowards(legs, 1f, Time.deltaTime * .55f);
             Stamina = Mathf.Min(Stamina, MaxStamina);
+            if (TeamPerks.Has(OwnerClientId, TeamPerk.Stamina))
+            {
+                Stamina = MaxStamina;
+                exhausted = false;
+            }
             if (health.Down) { CrawlBack(); return; }
             float beer = health.BeerStrength;
             float shot = health.ShotStrength;
@@ -496,7 +501,7 @@ namespace MineYourBusiness.Player
             SetStance(Driver != null ? Driver.Crouched : treating ? low.Value : accept && crouch.IsPressed(), dt);
             if (!accept || carry.Dragging || carry.Cart || low.Value) pendingJump = 0;
             Vector3 start = transform.position;
-            bool driven = Drive(input, accept, dt);
+            bool driven = Fly(input, accept, dt) || Drive(input, accept, dt);
             bool running = !driven && accept && sprint.IsPressed() && !low.Value && !exhausted && !carry.Cart && input.sqrMagnitude > .01f;
             // Bound displacement on slow frames, especially on stairs.
             int steps = Mathf.CeilToInt(dt * 90f);
@@ -612,6 +617,7 @@ namespace MineYourBusiness.Player
             bool grounded = body.isGrounded && verticalSpeed <= 0f;
             float speed = low.Value ? settings.crouchSpeed : running ? settings.sprintSpeed : settings.walkSpeed;
             if (!low.Value) speed *= Boots;
+            if (TeamPerks.Has(OwnerClientId, TeamPerk.Fast)) speed *= TeamPerks.FastTimes;
             speed *= (1f + speedBonus) * health.Mobility * legs;
             if (carry.Dragging) speed *= carry.Heavy.DragSpeed;
             else if (carry.Cart) speed *= carry.Cart.PushSpeed;

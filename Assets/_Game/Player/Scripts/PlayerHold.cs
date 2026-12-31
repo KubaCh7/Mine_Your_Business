@@ -26,7 +26,7 @@ namespace MineYourBusiness.Player
         public float Air { get; set; } = 1f;
 
         // Neither a fall nor steps count now. Pushing the cart is walking.
-        private bool OffFeet => Holding.Kind is HoldKind.Rope or HoldKind.Descent or HoldKind.CartRide or HoldKind.Swim || Holding.Soft;
+        private bool OffFeet => Flying || Holding.Kind is HoldKind.Rope or HoldKind.Descent or HoldKind.CartRide or HoldKind.Swim || Holding.Soft;
 
         // How fast the world carries this body, on every machine.
         internal Vector3 CarriedSpeed => IsOwner ? Velocity : seenSpeed;
@@ -70,6 +70,25 @@ namespace MineYourBusiness.Player
         {
             driver = null;
             if (IsSpawned && IsOwner && held.Value != 0) held.Value = 0;
+        }
+
+        // The team menu: through the air and through walls, up with jump and down with crouch.
+        private bool Flying => TeamPerks.Has(OwnerClientId, TeamPerk.Fly);
+
+        private bool Fly(Vector2 input, bool accept, float dt)
+        {
+            if (!Flying || carry.Dragging || carry.Cart) return false;
+            LetGo();
+            planarVelocity = Vector3.zero;
+            verticalSpeed = grace = pendingJump = 0f;
+            float rise = accept ? (jump.IsPressed() ? 1f : 0f) - (crouch.IsPressed() ? 1f : 0f) : 0f;
+            var way = view.Eyes.transform.rotation * new Vector3(input.x, 0f, input.y) + Vector3.up * rise;
+            float speed = accept && sprint.IsPressed() ? TeamPerks.FlySprint : TeamPerks.FlySpeed;
+            // The controller would bring the body back to the place it knows.
+            body.enabled = false;
+            transform.position += Vector3.ClampMagnitude(way, 1f) * (speed * dt);
+            body.enabled = true;
+            return true;
         }
 
         // Owner, once a frame. True: the body has been moved already.
