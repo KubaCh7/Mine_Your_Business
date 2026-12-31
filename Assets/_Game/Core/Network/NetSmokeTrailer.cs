@@ -15,7 +15,7 @@ namespace MineYourBusiness.Core
     // The shots of the trailer. One window, no second game:
     //     -netsmoke host -trailer <scenes> -film <folder> -fps 1000 -screen-width 1920 -screen-height 1080
     // intro and ending film the whole intro and the whole losing cutscene as the player sees them, only without the line about skipping.
-    // Not together with the scenes of the trailer: -trailer intro,ending
+    // win films the winning cutscene. Not together with the scenes of the trailer: -trailer intro,ending,win
     // scenes: any of lobby, casino, boss, night, cave, crystal (the last shot of cave alone), monster, gnomes, joined with commas. cave and crystal need -nomonster,
     // monster needs -encounter vesper, gnomes needs -cave 1. Only one of the last three in a run.
     // The game counts every picture as exactly 1/60 s, however long the computer needs for it (TrailerStage.cs), so the
@@ -38,7 +38,7 @@ namespace MineYourBusiness.Core
             clean = true;
             Options.Film = true;
             CaveOres.CrystalAlways = true;
-            if (Wants("intro") || Wants("ending"))
+            if (Wants("intro") || Wants("ending") || Wants("win"))
             {
                 // Whole films of the game itself, not cuts for the trailer: the game's own sounds and its best picture.
                 Options.Whole = true;
@@ -214,6 +214,7 @@ namespace MineYourBusiness.Core
             {
                 if (Wants("intro")) yield return Safely(SceneIntro());
                 if (Wants("ending")) yield return Safely(SceneEnding());
+                if (Wants("win")) yield return Safely(SceneWin());
                 studio.Close();
                 yield break;
             }
@@ -562,6 +563,27 @@ namespace MineYourBusiness.Core
             }
             Check(LossFilm.Heard == LossPlan.Voice.Length, "film: the narrator said every line (" + LossFilm.Heard + " of " + LossPlan.Voice.Length + ")");
             Check(LossFilm.Played == LossPlan.Sounds.Length, "film: the losing cutscene played every sound (" + LossFilm.Played + " of " + LossPlan.Sounds.Length + ")");
+            trailerGame.cut = true;
+            yield return Beat(.5f);
+        }
+
+        // The winning cutscene: the same film with another end, four at the party.
+        private IEnumerator SceneWin()
+        {
+            studio.Eye(null);
+            trailerGame.cut = true;
+            bool over = false;
+            LossFilm.Test = true;
+            Game.Loss(trailerGame, () => over = true);
+            LossFilm.Test = false;
+            yield return Await(() => over || LossNow && LossNow.Ready, 60f, "film: the winning cutscene is ready");
+            if (came && !over)
+            {
+                Step("film: " + (LossNow.shot == LossShot.Walk ? "ready at second " + LossNow.t.ToString("0.00", Plain) + " of the first shot" : "NOT: ready too late, the first shot is over"));
+                yield return Whole("win", 50f, () => over);
+            }
+            Check(LossFilm.Heard == WinPlan.Voice.Length, "film: the narrator said every line (" + LossFilm.Heard + " of " + WinPlan.Voice.Length + ")");
+            Check(LossFilm.Played == WinPlan.Sounds.Length, "film: the winning cutscene played every sound (" + LossFilm.Played + " of " + WinPlan.Sounds.Length + ")");
             trailerGame.cut = true;
             yield return Beat(.5f);
         }

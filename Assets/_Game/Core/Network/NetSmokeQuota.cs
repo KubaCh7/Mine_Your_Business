@@ -104,10 +104,11 @@ namespace MineYourBusiness.Core
         private IEnumerator QuotaHost()
         {
             Devices();
-            int met = 0, missed = 0, runsNow = 0;
+            int met = 0, missed = 0, runsNow = 0, won = 0;
             GameEvents.QuotaMet += info => met++;
             GameEvents.RunFailed += info => missed++;
             GameEvents.RunStarted += () => runsNow++;
+            GameEvents.RunWon += () => won++;
             var hosting = connection.HostAsync();
             yield return new WaitUntil(() => hosting.IsCompleted);
             Check(hosting.Result, "the host started on port " + port);
@@ -127,6 +128,7 @@ namespace MineYourBusiness.Core
             }
 
             // ---------- quota 1 ----------
+            Purse.Settings.winAfter = 1;   // the crew wins with this one instead of the fifth
             caption = "The quota board";
             yield return SameBill("at the start", "target 1000 earned 0 stash 0 days 3 open False paid False change 0");
             yield return LookAtBoard("board_empty");
@@ -235,6 +237,7 @@ namespace MineYourBusiness.Core
                 if (trip == 1)
                 {
                     Check(Day.DayInQuota == 1 && missed == 0, "quota 2: a paid quota lets the train go:" + DayText);
+                    Check(won == 1 && runsNow == 1, "quota 1: the crew won once and the game goes on (" + won + ", " + runsNow + " runs)");
                     Check(Cash.Count == stacksLeft, "cash: it stayed in the lobby during the trip (" + Cash.Count + ")");
                     yield return SameBill("after trip 1 of the second quota", "target 2000 earned 0 stash 0 days 2 open False paid False change 0");
                 }
