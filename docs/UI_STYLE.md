@@ -222,4 +222,4 @@ A panel over the game is a `TermPage` with a size in `Slab` that draws itself in
     }
 
 Buttons that open another page break first (0.67 s), then act. `MainMenu.Busy` is true meanwhile. `MainMenu.Do()` for
-tests acts at once.
+tests acts at once. All pictures are read once, when the menu is made (`Stone.Ready`).

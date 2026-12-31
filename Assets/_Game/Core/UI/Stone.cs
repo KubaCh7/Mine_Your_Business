@@ -21,6 +21,7 @@ namespace MineYourBusiness.Core
         private static Font title, text;
         private static Matrix4x4 matrix;
         private static Color colour;
+        private static bool ready;
 
         // Screen pixels in one unit. A window narrower than 16:10 makes everything smaller, so panels do not collide.
         public static float Unit => Mathf.Min(Screen.height / High, Screen.width / 1440f);
@@ -62,22 +63,17 @@ namespace MineYourBusiness.Core
             return picture;
         }
 
-        public static bool Has(string name) => pictures.TryGetValue(name, out var picture) && picture;
-
         private static bool IsSheet(string name) => name.EndsWith("_sheet", System.StringComparison.Ordinal);
 
-        // The breaking stones are only needed while a menu is open.
-        public static void DropSheets()
+        // Reads every picture at once, about a second of work, so call it where nothing moves yet. They stay for the
+        // whole game (about 80 MB): reading them when a page opens costs a frame of 50 ms or more each time.
+        public static void Ready()
         {
-            List<string> gone = null;
-            foreach (var pair in pictures)
-                if (IsSheet(pair.Key)) (gone ??= new List<string>()).Add(pair.Key);
-            if (gone == null) return;
-            foreach (string name in gone)
-            {
-                if (pictures[name]) Object.Destroy(pictures[name]);
-                pictures.Remove(name);
-            }
+            if (ready) return;
+            ready = true;
+            var names = new List<string>();
+            foreach (var file in Resources.LoadAll<TextAsset>("Stone")) names.Add(file.name);
+            foreach (string name in names) Get(name);
         }
 
         public static void Picture(string name, Rect at, float alpha = 1f)
@@ -176,6 +172,7 @@ namespace MineYourBusiness.Core
             pictures.Clear();
             styles.Clear();
             title = text = null;
+            ready = false;
             Fade = 1f;
         }
     }

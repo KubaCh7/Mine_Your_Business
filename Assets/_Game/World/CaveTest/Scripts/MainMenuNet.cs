@@ -135,7 +135,7 @@ namespace CaveTest
         void Announce(float w)
         {
             if (!net || !Playing || On || game.busy || Time.unscaledTime > shoutTo) return; string s = (net.Connection.Online ? "YOUR CODE   " : "YOUR ADDRESS   ") + net.Address + "     FRIENDS CHOOSE JOIN GAME"; float a = shoutTo == float.MaxValue ? 1 : Mathf.Clamp01(shoutTo - Time.unscaledTime); GUI.depth = -5;
-            float wide = mid.CalcSize(new GUIContent(s)).x + 48; var r = game.cut ? new Rect(24, 12, wide, 38) : new Rect((w - wide) / 2, 96, wide, 38); if (!game.cut) Stone.Slab(Grow(r, 5), alpha: a); Txt(r, s, mid, new Color(Amber.r, Amber.g, Amber.b, a));
+            float wide = mid.CalcSize(new GUIContent(s)).x + 48; var r = game.cut ? new Rect(24, 12, wide, 38) : new Rect((w - wide) / 2, 142, wide, 38); if (!game.cut) Stone.Slab(Grow(r, 5), alpha: a); Txt(r, s, mid, new Color(Amber.r, Amber.g, Amber.b, a));
         }
 
         // ---------- testy ----------

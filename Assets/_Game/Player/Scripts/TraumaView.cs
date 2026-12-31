@@ -111,10 +111,13 @@ namespace MineYourBusiness.Player
                 if (below > 0f && (miner.Injured || miner.Bandages != 0)) Pocket(miner, left, below);
                 if (miner.Wrapping)
                 {
-                    float x = Screen.width * .5f - 115, y = Screen.height * .69f;
-                    Fill(new Rect(x,y,230,36),Ink);
-                    Text(new Rect(x+12,y,206,32),Names[(int)miner.Dressing],15,Paper);
-                    Fill(new Rect(x,y+32,230 * miner.WrapAmount,4),Mint);
+                    const float wide = 250f, tall = 50f;
+                    float k = Stone.Unit;
+                    Stone.Begin((Screen.width - wide * k) / 2f, Screen.height * .69f, k);
+                    Stone.Slab(new Rect(0, 0, wide, tall));
+                    Stone.Text(new Rect(24, 6, wide - 48, 26), Names[(int)miner.Dressing], 19, Stone.Cream);
+                    Stone.Meter(new Rect(24, 34, wide - 48, 6), miner.WrapAmount, Stone.Amber);
+                    Stone.End();
                 }
             }
             GUI.matrix = matrix;

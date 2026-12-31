@@ -35,9 +35,9 @@ namespace CaveTest
         }
         void Setup(Transform t)
         {
-            var m = this; Inp.shut = false; m.voice = new GameObject("Dzwiek menu").AddComponent<AudioSource>(); m.voice.transform.SetParent(t, false); m.voice.playOnAwake = false; m.tick = Resources.Load<AudioClip>("GameSounds/screen_off_1"); m.press = Resources.Load<AudioClip>("GameSounds/screen_on_1");
+            var m = this; Inp.shut = false; Stone.Ready(); m.voice = new GameObject("Dzwiek menu").AddComponent<AudioSource>(); m.voice.transform.SetParent(t, false); m.voice.playOnAwake = false; m.tick = Resources.Load<AudioClip>("GameSounds/screen_off_1"); m.press = Resources.Load<AudioClip>("GameSounds/screen_on_1");
         }
-        void OnDestroy() { Typing(false); Inp.shut = false; Options.End(); if (shade) Destroy(shade); Stone.DropSheets(); if (scene) Destroy(scene.gameObject); }
+        void OnDestroy() { Typing(false); Inp.shut = false; Options.End(); if (shade) Destroy(shade); if (scene) Destroy(scene.gameObject); }
 
         // ---------- otwieranie i zamykanie ----------
         /// Ekran startowy. Gracz czeka w lobby, a jego kamera oglada scenke z pociagiem
@@ -45,7 +45,7 @@ namespace CaveTest
         {
             if (net) { NetTitle(); return; } title = true; game.cut = true; leave = -1; shown = Time.unscaledTime; game.player.locked = true; game.player.lamp.enabled = game.player.spill.enabled = false; Show(Page.Title); if (!scene) scene = MenuScene.Create(game.lobby.look); scene.View(game.player.cam);
         }
-        void Show(Page p) { Typing(p == Page.Join); page = p; pick = 0; catching = Key.None; dragged = -1; crack = null; Fill(); if (p == Page.None) { Stone.DropSheets(); return; } Inp.shut = true; Game.Lock(false); mouse = Point(); }
+        void Show(Page p) { Typing(p == Page.Join); page = p; pick = 0; catching = Key.None; dragged = -1; crack = null; Fill(); if (p == Page.None) return; Inp.shut = true; Game.Lock(false); mouse = Point(); }
         public void Open(int tab) { if (page != Page.Settings) back = page; this.tab = tab; Show(Page.Settings); }
 
         /// Czy Esc nalezy teraz do menu, a nie do komputera, mapy, bilardu, windy...
@@ -177,7 +177,7 @@ namespace CaveTest
             // testy z menu Szyb 09 zaczynaja od razu w lobby
             if (title && !net && (Inp.test || Time.unscaledTime - shown < 5 && FindAnyObjectByType<AutoTest>())) { Leave(false); return; }
             if (leave >= 0) { if (Time.unscaledTime - leave > FadeOut) Leave(true); return; }
-            if (game && game.busy) return; if (Cracking() || !On) return; Warm(); if (page == Page.Join) Edit(); if (catching != Key.None) Catch(); else { Keys(); if (On) Mouse_(); }
+            if (game && game.busy) return; if (Cracking() || !On) return; if (page == Page.Join) Edit(); if (catching != Key.None) Catch(); else { Keys(); if (On) Mouse_(); }
         }
         void LateUpdate() { if (net) MineYourBusiness.Core.Hud.Hidden = On || Playing && game.cut; if (title && scene) scene.View(net ? net.Stage.cam : game.player.cam); }
         void Catch()
@@ -218,7 +218,7 @@ namespace CaveTest
         static Rect FootAt(int i) { float k = Wide / 1120; return i == 0 ? new Rect(Left, 739, 432 * k, 60) : new Rect(Left + (i == 1 ? 446 : 790) * k, 744, 330 * k, 50); }
         void Lay()
         {
-            float y = page == Page.Settings ? 230 : 326; int keys = 0, down = KeysDown; float high = down > 0 ? Mathf.Min(39, 392f / down) : 39, half = (Wide - 16) / 2;
+            float y = page == Page.Settings ? 230 : 326; int keys = 0, down = KeysDown; float high = down > 0 ? Mathf.Min(39, 370f / down) : 39, half = (Wide - 16) / 2;
             for (int i = 0; i < rows.Count; i++)
             {
                 var r = rows[i]; if (r.foot) r.at = FootAt(i - rows.Count + 3); else if (IsKey(r)) { r.at = new Rect(Left + (keys < down ? 0 : half + 16), y + 12 + keys % down * high, half, high - 1); keys++; }
