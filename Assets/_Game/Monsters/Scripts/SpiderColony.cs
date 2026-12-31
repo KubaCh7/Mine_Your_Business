@@ -151,6 +151,28 @@ namespace MineYourBusiness.Monsters
             return player is CaveEncounter cave && cave.InCave && cave.Miner.Free_ && !cave.Miner.locked;
         }
 
+        // For tests, on the host: why the last chase was given up, and what keeps a waiting pit from this player.
+        internal string LastRetreat { get; private set; } = "none";
+        internal string Obstacle(int index, IPlayer player)
+        {
+            var pit = pits[index];
+            if (pit.Active) return "holds somebody or is done";
+            if (pit.Returning) return "returning";
+            if (pit.Chasing) return "chasing";
+            if (!CanPursue(player)) return "this player may not be taken now";
+            var from = player.Body.position;
+            if (Mathf.Abs(from.y - pit.Point.y) > .6f) return "too high or low";
+            if ((from - pit.Point).sqrMagnitude > rules.grabRadius * rules.grabRadius) return "out of reach";
+            return PitSites.Clear(pit.Point + Vector3.up * .32f, from + Vector3.up * .6f, player.Body) ? "nothing" : "something stands between them";
+        }
+
+        private void Retreat(int index, Pit pit, string why)
+        {
+            LastRetreat = "pit " + index + ": " + why + ", front " + pit.Front.ToString("F2") + " after " + (Now - pit.Alert).ToString("F2") + " s";
+            pit.Retreat = Now;
+            pits[index] = pit;
+        }
+
         private void Pursue(int index, Pit pit)
         {
             if (pit.Returning)
@@ -177,11 +199,12 @@ namespace MineYourBusiness.Monsters
             }
 
             var target = Find(pit.Victim);
-            if (!CanPursue(target) || Now - pit.Alert > rules.chaseSeconds ||
-                Vector3.Distance(pit.Point,target.Body.position) > rules.chaseRadius)
+            string over = !CanPursue(target) ? "this player may not be taken now" :
+                Now - pit.Alert > rules.chaseSeconds ? "the time is over" :
+                Vector3.Distance(pit.Point,target.Body.position) > rules.chaseRadius ? "the player is too far" : null;
+            if (over != null)
             {
-                pit.Retreat = Now;
-                pits[index] = pit;
+                Retreat(index, pit, over);
                 return;
             }
             double dt = Now - lastStep[index];
@@ -192,14 +215,16 @@ namespace MineYourBusiness.Monsters
             var step = Vector3.MoveTowards(pit.Front,goal,rules.chaseSpeed * Mathf.Min(.12f,(float)dt));
             // Follow rock, not the height of a jumping miner. A gap or corner breaks
             // pursuit so neither spiders nor the eventual drag pass through a wall.
-            if (!PitSites.Clear(pit.Point+Vector3.up*.32f,feet+Vector3.up*.45f,target.Body) ||
-                !PitSites.Clear(pit.Front+Vector3.up*.22f,step+Vector3.up*.22f,target.Body) ||
-                !Physics.Raycast(step+Vector3.up*.36f,Vector3.down,out var ground,.82f,
-                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ||
-                ground.normal.y < .65f || Mathf.Abs(ground.point.y-pit.Point.y) > .6f)
+            RaycastHit ground = default;
+            string stop = !PitSites.Clear(pit.Point+Vector3.up*.32f,feet+Vector3.up*.45f,target.Body) ? "something between the pit and the player" :
+                !PitSites.Clear(pit.Front+Vector3.up*.22f,step+Vector3.up*.22f,target.Body) ? "something in front of the swarm" :
+                !Physics.Raycast(step+Vector3.up*.36f,Vector3.down,out ground,.82f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) ? "no ground" :
+                ground.normal.y < .65f ? "the ground is too steep" :
+                Mathf.Abs(ground.point.y-pit.Point.y) > .6f ? "the ground is too high or low" : null;
+            if (stop != null)
             {
-                pit.Retreat = Now;
-                pits[index] = pit;
+                Retreat(index, pit, stop);
                 return;
             }
             pit.Front = ground.point;
