@@ -43,11 +43,11 @@ namespace CaveTest
         void Paint(int p, float since, float t, Game g)
         {
             Color32 A = C(Accent[p]), D = C(Accent[p], .58f), K = C(Accent[p], .16f), bg = C(0x070B09), W1 = C(0xF2EAD6), G = C(0x55645C); bool blink = Mathf.Repeat(t, 1) < .6f; c.Clear(bg); for (int y = 8; y < H; y += 16) for (int x = 8; x < W; x += 16) c.Dot(x, y, C(0x1A2721));
-            c.Box(0, 0, W, 21, K); c.Box(0, 21, W, 1, D); c.Text(16, 7, "DEBT HOLE TRANSIT", A); c.Mid(7, "SELECT DESTINATION", W1); string cash = g.Net ? "" : "$" + g.cash; c.Text(W - 16 - Canvas.Wide(cash), 7, cash, A);
+            c.Box(0, 0, W, 21, K); c.Box(0, 21, W, 1, D); c.Text(16, 7, "DEBT HOLE TRANSIT", A); c.Mid(7, "SELECT DESTINATION", W1); int have = g.train.Cash, due = g.train.Fare((CaveType)p); string cash = g.Net ? "CASH HERE $" + have : "$" + g.cash; c.Text(W - 16 - Canvas.Wide(cash), 7, cash, A);
             for (int i = 0; i < 3; i++)
             {
                 var sp = CaveSpec.Get((CaveType)i); int y = 30 + i * 58; bool s = i == p, shut = !g.train.CanOrder((CaveType)i); Color32 a = C(Accent[i], s ? 1 : .62f), d = C(Accent[i], s ? .62f : .36f); if (shut) { a = s ? W1 : G; d = G; } if (s) c.Box(16, y, 196, 54, shut ? C(0x1A2721) : C(Accent[i], .20f)); c.Frame(16, y, 196, 54, d); if (s) { c.Box(16, y, 4, 54, a); Corner(16, y, 196, 54, a); }
-                c.Text(28, y + 9, (i + 1).ToString(), a, 3); c.Text(52, y + 9, sp.title, s ? W1 : a);
+                c.Text(28, y + 9, (i + 1).ToString(), a, 3); c.Text(52, y + 9, sp.title, s ? W1 : a); if (g.Net) { string fare = Train.Price(g.train.Fare((CaveType)i)); c.Text(204 - Canvas.Wide(fare), y + 24, fare, shut ? d : a); }
                 // network mode: a cave that sells no tickets yet
                 if (shut) { c.Text(204 - Canvas.Wide("SEALED"), y + 9, "SEALED", C(0xFF6A40)); c.Text(52, y + 24, "LINE CLOSED", d); c.Text(52, y + 38, Train.Opens(g.train.OpensOn((CaveType)i)), s ? W1 : d); continue; }
                 string x = Pay(sp.pay); c.Text(204 - Canvas.Wide(x), y + 9, x, a); c.Text(52, y + 24, "TRIP " + Text[i][8], d); c.Text(52, y + 38, "DANGER", d); for (int k = 0; k < 5; k++) if (k < sp.danger) c.Box(94 + k * 11, y + 38, 8, 7, a); else c.Frame(94 + k * 11, y + 38, 8, 7, d);
@@ -59,7 +59,8 @@ namespace CaveTest
             var sel = CaveSpec.Get((CaveType)p); int left = (int)(since * 110); c.Text(PX, 258, sel.title, W1, 2); Type(PX, 277, Text[p][0], C(Accent[p], .85f), ref left); Type(PX, 287, Text[p][1], C(Accent[p], .85f), ref left); for (int k = 0; k < 3; k++) { int y = 301 + k * 10; if (left <= 0) break; for (int j = 0; j < 6; j++) c.Box(PX + 3 - j / 2, y + j, 1 + j / 2 * 2, 1, C(0xFF6A40)); Type(PX + 12, y, Text[p][2 + k * 2], W1, ref left); Type(PX + 98, y, Text[p][3 + k * 2], D, ref left); }
             c.Box(520, 258, 104, 71, K); c.Frame(520, 258, 104, 71, D); Center(572, 264, "ORE GRADE", A, 1); float pop = Mathf.Clamp01(1 - since / .5f); string m = Pay(sel.pay); Center(572, 278, m, pop > 0 && Mathf.Repeat(since * 12, 1) < .5f ? A : W1, m.Length > 4 ? 3 : 4); Center(572, 315, "MAX $" + Mathf.RoundToInt(MineYourBusiness.Core.OreCatalog.Main.PoolFor(sel.pay)), D, 1);
             if (!g.train.CanOrder((CaveType)p)) { c.Frame(PX, 335, PW, 20, G); Center(PX + PW / 2, 342, "LINE SEALED  -  " + Train.Opens(g.train.OpensOn((CaveType)p)), C(0xFF6A40), 1); }
-            else { c.Box(PX, 335, PW, 20, blink ? A : C(Accent[p], .72f)); string go = "E  -  CALL THE TRAIN  -  " + (int)g.train.WaitTime + " S"; Center(PX + PW / 2, 342, go, bg, 1); }
+            else if (due > have) { c.Frame(PX, 335, PW, 20, G); Center(PX + PW / 2, 342, "TICKET $" + due + "  -  ONLY $" + have + " HERE  -  DROP CASH AT THIS DESK", C(0xFF6A40), 1); }
+            else { c.Box(PX, 335, PW, 20, blink ? A : C(Accent[p], .72f)); string go = "E  -  " + (due > 0 ? "PAY $" + due + " AND " : "") + "CALL THE TRAIN  -  " + (int)g.train.WaitTime + " S"; Center(PX + PW / 2, 342, go, bg, 1); }
             c.Text(16, 342, "W/S CHOOSE    ESC BACK", G);
         }
         static string Pay(float p) { return "X" + p.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture); }

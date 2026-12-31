@@ -150,7 +150,7 @@ namespace CaveTest
                 if (net != null && live && !abed && act == null && !menu && !lobby.screens.dress && lobby.quarters) { string x = lobby.quarters.Hint(p, player.cam.transform, out act); if (x != null) hint = x; }
                 if (act == null && !menu && !lobby.screens.dress && !train.Aboard && !(lobby.lift && lobby.lift.Busy) && !(lobby.parlor && lobby.parlor.Busy)) { string x = lobby.lift ? lobby.lift.Hint(out act) : null; if (x == null && lobby.parlor && !lobby.life.hand) x = lobby.parlor.Hint(out act); if (x == null && lobby.lift) x = lobby.lift.room.Hint(out act); if (x == null) x = lobby.life.Hint(out act); if (x != null) hint = x; }
                 if (act == null && !menu) { System.Action rig; string y = CaveRig.Hint(p, out rig); if (y != null) { hint = y; act = rig; } }
-                if (menu) { act = null; hint = null; int k = lobby.screens.Keys(); if (k >= 0 && train.CanOrder((CaveType)k)) { menu = false; train.Order((CaveType)k); } }
+                if (menu) { act = null; hint = null; int k = lobby.screens.Keys(); if (k >= 0 && train.CanOrder((CaveType)k) && train.CanPay((CaveType)k)) { menu = false; train.Order((CaveType)k); } }
                 if (act == null && !menu && train.Aboard) { string y = train.Hint(p, out act) ?? lobby.life.Hint(out act); if (y != null) hint = y; }
             }
             else

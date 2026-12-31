@@ -24,5 +24,6 @@ namespace MineYourBusiness.Core
         [Min(5f)] public float freightGapSeconds = 6f;     // from the start of one freight pass (about 4 s long) to the next
         public int[] openCaves = { 0 };                    // the world's numbers of the caves that sell tickets (0 = Rusty Vein), in the order they open
         [Min(0)] public int daysPerCave = 1;               // days between the openings of two caves in a new game; 0 = all are open from day 1
+        public int[] fares = { 0, 50, 150 };               // dollars in cash for one ride of the whole crew to each of openCaves; none = free
     }
 }

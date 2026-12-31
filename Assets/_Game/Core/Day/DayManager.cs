@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using MineYourBusiness.Player;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -27,7 +28,7 @@ namespace MineYourBusiness.Core
         // The train rolls into the next place a moment after the host says so, so all machines see it start together.
         private const double Lead = .3;
         private const float LobbyDeathSeconds = 6f;   // on the floor of the lobby before the player comes back
-        private const byte SlowLoad = 1, OtherCave = 2, WokeUp = 3, Missing = 4;
+        private const byte SlowLoad = 1, OtherCave = 2, WokeUp = 3, Missing = 4, TooPoor = 5;
         private const int MaxRefusalLines = 5;   // log lines about lift requests that were not taken, per game
 
         [SerializeField] private DaySettings settings;
@@ -123,6 +124,57 @@ namespace MineYourBusiness.Core
         {
             int place = Array.IndexOf(settings.openCaves, caveType);
             return place < 0 ? 0 : AllCavesOpen ? 1 : 1 + place * settings.daysPerCave;
+        }
+
+        // ---------- the fare ----------
+        // Cash is a thing. The one who orders pays with what they hold, then with the stacks around their feet, the
+        // nearest first, because the menu of the terminal leaves no hand to hold a stack. What is too much stays in the
+        // stack. One payment is one ride: nothing is left of it on the next day.
+        private const float PayReach = 3.5f;   // metres from the feet. The terminal answers from 2.9 m.
+        private readonly List<OreItem> purse = new();
+
+        public int FareTo(int caveType)
+        {
+            int place = Array.IndexOf(settings.openCaves, caveType);
+            return AllCavesOpen || place < 0 || place >= settings.fares.Length ? 0 : Mathf.Max(0, settings.fares[place]);
+        }
+
+        public int CashAtHand => IsSpawned ? Purse(PlayerOf(NetworkManager.LocalClientId)) : 0;
+
+        private int Purse(IPlayer payer)
+        {
+            purse.Clear();
+            if (payer is not { IsAlive: true } || !payer.Body || !payer.Body.TryGetComponent<PlayerCarry>(out var hands)) return 0;
+            var feet = payer.Body.position;
+            int sum = 0;
+            foreach (var thing in NetworkManager.SpawnManager.SpawnedObjectsList)
+            {
+                if (!thing.TryGetComponent<OreItem>(out var cash) || cash.Amount <= 0) continue;
+                if (cash.IsCarried ? !InHand(hands, cash) : Vector3.Distance(cash.transform.position, feet) > PayReach) continue;
+                purse.Add(cash);
+                sum += cash.Amount;
+            }
+            return sum;
+        }
+
+        private static bool InHand(PlayerCarry hands, OreItem cash) => ReferenceEquals(hands.Right, cash) || ReferenceEquals(hands.Left, cash);
+
+        // All or nothing.
+        private bool ServerCharge(IPlayer payer, int dollars)
+        {
+            if (dollars <= 0) return true;
+            if (Purse(payer) < dollars) return false;
+            var feet = payer.Body.position;
+            purse.Sort((a, b) => a.IsCarried != b.IsCarried ? (a.IsCarried ? -1 : 1) :
+                Vector3.Distance(a.transform.position, feet).CompareTo(Vector3.Distance(b.transform.position, feet)));
+            foreach (var cash in purse)
+            {
+                int part = Mathf.Min(dollars, cash.Amount);
+                cash.ServerSpend(part);
+                dollars -= part;
+                if (dollars == 0) break;
+            }
+            return true;
         }
 
         // ---------- ILift ----------
@@ -251,19 +303,19 @@ namespace MineYourBusiness.Core
         public void Order(int caveType)
         {
             if (!IsSpawned) return;
-            if (IsServer) ServerOrder(caveType);
+            if (IsServer) ServerOrder(caveType, PlayerOf(NetworkManager.LocalClientId));
             else OrderRpc(caveType);
         }
 
         [Rpc(SendTo.Server)]
-        private void OrderRpc(int caveType) => ServerOrder(caveType);
+        private void OrderRpc(int caveType, RpcParams rpc = default) => ServerOrder(caveType, PlayerOf(rpc.Receive.SenderClientId));
 
-        // early: the team menu may also go to a cave that opens on a later day.
-        private void ServerOrder(int caveType, bool early = false)
+        // team: the team menu may also go to a cave that opens on a later day, and rides for free.
+        private void ServerOrder(int caveType, IPlayer payer, bool team = false)
         {
             var r = rail.Value;
             bool standing = r.Stage == TrainStage.Waiting && !r.ToCave;
-            if (r.Stage != TrainStage.Away && !standing || !(early ? OpensOn(caveType) > 0 : CanOrder(caveType))) return;
+            if (r.Stage != TrainStage.Away && !standing || !(team ? OpensOn(caveType) > 0 : CanOrder(caveType))) return;
 
             // One trip a day: the crew has to sleep first.
             if (night.Value.Part != NightPart.None || day.Value.Phase != DayPhase.Lobby)
@@ -271,6 +323,14 @@ namespace MineYourBusiness.Core
                 if (SleepOnOrder) SleepThenOrder(caveType);
                 return;
             }
+            // Last of all: from here on nothing can stop the train any more.
+            int price = team ? 0 : FareTo(caveType);
+            if (!ServerCharge(payer, price))
+            {
+                if (payer != null) TellRpc(TooPoor, RpcTarget.Single(payer.ClientId, RpcTargetUse.Temp));
+                return;
+            }
+            if (price > 0) Debug.Log("DayManager: player " + payer.ClientId + " paid $" + price + " for a ride to cave " + caveType);
             r.Cave = caveType;
             r.Seed = UnityEngine.Random.Range(1, 99999);
             r.ToCave = true;
@@ -565,6 +625,7 @@ namespace MineYourBusiness.Core
         {
             if (line == WokeUp) Say("THE CREW MADE IT HOME. YOU LIVE", false);
             else if (line == Missing) Say("SOMEBODY IS OUTSIDE. THE TRAIN WAITS", true);
+            else if (line == TooPoor) Say("NOT ENOUGH CASH FOR THE TRAIN", true);
             else Say(line == SlowLoad ? "SLOW LOADING. THE TRAIN DID NOT WAIT" : "YOUR CAVE DIFFERS FROM THE HOST'S", true);
         }
 
