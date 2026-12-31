@@ -14,7 +14,7 @@ namespace MineYourBusiness.Core
 {
     // The shots of the trailer. One window, no second game:
     //     -netsmoke host -trailer <scenes> -film <folder> -fps 1000 -screen-width 1920 -screen-height 1080
-    // scenes: any of lobby, casino, boss, night, cave, monster, gnomes, joined with commas. cave needs -nomonster,
+    // scenes: any of lobby, casino, boss, night, cave, crystal (the last shot of cave alone), monster, gnomes, joined with commas. cave and crystal need -nomonster,
     // monster needs -encounter vesper, gnomes needs -cave 1. Only one of the last three in a run.
     // The game counts every picture as exactly 1/60 s, however long the computer needs for it (TrailerStage.cs), so the
     // film cannot stutter. The crew are real player bodies on the host that belong to nobody: TrailerCast moves them.
@@ -208,7 +208,7 @@ namespace MineYourBusiness.Core
             if (Wants("night")) yield return Safely(SceneNight());
             ExitAll();
             if (Wants("lobby")) yield return Safely(SceneLobby());
-            if (!Wants("cave") && !Wants("monster") && !Wants("gnomes"))
+            if (!Wants("cave") && !Wants("crystal") && !Wants("monster") && !Wants("gnomes"))
             {
                 if (Wants("lobby")) yield return Safely(SceneRide());
                 ExitAll();
@@ -227,6 +227,15 @@ namespace MineYourBusiness.Core
             yield return Beat(1.5f);
             trailerGame.cut = true;
             if (Wants("cave")) yield return Safely(SceneCave());
+            if (Wants("crystal"))
+            {
+                yield return Await(() => Veins && Veins.Placed, 60f, "trailer: the ores stand");
+                studio.Reach = 14f;
+                studio.Light = 8f;
+                Seat(HostSeat);
+                if (came) yield return Safely(SceneCrystal());
+                ExitAll();
+            }
             if (Wants("monster")) yield return Safely(SceneMonster());
             if (Wants("gnomes")) yield return Safely(SceneGnomes());
             ExitAll();
@@ -755,6 +764,7 @@ namespace MineYourBusiness.Core
             yield return Shoot("15_run", 3.4f, t => new TrailerView(lead.At + way * 2.9f + side * (.7f - .3f * t) + Vector3.up * .75f, lead.At + Vector3.up * 1.15f, 60f, 2f));
         }
 
+        // Two carry the crystal, a cart comes down from above and takes the one in front with it. Three ways of it, one is used.
         private IEnumerator SceneCrystal()
         {
             var big = Veins.Crystal;
@@ -762,40 +772,136 @@ namespace MineYourBusiness.Core
             if (!big || lane == null) { Step("NOT: trailer: no crystal or no way for it"); yield break; }
             var way = (lane[lane.Count - 1] - lane[0]).normalized;
             var side = new Vector3(way.z, 0f, -way.x);
-            float yaw = Quaternion.LookRotation(way).eulerAngles.y;
-            // The one in front walks backwards.
-            var back = Enter(0, On(lane, .5f), yaw);
-            var front = Enter(3, On(lane, 2.7f), yaw + 180f);
-            big.GetComponent<ICargo>().ServerTeleport(On(lane, 1.6f) + Vector3.up * .9f);
-            yield return Beat(.3f);
-            var ore = big.GetComponent<OreItem>();
-            front.EmptyHands();
-            back.Take(ore);
-            yield return Beat(.3f);
-            if (!ore.Heavy || !ore.Heavy.TryJoin(front.Carry)) { Step("NOT: trailer: two hold the crystal"); yield break; }
-            yield return Beat(1f);
-            back.Speed = front.Speed = 1.25f;
-            back.Mood = front.Mood = FaceMood.Strain;
-            front.Talks = true;
-            front.Fixed = yaw + 180f;
-            back.Fixed = yaw;
-            back.Go(On(lane, 9f));
-            front.Go(On(lane, 11.2f));
             float seen = Clear(On(lane, 4f) + Vector3.up, On(lane, 4f) + Vector3.up + side * 2.4f, .3f) ? 1f : -1f;
-            Func<Vector3> middle = () => (back.At + (front.Limp ? back.At + way * 2.2f : front.At)) * .5f;
-            StartCoroutine(Trip());
-            IEnumerator Trip()
+            var near = side * seen;     // towards the camera
+            yield return Safely(Carried("16_cart_a", way * 4.2f + Vector3.down * 8f, way * 6.2f + Vector3.up * 5.6f));
+            ExitAll();
+            yield return Safely(Carried("16_cart_b", way * 2.2f - near * 3f + Vector3.down * 8f, way * 4.6f + near * .6f + Vector3.up * 7f));
+            ExitAll();
+            yield return Safely(Carried("16_cart_c", -way * 5f + Vector3.down * 6.5f, -way * 4.4f - near * 1f + Vector3.up * 7.2f));
+
+            // coming: how fast the cart is when it hits. thrown: how fast he flies off.
+            IEnumerator Carried(string name, Vector3 coming, Vector3 thrown)
             {
-                yield return Beat(5.1f);
-                front.Fly(way * 3.4f + Vector3.up * 3.2f + side * (1.2f * seen));
-                back.Stop();
-                back.Mood = FaceMood.Terror;
-                back.Eyes = front.Middle;
-                yield return Beat(.7f);
-                back.Speed = .8f;
-                back.Go(On(lane, 10.5f));
+                studio.Eye(null);
+                float yaw = Quaternion.LookRotation(way).eulerAngles.y;
+                // The one in front walks backwards.
+                var back = Enter(0, On(lane, .5f), yaw);
+                var front = Enter(3, On(lane, 2.7f), yaw + 180f);
+                big.GetComponent<ICargo>().ServerTeleport(On(lane, 1.6f) + Vector3.up * .9f);
+                yield return Beat(.3f);
+                var ore = big.GetComponent<OreItem>();
+                front.EmptyHands();
+                back.Take(ore);
+                yield return Beat(.3f);
+                if (!ore.Heavy || !ore.Heavy.TryJoin(front.Carry)) { Step("NOT: trailer: two hold the crystal"); yield break; }
+                yield return Beat(1f);
+                back.Speed = front.Speed = 1.25f;
+                back.Mood = front.Mood = FaceMood.Strain;
+                front.Talks = true;
+                front.Fixed = yaw + 180f;
+                back.Fixed = yaw;
+                back.Go(On(lane, 9f));
+                front.Go(On(lane, 11.2f));
+                Vector3 struck = Vector3.zero;
+                float hitAt = -1f;
+                GameObject cart = null;
+                Func<Vector3> middle = () => hitAt < 0f ? (back.At + front.At) * .5f : struck;
+                StartCoroutine(Trip());
+                IEnumerator Trip()
+                {
+                    const float fall = .75f;
+                    yield return Beat(5.1f - fall);
+                    cart = LooseCart();
+                    var turn = Quaternion.LookRotation(Vector3.ProjectOnPlane(coming, Vector3.up)) * Quaternion.Euler(28f, 0f, 0f);
+                    var centre = Vector3.up * .75f;
+                    var dash = coming.normalized;
+                    for (float t = fall; ; t -= Time.deltaTime)
+                    {
+                        // Straight into his shoulders, wherever he has walked to.
+                        float s = Mathf.Max(0f, t);
+                        var q = turn * Quaternion.Euler(-95f * s, 0f, 24f * s);
+                        var aim = front.At + Vector3.up * 1.35f - dash * .85f;
+                        cart.transform.SetPositionAndRotation(aim - coming * s + Vector3.down * (4.9f * s * s) - q * centre, q);
+                        if (t < .35f) back.Eyes = cart.transform.position;
+                        if (t <= 0f) break;
+                        yield return null;
+                    }
+                    struck = (back.At + front.At) * .5f;
+                    hitAt = Time.time;
+                    front.Talks = false;
+                    front.Fly(thrown);
+                    Step("trailer: " + name + ": the cart hits him at " + Text(front.At));
+                    CartBang(cart.transform.position);
+                    var body = cart.GetComponent<Rigidbody>();
+                    body.isKinematic = false;
+                    foreach (var box in cart.GetComponents<Collider>()) box.enabled = true;
+                    body.linearVelocity = coming * .35f;
+                    body.angularVelocity = Vector3.Cross(Vector3.up, Vector3.ProjectOnPlane(coming, Vector3.up).normalized) * 3.5f + UnityEngine.Random.insideUnitSphere;
+                    back.Stop();
+                    back.Mood = FaceMood.Terror;
+                    bool rang = false;
+                    float told = 0f;
+                    for (float t = 0f; t < 3f && cart; t += Time.deltaTime)
+                    {
+                        // He is thrown clear of the cart, not dragged along in it.
+                        foreach (var part in front.Parts)
+                            foreach (var limb in part.GetComponents<Collider>())
+                                foreach (var box in cart.GetComponents<Collider>()) Physics.IgnoreCollision(limb, box, true);
+                        back.Eyes = front.Middle;
+                        if (!rang && t > .15f && body.linearVelocity.y > -.5f) { rang = true; CartBang(cart.transform.position); }
+                        if (t >= told) { told += .3f; Step("trailer: he is at " + Text(front.Middle)); }
+                        yield return null;
+                    }
+                }
+                // Once he flies the camera goes after him and opens up, so that he stays in the picture.
+                yield return Shoot(name, 8f, t =>
+                {
+                    float since = hitAt < 0f ? 0f : Time.time - hitAt, wide = Mathf.SmoothStep(0f, 1f, since / .45f);
+                    var gone = hitAt < 0f ? Vector3.zero : front.Middle - (struck + Vector3.up);
+                    var shift = Vector3.ProjectOnPlane(gone, Vector3.up) * .5f;
+                    float shake = hitAt < 0f ? 0f : Mathf.Exp(-since * 6f);
+                    var jolt = new Vector3(Mathf.Sin(since * 61f), Mathf.Sin(since * 73f + 1f), 0f) * (.09f * shake);
+                    float calm = Mathf.Min(t, 4.6f);
+                    return new TrailerView(
+                        middle() + shift + near * (2.75f - .05f * calm + .55f * wide) + way * (.9f - .2f * calm) + Vector3.up * .95f + jolt,
+                        middle() + shift + Vector3.up * (1f + .4f * Mathf.Max(0f, gone.y)) + jolt * 1.6f, 55f + 15f * wide, 3f * shake * Mathf.Sin(since * 47f));
+                });
+                studio.Eye(null);
+                back.Carry.ServerReleaseCargo();
+                if (cart) Destroy(cart);
+                yield return Beat(.3f);
             }
-            yield return Shoot("16_crystal", 7.6f, t => new TrailerView(middle() + side * (seen * (2.75f - .05f * t)) + way * (.9f - .2f * t) + Vector3.up * .95f, middle() + Vector3.up * 1f, 55f));
+        }
+
+        // An ore cart that belongs to no rails. It only falls once it is let go.
+        private static GameObject LooseCart()
+        {
+            var cart = new GameObject("Falling cart");
+            CaveModels.Put("rv_cart_body", Vector3.zero, Quaternion.identity, Vector3.one, cart.transform, false).layer = 0;
+            foreach (float z in new[] { .36f, -.36f })
+                CaveModels.Put("rv_cart_wheels", new Vector3(0f, .17f, z), Quaternion.identity, Vector3.one, cart.transform, false).layer = 0;
+            var body = cart.AddComponent<Rigidbody>();
+            body.isKinematic = true;
+            body.mass = 140f;
+            body.angularDamping = .4f;
+            foreach (var (at, size) in new[] { (new Vector3(0f, .83f, 0f), new Vector3(1.1f, .6f, 1.6f)), (new Vector3(0f, .27f, 0f), new Vector3(.8f, .52f, 1.05f)) })
+            {
+                var box = cart.AddComponent<BoxCollider>();
+                box.center = at;
+                box.size = size;
+                box.enabled = false;
+            }
+            return cart;
+        }
+
+        // The bang of a cart that hits the end of its rails.
+        private void CartBang(Vector3 at)
+        {
+            var sounds = FindFirstObjectByType<Audio.GameSounds>();
+            var play = typeof(Audio.GameSounds).GetMethod("At", Inside);
+            if (!sounds || play == null) { Step("NOT: trailer: the sound of the cart"); return; }
+            play.Invoke(sounds, new object[] { "cart_bang", at, 1f, 60f, 1f, .05f, 4f });
         }
 
         // ---------- the monster ----------
