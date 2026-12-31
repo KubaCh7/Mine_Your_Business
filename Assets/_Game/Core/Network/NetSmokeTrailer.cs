@@ -1097,7 +1097,7 @@ namespace MineYourBusiness.Core
                 // It does what the shot says, so it neither listens nor thinks.
                 if (beast.TryGetComponent<MonsterAI>(out var brain)) brain.enabled = false;
                 if (beast.TryGetComponent<MonsterHearing>(out var ears)) ears.enabled = false;
-                studio.Shine(beast.transform, new Vector3(0f, 1.9f, 2.6f), 7f, 8f);
+                studio.Shine(beast.transform, new Vector3(0f, 1.9f, 2.6f), 4f, 8f);
             }
             IEnumerator Stalk(Vector3 to, float seconds, Vector3 prey)
             {
@@ -1140,14 +1140,23 @@ namespace MineYourBusiness.Core
                 void Lamp(Vector3 at)
                 {
                     mark.position = at;
-                    studio.Shine(mark, Vector3.zero, 16f, 10f);
+                    studio.Shine(mark, Vector3.zero, 34f, 11f);
                 }
                 float High()
                 {
                     if (meal != null) held = Mathf.MoveTowards(held, meal.Chewing > .5f ? .55f : 1f, Time.deltaTime / .8f);
                     return Mathf.SmoothStep(0f, 1f, held);
                 }
-                float high = 0f;
+                float high = 0f, near = 0f;
+                // It goes close to the maw when the maw closes.
+                TrailerView Close(TrailerView far, float from)
+                {
+                    if (meal != null && meal.Chewing > -.25f) near = Mathf.MoveTowards(near, 1f, Time.deltaTime / .9f);
+                    float k = Mathf.SmoothStep(0f, 1f, near);
+                    if (k <= 0f) return far;
+                    var at = meal.Mouth + Vector3.up * .25f;
+                    return new TrailerView(Vector3.Lerp(far.Eye, Round(at, from, 2.9f, .15f), k), Vector3.Lerp(far.At, at, k), Mathf.Lerp(far.Fov, 52f, k));
+                }
 
                 if (take < 2)
                 {
@@ -1203,7 +1212,7 @@ namespace MineYourBusiness.Core
                         high = High();
                         return take == 0
                             ? new TrailerView(On(lane, .1f) + side * .5f + Vector3.up * .72f, On(lane, 4.2f) - side * .1f + Vector3.up * (1.15f + .75f * high), 48f + 14f * high)
-                            : new TrailerView(Round(middle + Vector3.up * 1.2f, from + 1.2f * t, 4.5f, -.1f), middle + Vector3.up * (1.35f + .55f * high), 54f + 8f * high);
+                            : Close(new TrailerView(Round(middle + Vector3.up * 1.2f, from + 1.2f * t, 4.5f, -.1f), middle + Vector3.up * (1.35f + .55f * high), 54f + 8f * high), from + 12f);
                     });
                 }
                 else
@@ -1232,14 +1241,14 @@ namespace MineYourBusiness.Core
                         one.Speed = 1.2f;
                         one.Go(last);
                         yield return Beat(1.95f);
-                        meal = one.Feed(beast.GetComponent<MonsterAI>(), take == 3);
+                        meal = one.Feed(beast.GetComponent<MonsterAI>());
                         Step("trailer: eaten, " + (meal.Toss ? "thrown " + meal.Peak.ToString("0.0", Plain) + " m up" : "NOT thrown, pulled in") + ", held " + meal.Holds);
                     }
                     Lamp(Round(middle, from + 25f, 2.4f, 3f));
                     yield return Shoot("37_eaten_" + (take == 2 ? "side" : "half"), 7.4f, t =>
                     {
                         high = High();
-                        return new TrailerView(Round(middle + Vector3.up * 1.2f, from + 1.5f * t, 4.5f, -.1f), middle + Vector3.up * (1.35f + .55f * high), 54f + 8f * high);
+                        return Close(new TrailerView(Round(middle + Vector3.up * 1.2f, from + 1.5f * t, 4.5f, -.1f), middle + Vector3.up * (1.35f + .55f * high), 54f + 8f * high), from + 12f);
                     });
                 }
                 ExitAll();

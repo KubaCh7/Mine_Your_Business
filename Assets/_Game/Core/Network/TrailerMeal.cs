@@ -13,7 +13,7 @@ namespace MineYourBusiness.Core
         private const BindingFlags Inside = BindingFlags.Instance | BindingFlags.NonPublic;
         private const float Reach = .46f, Shut = .15f;
         private static readonly float[] Gulps = { .55f, 1f, 1.45f };
-        internal const float Swallowed = 1.8f;
+        internal const float Swallowed = 1.95f;
 
         private static readonly MethodInfo Next = typeof(MonsterAI).GetMethod("Change", Inside);
 
@@ -65,6 +65,7 @@ namespace MineYourBusiness.Core
             Clock();
         }
 
+        internal Vector3 Mouth => mouth;
         internal bool Holds => victim.HeldBy(beast.NetworkObjectId);
 
         private static float Roof(Vector3 from) =>
@@ -109,18 +110,19 @@ namespace MineYourBusiness.Core
         {
             Maw();
             if (Chewing < .06f) return;
-            float Gulp(int i) => Mathf.SmoothStep(0f, 1f, (Chewing - Gulps[i] + .02f) / .26f);
-            float chest = Gulp(0), belly = Gulp(1), legs = Gulp(2);
+            float Gulp(int i, float takes) => Mathf.SmoothStep(0f, 1f, (Chewing - Gulps[i] + .04f) / takes);
+            float chest = Gulp(0, .24f), belly = Gulp(1, .2f), legs = Gulp(2, .42f);
             var pose = figure.pose;
             pose.head.localScale = Vector3.one * .001f;
             pose.chest.localScale = Vector3.one * Mathf.Max(.001f, 1f - chest);
+            // The belt and the shirt end at the hips: they go in deeper than the rest, so no cut edge is left on the teeth.
             pose.spine.localScale = Vector3.one * Mathf.Max(.001f, 1f - belly);
             var body = figure.transform;
-            float slim = 1f - .28f * chest;
+            float slim = 1f - .28f * chest - .12f * belly;
             body.localScale = legs > .98f ? Vector3.one * .001f : new Vector3(slim * (1f - .6f * legs), 1f - legs, slim * (1f - .6f * legs));
             var inside = victim.BitePoint - ahead * .1f - Vector3.up * .06f;
             var chestIn = inside - pose.chest.position;
-            var hipsIn = inside - pose.hips.position;
+            var hipsIn = inside - ahead * .08f - Vector3.up * .16f - pose.hips.position;
             body.position += Vector3.Lerp(chestIn * chest, hipsIn, belly);
         }
 
