@@ -9,9 +9,9 @@ using UnityEngine.InputSystem;
 namespace MineYourBusiness.Core
 {
     // The team menu test of NetSmoke:
-    //     -netsmoke host|client -team [-teamcode <code>] [-shots <folder>]
+    //     -netsmoke host|client -team [-teamcodefile <text file with the code>] [-shots <folder>]
     // The host needs the code. Run it once with the code on both sides, once with a client that has none: that client
-    // must stay outside. The code belongs on the command line only, never in a file here.
+    // must stay outside. The code never belongs on the command line or in a file of this repository.
     public sealed partial class NetSmoke
     {
         private bool teamRun;
@@ -120,7 +120,7 @@ namespace MineYourBusiness.Core
             yield return Wish("monsters again", TeamAct.MonstersOff);
             yield return Wish("call Vesper", TeamAct.Monster, (int)CaveMonster.Encounter.Vesper);
             Mark("flight");
-            yield return Until(() => Marked("client", "flown"), 40f, "team: the client is done with flying");
+            yield return Until(() => Marked("client", "flown"), 90f, "team: the client is done with flying and the chasm");
             if (failed) yield break;
 
             Other().ServerKill(DeathCause.Other);
@@ -161,6 +161,9 @@ namespace MineYourBusiness.Core
                 yield return Wait(2f);
                 Check(Vector3.Distance(Self.position, from) < .3f, "team: who flies does not fall or drift");
                 yield return Wish("flying off", TeamAct.Perk, (int)TeamPerk.Fly);
+                yield return Wish("god mode on", TeamAct.Perk, (int)TeamPerk.God);
+                yield return WorldTest("abyss");
+                yield return Wish("god mode off", TeamAct.Perk, (int)TeamPerk.God);
             }
             Mark("flown");
             yield return Until(() => Marked("host", "over"), 240f, "team: the host is done");

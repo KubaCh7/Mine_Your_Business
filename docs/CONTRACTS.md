@@ -760,7 +760,9 @@ Kod: `Core/Team/TeamKey.cs` (kto jest w ekipie), `Core/Team/TeamMenu.cs` (ekran)
 - **Wejście:** skopiuj kod ekipy i wciśnij F7 w grze. Komputer go zapamiętuje. Bez kodu F7 nic nie robi.
 - **Kodu nie ma w repo i nie wolno go tu wpisać**, także w logach i commitach. Jest tylko jego skrót SHA-256. Po wycieku: nowy losowy kod (co najmniej 25 znaków, wielkie litery i cyfry) i jego skrót w `TeamKey`.
 - **Sieć:** kod musi mieć też host. Klient nie wysyła kodu, tylko odpowiedź HMAC na losowe pytanie hosta. Host sprawdza przy każdym życzeniu, czy gracz jest w ekipie.
+- **Tylko do własnych gier.** Kasa, ruda, norma, ulepszenia, zegar i potwory są wspólne, więc menu zmienia grę wszystkim. Pozostali gracze widzą skutki (np. nową rudę), ale nie dostają żadnej informacji, że ktoś użył menu. Nie używaj go w grze z obcymi.
 - **Obsługa:** strzałki, Enter, Backspace, F7. Gracz może w tym czasie chodzić. Latanie: skok w górę, kucanie w dół, sprint szybciej.
 - **Nowe narzędzie:** pozycja w `TeamAct`, obsługa w `DayManager.TeamDo`, wiersz w `TeamMenu.Fill`. Inny kod pyta o włączone ułatwienia przez `TeamPerks.Has`.
-- Nieśmiertelność nie działa na `DeathCause.LeftBehind`: nikt nie może żyć w jaskini, z której odjechał pociąg.
-- **Test na dwa okna:** `-netsmoke host|client -team -teamcode <kod>`, drugi raz klient bez kodu. Działa z `-batchmode`, klawisze menu sprawdza tylko z oknem.
+- Nieśmiertelność nie działa na `DeathCause.LeftBehind`: nikt nie może żyć w jaskini, z której odjechał pociąg. W przepaści nieśmiertelny gracz wraca na ostatnie bezpieczne miejsce, a latający nie spada.
+- **Kod w testach** gra czyta tylko z pliku, nigdy z linii poleceń, i nie pisze go do logu.
+- **Test na dwa okna:** `-netsmoke host|client -team -teamcodefile <plik z kodem>`, drugi raz klient bez kodu. Działa z `-batchmode`, klawisze menu sprawdza tylko z oknem.

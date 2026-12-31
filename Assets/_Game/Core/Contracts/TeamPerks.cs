@@ -24,6 +24,13 @@ namespace MineYourBusiness.Core
             return false;
         }
 
+        // For the player at this computer.
+        public static bool Mine(TeamPerk perk)
+        {
+            var net = Unity.Netcode.NetworkManager.Singleton;
+            return net && Has(net.LocalClientId, perk);
+        }
+
         public static void Set(int place, ulong idPlusOne, TeamPerk perks)
         {
             Ids[place] = idPlusOne;

@@ -13,7 +13,7 @@ namespace CaveTest
     /// "screens": the wardrobe screen and the lift screen, opened and closed. "lift": one ride down on the platform.
     /// "ladder": in a cave, up and down the first ladder with [E].
     /// "places": the floor kept in the lobby for the shop and the storage rack is free; saves net_places.png, the lobby seen from above.
-    /// "abyss": in a cave with a chasm, the player drops into it and dies at the bottom.
+    /// "abyss": in a cave with a chasm, the player drops into it and dies at the bottom, or is pulled back up in god mode.
     /// "ores": the ores of many caves, see NetTestOres.cs. "pits": the spider pits of many caves, see NetTestPits.cs. "routes": the ways of the monster, see NetTestRoutes.cs.
     /// Log: Logs/CaveTest/net_screens.txt or net_lift.txt, last line "END errors n". A failed check is also a Debug.LogError.
     public partial class NetTest : MonoBehaviour
@@ -68,7 +68,8 @@ namespace CaveTest
             // a free column of air down to the bed, away from the walkways
             bool found = false; var top = Vector3.zero; for (int i = 0; i < 240 && !found; i++) { var p = z.At(i * .7f, (i % 24) * .03f); float bed = w.cave.BedAt(z, p.x, p.z); if (bed > z.floor + 2.5f) continue; p.y = z.floor + 12; found = !Physics.CheckSphere(p, 1.2f, MinerBody.Solid, QueryTriggerInteraction.Ignore) && !Physics.SphereCast(p, .6f, Vector3.down, out _, p.y - bed - 2, MinerBody.Solid, QueryTriggerInteraction.Ignore); if (found) top = p; }
             Ok(found, "there is free air over the bottom of the chasm"); if (!found) { End(); yield break; }
-            Ok(g.Alive, "the player is alive before the fall"); g.player.Teleport(top, 0); float t = Time.time, low = top.y; bool up = false; while (g.Alive && Time.time - t < 8) { float y = g.player.transform.position.y; low = Mathf.Min(low, y); up |= y > top.y + 2; yield return null; }
+            Ok(g.Alive, "the player is alive before the fall"); g.player.Teleport(top, 0); float t = Time.time, low = top.y; bool up = false, god = TeamPerks.Mine(TeamPerk.God); while (g.Alive && Time.time - t < 8) { float y = g.player.transform.position.y; low = Mathf.Min(low, y); up |= y > top.y + 2; if (god && y > low + 3) break; yield return null; }
+            if (god) { yield return new WaitForSeconds(1); Ok(g.Alive, "god mode: the fall did not kill"); Ok(g.player.transform.position.y > low + 3, "god mode: the player was pulled back up from " + N(low) + " to " + N(g.player.transform.position.y)); End(); yield break; }
             Ok(!g.Alive, "the fall killed, after " + N(Time.time - t) + " s and " + N(top.y - low) + " m"); Ok(!up, "nobody was pulled back up"); Ok(top.y - low > 4, "it died at the bottom and not at the edge"); End();
         }
 
