@@ -104,6 +104,7 @@ namespace MineYourBusiness.Core
                 if (failed) yield break;
                 yield return Wait(1f);
                 yield return Snap("voyage_cave" + cave + "_trip" + trip);
+                if (trip == 1 && cave == 2) yield return WorldTest("pier");
                 if (trip == 1)
                 {
                     yield return Until(() => Marked("client", "dead"), Day.SecondsLeft, "trip 1: the client is done");

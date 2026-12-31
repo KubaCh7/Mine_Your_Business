@@ -11,6 +11,7 @@ namespace CaveTest
     /// It does what a player does with [E] at a wardrobe computer and at the lift, and checks how the world and the
     /// networked body hand over the input lock, the mouse and the camera.
     /// "screens": the wardrobe screen and the lift screen, opened and closed. "lift": one ride down on the platform.
+    /// "pier": in Flooded Shaft, up and down the ladders of the first two piers with [E].
     /// "ladder": in a cave, up and down the first ladder with [E].
     /// "places": the floor kept in the lobby for the shop and the storage rack is free; saves net_places.png, the lobby seen from above.
     /// "abyss": in a cave with a chasm, the player drops into it and dies at the bottom, or is pulled back up in god mode.
@@ -24,7 +25,7 @@ namespace CaveTest
         public static void Run(Game game, ILocalBody b, string what)
         {
             var t = game.gameObject.AddComponent<NetTest>(); t.g = game; t.body = b; Directory.CreateDirectory(AutoTest.Dir);
-            t.log = new StreamWriter(Path.Combine(AutoTest.Dir, "net_" + what + ".txt"), false) { AutoFlush = true }; t.W("START " + what); t.StartCoroutine(what == "lift" ? t.Ride() : what == "places" ? t.Places() : what == "ladder" ? t.Ladder() : what == "abyss" ? t.Chasm() : what == "ores" ? t.Ores() : what == "pits" ? t.Pits() : what == "routes" ? t.Routes() : what == "tutorial" ? t.Lessons() : t.Screens());
+            t.log = new StreamWriter(Path.Combine(AutoTest.Dir, "net_" + what + ".txt"), false) { AutoFlush = true }; t.W("START " + what); t.StartCoroutine(what == "lift" ? t.Ride() : what == "places" ? t.Places() : what == "ladder" ? t.Ladder() : what == "pier" ? t.Pier() : what == "abyss" ? t.Chasm() : what == "ores" ? t.Ores() : what == "pits" ? t.Pits() : what == "routes" ? t.Routes() : what == "tutorial" ? t.Lessons() : t.Screens());
         }
         void OnDestroy() { if (log != null) { log.Close(); log = null; } }
         void W(string s) { if (log != null) log.WriteLine(Time.realtimeSinceStartup.ToString("0.0", CultureInfo.InvariantCulture) + " " + s); }
@@ -83,6 +84,22 @@ namespace CaveTest
             if (act != null) act(); yield return new WaitForSeconds(1.3f); var p = g.player.transform.position; Ok(Mathf.Abs(p.y - high.y) < 1.2f && flat(p, high) < 2.5f, "the player stands at the top, " + N(p.y - low.y) + " m above the foot (the ladder is " + N(high.y - low.y) + " m)"); Ok(!g.player.locked && !body.InputLocked, "input is free again at the top");
             hint = w.Hint(p, out act); Ok(hint == "[E] Climb down" && act != null, "the ladder offers the way down: " + hint); if (act != null) act(); yield return new WaitForSeconds(1.3f);
             p = g.player.transform.position; Ok(Mathf.Abs(p.y - low.y) < 1.2f && flat(p, low) < 2.5f, "the player stands at the foot again, " + N(p.y - low.y) + " m above it"); g.player.Teleport(back, yaw); End();
+        }
+
+        // ---------- the ladder of a pier: out of the water and back ----------
+        IEnumerator Pier()
+        {
+            yield return null; var w = g.world; Ok(w && w.piers.Count > 0, "a cave with a pier is loaded: " + (w ? w.piers.Count : 0)); if (!w || w.piers.Count == 0) { End(); yield break; }
+            Vector3 back = g.player.transform.position; float yaw = body.Root.eulerAngles.y; System.Action act; System.Func<Vector3, Vector3, float> flat = (a, b) => { a.y = b.y = 0; return (a - b).magnitude; };
+            foreach (var q in w.piers.GetRange(0, Mathf.Min(2, w.piers.Count)))
+            {
+                Vector3 wet = q[0], deck = q[1], look = deck - wet; look.y = 0; float face = Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg; g.player.Teleport(new Vector3(wet.x, w.water - 1.3f, wet.z), face); yield return new WaitForSeconds(1.2f);
+                var p = g.player.transform.position; string hint = w.Hint(p, out act); Ok(hint == "[E] Climb up" && act != null, "in the water, " + N(deck.y - p.y) + " m below the deck, swimming " + g.player.swimming + ": " + hint); if (act != null) act(); yield return new WaitForSeconds(1.2f);
+                p = g.player.transform.position; Ok(Mathf.Abs(p.y - deck.y) < .3f && flat(p, deck) < .5f, "it stands on the deck, " + N(p.y - deck.y) + " m off its height"); Ok(!g.player.locked && !body.InputLocked, "input is free again on the deck");
+                g.player.Teleport(deck + Vector3.up * .1f, face + 180); yield return new WaitForSeconds(.4f); g.player.Tilt(50); yield return null; yield return null; hint = w.Hint(g.player.transform.position, out act); Ok(hint == "[E] Climb down" && act != null, "looking at the ladder: " + hint); if (act != null) act(); yield return new WaitForSeconds(1.2f);
+                p = g.player.transform.position; Ok(p.y < deck.y - 1 && flat(p, wet) < 1.5f, "it is in the water again, " + N(deck.y - p.y) + " m below the deck"); Ok(w.Hint(p, out act) == "[E] Climb up", "and can climb up again");
+            }
+            g.player.Teleport(back, yaw); End();
         }
 
         // ---------- places kept for other systems ----------

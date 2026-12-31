@@ -23,6 +23,28 @@ namespace CaveTest
             for (int i = 0; i < nx; i++) for (int j = 0; j < nz; j++) tide.sheets.Add(CaveRig.Water(new Bounds(new Vector3(x0 + (i + .5f) * s.x, low + s.y * .5f, z0 + (j + .5f) * s.z), s), water, cave.Current));
         }
 
+        /// The ladders of the piers: where a swimmer holds on, where one stands on the deck
+        public readonly List<Vector3[]> piers = new List<Vector3[]>();
+        /// The ladder at the end of a pier. The model ends above the water, so it is drawn on down into it, and [E] takes the player up onto the deck or down into the water.
+        void PierLadder(GameObject g)
+        {
+            const float Below = 1.7f, Rung = .3f, Reach = 1.6f; Vector3 d = -g.transform.forward, side = g.transform.right, tip = g.transform.position, at = tip + d * .2f, wet = tip + d * .8f, deck = tip - d * .8f, f;
+            float bed = cave.Ground(new Vector3(wet.x, tip.y - .4f, wet.z), out f) ? f.y : -999, end = Mathf.Max(cave.waterline - 1.2f, bed); var bd = new Boards();
+            for (int e = -1; e <= 1; e += 2) if (end < tip.y - Below) bd.Beam(at + side * .24f * e + Vector3.down * (Below - .02f), new Vector3(at.x, end, at.z) + side * .24f * e, .04f, "yellow");
+            for (float y = tip.y - Below - .1f; y > end + .05f; y -= Rung) bd.Beam(new Vector3(at.x, y, at.z) - side * .24f, new Vector3(at.x, y, at.z) + side * .24f, .04f, "yellow");
+            if (end < tip.y - Below) bd.Flush("Pier ladder", deco, 29);
+            // the water rises during a shift, so the lower end is asked for every time
+            Func<Vector3> low = () => new Vector3(wet.x, Mathf.Max(water - Swim.Float, bed), wet.z);
+            Func<bool> over = () => game.player.transform.position.y > tip.y - .5f;
+            Add(tip, "ladder", null, () =>
+            {
+                var pl = game.player; if (!pl.Free_ || pl.Fallen) return null; var p = pl.transform.position;
+                if (!over()) return Flat2(p, wet) < Reach && p.y > low().y - 1.5f ? "[E] Climb up" : null;
+                // on the deck E also picks things up, so the ladder has it only while the player looks at it
+                var eye = pl.cam.transform; return Flat2(p, tip) < 1.7f && p.y < tip.y + 1 && Vector3.Dot((tip + d * .2f - eye.position).normalized, eye.forward) > .7f ? "[E] Climb down" : null;
+            }, () => { var foot = low(); game.player.Climb(foot, new Vector3(foot.x, tip.y, foot.z), deck, over()); }, 9);
+            piers.Add(new[] { wet, deck });
+        }
         /// After the models stand: what floats, the wheels, the falls, the gate, the names of the places
         void Waterworks()
         {
@@ -31,6 +53,7 @@ namespace CaveTest
                 var g = stood[i]; if (!g) continue; string m = plan.things[i].model;
                 if (CavePlan.Floats(m)) { var b = g.AddComponent<Bob>(); b.w = this; b.tilt = m == "fs_buoy" ? 5 : 1.6f; var r = g.AddComponent<Rigidbody>(); r.isKinematic = true; var skin = g.GetComponent<MeshRenderer>(); foreach (var l in look.lamps) if (l.r && l.r == skin && l.l) l.l.transform.SetParent(g.transform, true); }
                 else if (m == "fs_pump" || m == "fs_valve") Wheel(g);
+                else if (m == "fs_pier_end") PierLadder(g);
             }
             foreach (var f in plan.falls) { Ribbon(f[0] + Vector3.up * .1f, Flat(f[2]), .55f, f[0].y - f[1].y + .5f, .5f, 3); }
             foreach (var f in plan.cascades) { Ribbon(f.top, f.look, f.width, f.top.y - f.hit.y + .5f, 1.9f, 6); splash.Add(new Vector4(f.hit.x, f.hit.y, f.hit.z, f.width)); Shine(f.hit + f.look * 2 + Vector3.up * 2.4f, "river", 1.5f, null).haze = 4; }
