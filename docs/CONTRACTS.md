@@ -610,7 +610,7 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 
 - **`NetMenu`** (World) siedzi na obiekcie `Menu` w scenie `Main` i ma podpięte `ConnectionManager` oraz kamerę menu. Wstawia go Mine Your Business > Build Main scene. To jest to samo `MainMenu` co w scenie solo, część sieciowa jest w `MainMenuNet.cs`.
 - **Przed połączeniem** nie ma gracza ani lobby, więc menu ma własną scenę (`MenuStage`): kamerę, światło, efekty obrazu i grafikę. Znika tuż przed budową lobby (`NetWorld.Opening`) i wraca po wyjściu.
-- **PLAY** woła `HostAsync` i od razu jest intro, potem gra. Bezpośrednie `HostAsync()` z testu pomija intro i poczekalnię.
+- **PLAY** bez zapisów (sekcja „Zapisy gry”) woła `HostAsync` i od razu jest intro, potem gra. Bezpośrednie `HostAsync()` z testu pomija intro i poczekalnię.
 - **HOST GAME otwiera poczekalnię** (`MainMenuRoom.cs`, stan w `DayManager.Room.cs`, dostęp przez `GameServices.Room`, `ICrewRoom`): kod gry, lista graczy z imionami, liczba graczy. O starcie decyduje host przyciskiem START GAME, wtedy intro rusza u wszystkich od początku. Menu ustawia przed `HostAsync` flagę `ConnectionManager.WaitForCrew`, która działa na jedną grę.
 - **Kto dołączy po starcie:** gdy intro jeszcze trwa u hosta (około 70 s), ogląda je u siebie od początku. Później wchodzi prosto do lobby. Podczas wyprawy i w nocy dalej nie da się dołączyć.
 - **Każdy ogląda intro u siebie.** Ma swoją kopię platformy windy (`Lift.Twin`), swoją kamerę i swoje miejsce aktora. Prawdziwa winda i ciało gracza stoją w tym czasie w lobby i film ich nie rusza. Gdy ekipa odjedzie pociągiem, film się kończy.
@@ -697,6 +697,19 @@ Decyzja Kuby z 30.12: jeden przejazd pociągiem dziennie, potem wszyscy śpią w
 - **Cutscenka przegranej:** `CaveTest/Scripts/LossPlan.cs` (ujęcia, kwestie, dźwięki, same liczby) i `LossFilm.cs` (odtwarzanie). `LossPlan.Seconds` i `DaySettings.lossSeconds` muszą być równe. Lektor: `Resources/CaveTest/Loss/<clip>.mp3`, zmiana nagrania = nowa długość w `LossPlan.Voice`. Przytrzymana spacja pomija film tylko u tego gracza i tylko, gdy już raz go obejrzał. Test: `-netsmoke host -loss -shots <folder>`, na dwa okna `-sleep -cutscene`.
 - W nocy nikt nie dołączy do gry („Crew is asleep”).
 - Test na dwa okna: `-netsmoke host|client -sleep`. Inne testy mają włączone `DayManager.SleepOnOrder`: zamówienie po wyprawie robi krótką noc i dopiero potem woła pociąg. W prawdziwej grze jest zawsze wyłączone.
+
+## Zapisy gry
+
+Prośba Kuby z 31.12: gra zapisuje się sama, a pod PLAY są wszystkie zapisy.
+
+- **Pliki:** `Core/Save/SaveGame.cs` (`SaveGame` = co zapisujemy, `SaveFiles` = pliki). Jeden zapis to jeden `.json` w `Application.persistentDataPath/Saves`, obok leży poprzednia wersja `.bak`. Zapis ma tylko host. Kto dołącza, gra w grze hosta.
+- **Kiedy** (`Core/Day/DayManager.Save.cs`): gdy ekipa jest w lobby i nie śpi. Rano, po powrocie z wyprawy, tuż przed odjazdem, co `DaySettings.autosaveSeconds` i przy wyjściu hosta. Na wyprawie i w nocy nic się nie zapisuje: kto wtedy wyjdzie, wraca do lobby sprzed odjazdu. Nowa gra dostaje plik przy pierwszym zamówieniu pociągu.
+- **Co wraca:** dzień, norma, ulepszenia, rudy, kryształ, wózek i plecak z ładunkiem, gotówka, pieniądze przy ladach, zapłacone towary (wszystkie w magazynie, także z kieszeni) i kilofy (na stojaku, nadmiar w magazynie). Rzecz z rąk, z pociągu albo z windy ląduje w zagrodzie na rudy lub przed nią.
+- **Przegrana:** `RunFailed` od razu zamienia zapis na nową grę od dnia 1. Wyjście w trakcie cutscenki nic nie cofa.
+- **Menu:** `MainMenuSaves.cs`, strona `Page.Saves`. PLAY i HOST GAME pokazują tę samą listę i NEW GAME. Bez zapisów strony nie ma i gra rusza od razu. Wczytana gra nie puszcza intra. Usuwanie: Delete albo X, dwa razy.
+- Menu ustawia `ConnectionManager.Save` tuż przed `HostAsync`. Bez tego gra się nie zapisuje, więc samo `HostAsync()` z testu niczego nie tworzy. `-netsmoke` ma `SaveFiles.Off` i nie widzi zapisów gracza.
+- **Nowa rzecz, którą ekipa posiada:** dopisz ją do `ServerTake` i `ServerRestore` w `DayManager.Save.cs`. Nowe pole w `SaveGame` ze starego pliku ma wartość domyślną. Zmiana znaczenia starego pola: podnieś `SaveGame.Newest`. Numerów rud i `ItemId` nie przestawiaj.
+- Test na jedno okno: `-netsmoke host -saves -nomonster -shift 60`.
 
 ## Liny, wózek i woda w jaskini
 

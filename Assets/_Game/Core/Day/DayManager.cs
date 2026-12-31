@@ -154,6 +154,7 @@ namespace MineYourBusiness.Core
             GameServices.Room = this;
             SpawnTeam();
             if (!IsServer) return;
+            OpenSave();
             OpenRoom();
             shift = settings.shiftSeconds;
             string[] args = Environment.GetCommandLineArgs();
@@ -177,6 +178,7 @@ namespace MineYourBusiness.Core
             if (ReferenceEquals(GameServices.Night, this)) GameServices.Night = null;
             if (ReferenceEquals(GameServices.Room, this)) GameServices.Room = null;
             DespawnTeam();
+            CloseSave();
             GameEvents.RunFailed -= OnRunFailed;
             GameEvents.PlayerDied -= OnPlayerDied;
         }
@@ -191,6 +193,7 @@ namespace MineYourBusiness.Core
             // The first game starts as soon as everything in the lobby stands, so what the crew buys before its first
             // train is not wiped by the start of the game. The next one starts after the night of a GameOver.
             if (!running) StartRun();
+            TickSave();
             TickRoom();
             Awaken();
             TickNight();
@@ -200,7 +203,9 @@ namespace MineYourBusiness.Core
             switch (r.Stage)
             {
                 case TrainStage.Coming:
-                    if (age >= settings.trainWaitSeconds) Go(TrainStage.Boarding);
+                    if (age < settings.trainWaitSeconds) break;
+                    ServerSave(true);
+                    Go(TrainStage.Boarding);
                     break;
                 case TrainStage.Boarding:
                     if (age < settings.boardingSeconds) break;
@@ -234,6 +239,7 @@ namespace MineYourBusiness.Core
         private void StartRun()
         {
             running = true;
+            readyAt = Time.time + 3f;
             GameEvents.RaiseRunStarted();
         }
 
@@ -271,6 +277,7 @@ namespace MineYourBusiness.Core
                 if (SleepOnOrder) SleepThenOrder(caveType);
                 return;
             }
+            ServerSave(true);
             r.Cave = caveType;
             r.Seed = UnityEngine.Random.Range(1, 99999);
             r.ToCave = true;
@@ -539,7 +546,11 @@ namespace MineYourBusiness.Core
 
         // The quota manager answers DayEnded with this, in the night (EndDay). Should it ever come at another time, the
         // crew does not survive its next night.
-        private void OnRunFailed(QuotaResultInfo result) => lost = true;
+        private void OnRunFailed(QuotaResultInfo result)
+        {
+            lost = true;
+            SaveLoss();
+        }
 
         // Nothing to do at once: the shift clock sees every frame whether anybody is still alive.
         private void OnPlayerDied(PlayerDiedInfo info)
