@@ -166,7 +166,7 @@ namespace CaveTest
             float bar = Bars * (shot == Shot.Eyes ? 1 - IntroPlan.Ease((t - 1) / 1.6f) : 1); if (IntroPlan.Paper(shot)) { Box(new Rect(0, 0, W, H), new Color(.02f, .018f, .016f, .55f * Slide())); Sheet(W, scale); GUI.matrix = scale; }
             Box(new Rect(0, 0, W, bar), Color.black); Box(new Rect(0, H - bar, W, bar), Color.black); if (Ready) { string s = talk < 0 ? "" : IntroPlan.Line(IntroPlan.Voice[talk], said); /* przy kartce napis schodzi na dolny pas, zeby jej nie zaslanial */ if (s != "") { Put(new Rect(0, IntroPlan.Paper(shot) ? H - 53 : H - Bars - 62, W, 44), s, say, Parlor.Cream); } }
             if (dark > .003f) Box(new Rect(0, 0, W, H), new Color(0, 0, 0, Mathf.Clamp01(dark)));
-            if (Ready && shot != Shot.Eyes && leaveAt < 0 && !Free) { if (held > .15f) Put(new Rect(W - 400, H - 50, 370, 30), Cutscenes.Locked, small, Parlor.Faint); }
+            if (Ready && shot != Shot.Eyes && leaveAt < 0 && !Free) { if (held > .15f) { /* gorny pas: na dolnym stoja napisy */ small.fontSize = 24; Put(new Rect(W - 630, 12, 600, 38), Cutscenes.Locked, small, Parlor.Cream); small.fontSize = 17; } }
             else if (Ready && shot != Shot.Eyes && leaveAt < 0) { Put(new Rect(W - 400, H - 50, 370, 30), "[Space] Hold to skip", small, Parlor.Faint); if (held > 0) Box(new Rect(W - 30 - 160 * Mathf.Clamp01(held / Hold), H - 18, 160 * Mathf.Clamp01(held / Hold), 3), Parlor.Amber); if (IntroPlan.Paper(shot) && t > 1.2f) Put(new Rect(30, H - 50, 370, 30), "[E] Continue", left, Parlor.Cream); }
         }
         /// Kartka wjezdza z dolu i na koncu odjezdza
