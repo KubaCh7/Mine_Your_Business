@@ -1,6 +1,8 @@
 using System.Collections;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace MineYourBusiness.Core
 {
@@ -59,8 +61,14 @@ namespace MineYourBusiness.Core
                 else
                 {
                     yield return Until(() => LossNow && LossNow.shot == CaveTest.LossShot.Door, 20f, "loss: the second time, until somebody comes in");
-                    if (LossNow) LossNow.Skip();
-                    yield return Until(() => !LossNow, 2f, "loss: skipped");
+                    Check(CaveTest.Cutscenes.Seen(CaveTest.Cutscenes.Loss), "loss: it counts as seen after the first time");
+                    CaveTest.Cutscenes.Trial.Clear();
+                    InputSystem.QueueStateEvent(keys, new KeyboardState(Key.Space));
+                    yield return Wait(1.5f);
+                    Check(LossNow, "loss: holding space does not skip it when it was not seen");
+                    CaveTest.Cutscenes.Done(CaveTest.Cutscenes.Loss);
+                    yield return Until(() => !LossNow, 3f, "loss: holding space skips it once it was seen");
+                    InputSystem.QueueStateEvent(keys, new KeyboardState());
                 }
                 if (failed) yield break;
                 yield return Wait(.3f);

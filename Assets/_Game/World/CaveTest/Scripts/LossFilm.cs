@@ -12,7 +12,7 @@ namespace CaveTest
     /// Film przegranej: ekipa zasnela z niezaplacona norma, w nocy przychodza ludzie szefa. Gra wola go przez Game.Loss na kazdej maszynie, gdy ekran jest juz czarny.
     /// Czasy, kamery, pozy i kwestie sa w LossPlan. Obraz zalezy tylko od wieku filmu (INight.LossAge, zegar hosta), wiec wszyscy widza to samo w tej samej chwili.
     /// Nikt naprawde nie ginie i nic nie idzie do sieci: film ma wlasna kamere i wlasnych aktorow, a ciala graczy leza w tym czasie w lozkach i sa schowane tylko dla tej kamery.
-    /// Przytrzymana spacja pomija film u siebie; ta maszyna czeka wtedy w ciemnosci na reszte.
+    /// Przytrzymana spacja pomija film u siebie, jesli ten komputer juz raz go obejrzal (Cutscenes); ta maszyna czeka wtedy w ciemnosci na reszte.
     [DefaultExecutionOrder(60)]
     public class LossFilm : MonoBehaviour
     {
@@ -25,7 +25,7 @@ namespace CaveTest
         public static int Frames { get; private set; } public static int Still { get; private set; }
 
         Game g; Action done; Player pl; Lobby lobby; Camera real, cam; Miner sleeper, hatter; LossSleeper lying; readonly Miner[] men = new Miner[LossPlan.Men]; readonly LossWalker[] walkers = new LossWalker[LossPlan.Men]; readonly List<Transform> helmets = new List<Transform>(); readonly List<UnityEngine.Object> made = new List<UnityEngine.Object>(); GameObject gun, flash, rain; Mesh fall; Vector3[] fallAt; Color[] fallCol; readonly List<GameObject> puddles = new List<GameObject>(); readonly List<GameObject> drops = new List<GameObject>(), stains = new List<GameObject>(); Texture2D splat; readonly GameObject[] lids = new GameObject[2];
-        readonly List<Lamp> mine = new List<Lamp>(), out_ = new List<Lamp>(); readonly List<Renderer> veiled = new List<Renderer>(), all = new List<Renderer>(); AudioSource voice, ear, clock, hum, pour, patter, far; AudioClip[] boots; int step; AudioClip[] says, hits; LossPlan.Cue[] lines; MinerFace mask; readonly MinerFace[] masks = new MinerFace[LossPlan.Men]; int cue, hit, talk = -1; float said, age, held, leaveAt = -1; bool ended, night, first = true, lamp, spill; int target, paid;
+        readonly List<Lamp> mine = new List<Lamp>(), out_ = new List<Lamp>(); readonly List<Renderer> veiled = new List<Renderer>(), all = new List<Renderer>(); AudioSource voice, ear, clock, hum, pour, patter, far; AudioClip[] boots; int step; AudioClip[] says, hits; LossPlan.Cue[] lines; MinerFace mask; readonly MinerFace[] masks = new MinerFace[LossPlan.Men]; int cue, hit, talk = -1; float said, age, held, from = -1, leaveAt = -1; bool ended, night, first = true, lamp, spill; int target, paid;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Hook() { Now = null; Heard = Played = 0; Game.Loss = Play; }
@@ -176,6 +176,9 @@ namespace CaveTest
         static AudioClip Load(string n) { var c = Resources.Load<AudioClip>("CaveTest/" + n); if (!c) Debug.LogError("CaveTest: brak nagrania " + n + " (git lfs pull?)"); return c; }
 
         // ---------- przebieg ----------
+        /// Ktory to film dla Cutscenes i ile trwa
+        string Film { get { return Cutscenes.Loss; } } float Total { get { return LossPlan.Seconds; } }
+        bool Free { get { return Cutscenes.Seen(Film); } }
         /// Pomija reszte filmu (spacja, test)
         public void Skip() { if (leaveAt < 0) leaveAt = 0; }
         /// Ludzie szefa musza stac na miejscu, zanim Miner ulozy im poze w LateUpdate
@@ -192,8 +195,8 @@ namespace CaveTest
             if (ended) return; float dt = Time.deltaTime; var n = GameServices.Night;
             // host skonczyl noc, swiat sie zmienil albo gra odebrala nam ekran
             if (night && (n == null || n.Part != NightPart.Loss) || g.world || !g.cut) { Finish(); return; }
-            float was = age; age = night ? n.LossAge : age + dt; Frames++; if (age <= was) Still++; LossShot s; float now; bool on = LossPlan.At(age, out s, out now); if (!on) { Finish(); return; } bool fresh = first || s != shot; first = false; shot = s; t = now;
-            held = Inp.Jump ? held + dt : 0; if (held > Hold) Skip(); if (leaveAt >= 0) { leaveAt += dt; if (leaveAt > .45f) { Finish(); return; } }
+            float was = age; age = night ? n.LossAge : age + dt; Frames++; if (age <= was) Still++; LossShot s; float now; bool on = LossPlan.At(age, out s, out now); /* obejrzany: od pierwszego ujecia do ostatniej sekundy (sam koniec moze uciac host) */ if (Ready && from < 0) from = age; if (from >= 0 && from < LossPlan.Start((LossShot)1) && leaveAt < 0 && age > Total - 1) Cutscenes.Done(Film); if (!on) { Finish(); return; } bool fresh = first || s != shot; first = false; shot = s; t = now;
+            held = Inp.Jump ? held + dt : 0; if (held > Hold && Free) Skip(); if (leaveAt >= 0) { leaveAt += dt; if (leaveAt > .45f) { Finish(); return; } }
             Listen(dt); if (!Ready) return; Shoot(); Faces(dt); if (fresh) lobby.look.Tick(cam.transform.position, true);
         }
         void Listen(float dt)
@@ -262,7 +265,8 @@ namespace CaveTest
                 if (q > .5f && target > 0) { var d = Parlor.Cream; d.a *= a * Mathf.Clamp01((q - .5f) / .3f); Put(new Rect(0, 330, W, 44), "Quota $" + target + ".  Paid $" + paid + ".", sum, d); }
             }
             if (talk >= 0 && said < lines[talk].length) Put(new Rect(0, H - Bars - 62, W, 44), lines[talk].text, say, Parlor.Cream);
-            if (Ready && !(shot == LossShot.Helmets && t > LossPlan.Stamp)) { Put(new Rect(W - 400, H - 50, 370, 30), "[Space] Hold to skip", small, Parlor.Faint); if (held > 0) Box(new Rect(W - 30 - 160 * Mathf.Clamp01(held / Hold), H - 18, 160 * Mathf.Clamp01(held / Hold), 3), Parlor.Amber); }
+            if (Ready && !(shot == LossShot.Helmets && t > LossPlan.Stamp) && !Free) { if (held > .15f) Put(new Rect(W - 400, H - 50, 370, 30), Cutscenes.Locked, small, Parlor.Faint); }
+            else if (Ready && !(shot == LossShot.Helmets && t > LossPlan.Stamp)) { Put(new Rect(W - 400, H - 50, 370, 30), "[Space] Hold to skip", small, Parlor.Faint); if (held > 0) Box(new Rect(W - 30 - 160 * Mathf.Clamp01(held / Hold), H - 18, 160 * Mathf.Clamp01(held / Hold), 3), Parlor.Amber); }
         }
         /// Postrzelony widzi na czerwono, a blysk na chwile oslepia
         void Wound(float W, float H)
