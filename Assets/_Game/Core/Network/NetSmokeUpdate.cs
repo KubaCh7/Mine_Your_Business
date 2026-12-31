@@ -13,6 +13,8 @@ namespace MineYourBusiness.Core
     public partial class NetSmoke
     {
         private bool updateRun;
+        // A save of its own, next to those of the player, which this test never touches.
+        private const string UpdateSave = "update-test";
 
         // What the script starts the new game with.
         internal static string AfterUpdate()
@@ -34,11 +36,19 @@ namespace MineYourBusiness.Core
                 return front && front.Live;
             }, 30f, "the main menu is up");
             if (failed) yield break;
+            SaveFiles.Off = false;
+            Check(SaveFiles.Write(new SaveGame { id = UpdateSave, fresh = false, day = 2, cash = 123 }), "a saved game is written before the update");
             yield return Until(() => Array.IndexOf(front.Names, "UPDATE") >= 0, 20f, "the menu offers the update");
             if (failed) yield break;
             Check(Updater.State == Updater.Phase.Offer && !Directory.Exists(work), "nothing is downloaded before the click");
             Check(front.Picked == "PLAY", "PLAY is still the chosen button");
             yield return Wait(2f);
+            front.Do(CaveTest.MainMenu.Cmd.Enter);
+            Check(front.page == CaveTest.MainMenu.Page.Saves && Array.IndexOf(front.Names, "UPDATE") < 0, "the list of saves has no UPDATE on it, page " + front.page);
+            yield return Wait(.5f);
+            yield return Snap("update_saves");
+            front.Do(CaveTest.MainMenu.Cmd.Back);
+            Check(front.page == CaveTest.MainMenu.Page.Title && Array.IndexOf(front.Names, "UPDATE") >= 0, "back in the main menu the button is there again");
             front.Find("UPDATE");
             yield return Wait(.5f);
             yield return Snap("update_offer");
@@ -56,6 +66,7 @@ namespace MineYourBusiness.Core
                 Check(!Directory.Exists(work) && File.Exists(Path.Combine(game, UpdateFiles.Exe)), "nothing is left behind and the game is in its place");
                 yield return Wait(.5f);
                 yield return Snap("update_failed");
+                SaveFiles.Delete(UpdateSave);
                 yield break;
             }
             yield return Until(() => Updater.State == Updater.Phase.Unpacking, 60f, "the file is there");
@@ -71,6 +82,10 @@ namespace MineYourBusiness.Core
             string game = Path.GetDirectoryName(Application.dataPath);
             Check(Updater.Fresh, "this is the first start after an update that worked");
             Check(!Directory.Exists(Path.Combine(game, UpdateFiles.Folder)), "the old version and the work folder are gone");
+            SaveFiles.Off = false;
+            var kept = SaveFiles.All().Find(save => save.id == UpdateSave);
+            Check(kept != null && kept.day == 2 && kept.cash == 123, "the saved game from before the update is still there");
+            SaveFiles.Delete(UpdateSave);
             CaveTest.MainMenu front = null;
             yield return Until(() =>
             {

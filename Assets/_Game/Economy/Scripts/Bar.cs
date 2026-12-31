@@ -145,6 +145,26 @@ namespace MineYourBusiness.Economy
             Tidy();
         }
 
+        // The drinks that are paid and not drunk yet: the crew gets that money back when the bar is cleared.
+        internal int Owes
+        {
+            get
+            {
+                int sum = Credit;
+                foreach (var order in orders) sum += settings.drinks[order.drink].price;
+                foreach (var glass in glasses)
+                    if (Alive(glass.Goods) && !glass.Goods.IsUsedUp) sum += glass.Price;
+                return sum;
+            }
+        }
+
+        internal bool Serves(IGoods goods)
+        {
+            foreach (var glass in glasses)
+                if (ReferenceEquals(glass.Goods, goods)) return true;
+            return false;
+        }
+
         private static bool Alive(IGoods goods) => goods is NetworkBehaviour item && item && item.IsSpawned;
         private static Vector3 At(IGoods goods) => ((NetworkBehaviour)goods).transform.position;
 

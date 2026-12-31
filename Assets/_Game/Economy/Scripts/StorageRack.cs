@@ -93,7 +93,13 @@ namespace MineYourBusiness.Economy
         {
             pocketed.Clear();
             pockets.ServerEmptyPockets(pocketed);
-            foreach (int itemId in pocketed)
+            ServerRestore(pocketed);
+        }
+
+        // Host: new paid goods of these kinds, out of pockets or a saved game.
+        internal void ServerRestore(List<int> itemIds)
+        {
+            foreach (int itemId in itemIds)
             {
                 var item = Instantiate(goodsPrefab, transform.position, transform.rotation);
                 var goods = item.GetComponent<IGoods>();

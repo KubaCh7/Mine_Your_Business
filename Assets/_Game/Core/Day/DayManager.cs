@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using MineYourBusiness.Player;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -27,7 +28,7 @@ namespace MineYourBusiness.Core
         // The train rolls into the next place a moment after the host says so, so all machines see it start together.
         private const double Lead = .3;
         private const float LobbyDeathSeconds = 6f;   // on the floor of the lobby before the player comes back
-        private const byte SlowLoad = 1, OtherCave = 2, WokeUp = 3, Missing = 4;
+        private const byte SlowLoad = 1, OtherCave = 2, WokeUp = 3, Missing = 4, TooPoor = 5;
         private const int MaxRefusalLines = 5;   // log lines about lift requests that were not taken, per game
 
         [SerializeField] private DaySettings settings;
@@ -125,6 +126,58 @@ namespace MineYourBusiness.Core
             return place < 0 ? 0 : AllCavesOpen ? 1 : 1 + place * settings.daysPerCave;
         }
 
+        // ---------- the fare ----------
+        // Cash is a thing. The one who orders pays with what they hold, then with the stacks around their feet, the
+        // nearest first, because the menu of the terminal leaves no hand to hold a stack. What is too much stays in the
+        // stack. One payment is one ride: nothing is left of it on the next day.
+        private const float PayReach = 3.5f;   // metres from the feet. The terminal answers from 2.9 m.
+        private readonly List<OreItem> purse = new();
+        private int fare;                      // host: paid for a train that has not left yet. A save gives it back.
+
+        public int FareTo(int caveType)
+        {
+            int place = Array.IndexOf(settings.openCaves, caveType);
+            return AllCavesOpen || place < 0 || place >= settings.fares.Length ? 0 : Mathf.Max(0, settings.fares[place]);
+        }
+
+        public int CashAtHand => IsSpawned ? Purse(PlayerOf(NetworkManager.LocalClientId)) : 0;
+
+        private int Purse(IPlayer payer)
+        {
+            purse.Clear();
+            if (payer is not { IsAlive: true } || !payer.Body || !payer.Body.TryGetComponent<PlayerCarry>(out var hands)) return 0;
+            var feet = payer.Body.position;
+            int sum = 0;
+            foreach (var thing in NetworkManager.SpawnManager.SpawnedObjectsList)
+            {
+                if (!thing.TryGetComponent<OreItem>(out var cash) || cash.Amount <= 0) continue;
+                if (cash.IsCarried ? !InHand(hands, cash) : Vector3.Distance(cash.transform.position, feet) > PayReach) continue;
+                purse.Add(cash);
+                sum += cash.Amount;
+            }
+            return sum;
+        }
+
+        private static bool InHand(PlayerCarry hands, OreItem cash) => ReferenceEquals(hands.Right, cash) || ReferenceEquals(hands.Left, cash);
+
+        // All or nothing.
+        private bool ServerCharge(IPlayer payer, int dollars)
+        {
+            if (dollars <= 0) return true;
+            if (Purse(payer) < dollars) return false;
+            var feet = payer.Body.position;
+            purse.Sort((a, b) => a.IsCarried != b.IsCarried ? (a.IsCarried ? -1 : 1) :
+                Vector3.Distance(a.transform.position, feet).CompareTo(Vector3.Distance(b.transform.position, feet)));
+            foreach (var cash in purse)
+            {
+                int part = Mathf.Min(dollars, cash.Amount);
+                cash.ServerSpend(part);
+                dollars -= part;
+                if (dollars == 0) break;
+            }
+            return true;
+        }
+
         // ---------- ILift ----------
         public float From => shaft.Value.From;
         public float Goal => shaft.Value.Goal;
@@ -154,6 +207,7 @@ namespace MineYourBusiness.Core
             GameServices.Room = this;
             SpawnTeam();
             if (!IsServer) return;
+            OpenSave();
             OpenRoom();
             shift = settings.shiftSeconds;
             string[] args = Environment.GetCommandLineArgs();
@@ -178,6 +232,7 @@ namespace MineYourBusiness.Core
             if (ReferenceEquals(GameServices.Night, this)) GameServices.Night = null;
             if (ReferenceEquals(GameServices.Room, this)) GameServices.Room = null;
             DespawnTeam();
+            CloseSave();
             GameEvents.RunFailed -= OnRunFailed;
             GameEvents.RunWon -= OnRunWon;
             GameEvents.PlayerDied -= OnPlayerDied;
@@ -193,6 +248,7 @@ namespace MineYourBusiness.Core
             // The first game starts as soon as everything in the lobby stands, so what the crew buys before its first
             // train is not wiped by the start of the game. The next one starts after the night of a GameOver.
             if (!running) StartRun();
+            TickSave();
             TickRoom();
             Awaken();
             TickNight();
@@ -202,12 +258,15 @@ namespace MineYourBusiness.Core
             switch (r.Stage)
             {
                 case TrainStage.Coming:
-                    if (age >= settings.trainWaitSeconds) Go(TrainStage.Boarding);
+                    if (age < settings.trainWaitSeconds) break;
+                    ServerSave(true);
+                    Go(TrainStage.Boarding);
                     break;
                 case TrainStage.Boarding:
                     if (age < settings.boardingSeconds) break;
                     // Nobody starts a shift dead.
                     if (!Everyone()) ReviveAll();
+                    fare = 0;
                     Go(TrainStage.Closing);
                     break;
                 case TrainStage.Closing:
@@ -236,6 +295,8 @@ namespace MineYourBusiness.Core
         private void StartRun()
         {
             running = true;
+            fare = 0;
+            readyAt = Time.time + 3f;
             GameEvents.RaiseRunStarted();
         }
 
@@ -253,19 +314,19 @@ namespace MineYourBusiness.Core
         public void Order(int caveType)
         {
             if (!IsSpawned) return;
-            if (IsServer) ServerOrder(caveType);
+            if (IsServer) ServerOrder(caveType, PlayerOf(NetworkManager.LocalClientId));
             else OrderRpc(caveType);
         }
 
         [Rpc(SendTo.Server)]
-        private void OrderRpc(int caveType) => ServerOrder(caveType);
+        private void OrderRpc(int caveType, RpcParams rpc = default) => ServerOrder(caveType, PlayerOf(rpc.Receive.SenderClientId));
 
-        // early: the team menu may also go to a cave that opens on a later day.
-        private void ServerOrder(int caveType, bool early = false)
+        // team: the team menu may also go to a cave that opens on a later day, and rides for free.
+        private void ServerOrder(int caveType, IPlayer payer, bool team = false)
         {
             var r = rail.Value;
             bool standing = r.Stage == TrainStage.Waiting && !r.ToCave;
-            if (r.Stage != TrainStage.Away && !standing || !(early ? OpensOn(caveType) > 0 : CanOrder(caveType))) return;
+            if (r.Stage != TrainStage.Away && !standing || !(team ? OpensOn(caveType) > 0 : CanOrder(caveType))) return;
 
             // One trip a day: the crew has to sleep first.
             if (night.Value.Part != NightPart.None || day.Value.Phase != DayPhase.Lobby)
@@ -273,6 +334,17 @@ namespace MineYourBusiness.Core
                 if (SleepOnOrder) SleepThenOrder(caveType);
                 return;
             }
+            // Before the fare is taken: a save knows no train that is only ordered.
+            ServerSave(true);
+            // Last of all: from here on nothing can stop the train any more.
+            int price = team ? 0 : FareTo(caveType);
+            if (!ServerCharge(payer, price))
+            {
+                if (payer != null) TellRpc(TooPoor, RpcTarget.Single(payer.ClientId, RpcTargetUse.Temp));
+                return;
+            }
+            if (price > 0) Debug.Log("DayManager: player " + payer.ClientId + " paid $" + price + " for a ride to cave " + caveType);
+            fare = price;
             r.Cave = caveType;
             r.Seed = UnityEngine.Random.Range(1, 99999);
             r.ToCave = true;
@@ -541,7 +613,11 @@ namespace MineYourBusiness.Core
 
         // The quota manager answers DayEnded with this, in the night (EndDay). Should it ever come at another time, the
         // crew does not survive its next night.
-        private void OnRunFailed(QuotaResultInfo result) => lost = true;
+        private void OnRunFailed(QuotaResultInfo result)
+        {
+            lost = true;
+            SaveLoss();
+        }
 
         // Comes with DayEnded too. The night is longer by the cutscene, nothing else changes.
         private void OnRunWon() => won = true;
@@ -570,6 +646,7 @@ namespace MineYourBusiness.Core
         {
             if (line == WokeUp) Say("THE CREW MADE IT HOME. YOU LIVE", false);
             else if (line == Missing) Say("SOMEBODY IS OUTSIDE. THE TRAIN WAITS", true);
+            else if (line == TooPoor) Say("NOT ENOUGH CASH FOR THE TRAIN", true);
             else Say(line == SlowLoad ? "SLOW LOADING. THE TRAIN DID NOT WAIT" : "YOUR CAVE DIFFERS FROM THE HOST'S", true);
         }
 

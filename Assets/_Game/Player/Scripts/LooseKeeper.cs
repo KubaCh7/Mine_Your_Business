@@ -115,6 +115,21 @@ namespace MineYourBusiness.Player
             }
         }
 
+        // Host: the pickaxes of a saved game in place of the new ones. Says which did not fit on the rack.
+        internal List<LooseItem> ServerRestore(int count)
+        {
+            laid = true;
+            var rest = new List<LooseItem>();
+            for (int i = 0; i < count; i++)
+            {
+                PickaxeRack.Hook(Mathf.Min(i, PickaxeRack.Hooks - 1), out var hook, out var turn);
+                var item = ServerSpawnPickaxe(hook, turn);
+                if (i < PickaxeRack.Hooks) item.ServerPlace(hook, turn);
+                else rest.Add(item);
+            }
+            return rest;
+        }
+
         // ---------- walking into things ----------
 
         // The world of this machine: the local player walks into a body. True: the network takes care of it.

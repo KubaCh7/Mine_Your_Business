@@ -42,7 +42,8 @@ namespace CaveTest
         }
 
         /// Starts a game on this computer. wait = the crew gathers in the waiting room first. False: it did not work, the connection says why
-        public bool Host(bool wait) { Joined = ""; connection.WaitForCrew = wait; connection.HostAsync(); return connection.Hosting; }
+        /// save = the saved game that goes on, or an empty one for a new game
+        public bool Host(bool wait, SaveGame save = null) { Joined = ""; connection.WaitForCrew = wait; connection.Save = save; connection.HostAsync(); return connection.Hosting; }
         public void Join(string address) { Joined = address; connection.JoinAsync(address); }
         public void Leave() { if (Connection) connection.Leave(); }
         /// The player read the red line and went on
