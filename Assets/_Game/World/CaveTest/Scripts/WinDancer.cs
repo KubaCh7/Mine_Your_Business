@@ -11,7 +11,7 @@ namespace CaveTest
         /// Po animacji Idle (Miner ma wczesniejsza kolejnosc). Postac stoi juz na swoim miejscu
         public void Pose(float t)
         {
-            var b = m.pose; var r = b.root; var p = WinPlan.Dance(t, late, big); float go = 1 - p.calm; p.hips *= go; p.yaw *= go; p.lean *= go; p.tilt *= go; p.nod = Mathf.Lerp(12, p.nod, go); p.footR *= go; p.footL *= go;
+            var b = m.pose; var r = b.root; var p = WinPlan.Dance(t, late, big); float go = 1 - p.calm; p.hips *= go; p.yaw *= go; p.lean *= go; p.tilt *= go; p.nod = Mathf.Lerp(p.drop, p.nod, go); p.footR *= go; p.footL *= go;
             for (int i = 0; i < 2; i++) { rest[i] = r.InverseTransformPoint(b.ha[i].position); hang[i] = b.ha[i].localRotation; }
             if (!set) { set = true; for (int i = 0; i < 2; i++) { stand[i] = r.InverseTransformPoint(b.ft[i].position); stand[i].x = i == 0 ? Mathf.Max(stand[i].x, .15f) : Mathf.Min(stand[i].x, -.15f); flat[i] = Quaternion.Inverse(r.rotation) * b.ft[i].rotation; } }
             b.hips.position += r.TransformDirection(p.hips); LossSleeper.Turn(b.hips, r.up, p.yaw); LossSleeper.Turn(b.spine, r.right, p.lean); LossSleeper.Turn(b.chest, r.up, -p.yaw * 1.6f); LossSleeper.Turn(b.chest, r.forward, p.tilt); LossSleeper.Turn(b.neck, r.up, p.yaw * .6f); LossSleeper.Turn(b.head, r.forward, -p.tilt * 1.4f); LossSleeper.Turn(b.head, r.right, p.nod - p.lean);

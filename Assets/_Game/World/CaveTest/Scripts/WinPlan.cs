@@ -21,8 +21,20 @@ namespace CaveTest
         public static IntroPlan.View Camera(LossShot s, float t, int crew)
         {
             if (s == LossShot.Gun) { float j = Pop(t); return new IntroPlan.View { p = V(28.62f, 5.24f - .02f * j, 7.18f + .03f * j), at = V(28.62f, 5.70f, 6.1f), fov = 70 - 5 * j - 4 * Go(t, Lit, 4) }; }
-            if (!Party(s)) return LossPlan.Camera(s, t); float k = IntroPlan.Ease(t / (LossPlan.Length(s) + More)); return new IntroPlan.View { p = Vector3.Lerp(V(27.15f, 5.85f, .8f), V(27.85f, 6.10f, .6f), k), at = Vector3.Lerp(V(27.5f, 5.42f, 4.4f), V(27.62f, 5.42f, 4.4f), k), fov = crew == 1 ? 46 : crew == 2 ? 49 : 53 };
+            if (!Party(s)) return LossPlan.Camera(s, t); if (t >= Crash) return Close(t, crew); float k = IntroPlan.Ease(t / (LossPlan.Length(s) + More)); return Wide_(k, crew);
         }
+        static IntroPlan.View Wide_(float k, int crew)
+        {
+            return new IntroPlan.View { p = Vector3.Lerp(V(27.15f, 5.85f, .8f), V(27.85f, 6.10f, .6f), k), at = Vector3.Lerp(V(27.5f, 5.42f, 4.4f), V(27.62f, 5.42f, 4.4f), k), fov = crew == 1 ? 46 : crew == 2 ? 49 : 53 };
+        }
+        /// Rachunek za tort: najpierw szybki najazd na gracza, a gdy padna dolary, bum i drugi, na sama twarz
+        static IntroPlan.View Close(float t, int crew)
+        {
+            var from = Wide_(IntroPlan.Ease(Crash / (LossPlan.Length(LossShot.Helmets) + More)), crew); var me = Spot(false, 0, crew); var ahead = Ahead(false, 0, crew); float a = Go(t, Crash, Crash + .38f), b = Go(t, Boom - .05f, Boom + .13f), hit = t < Boom ? 0 : Mathf.Exp(-(t - Boom) * 5), slow = Mathf.Max(0, t - Boom);
+            var near = me + V(0, Face + .02f, 0) + ahead * Mathf.Lerp(2.1f, 1.45f - .03f * slow, b); var shake = V(Mathf.Sin(t * 71), Mathf.Sin(t * 83 + 1), 0) * (.035f * hit); return new IntroPlan.View { p = Vector3.Lerp(from.p, near, a) + shake, at = Vector3.Lerp(from.at, me + V(0, Mathf.Lerp(Face - .10f, Face, b), 0), a) + shake * .5f, fov = Mathf.Lerp(from.fov, Mathf.Lerp(38, 31, b), a) };
+        }
+        /// Wysokosc twarzy nad podloga
+        const float Face = 1.42f;
         static float Pop(float t) { return t < LossPlan.Shot1 ? 0 : Mathf.Exp(-(t - LossPlan.Shot1) * 9); }
         public static bool Night(LossShot s, float t) { return !(Party(s) || s == LossShot.Gun && t > Lit); }
         public static float Dark(LossShot s, float t) { return s == LossShot.Walk ? LossPlan.Dark(s, t) : Party(s) ? Mathf.Clamp01((t - LossPlan.Length(s) - More + .6f) / .5f) : 0; }
@@ -40,7 +52,7 @@ namespace CaveTest
         public static float Shade(LossShot s, float t, int i)
         {
             int n = i - LossPlan.Lamps.Length; if (n < 0) return Party(s) || i == Bang ? 0 : LossPlan.Shade(s, Aim(t), i);
-            if (n == 0) return t < Lit ? 0 : t < Lit + .06f ? .7f : t < Lit + .12f ? .1f : 1; if (n == 1) return 1; if (n == 4) return .85f + .15f * Mathf.Sin(t * 13) * Mathf.Sin(t * 7.3f); float b = Mathf.Repeat(Beat(t) * .5f + (n == 2 ? 0 : .5f), 1); return .25f + .75f * Mathf.Exp(-b * 3);
+            if (n == 0) return t < Lit ? 0 : t < Lit + .06f ? .7f : t < Lit + .12f ? .1f : 1; float left_ = Party(s) ? 1 - .85f * Go(t, Boom, Boom + .12f) : 1; if (n == 1) return .45f + .55f * left_; if (n == 4) return .85f + .15f * Mathf.Sin(t * 13) * Mathf.Sin(t * 7.3f); float b = Mathf.Repeat(Beat(t) * .5f + (n == 2 ? 0 : .5f), 1); return (t > Hush ? .5f : .25f + .75f * Mathf.Exp(-b * 3)) * left_;
         }
         const int Bang = 13;
 
@@ -98,23 +110,25 @@ namespace CaveTest
         /// Gornicy stoja z przodu, ludzie szefa za nimi, w przerwach. Wszyscy patrza w kamere
         public static Vector3 Spot(bool boss, int i, int crew) { var row = boss ? back : front; return V(Mat.x + row[crew - 1][i], LossPlan.Under(30), boss ? 4.95f + (i == 1 ? .12f : 0) : 3.95f + (i % 2) * .12f); }
         public static Vector3 Ahead(bool boss, int i, int crew) { var a = V(27.4f, 0, .6f) - Spot(boss, i, crew); a.y = 0; return a.normalized; }
-        public static FaceMood Mood(LossShot s, float t) { return Party(s) ? t < Hush + .3f ? FaceMood.Happy : t < Bill ? FaceMood.Scared : FaceMood.Sad : LossPlan.Mood(s, t); }
+        public static FaceMood Mood(LossShot s, float t) { return Party(s) ? t < Hush + .3f ? FaceMood.Happy : t < Boom - .1f ? FaceMood.Scared : t < Boom + 1.7f ? FaceMood.Terror : FaceMood.Sad : LossPlan.Mood(s, t); }
         /// Ludzie szefa tancza z ta sama mina, z ktora przyszli
         public static FaceMood MenMood(LossShot s, float t, int i) { return Party(s) ? FaceMood.Calm : LossPlan.MenMood(s, t, i); }
 
         // ---------- taniec ----------
         /// O ile dluzsza od ostatniego ujecia przegranej jest impreza (DaySettings.winSeconds) i kiedy gasnie muzyka: wtedy wszyscy zamieraja, opuszczaja rece i sluchaja rachunku
-        public const float More = 4, Hush = 7.4f;
+        public const float More = 5.5f, Hush = 7.4f;
+        /// Zblizenie na gracza przy "four hundred" i uderzenie zaraz po "dollars"
+        public const float Crash = Hush + 5.5f, Boom = Hush + 7.1f;
         /// Gornicy z zapalem, garnitury rowno i oszczednie
         public static float Late(bool boss, int i) { return boss ? 0 : .04f * i; } public static float Big(bool boss) { return boss ? .7f : 1; }
         const float Tempo = 130 / 60f; public static float Beat(float t) { return t * Tempo; }
-        /// Poza tancerza. Uklad postaci: x = jego prawa, y = gora, z = przod. hips = przesuniecie bioder, yaw i lean w stopniach, foot = jak wysoko jest stopa (0 = stoi), calm = 1, gdy muzyka zgasla i postac juz tylko stoi
-        public struct Move { public Vector3 hips, right, left; public float yaw, lean, tilt, nod, footR, footL, calm; }
+        /// Poza tancerza. Uklad postaci: x = jego prawa, y = gora, z = przod. hips = przesuniecie bioder, yaw i lean w stopniach, foot = jak wysoko jest stopa (0 = stoi), calm = 1, gdy muzyka zgasla i postac juz tylko stoi, drop = jak nisko wisi wtedy glowa
+        public struct Move { public Vector3 hips, right, left; public float yaw, lean, tilt, nod, footR, footL, calm, drop; }
         /// Wszyscy tancza to samo rowno do muzyki; late = spoznienie w taktach, big = rozmach
         public static Move Dance(float t, float late, float big)
         {
             float b = Beat(Mathf.Min(t, Hush)) - late, s = Mathf.Clamp(1.5f * Mathf.Sin(Mathf.PI * b), -1, 1), bounce = .5f - .5f * Mathf.Cos(2 * Mathf.PI * b); var m = new Move { hips = V(.075f * s, -.05f - .035f * bounce, 0) * big, yaw = 9 * s * big, lean = 4 + 3 * bounce, tilt = -5 * s * big, nod = 9 * bounce - 3, footR = .075f * Mathf.Max(0, -s) * big, footL = .075f * Mathf.Max(0, s) * big };
-            m.calm = IntroPlan.Ease((t - Hush - .55f) / .9f); int i = 0; while (i < parts.Length - 1 && b >= parts[i + 1].x) i++; Vector3 r, l; Arms((int)parts[i].y, b, out r, out l); if (i > 0 && b < parts[i].x + .5f) { Vector3 r0, l0; float k = IntroPlan.Ease((b - parts[i].x) / .5f); Arms((int)parts[i - 1].y, b, out r0, out l0); r = Vector3.Lerp(r0, r, k); l = Vector3.Lerp(l0, l, k); }
+            m.calm = IntroPlan.Ease((t - Hush - .55f) / .9f); m.drop = 12 - 11 * Go(t, Crash, Crash + .4f) + 9 * Go(t, Boom + 1.6f, Boom + 2.6f); int i = 0; while (i < parts.Length - 1 && b >= parts[i + 1].x) i++; Vector3 r, l; Arms((int)parts[i].y, b, out r, out l); if (i > 0 && b < parts[i].x + .5f) { Vector3 r0, l0; float k = IntroPlan.Ease((b - parts[i].x) / .5f); Arms((int)parts[i - 1].y, b, out r0, out l0); r = Vector3.Lerp(r0, r, k); l = Vector3.Lerp(l0, l, k); }
             m.right = r; m.left = l; return m;
         }
         /// Takt poczatku i figura. Rece ida w gore dokladnie na pieczatke
@@ -174,11 +188,11 @@ namespace CaveTest
             Say("6_paid", LossShot.Walk, 1.0f, 3.97f, "The last quota was paid. The boss sent his men anyway."),
             Say("7_clause", LossShot.Sleep, .5f, 4.83f, "The contract had a line about winning, too. You did not read that one either."),
             Say("3_shh", LossShot.Face, 1.5f, 2.16f, "\"Shh. Don't get up.\""),
-            Say("8_surprise", LossShot.Gun, 2.6f, 1.4f, "\"Surprise.\""),
+            Say("8_surprise", LossShot.Gun, 3.55f, 1.4f, "\"Surprise.\""),
             Say("9_free", LossShot.Helmets, 1.2f, 4.28f, "Congratulations. You no longer owe anybody anything."),
             Say("10_sigh", LossShot.Helmets, Hush + .4f, 2.6f, "Ehhh..."),
             Say("11_cake", LossShot.Helmets, Hush + 3.15f, 4.0f, "Except for the cake. The cake was four hundred and ninety dollars."),
-            Say("12_mine", LossShot.Helmets, Hush + 7.5f, 1.2f, "See you in the mine."),
+            Say("12_mine", LossShot.Helmets, Hush + 9.2f, 1.2f, "See you in the mine."),
         };
         static LossPlan.Hit On(LossShot shot, float at, string clip, float loud) { return new LossPlan.Hit { clip = clip, shot = shot, at = at, loud = loud }; }
         public static string File(string clip) { return clip.StartsWith("win_") ? "Loss/fx_" + clip : LossPlan.File(clip); }
@@ -186,12 +200,12 @@ namespace CaveTest
         static LossPlan.Hit[] Mix()
         {
             var l = new List<LossPlan.Hit>(); foreach (var h in LossPlan.Sounds) if (h.shot < LossShot.Gun || h.shot == LossShot.Gun && h.at < LossPlan.Shot1) l.Add(h);
-            l.Add(On(LossShot.Gun, LossPlan.Shot1, "win_pop", 1)); l.Add(On(LossShot.Gun, LossPlan.Shot1 + .05f, "rustle", .5f)); l.Add(On(LossShot.Helmets, 0, "win_music", .55f)); l.Add(On(LossShot.Helmets, Stamp, "stamp", .55f)); return l.ToArray();
+            l.Add(On(LossShot.Gun, LossPlan.Shot1, "win_pop", 1)); l.Add(On(LossShot.Gun, LossPlan.Shot1 + .05f, "rustle", .5f)); l.Add(On(LossShot.Helmets, 0, "win_music", .55f)); l.Add(On(LossShot.Helmets, Stamp, "stamp", .55f)); l.Add(On(LossShot.Helmets, Boom, "win_boom", .6f)); return l.ToArray();
         }
         public static float Clock(LossShot s, float t) { return Party(s) ? 0 : LossPlan.Clock(s, t); }
         public static float Hum(LossShot s, float t) { return Party(s) ? 0 : LossPlan.Hum(s, t); }
         public static float Patter(LossShot s, float t) { return s == LossShot.Gun ? .26f : LossPlan.Patter(s, t); }
         /// Pieczatka DEBT PAID jest wyzej niz GAME OVER, zeby nie zaslaniala twarzy (High, wysokosc na ekranie 900), a na dole nowy dlug, gdy lektor powie, ile kosztowal tort
-        public const float Stamp = LossPlan.Stamp, Bill = Hush + 6.2f, High = 138; public const int Price = 490;
+        public const float Stamp = LossPlan.Stamp, Bill = Boom, High = 138; public const int Price = 490;
     }
 }

@@ -29,9 +29,9 @@ namespace MineYourBusiness.Core
             {
                 float length = CaveTest.LossPlan.Length(shot) + (winRun && shot == CaveTest.LossShot.Helmets ? CaveTest.WinPlan.More : 0f);
                 yield return Until(() => LossNow && LossNow.shot == shot, 12f, "loss: " + shot + " on the " + who + ", server time " + Line.Now.ToString("0.00", Plain));
-                yield return Until(() => !LossNow || LossNow.shot != shot || LossNow.t > length * .3f, 6f, "loss: into " + shot);
+                yield return Until(() => !LossNow || LossNow.shot != shot || LossNow.t > length * .3f, 9f, "loss: into " + shot);
                 yield return Snap(Reel + who + "_" + (int)shot + "a_" + shot);
-                yield return Until(() => !LossNow || LossNow.shot != shot || LossNow.t > length * .62f, 6f, "loss: further into " + shot);
+                yield return Until(() => !LossNow || LossNow.shot != shot || LossNow.t > length * .62f, 9f, "loss: further into " + shot);
                 yield return Snap(Reel + who + "_" + (int)shot + "b_" + shot);
             }
             yield return Until(() => !LossNow, 8f, "loss: the film is over");

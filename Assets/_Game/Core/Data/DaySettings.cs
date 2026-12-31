@@ -16,7 +16,7 @@ namespace MineYourBusiness.Core
         [Header("Night")]
         [Min(1f)] public float sleepWaitSeconds = 90f;     // with half of the crew in bed, the others are put to bed after that
         [Min(1f)] public float lossSeconds = 39f;          // length of the cutscene when the quota was not paid (CaveTest.LossPlan.Seconds)
-        [Min(1f)] public float winSeconds = 43f;           // the same for the last paid quota, the party is longer (CaveTest.WinPlan.More)
+        [Min(1f)] public float winSeconds = 44.5f;         // the same for the last paid quota, the party is longer (CaveTest.WinPlan.More)
 
         [Header("Train")]
         [Min(0f)] public float trainWaitSeconds = 15f;     // from the order until the train stands at the platform
