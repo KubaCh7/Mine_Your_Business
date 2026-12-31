@@ -59,8 +59,24 @@ namespace MineYourBusiness.Audio
             if (train && at.IsChildOf(train) || lift && at.IsChildOf(lift)) return Kind.Metal;
             var filter = at.GetComponentInParent<MeshFilter>();
             if (!filter) return Rock();
+            if (hit.normal.y > .7f && Carpeted(filter.transform, hit.point)) return Kind.Carpet;
             bool exact = filter.transform == at && hit.triangleIndex >= 0 && hit.collider is MeshCollider;
             return Painted(filter, exact ? hit.triangleIndex : -1, out var kind) ? kind : Rock();
+        }
+
+        // The carpets have cream, gold and blue parts too, which the colours alone would take for stone. So a carpet is
+        // told by its place: the whole hall of the casino, and the round one that every quarters model has at one spot.
+        private static readonly Vector2 RoundCarpet = new Vector2(-.3f, 27.6f);
+        private const float RoundCarpetRadius = 1.27f, CarpetHeight = .2f;
+
+        private static bool Carpeted(Transform model, Vector3 point)
+        {
+            string name = model.name;
+            bool hall = name.Contains("Sala_CASINO"), quarters = !hall && name.Contains("Kwatera_");
+            if (!hall && !quarters) return name.Contains("P_rug") || name.Contains("Dywan_kasyno");
+            var at = model.InverseTransformPoint(point);
+            if (at.y < -.05f || at.y > CarpetHeight) return false;   // the ceiling below, or a bed on the carpet
+            return hall || (new Vector2(at.x, at.z) - RoundCarpet).sqrMagnitude < RoundCarpetRadius * RoundCarpetRadius;
         }
 
         // What a thing is mostly made of, for the sound it makes when it falls. False when nothing is known about it.

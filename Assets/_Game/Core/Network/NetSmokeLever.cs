@@ -51,6 +51,7 @@ namespace MineYourBusiness.Core
             Check(Day.SecondsLeft > 200f, "lever 1: the shift is long enough for the test, " + Day.SecondsLeft.ToString("0", Plain) + " s left");
             Check(Seat(LeverSeat), "lever 1: the host stands beside the lever");
             yield return Until(() => Marked("client", "outside1") && Line.Outside == 1, 20f, "lever 1: the host counts one outside");
+            LookTo(FindFirstObjectByType<CaveTest.Train>().LeverAt);
             yield return Wait(.5f);
             Check(!GameServices.LocalBody.UseTaken, "lever 1: with somebody outside the lever does not offer E");
             Line.PullLever();
@@ -62,8 +63,16 @@ namespace MineYourBusiness.Core
 
             // The client pulls it and steps out.
             yield return Until(() => Marked("client", "inside1") && Line.Outside == 0, 20f, "lever 1: both are aboard");
+            var lever = FindFirstObjectByType<CaveTest.Train>().LeverAt;
+            LookTo(lever);
             yield return Wait(.5f);
             Check(GameServices.LocalBody.UseTaken, "lever 1: with everybody aboard the lever offers E");
+            var eyes = GameServices.LocalBody.Eyes.transform.position;
+            LookTo(eyes + Vector3.ProjectOnPlane(eyes - lever, Vector3.up));
+            yield return Wait(.5f);
+            Check(!GameServices.LocalBody.UseTaken, "lever 1: looking away from it, the lever does not offer E");
+            LookTo(lever);
+            yield return Wait(.3f);
             Mark("pull");
             yield return Until(() => Pulled, 10f, "lever 1: the client's pull reached the host");
             Check(Mathf.Abs(Line.LeverLeft - Line.LeverSeconds) < 1f, "lever 1: the countdown began, " + Line.LeverLeft.ToString("0.0", Plain) + " s");
@@ -104,6 +113,7 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             Check(!Pulled && Day.SecondsLeft > 200f, "lever 2: a new shift with a full clock, " + Day.SecondsLeft.ToString("0", Plain) + " s left");
             Check(Seat(LeverSeat), "lever 2: the host stands beside the lever");
+            yield return Until(() => Marked("client", "alive2"), 20f, "lever 2: the client has counted the living crew too");
             Other().ServerKill(DeathCause.Other);
             yield return Until(() => Other() is { IsAlive: false } && Line.Outside == 0, 5f, "lever 2: the client is dead and not counted as outside");
             yield return Wait(.5f);
@@ -159,6 +169,7 @@ namespace MineYourBusiness.Core
 
             yield return LeverTrip(2);
             if (failed) yield break;
+            Mark("alive2");
             yield return Until(() => !SelfAlive, 20f, "lever 2: the client died in the cave");
             yield return Until(() => AtHome && SelfAlive, 120f, "lever 2: it lives again at home");
             yield return Until(() => Marked("host", "leverdone"), 40f, "lever 2: the host is done");

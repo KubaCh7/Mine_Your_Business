@@ -18,7 +18,8 @@ namespace MineYourBusiness.Core
         private const float PackKg = 3f;
 
         private static string PackSays(Backpack pack) => pack ? pack.Load + " " + pack.WeightKg.ToString("0.0", Plain) + " $" + pack.Value + " " + (!pack.IsCarried ? "floor" : pack.Worn ? "back" : "hands") : "none";
-        private static int OresOnNetwork => Spawned<OreItem>().Count(o => !o.Broken);
+        // Without cash, e.g. the stack on the counter of the shop.
+        private static int OresOnNetwork => Spawned<OreItem>().Count(o => !o.Broken && o.Amount == 0);
         private static int OreWorth => Spawned<OreItem>().Sum(o => o.Value) + Spawned<Backpack>().Sum(p => p.Value);
 
         // One frame of the real interactor with these keys.
@@ -101,11 +102,15 @@ namespace MineYourBusiness.Core
                 yield return Until(() => pack.Count == want, 3f, "in: ore " + want + " fell into it");
             }
             Check(pack.Value == worth && OresOnNetwork == 0, "in: all are inside and nothing lost its worth ($" + pack.Value + ")");
+            yield return Until(() => Marked("client", "ten_seen"), 20f, "in: the client has read the hint");
             var eleventh = PutOre(GoldType, 1f, pack.transform.position + Vector3.up * 1.1f).GetComponent<OreItem>();
             worth += eleventh.Value;
             yield return Wait(2f);
             Check(pack.Count == pack.Room && eleventh && eleventh.IsSpawned, "in: the eleventh stays outside");
             yield return Snap("pack_full");
+            // It lies on top, and the right button of the client would take it instead of one from the inside.
+            eleventh.ServerTeleport(pack.transform.position + TrainFloor.right * 1.1f + Vector3.up * .3f);
+            yield return Wait(.6f);
             yield return SamePack("full", pack);
             yield return SamePack("back", pack);
             Check(Mathf.Abs(Hands(Other().Body).LoadKg - pack.WeightKg) < .01f && pack.WeightKg > 40f, "back: it weighs on the client, " + pack.WeightKg.ToString("0", Plain) + " kg");
@@ -148,7 +153,7 @@ namespace MineYourBusiness.Core
             Check(pack.Count == 0 && OresOnNetwork == 10, "pour: all ten ores are back in the world");
             Check(OreWorth == worth, "pour: nothing broke on the way out ($" + OreWorth + ")");
             yield return SamePack("empty", pack);
-            foreach (var ore in Spawned<OreItem>().Take(3).ToList())
+            foreach (var ore in Spawned<OreItem>().Where(o => o.Amount == 0).Take(3).ToList())
             {
                 ore.ServerTeleport(pack.transform.position + Vector3.up * 1.1f);
                 yield return Wait(.8f);
@@ -250,6 +255,7 @@ namespace MineYourBusiness.Core
             says = HandDoes(default);
             Check(says == "Pick up backpack  /  RMB: Take ore out  10/10", "in: the hint says \"" + says + "\"");
             yield return Snap("pack_full_client");
+            Mark("ten_seen");
             yield return Wait(3f);
             yield return SamePack("full", pack);
 
