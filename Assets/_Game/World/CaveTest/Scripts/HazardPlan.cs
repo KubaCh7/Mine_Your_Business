@@ -41,7 +41,7 @@ namespace CaveTest
     public static class HazardClock
     {
         public const float Arrival = .30f, Storm = .60f, Chaos = .75f, Last = .97f;
-        const float Shift = 600;      // the gaps below are seconds of a full shift
+        const float Shift = 600;      // the gaps below are seconds of a shift this long; a longer one stretches them and has as many events
 
         /// How long the gaps are in this cave. Rusty Vein is the easy one, so less happens there; the longer list of its deadly
         /// events is balanced by this and by the weights in HazardPicker. Goes with the danger the ticket terminal shows.
