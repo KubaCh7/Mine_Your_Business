@@ -24,8 +24,8 @@ namespace CaveTest
         /// Ile klatek mial ostatni film i w ilu z nich obraz stal w miejscu, bo zegar nie poszedl do przodu. Dla testu
         public static int Frames { get; private set; } public static int Still { get; private set; }
 
-        Game g; Action done; Player pl; Lobby lobby; Camera real, cam; Miner sleeper, hatter; LossSleeper lying; readonly Miner[] men = new Miner[LossPlan.Men]; readonly LossWalker[] walkers = new LossWalker[LossPlan.Men]; readonly List<Transform> helmets = new List<Transform>(); readonly List<UnityEngine.Object> made = new List<UnityEngine.Object>(); GameObject gun, flash; readonly List<GameObject> drops = new List<GameObject>(), stains = new List<GameObject>(); Texture2D splat; readonly GameObject[] lids = new GameObject[2];
-        readonly List<Lamp> mine = new List<Lamp>(), out_ = new List<Lamp>(); readonly List<Renderer> veiled = new List<Renderer>(), all = new List<Renderer>(); AudioSource voice, ear, clock, hum; AudioClip[] says, hits; LossPlan.Cue[] lines; MinerFace mask; readonly MinerFace[] masks = new MinerFace[LossPlan.Men]; int cue, hit, talk = -1; float said, age, held, leaveAt = -1; bool ended, night, first = true, lamp, spill; int target, paid;
+        Game g; Action done; Player pl; Lobby lobby; Camera real, cam; Miner sleeper, hatter; LossSleeper lying; readonly Miner[] men = new Miner[LossPlan.Men]; readonly LossWalker[] walkers = new LossWalker[LossPlan.Men]; readonly List<Transform> helmets = new List<Transform>(); readonly List<UnityEngine.Object> made = new List<UnityEngine.Object>(); GameObject gun, flash, rain; Mesh fall; Vector3[] fallAt; Color[] fallCol; readonly List<GameObject> puddles = new List<GameObject>(); readonly List<GameObject> drops = new List<GameObject>(), stains = new List<GameObject>(); Texture2D splat; readonly GameObject[] lids = new GameObject[2];
+        readonly List<Lamp> mine = new List<Lamp>(), out_ = new List<Lamp>(); readonly List<Renderer> veiled = new List<Renderer>(), all = new List<Renderer>(); AudioSource voice, ear, clock, hum, pour, patter, far; AudioClip[] boots; int step; AudioClip[] says, hits; LossPlan.Cue[] lines; MinerFace mask; readonly MinerFace[] masks = new MinerFace[LossPlan.Men]; int cue, hit, talk = -1; float said, age, held, leaveAt = -1; bool ended, night, first = true, lamp, spill; int target, paid;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Hook() { Now = null; Heard = Played = 0; Game.Loss = Play; }
@@ -58,7 +58,7 @@ namespace CaveTest
             Sounds(); Lights(); yield return null;
             sleeper = Miner.Create("Spiacy", transform); if (!sleeper) { Finish(); yield break; } sleeper.SetBigHead(false); Rest(sleeper); Place(sleeper.transform, LossPlan.Bed, LossPlan.BedAhead, LossPlan.BedUp); Lids(); lying = new LossSleeper(sleeper); mask = new MinerFace(sleeper); mask.Tick(FaceMood.Calm, 0, 10); yield return null;
             for (int i = 0; i < men.Length; i++) { men[i] = Miner.Create("Czlowiek szefa " + (i + 1), transform); men[i].Apply(LossPlan.Looks[i]); Rest(men[i]); walkers[i] = new LossWalker(men[i], i); masks[i] = new MinerFace(men[i]); yield return null; }
-            Gun(); Blood(); yield return null; hatter = Miner.Create("Kask", transform); hatter.Apply("Eyes_Angry,Mouth_Grumpy,,,Hat_MinerHelmet,,Top_Suit,,Bottom_TrackPants,Shoes_DressShoes,,,,;1F1A18;D9A07A;0||0"); hatter.transform.localPosition = new Vector3(0, -40, 0); foreach (var r in hatter.parts) r.forceRenderingOff = true; yield return null; yield return null;
+            Gun(); Blood(); Rain(); yield return null; hatter = Miner.Create("Kask", transform); hatter.Apply("Eyes_Angry,Mouth_Grumpy,,,Hat_MinerHelmet,,Top_Suit,,Bottom_TrackPants,Shoes_DressShoes,,,,;1F1A18;D9A07A;0||0"); hatter.transform.localPosition = new Vector3(0, -40, 0); foreach (var r in hatter.parts) r.forceRenderingOff = true; yield return null; yield return null;
             Helmets(); Ready = true;
         }
         static void Rest(Miner m) { foreach (var r in m.parts) r.updateWhenOffscreen = true; }
@@ -107,8 +107,7 @@ namespace CaveTest
             for (int i = 0; i < LossPlan.Drops; i++) { var o = Put("Kropla", Cube(Vector3.one), LossPlan.Blood, transform, 0, .2f); o.transform.localRotation = Quaternion.Euler(360 * LossPlan.Chance(i, 6), 360 * LossPlan.Chance(i, 7), 0); Quiet(o); Show(o, false); drops.Add(o); }
             for (int k = 0; k < LossPlan.Stains.Length; k++)
             {
-                const int N = 22; var s = LossPlan.Stains[k]; var v = new Vector3[N + 1]; var n = new Vector3[N + 1]; var id = new List<int>(); n[0] = Vector3.up; for (int i = 0; i < N; i++) { float a = i * 2 * Mathf.PI / N, r = s.r * Ragged(k, i); v[i + 1] = new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r); n[i + 1] = Vector3.up; }
-                for (int i = 0; i < N; i++) Tri(id, v, n, 0, i + 1, (i + 1) % N + 1); var m = new Mesh { name = "Plama", vertices = v, normals = n, triangles = id.ToArray() }; m.RecalculateBounds(); var o = Put("Plama", m, LossPlan.Blood * .8f, transform, 0, .25f); o.transform.localPosition = s.p; o.transform.localRotation = Quaternion.FromToRotation(Vector3.up, s.n); Quiet(o); Show(o, false); stains.Add(o);
+                var s = LossPlan.Stains[k]; var o = Put("Plama", Patch(k, s.r), LossPlan.Blood * .8f, transform, 0, .25f); o.transform.localPosition = s.p; o.transform.localRotation = Quaternion.FromToRotation(Vector3.up, s.n); Quiet(o); Show(o, false); stains.Add(o);
             }
             const int W = 384, H = 216; var px = new Color32[W * H]; for (int i = 0; i < px.Length; i++) px[i] = new Color32(255, 255, 255, 0);
             for (int i = 0; i < 46; i++)
@@ -118,6 +117,30 @@ namespace CaveTest
                 for (int q = y0; q <= y1; q++) for (int p = x0; p <= x1; p++) { float dx = p - x, dy = q - y, d = r - Mathf.Sqrt(dx * dx + dy * dy); if (run > 0 && dy < 0 && -dy < run) d = Mathf.Max(d, r * .28f - Mathf.Abs(dx)); byte e = (byte)(255 * Mathf.Clamp01(d * .8f)); if (e > px[q * W + p].a) px[q * W + p].a = e; }
             }
             splat = Keep(new Texture2D(W, H, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp }); splat.SetPixels32(px); splat.Apply();
+        }
+        /// Deszcz: jedna siatka smug i rozpryskow, ukladana co klatke, oraz kaluze, w ktorych odbija sie lampa
+        void Rain()
+        {
+            for (int k = 0; k < LossPlan.Puddles.Length; k++) { var q = LossPlan.Puddles[k]; var o = Put("Kaluza", Patch(k + 60, q.w), new Color(.075f, .085f, .095f), transform, 0, .92f); o.transform.localPosition = new Vector3(q.x, q.y, q.z); o.transform.localRotation = Quaternion.Euler(0, 71 * k, 0); o.transform.localScale = new Vector3(.75f, 1, 1.25f); Quiet(o); Show(o, false); puddles.Add(o); }
+            int n = LossPlan.Rain + LossPlan.Splashes * 2; fallAt = new Vector3[n * 4]; fallCol = new Color[n * 4]; var uv = new Vector2[n * 4]; var id = new int[n * 6];
+            for (int i = 0; i < n; i++) { int v = i * 4, x = i * 6; uv[v + 1] = Vector2.right; uv[v + 2] = Vector2.up; uv[v + 3] = Vector2.one; id[x] = v; id[x + 1] = v + 2; id[x + 2] = v + 1; id[x + 3] = v + 1; id[x + 4] = v + 2; id[x + 5] = v + 3; }
+            fall = Keep(new Mesh { name = "Deszcz" }); fall.MarkDynamic(); fall.vertices = fallAt; fall.colors = fallCol; fall.uv = uv; fall.triangles = id; fall.bounds = new Bounds(new Vector3(19, 6, -2), new Vector3(16, 14, 24));
+            var m = Keep(Props.New("Smoke", Props.water)); m.SetFloat("_Self", .22f); m.SetFloat("_Rag", 0); m.SetFloat("_Soft", 9); m.SetFloat("_Gain", 1.3f); rain = new GameObject("Deszcz"); rain.transform.SetParent(transform, false); rain.AddComponent<MeshFilter>().sharedMesh = fall; rain.AddComponent<MeshRenderer>().sharedMaterial = m; Quiet(rain); Show(rain, false);
+        }
+        /// Kazda smuga stoi bokiem do kamery eye (uklad lobby)
+        void Pour(Vector3 eye)
+        {
+            for (int i = 0; i < LossPlan.Rain; i++) { Vector3 a, b; float k; LossPlan.Streak(i, age, out a, out b, out k); Quad(i, a, b, Vector3.Cross(b - a, eye - b).normalized * .006f, .42f * k); }
+            // rozprysk to dwie kropelki odskakujace na boki
+            for (int i = 0; i < LossPlan.Splashes * 2; i++) { Vector3 a, b; float k; LossPlan.Spray(i, age, out a, out b, out k); Quad(LossPlan.Rain + i, a, b, Vector3.Cross(b - a, eye - b).normalized * .004f, .6f * k); }
+            fall.vertices = fallAt; fall.colors = fallCol;
+        }
+        void Quad(int i, Vector3 a, Vector3 b, Vector3 side, float alpha) { int v = i * 4; if (alpha <= 0) side = Vector3.zero; fallAt[v] = a - side; fallAt[v + 1] = a + side; fallAt[v + 2] = b - side; fallAt[v + 3] = b + side; var c = new Color(.62f, .72f, .80f, alpha); for (int k = 0; k < 4; k++) fallCol[v + k] = c; }
+        /// Plaska plama z poszarpanym brzegiem
+        static Mesh Patch(int k, float size)
+        {
+            const int N = 22; var v = new Vector3[N + 1]; var n = new Vector3[N + 1]; var id = new List<int>(); n[0] = Vector3.up; for (int i = 0; i < N; i++) { float a = i * 2 * Mathf.PI / N, r = size * Ragged(k, i); v[i + 1] = new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r); n[i + 1] = Vector3.up; }
+            for (int i = 0; i < N; i++) Tri(id, v, n, 0, i + 1, (i + 1) % N + 1); var m = new Mesh { name = "Plama", vertices = v, normals = n, triangles = id.ToArray() }; m.RecalculateBounds(); return m;
         }
         /// Poszarpany brzeg plamy
         static float Ragged(int k, int i) { float c = LossPlan.Chance(k * 31 + i, 8); return .62f + .26f * LossPlan.Chance(k * 31 + i / 2, 9) + (c > .78f ? .45f * c : 0); }
@@ -144,7 +167,9 @@ namespace CaveTest
         }
         void Sounds()
         {
-            voice = Source(false); ear = Source(false); clock = Source(true); hum = Source(true); clock.clip = Load("Intro/fx_clock"); hum.clip = Load("Intro/fx_dark");
+            voice = Source(false); ear = Source(false); clock = Source(true); hum = Source(true); pour = Source(true); patter = Source(true); pour.clip = Load("Loss/fx_rain"); patter.clip = Load("Loss/fx_rain_in");
+            var back = new GameObject("Kroki z tylu"); back.transform.SetParent(transform, false); far = back.AddComponent<AudioSource>(); far.spatialBlend = 0; far.playOnAwake = false; back.AddComponent<AudioLowPassFilter>().cutoffFrequency = 900; boots = new AudioClip[LossPlan.Boots]; for (int i = 0; i < boots.Length; i++) boots[i] = Load("Loss/fx_boot_" + (i + 1));
+            clock.clip = Load("Intro/fx_clock"); hum.clip = Load("Intro/fx_dark");
             lines = LossPlan.Lines(Crew); says = new AudioClip[lines.Length]; for (int i = 0; i < says.Length; i++) says[i] = Load("Loss/" + lines[i].clip); hits = new AudioClip[LossPlan.Sounds.Length]; for (int i = 0; i < hits.Length; i++) hits[i] = Load(LossPlan.File(LossPlan.Sounds[i].clip));
         }
         AudioSource Source(bool loop) { var a = gameObject.AddComponent<AudioSource>(); a.spatialBlend = 0; a.playOnAwake = false; a.loop = loop; a.volume = 0; return a; }
@@ -156,10 +181,12 @@ namespace CaveTest
         /// Ludzie szefa musza stac na miejscu, zanim Miner ulozy im poze w LateUpdate
         void Update()
         {
-            if (ended || !Ready) return; var n = GameServices.Night; if (night && n == null) return; LossShot s; float now; if (!LossPlan.At(night ? n.LossAge : age + Time.deltaTime, out s, out now)) return; for (int i = 0; i < men.Length; i++) { walkers[i].Tick(s, now, Time.deltaTime); if (walkers[i].Boot() && leaveAt < 0) Boot(men[i].transform); }
+            if (ended || !Ready) return; var n = GameServices.Night; if (night && n == null) return; LossShot s; float now; if (!LossPlan.At(night ? n.LossAge : age + Time.deltaTime, out s, out now)) return; for (int i = 0; i < men.Length; i++) { walkers[i].Tick(s, now, Time.deltaTime); if (walkers[i].Boot() && leaveAt < 0) Boot(i); }
         }
-        /// Te same buty co u gracza, zaleznie od podlogi, tym glosniej, im blizej kamery
-        void Boot(Transform m) { var c = MineYourBusiness.Audio.SoundBank.Get("step_" + MineYourBusiness.Audio.Ground.Name(MineYourBusiness.Audio.Ground.Under(m.position, m))); if (c) ear.PlayOneShot(c, .55f * Mathf.Clamp01(1 - (m.position - cam.transform.position).magnitude / 24) * Options.Effects); }
+        /// Ciezkie, mokre buty: ten na przedzie glosno, dwaj za nim cicho i glucho
+        void Boot(int i) { var c = boots[(step++ * 2 + i) % boots.Length]; if (c) (i == 0 ? ear : far).PlayOneShot(c, LossPlan.Step(i, (men[i].transform.position - cam.transform.position).magnitude) * (Speaks ? .6f : 1) * Options.Effects); }
+        /// Lektor mowi: reszta jest ciszej
+        bool Speaks { get { return talk >= 0 && said < lines[talk].length; } }
         void LateUpdate()
         {
             if (ended) return; float dt = Time.deltaTime; var n = GameServices.Night;
@@ -175,7 +202,7 @@ namespace CaveTest
             // spozniona maszyna (doczytuje modele) opuszcza to, co juz minelo
             while (!early && cue < says.Length && LossPlan.Start(lines[cue].shot) + lines[cue].at <= age) { if (age - LossPlan.Start(lines[cue].shot) - lines[cue].at < .5f) { talk = cue; said = 0; voice.Stop(); if (says[cue]) { voice.clip = says[cue]; voice.Play(); Heard++; } } cue++; }
             while (!early && hit < hits.Length && LossPlan.Start(LossPlan.Sounds[hit].shot) + LossPlan.Sounds[hit].at <= age) { if (age - LossPlan.Start(LossPlan.Sounds[hit].shot) - LossPlan.Sounds[hit].at < .3f && hits[hit]) { ear.PlayOneShot(hits[hit], LossPlan.Sounds[hit].loud * Options.Effects); Played++; } hit++; }
-            bool speaks = talk >= 0 && said < lines[talk].length; float under = speaks ? .5f : 1; voice.volume = Options.Film && !Options.Whole ? 0 : Options.Effects * open; ear.volume = open; Bed(clock, early ? 0 : LossPlan.Clock(shot, t) * under * open, dt); Bed(hum, early ? 0 : LossPlan.Hum(shot, t) * under * open, dt);
+            bool speaks = Speaks; float under = speaks ? .5f : 1; voice.volume = Options.Film && !Options.Whole ? 0 : Options.Effects * open; ear.volume = far.volume = open; Bed(clock, early ? 0 : LossPlan.Clock(shot, t) * under * open, dt); Bed(hum, early ? 0 : LossPlan.Hum(shot, t) * under * open, dt); float wet = speaks ? .7f : 1; Bed(pour, early ? 0 : LossPlan.Pour(shot, t) * wet * open, dt); Bed(patter, early ? 0 : LossPlan.Patter(shot, t) * wet * open, dt);
         }
         /// Strzal ucisza wszystko od razu, reszta zmienia sie lagodnie
         void Bed(AudioSource a, float to, float dt) { a.volume = Mathf.MoveTowards(a.volume, to * Options.Effects, dt * (to <= 0 && shot == LossShot.Gun ? 12 : 1.4f)); if (a.volume > 0 && !a.isPlaying && a.clip) a.Play(); else if (a.volume <= 0 && a.isPlaying) a.Stop(); }
@@ -196,6 +223,7 @@ namespace CaveTest
                 if (bang > 0) { flash.transform.localPosition = LossPlan.Muzzle(t); flash.transform.localRotation = Quaternion.LookRotation(v.p - flash.transform.localPosition) * Quaternion.Euler(0, 0, t > LossPlan.Shot2 ? 40 : 0); flash.transform.localScale = Vector3.one * (.6f + .6f * bang); }
             }
             for (int i = 0; i < drops.Count; i++) { Vector3 q; float z; bool fly = LossPlan.Drop(i, shot, t, out q, out z); Show(drops[i], fly); if (fly) { drops[i].transform.localPosition = q; drops[i].transform.localScale = Vector3.one * z; } }
+            bool pours = LossPlan.Wet(shot); Show(rain, pours); if (pours) Pour(v.p); foreach (var x in puddles) Show(x, pours);
             foreach (var x in stains) Show(x, shot == LossShot.Helmets);
             foreach (var h in helmets) Show(h.gameObject, shot == LossShot.Helmets);
         }
