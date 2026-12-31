@@ -137,7 +137,7 @@ namespace CaveTest
                 bars = Mathf.MoveTowards(bars, go ? 1 : 0, dt * 2.5f); if (beams) { beams.gameObject.SetActive(bars > 0); beams.localScale = new Vector3(1, Mathf.Max(.02f, bars), 1); } Set(Y); Load();
             }
             void Set(float at) { deck.localPosition = new Vector3(0, at, 0); lift.Hang(at); }
-            // What lies on the real platform (the crew's pickaxes, ore, cash) belongs to the network and is no part of the deck. Without the deck it would hang in the air, so the film
+            // What lies on the real platform (ore, cash, a pickaxe somebody put down) belongs to the network and is no part of the deck. Without the deck it would hang in the air, so the film
             // draws it on its own platform instead. Nothing is moved: when the film ends, everything is seen where it always was.
             static readonly Collider[] near = new Collider[256]; readonly Dictionary<Component, MeshRenderer[]> load = new Dictionary<Component, MeshRenderer[]>(); readonly HashSet<Component> seen = new HashSet<Component>(); readonly List<Component> left = new List<Component>();
             /// How many things rode along in the last film at most. For the test

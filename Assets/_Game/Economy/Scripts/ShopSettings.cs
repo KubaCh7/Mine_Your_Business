@@ -17,7 +17,7 @@ namespace MineYourBusiness.Economy
         }
 
         public GameObject goodsPrefab;
-        public LooseItem pickaxePrefab;               // the same pickaxe that lies on the lift
+        public LooseItem pickaxePrefab;               // the same pickaxe that hangs on the rack by the lift
         public OreItem cashPrefab;
         public Cart cartPrefab;
         [Min(0)] public int startingCash = 200;       // one stack on the counter when a game starts

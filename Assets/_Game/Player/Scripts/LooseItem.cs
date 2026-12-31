@@ -25,7 +25,7 @@ namespace MineYourBusiness.Player
     // A pickaxe, or a mug, stool or barrel of the world that somebody has touched. The host moves it, everybody sees it.
     // The things of the lobby and the cave start as plain CaveTest.Loose, built by every machine on its own. LooseKeeper
     // turns one into a LooseItem the first time it moves, and from then on the original only follows, unseen.
-    // A pickaxe is the same thing everywhere: on the lift, in a slot, thrown away, and on the hook of the shop (IGoods).
+    // A pickaxe is the same thing everywhere: on the rack by the lift, in a slot, thrown away, and on the hook of the shop (IGoods).
     // The prefab is built by Mine Your Business > Build Main scene.
     [RequireComponent(typeof(NetworkObject), typeof(Rigidbody), typeof(NetworkTransform))]
     [RequireComponent(typeof(NetworkRigidbody))]

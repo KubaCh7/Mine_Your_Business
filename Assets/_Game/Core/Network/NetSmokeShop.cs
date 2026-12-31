@@ -33,7 +33,7 @@ namespace MineYourBusiness.Core
         private static NoiseLure InHand => Hands(Self) ? Hands(Self).Lure : null;
         private static List<NoiseLure> AllGoods => FindObjectsByType<NoiseLure>(FindObjectsSortMode.None)
             .Where(g => g.IsSpawned).OrderBy(g => g.NetworkObjectId).ToList();
-        // The pickaxes are things of the world, wherever they are: on the lift, on the hook of the shop, on its counter.
+        // The pickaxes are things of the world, wherever they are: on the rack by the lift, on the hook of the shop, on its counter.
         private static List<LooseItem> AllPickaxes => FindObjectsByType<LooseItem>(FindObjectsSortMode.None)
             .Where(p => p.IsSpawned && p.IsPickaxe).OrderBy(p => p.NetworkObjectId).ToList();
         private static LooseItem ShopPickaxe(bool paid) => AllPickaxes.FirstOrDefault(p => p.IsPaid == paid && p.IsStored);

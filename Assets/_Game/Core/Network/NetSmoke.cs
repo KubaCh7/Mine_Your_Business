@@ -972,9 +972,9 @@ namespace MineYourBusiness.Core
             CheckOwnArms();
             var lifted = GameObject.Find("Platforma windy");
             Check(lifted && !GameObject.Find("Platforma windy (film)") && lifted.GetComponentsInChildren<Renderer>().Any(r => !r.forceRenderingOff), "the real lift is drawn again and the one of the intro is gone");
-            var lying = FindObjectsByType<Player.LooseItem>(FindObjectsSortMode.None).Where(i => i.IsPickaxe && !i.IsCarried && new Vector2(i.transform.position.x, i.transform.position.z).magnitude < 5.6f).ToArray();
-            Check(lying.Length > 0 && CaveTest.Lift.Twin.Carried >= lying.Length, "the " + lying.Length + " pickaxes on the lift rode along in the intro (" + CaveTest.Lift.Twin.Carried + ")");
-            Check(lying.All(i => i.GetComponentsInChildren<MeshRenderer>().Any(r => r.enabled && !r.forceRenderingOff)), "and they are drawn again after it");
+            var hanging = FindObjectsByType<Player.LooseItem>(FindObjectsSortMode.None).Where(i => i.IsPickaxe && i.IsPaid && i.IsStored).ToArray();
+            Check(hanging.Length == CaveTest.PickaxeRack.Hooks && hanging.All(i => !GameServices.World.OnLift(i.transform.position)), "after the intro " + hanging.Length + " pickaxes hang on the rack in front of the lift");
+            Check(hanging.All(i => i.GetComponentsInChildren<MeshRenderer>().Any(r => r.enabled && !r.forceRenderingOff)), "and they are drawn");
             yield return Snap("menu_11_lobby_address");
             Mark("intro_over");
             if (wholeIntro) yield return Until(() => Marked("client", "late_done"), 150f, "the client saw the intro from its start and came back after it");
