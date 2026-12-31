@@ -6,7 +6,7 @@ namespace MineYourBusiness.Core
 {
     // -home: three windows. Who died on a trip wakes up in the crew quarters when somebody came home by train.
     // The host runs -netsmoke host -home, the others -netsmoke client -home -seat 1 and 2, started one after the other.
-    // Trip 1: both clients die, the host comes home. The second client's machine loads the lobby slower than the train
+    // Trip 1: both clients die, the first one by a fall into the chasm when the cave has one, the host comes home. The second client's machine loads the lobby slower than the train
     // waits, so it has to wake up later than the first one, and in the lobby, not in the cave it still shows.
     // Then the host dies on the square and comes back there. Trip 2: the host dies and the clients come home.
     // Trip 3: the first client dies and leaves before the train is home, then the host dies too, so the last client
@@ -49,8 +49,11 @@ namespace MineYourBusiness.Core
             float patience = settings.loadTimeoutSeconds;
             settings.loadTimeoutSeconds = SlowPatience;
             Mark("slowhome");
-            Numbered(ids[1]).ServerKill(DeathCause.Other);
             Numbered(ids[2]).ServerKill(DeathCause.Other);
+            // The first client drops into the chasm by itself. A cave without one: it is killed like the other.
+            yield return Until(() => Marked("client1", "fell1"), 25f, "home 1: the first client tried the chasm");
+            Step("home 1: the first client " + (Lives(ids[1]) ? "found no chasm in this cave" : "died in the chasm"));
+            Numbered(ids[1]).ServerKill(DeathCause.Other);
             Check(Seat(HostSeat), "home 1: the host stands in the train");
             yield return Until(() => Stage(TrainStage.Loading, false), Day.SecondsLeft + 40f, "home 1: the train is in the tunnel");
             Check(!Lives(ids[1]) && !Lives(ids[2]), "home 1: on the way home they are still dead");
@@ -105,6 +108,13 @@ namespace MineYourBusiness.Core
             yield return Until(() => InLobby() && Players == 3 && Day != null && Line != null, 90f, "the client sees 3 players");
             if (failed) yield break;
 
+            if (seat == 1)
+            {
+                yield return Until(() => Marked("host", "slowhome"), 240f, "home 1: in the cave");
+                if (failed) yield break;
+                yield return WorldTest("abyss");
+                Mark("fell1");
+            }
             yield return Until(() => Marked("host", "slowhome") && !SelfAlive, 240f, "home 1: this client died in the cave");
             yield return Until(() => Stage(TrainStage.Loading, false), Day.SecondsLeft + 60f, "home 1: the train is in the tunnel");
             // Longer than the host waits and the train rolls in.

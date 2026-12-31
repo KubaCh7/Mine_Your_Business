@@ -461,7 +461,7 @@ IReadOnlyList<CaveSpot> CaveSpots { get; }    // wszystkie wolne miejsca jaskini
 int PickCaveSpots(float nearest, float farthest, int count, float spacing, List<CaveSpot> into);
 ```
 
-`ILocalBody` dostał `void Hurt(int amount, bool canKill)`: świat zranił lokalnego gracza (otchłań, pociąg), właściciel prosi hosta o odjęcie zdrowia. Z `canKill = false` zawsze zostaje trochę zdrowia.
+`ILocalBody` dostał `void Hurt(int amount, bool canKill)`: świat zranił lokalnego gracza (otchłań zabija, pociąg rani), właściciel prosi hosta o odjęcie zdrowia. Z `canKill = false` zawsze zostaje trochę zdrowia.
 
 W `GameServices` doszły pola `Train` i `Lift`. Oba są `null`, dopóki `DayManager` nie pojawi się na danym komputerze.
 
@@ -478,7 +478,7 @@ W `GameServices` doszły pola `Train` i `Lift`. Oba są `null`, dopóki `DayMana
 - **Rzeczy zostawione.** `CargoKeeper` (Core) pilnuje każdego obiektu sieciowego, który nie jest graczem. Co leży w lobby, gdy ekipa jest w jaskini, jest zamrożone u hosta i schowane u wszystkich, a po powrocie leży tam, gdzie leżało. Co leży w wagonie przy zamknięciu drzwi, jedzie razem z pociągiem. Co zostało w jaskini, zostaje schowane na dobre (ta jaskinia już nie wróci), a usunięcie tych obiektów na `DayEnded` dalej należy do systemu, który je stworzył. Skrypty rudy nie musiały się zmieniać. Rzecz niesiona przez gracza nie jest ruszana: jest tam, gdzie jej tragarz.
 - **Luźne rzeczy na windzie.** Co leży na platformie, gdy ta rusza, jedzie przypięte do niej tak samo jak rzeczy w wagonie i po zatrzymaniu znów jest zwykłą luźną rzeczą. Rzeczy niesionej przez gracza `CargoKeeper` nie rusza. To, co ktoś upuści albo rzuci na platformę już w czasie jazdy, od razu staje na jej podłodze i też jedzie przypięte. Co wpadnie do szybu pod platformę, wraca na nią. Krata platformy ma pod spodem niewidzialne, pełne dno (`Lift.Grate`), bo małe rudy przelatywały przez jej dziury.
 - **Gracz na ruchomej podłodze.** Komponent `PlatformRider` na prefabie gracza wysyła „która podłoga i gdzie na niej”, a pozostałe komputery stawiają ciało na swojej kopii pociągu albo windy. Host z tego samego wie, kto jest w pociągu przy odjeździe.
-- **Czego jeszcze nie ma w sieci.** W jaskini wyłączone są wydarzenia (zawał, brak prądu, wózek), dynamit i klawisze testowe gry solo. Drabina przenosi gracza od razu na drugi koniec (bez wspinania szczebel po szczeblu), lina jest wyłączona i mówi, żeby szukać innej drogi, a pływanie nie działa: to etap 3. Zawory, bramy i skrzynie działają tylko u tego, kto ich użył. Upadek w otchłań odstawia gracza na ostatnie bezpieczne miejsce i zabiera 30 zdrowia przez hosta, ale nie zabija.
+- **Czego jeszcze nie ma w sieci.** W jaskini wyłączone są wydarzenia (zawał, brak prądu, wózek), dynamit i klawisze testowe gry solo. Drabina przenosi gracza od razu na drugi koniec (bez wspinania szczebel po szczeblu), lina jest wyłączona i mówi, żeby szukać innej drogi, a pływanie nie działa: to etap 3. Zawory, bramy i skrzynie działają tylko u tego, kto ich użył. Upadek w otchłań zabija (decyzja Kuby z 31.12, `World.Falling`): gracz ginie przy dnie, a to, co niósł, zostaje na dole. Tylko ciało, które wypadło pod jaskinię poza przepaścią (błąd kolizji), wraca na ostatnie bezpieczne miejsce i traci 30 zdrowia.
 - **Jak głęboko da się dojść pieszo.** W Rusty Vein bez lin i drabin dochodzi się do wszystkich komór poza schowkami za przeszkodą (skarbiec za barykadą, komora za drabiną, czasem komora za liną): w testach 31 z 33 i 32 z 34 komór, najdalsza ponad 320 m marszu od pociągu. Punkty z `CaveSpots` leżą tylko w komorach osiągalnych pieszo.
 
 Panel zmiany w prawym górnym rogu (`ShiftPanel`, zestaw terminala) pokazuje zegar zmiany, dzień normy i co robi pociąg. Znika, gdy świat blokuje sterowanie albo gdy mysz jest wolna.
@@ -752,3 +752,17 @@ Kod: `Player/Scripts/PlayerContact.cs`, wartości w `PlayerSettings` (Other play
 - Kto przez sekundę idzie w drugiego gracza, powoli się obok niego przeciska. Tunel, drzwi, winda i miejsce startu nie dają się zablokować.
 - Leżący, wiszący na linie, płynący, siedzący w wagoniku, złapani i martwi nie blokują. W skoku nad przepaścią też nikt nie zatrzymuje.
 - Test na dwa okna: `-netsmoke host|client -contact`, działa z `-batchmode`.
+
+## Menu ekipy (narzędzia do testów)
+
+Kod: `Core/Team/TeamKey.cs` (kto jest w ekipie), `Core/Team/TeamMenu.cs` (ekran), `Core/Day/DayManager.Team.cs` (robi to host), `Core/Contracts/TeamPerks.cs`.
+
+- **Wejście:** skopiuj kod ekipy i wciśnij F7 w grze. Komputer go zapamiętuje. Bez kodu F7 nic nie robi.
+- **Kodu nie ma w repo i nie wolno go tu wpisać**, także w logach i commitach. Jest tylko jego skrót SHA-256. Po wycieku: nowy losowy kod (co najmniej 25 znaków, wielkie litery i cyfry) i jego skrót w `TeamKey`.
+- **Sieć:** kod musi mieć też host. Klient nie wysyła kodu, tylko odpowiedź HMAC na losowe pytanie hosta. Host sprawdza przy każdym życzeniu, czy gracz jest w ekipie.
+- **Tylko do własnych gier.** Kasa, ruda, norma, ulepszenia, zegar i potwory są wspólne, więc menu zmienia grę wszystkim. Pozostali gracze widzą skutki (np. nową rudę), ale nie dostają żadnej informacji, że ktoś użył menu. Nie używaj go w grze z obcymi.
+- **Obsługa:** strzałki, Enter, Backspace, F7. Gracz może w tym czasie chodzić. Latanie: skok w górę, kucanie w dół, sprint szybciej.
+- **Nowe narzędzie:** pozycja w `TeamAct`, obsługa w `DayManager.TeamDo`, wiersz w `TeamMenu.Fill`. Inny kod pyta o włączone ułatwienia przez `TeamPerks.Has`.
+- Nieśmiertelność nie działa na `DeathCause.LeftBehind`: nikt nie może żyć w jaskini, z której odjechał pociąg. W przepaści nieśmiertelny gracz wraca na ostatnie bezpieczne miejsce, a latający nie spada.
+- **Kod w testach** gra czyta tylko z pliku, nigdy z linii poleceń, i nie pisze go do logu.
+- **Test na dwa okna:** `-netsmoke host|client -team -teamcodefile <plik z kodem>`, drugi raz klient bez kodu. Działa z `-batchmode`, klawisze menu sprawdza tylko z oknem.

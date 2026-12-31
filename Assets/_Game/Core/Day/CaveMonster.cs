@@ -178,6 +178,32 @@ namespace MineYourBusiness.Core
             }
         }
 
+        // For the team menu, host only. Off: what is in the cave goes and nothing comes in later shifts.
+        internal void ServerSwitch(bool on)
+        {
+            off = !on;
+            if (!on) Clear();
+        }
+
+        // For the team menu, host only: that one comes now, as the first of the shift or beside it. The one that came
+        // second makes room. False when this cave has no such monster or no place for it.
+        internal bool ServerSummon(Encounter wanted)
+        {
+            if (!pool || !Lives(wanted)) return false;
+            var visit = Idle(first) || first.due ? first : second;
+            visit.due = false;
+            visit.drawn = Draw(wanted);
+            return Put(visit, true);
+        }
+
+        private bool Lives(Encounter wanted)
+        {
+            if (wanted == Encounter.Vesper) return true;
+            foreach (var entry in pool.PrefabsFor(day.CaveType))
+                if (entry.TryGetComponent<ICaveColony>(out var colony) && colony.Encounter == wanted.ToString()) return true;
+            return false;
+        }
+
         private void Clear()
         {
             first.due = second.due = false;

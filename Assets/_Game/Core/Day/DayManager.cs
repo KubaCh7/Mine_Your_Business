@@ -145,6 +145,7 @@ namespace MineYourBusiness.Core
             GameServices.Lift = this;
             GameServices.Night = this;
             GameServices.Room = this;
+            SpawnTeam();
             if (!IsServer) return;
             OpenRoom();
             shift = settings.shiftSeconds;
@@ -168,6 +169,7 @@ namespace MineYourBusiness.Core
             if (ReferenceEquals(GameServices.Lift, this)) GameServices.Lift = null;
             if (ReferenceEquals(GameServices.Night, this)) GameServices.Night = null;
             if (ReferenceEquals(GameServices.Room, this)) GameServices.Room = null;
+            DespawnTeam();
             GameEvents.RunFailed -= OnRunFailed;
             GameEvents.PlayerDied -= OnPlayerDied;
         }
@@ -176,7 +178,9 @@ namespace MineYourBusiness.Core
 
         private void Update()
         {
-            if (!IsSpawned || !IsServer) return;
+            if (!IsSpawned) return;
+            TickTeam();
+            if (!IsServer) return;
             // The first game starts as soon as everything in the lobby stands, so what the crew buys before its first
             // train is not wiped by the start of the game. The next one starts after the night of a GameOver.
             if (!running) StartRun();
