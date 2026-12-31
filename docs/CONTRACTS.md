@@ -695,6 +695,7 @@ Decyzja Kuby z 30.12: jeden przejazd pociągiem dziennie, potem wszyscy śpią w
 - **Części nocy (`NightPart`):** `Falling` (oczy się zamykają, 4,5 s), potem `DayEnded`, potem `Rising` (pobudka, 3,2 s) albo `Loss`.
 - **Przegrana:** `Loss` trwa `DaySettings.lossSeconds`, potem nowa gra i `Rising`. Cutscenkę wpina się w `Game.Loss`. Czas liczy się z `INight.LossAge`, żeby wszyscy widzieli to samo. Bez cutscenki jest czarny ekran z GAME OVER.
 - **Cutscenka przegranej:** `CaveTest/Scripts/LossPlan.cs` (ujęcia, kwestie, dźwięki, same liczby) i `LossFilm.cs` (odtwarzanie). `LossPlan.Seconds` i `DaySettings.lossSeconds` muszą być równe. Lektor: `Resources/CaveTest/Loss/<clip>.mp3`, zmiana nagrania = nowa długość w `LossPlan.Voice`. Przytrzymana spacja pomija film tylko u tego gracza i tylko, gdy już raz go obejrzał. Test: `-netsmoke host -loss -shots <folder>`, na dwa okna `-sleep -cutscene`.
+- **Zdrowie:** po nocy każdy budzi się z pełnym HP (100, z ulepszeniem więcej) i bez ran, także położony przez zegar (decyzja Kuby z 31.12). Robi to `PlayerHealth` na `DayEnded`. Bandaże zostają w kieszeni.
 - W nocy nikt nie dołączy do gry („Crew is asleep”).
 - Test na dwa okna: `-netsmoke host|client -sleep`. Inne testy mają włączone `DayManager.SleepOnOrder`: zamówienie po wyprawie robi krótką noc i dopiero potem woła pociąg. W prawdziwej grze jest zawsze wyłączone.
 
