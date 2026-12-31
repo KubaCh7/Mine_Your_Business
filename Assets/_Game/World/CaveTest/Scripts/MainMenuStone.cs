@@ -1,20 +1,18 @@
-using System;
+using System.Collections.Generic;
 using MineYourBusiness.Core;
 using UnityEngine;
 
 namespace CaveTest
 {
     /// Kamienny wyglad menu: skaly z ruda, ktore pekaja po kliknieciu. Obrazki i liczby z paczki "MineYourBusiness_UI", rysuje je Stone.
-    /// Przycisk, ktory zmienia strone, najpierw peka (Crack), a dopiero potem dziala. SAVE, RESET, COPY CODE i zakladki dzialaja od razu, a skala peka na wierzchu.
+    /// Klikniecie dziala od razu i nic go nie wstrzymuje. Pekniecie leci na wierzchu, takze nad strona, ktora sie otworzyla, i kilka moze leciec naraz.
     /// Do(Enter) z testow dziala zawsze od razu.
     public partial class MainMenu
     {
-        /* Wait: tyle czeka zmiana strony po kliknieciu, reszta odlamkow spada juz na nowej stronie */ const int Frames = 20; const float Rate = 45, Wait = .1f, Regrow = .38f; const float Edge = 4;
-        /// Pekajacy przycisk: gdzie, z jakiego arkusza, ktora czesc arkusza to klatka i co zrobic na koncu
-        class Break { public Rect at; public string sheet, name, under; public float since; public Action then; }
-        Break crack; string grown; float grownAt = -9, turn;
-        /// Skala peka i za chwile zmieni strone: menu nie przyjmuje polecen
-        public bool Busy { get { return crack != null && crack.then != null; } }
+        const float Regrow = .38f, Edge = 4;
+        /// Pekajacy przycisk: gdzie, z jakiego arkusza i czy krotko (ustawienia, tam klika sie czesciej). Tempo z paczki: 0,67 s albo 0,4 s
+        class Break { public Rect at; public string sheet; public float since; public bool quick; public float Cracks { get { return quick ? .067f : .133f; } } public float Falls { get { return quick ? .333f : .533f; } } }
+        readonly List<Break> breaks = new List<Break>(); string grown; float grownAt = -9;
 
         /// Obrazek przycisku. say = napis pisany w grze, bo na obrazku go nie ma
         struct Look { public string art, sheet, say; public int size; }
@@ -28,7 +26,6 @@ namespace CaveTest
             }
         }
         static Look Of(string art, string say = null, int size = 0) { return new Look { art = art, sheet = art + "_sheet", say = say, size = size }; }
-        static string Hollow(Rect r) { return r.height > 74 ? "hollow_big" : r.width > 340 ? "hollow" : "hollow_small"; }
 
         // ---------- pekanie ----------
         /// Enter albo klikniecie gracza w wybrany wiersz
@@ -37,39 +34,24 @@ namespace CaveTest
             var r = rows[pick]; if (r.Dead || r.act == null) return; bool stone = page != Page.Settings || r.foot; if (!stone || r.name == "ADDRESS" || r.soon) { Do(Cmd.Enter); return; }
             // drugie klikniecie w czasie dzwonienia albo otwierania linii nic nie robi, wiec skala tez stoi
             if (r.name != "BACK" && (Calling || Opening) || r.name == "JOIN" && Address.Text == "") { Do(Cmd.Enter); return; }
-            var k = new Break { at = r.at, sheet = Art(r).sheet, name = r.name, under = Hollow(r.at), since = Time.unscaledTime }; bool stays = r.name == "SAVE" || r.name == "RESET THIS PAGE" || r.name == "COPY CODE" || r.name == "BACK" && (Calling || Opening);
-            if (stays) { Do(Cmd.Enter); crack = k; Knock(); return; }
-            var act = r.act; k.then = () => act(); crack = k; Knock(); Sound(press);
+            var at = r.at; string sheet = Art(r).sheet, name = r.name; bool quick = page == Page.Settings; Do(Cmd.Enter); if (!On) return;
+            Crack(at, sheet, quick); grown = name; grownAt = Time.unscaledTime; Knock();
         }
+        void Crack(Rect at, string sheet, bool quick) { breaks.RemoveAll(b => b.sheet == sheet && b.at == at); breaks.Add(new Break { at = at, sheet = sheet, quick = quick, since = Time.unscaledTime }); }
         void Knock() { if (stoneHit == null) stoneHit = Resources.Load<AudioClip>("GameSounds/hit_ore_1"); if (stoneHit) voice.PlayOneShot(stoneHit, .35f * Options.Effects); }
         AudioClip stoneHit;
         /// Zmiana strony ustawien: zlota zakladka jest od razu, a stara skala z niej opada
         void Turn(int to)
         {
-            tab = to; Show(page); Sound(tick); crack = new Break { at = TabAt(to), sheet = "tab_" + Tabs[to].ToLowerInvariant() + "_sheet", since = Time.unscaledTime }; turn = Time.unscaledTime;
+            tab = to; Show(page); Sound(tick); Crack(TabAt(to), "tab_" + Tabs[to].ToLowerInvariant() + "_sheet", true);
         }
-        /// Prawda, dopoki skala peka i menu ma czekac
-        bool Cracking()
-        {
-            if (crack == null) return false; var k = crack; float t = Time.unscaledTime - k.since;
-            // strona sie zmienia, a odlamki leca dalej na wierzchu. Show() gasi pekanie, wiec wraca ono tutaj
-            if (k.then != null) { if (t < Wait) return true; var act = k.then; k.then = null; k.name = null; act(); crack = On ? k : null; return true; }
-            if (t < Frames / Rate) return false; crack = null; if (k.name != null) { grown = k.name; grownAt = Time.unscaledTime; } return false;
-        }
-        void Shatter()
-        {
-            if (crack == null) return; int n = Mathf.FloorToInt((Time.unscaledTime - crack.since) * Rate); if (n >= Frames) return; var at = crack.at;
-            // klatka jest wieksza od przycisku: 40 po bokach, 84 u gory, 130 na dole; arkusz ma 4 x 5 klatek i moze byc dopelniony do wielokrotnosci 4
-            Vector2 unit = crack.sheet.StartsWith("tab_") ? new Vector2(272, 56) : crack.sheet.StartsWith("back") || crack.sheet.StartsWith("reset") ? new Vector2(330, 50) : new Vector2(432, crack.sheet.StartsWith("play") || crack.sheet.StartsWith("resume") ? 80 : 60);
-            float kx = at.width / unit.x, ky = at.height / unit.y, w = unit.x + 80, h = unit.y + 214; var t = Stone.Get(crack.sheet);
-            var uv = new Rect(n % 4 * w / t.width, 1 - (n / 4 + 1) * h / t.height, w / t.width, h / t.height); Stone.Part(crack.sheet, new Rect(at.x - 40 * kx, at.y - 84 * ky, w * kx, h * ky), uv);
-        }
+        void Shatter() { breaks.RemoveAll(b => Time.unscaledTime - b.since >= b.Cracks + b.Falls); foreach (var b in breaks) StoneBreak.Draw(b.sheet, b.at, Time.unscaledTime - b.since, b.Cracks, b.Falls); }
 
         // ---------- rysowanie ----------
         static Rect Grow(Rect r, float by) { return new Rect(r.x - by, r.y - by, r.width + by * 2, r.height + by * 2); }
         void Plate(Row r)
         {
-            var a = Art(r); var at = r.at; if (crack != null && crack.name == r.name) { Stone.Picture(crack.under, Grow(at, Edge)); return; }
+            var a = Art(r); var at = r.at;
             float no = Time.unscaledTime - r.deny; if (no < .35f) at.x += Mathf.Sin(no * 60) * 7 * (1 - no / .35f); float back = Time.unscaledTime - grownAt; if (grown == r.name && back < Regrow) { float k = back / Regrow; k = 1 - (1 - k) * (1 - k); Stone.Fade = k; var m = at.center; at.size *= Mathf.Lerp(.9f, 1, k); at.center = m; }
             var full = Grow(at, Edge); if (a.sheet == null) Stone.Slab(full, a.art); else { Stone.Picture(a.art, full); float lit = r.lit * r.lit * (3 - 2 * r.lit); if (lit > 0) Stone.Picture(a.art + "_lit", full, lit * (.84f + .16f * Mathf.Cos(Time.unscaledTime * 2.618f))); }
             bool gold = r.name == "SAVE"; float pad = at.width > 340 ? 38 : 24; int size = a.size; while (a.say != null && size > 14 && Stone.Wide(a.say, size, true) > at.width - pad * 2) size--; if (a.say != null) Stone.Text(new Rect(at.x + pad, at.y, at.width, at.height), a.say, size, gold ? Stone.Ink : Stone.Cream, true, edge: !gold);

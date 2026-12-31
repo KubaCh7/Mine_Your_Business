@@ -55,7 +55,7 @@ namespace MineYourBusiness.Core
                 picture.SetPixel(0, 0, Color.clear);
                 picture.Apply();
             }
-            // The sheets are large: 2.8 instead of 11 MB each.
+            // The breaking stones are on the screen for half a second: a quarter of the memory is enough for them.
             else if (sheet) picture.Compress(false);
             if (file) Resources.UnloadAsset(file);
             if (picture.width > 1) picture.Apply(false, true);
@@ -72,7 +72,8 @@ namespace MineYourBusiness.Core
             if (ready) return;
             ready = true;
             var names = new List<string>();
-            foreach (var file in Resources.LoadAll<TextAsset>("Stone")) names.Add(file.name);
+            foreach (var file in Resources.LoadAll<TextAsset>("Stone"))
+                if (file.name != StoneBreak.List) names.Add(file.name);
             foreach (string name in names) Get(name);
         }
 

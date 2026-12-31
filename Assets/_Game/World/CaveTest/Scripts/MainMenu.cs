@@ -24,7 +24,7 @@ namespace CaveTest
         public bool On { get { return page != Page.None; } }
         /// Akcja, dla ktorej gracz wlasnie wybiera klawisz
         Key catching; readonly List<Row> rows = new List<Row>(); AudioSource voice; AudioClip tick, press;
-        Vector2 mouse; int dragged = -1; float again;
+        Vector2 mouse; int dragged = -1; float again; /* ostatnie klikniecie: strona, miejsce, czas */ Page clicked; Vector2 clickOn; float clickAt = -9;
 
         /// Jeden wiersz menu. bar = suwak 0-1, step = zmiana strzalkami, act = Enter albo klikniecie
         class Row { public string name, help; /* napis zamiast nazwy i pasek postepu 0-1 na tabliczce */ public Func<string> text; public Func<float> full; public float lit, deny = -9; public bool soon; /* przycisk na dole ustawien */ public bool foot; public Func<string> value; public Func<float> bar; public Action<float> drag; public Action<int> step; public Action act; public Func<bool> off; public Rect at; public bool Dead { get { return off != null && off(); } } }
@@ -45,7 +45,7 @@ namespace CaveTest
         {
             if (net) { NetTitle(); return; } title = true; game.cut = true; leave = -1; shown = Time.unscaledTime; game.player.locked = true; game.player.lamp.enabled = game.player.spill.enabled = false; Show(Page.Title); if (!scene) scene = MenuScene.Create(game.lobby.look); scene.View(game.player.cam);
         }
-        void Show(Page p) { Typing(p == Page.Join); page = p; pick = 0; catching = Key.None; dragged = -1; crack = null; Fill(); if (p == Page.None) return; Inp.shut = true; Game.Lock(false); mouse = Point(); }
+        void Show(Page p) { Typing(p == Page.Join); page = p; pick = 0; catching = Key.None; dragged = -1; Fill(); if (p == Page.None) { breaks.Clear(); return; } Inp.shut = true; Game.Lock(false); mouse = Point(); }
         public void Open(int tab) { if (page != Page.Settings) back = page; this.tab = tab; Show(Page.Settings); }
 
         /// Czy Esc nalezy teraz do menu, a nie do komputera, mapy, bilardu, windy...
@@ -177,7 +177,7 @@ namespace CaveTest
             // testy z menu Szyb 09 zaczynaja od razu w lobby
             if (title && !net && (Inp.test || Time.unscaledTime - shown < 5 && FindAnyObjectByType<AutoTest>())) { Leave(false); return; }
             if (leave >= 0) { if (Time.unscaledTime - leave > FadeOut) Leave(true); return; }
-            if (game && game.busy) return; if (Cracking() || !On) return; if (page == Page.Join) Edit(); if (catching != Key.None) Catch(); else { Keys(); if (On) Mouse_(); }
+            if (game && game.busy) return; if (page == Page.Join) Edit(); if (catching != Key.None) Catch(); else { Keys(); if (On) Mouse_(); }
         }
         void LateUpdate() { if (net) MineYourBusiness.Core.Hud.Hidden = On || Playing && game.cut; if (title && scene) scene.View(net ? net.Stage.cam : game.player.cam); }
         void Catch()
@@ -199,6 +199,8 @@ namespace CaveTest
         {
             var m = Mouse.current; if (m == null) return; var p = Point(); bool moved = (p - mouse).sqrMagnitude > 1, click = m.leftButton.wasPressedThisFrame; mouse = p; Lay();
             if (dragged >= 0) { if (m.leftButton.isPressed) { var b = Bar(rows[dragged].at); rows[dragged].drag(Mathf.Clamp01((p.x - b.x) / b.width)); } else dragged = -1; return; }
+            // strona zmienia sie od razu, wiec drugie klikniecie z dwukliku trafiloby w to, co lezy w tym samym miejscu na nowej stronie
+            if (click) { if (page != clicked && Time.unscaledTime - clickAt < .3f && (p - clickOn).sqrMagnitude < 100) return; clicked = page; clickAt = Time.unscaledTime; clickOn = p; }
             if (page == Page.Settings && click) for (int i = 0; i < Tabs.Length; i++) if (TabAt(i).Contains(p)) { if (i != tab) Turn(i); return; }
             int hit = rows.FindIndex(x => x.at.Contains(p)); if (hit < 0 || rows[hit].Dead) return; if ((moved || click) && hit != pick) { pick = hit; if (!click) Sound(tick); } if (!click) return; var r = rows[hit];
             if (r.bar != null) { var b = Bar(r.at); if (p.x > b.x - 14 && p.x < b.xMax + 14) { dragged = hit; r.drag(Mathf.Clamp01((p.x - b.x) / b.width)); } } else if (r.step != null) Do(p.x > r.at.xMax - ValueW && p.x < r.at.xMax - ValueW / 2 ? Cmd.Left : Cmd.Right); else Hit();
