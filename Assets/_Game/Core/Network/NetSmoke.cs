@@ -182,7 +182,8 @@ namespace MineYourBusiness.Core
             smoke.homeRun = Array.IndexOf(args, "-home") >= 0;
             smoke.sleepRun = Array.IndexOf(args, "-sleep") >= 0;
             smoke.realLoss = Array.IndexOf(args, "-cutscene") >= 0;
-            smoke.lossRun = Array.IndexOf(args, "-loss") >= 0;
+            smoke.winRun = Array.IndexOf(args, "-win") >= 0;
+            smoke.lossRun = smoke.winRun || Array.IndexOf(args, "-loss") >= 0;
             // Every other run is about something else: there an order after a trip brings a short night first.
             DayManager.SleepOnOrder = !smoke.sleepRun && role != "manual";
             DayManager.AllCavesOpen = DayManager.SleepOnOrder;
