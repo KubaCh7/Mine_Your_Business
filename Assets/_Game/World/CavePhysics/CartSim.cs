@@ -45,13 +45,16 @@ namespace CaveTest
     public sealed class CartSim
     {
         public const float Empty = 120, Half = 1.05f;   // kilograms, metres from the middle to the buffer
-        const float Roll = .24f, Drag = .018f, Park = .42f, Scrape = 2.2f, Force = 270, Grip = 420;
+        const float Roll = .24f, Drag = .018f, Park = .42f, Scrape = 2.2f, Force = 270, Grip = 420, Body = 900;
 
         public readonly TrackPath Track; public float S, V, Load;
         // The brake: on when somebody lets go of the standing cart, off with the first push. Let go while it rolls, it rolls on.
         public bool Braked = true;
         // Hit by another cart: the brake drags it to a stop, also downhill. Off as soon as somebody pushes or holds it.
         public bool Scraping;
+        // How many stand in its way with their bodies, before it and behind it. They bring it to a stop, and there it stays on the brake.
+        // Faster than Knock it bowls them over instead, and each of them costs it some of its speed (Bowl).
+        public const float Knock = 3; public int Before, Behind;
         // The speed of the last blow against a buffer, and how many there were
         public float Blow; public int Blows;
         public float First { get { return Track.Closed ? 0 : Half; } }
@@ -77,10 +80,13 @@ namespace CaveTest
             else if (Scraping) { V = Mathf.MoveTowards(V, 0, Scrape * dt); if (V == 0) { Scraping = false; Braked = true; } }
             else if (Mathf.Abs(V) < .04f && Mathf.Abs(g) < Park) V = 0;
             else { V += (g - Drag * V * Mathf.Abs(V)) * dt; V = Mathf.MoveTowards(V, 0, Roll * dt); }
+            int bodies = V > 0 ? Before : V < 0 ? Behind : 0;
+            if (bodies > 0 && Mathf.Abs(V) <= Knock) { V = Mathf.MoveTowards(V, 0, (Body * bodies / mass + Mathf.Abs(g)) * dt); if (V == 0) { Scraping = false; if (hands == 0) Braked = true; } }
             S += V * dt;
             if (Track.Closed) { S = Track.Wrap(S); return; }
             float edge = S < First ? First : S > Last ? Last : S; if (edge == S) return;
             S = edge; if (Mathf.Abs(V) > .6f) { Blow = V; Blows++; V *= -.18f; } else V = 0;
         }
+        public void Bowl() { float mass = Empty + Load; V *= mass / (mass + 150); }
     }
 }

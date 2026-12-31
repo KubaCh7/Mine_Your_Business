@@ -56,5 +56,6 @@ namespace MineYourBusiness.Core
     public interface IHolder
     {
         Hold Holding { get; }
+        bool Down { get; }   // off its feet or grabbed, so it holds nothing back
     }
 }
