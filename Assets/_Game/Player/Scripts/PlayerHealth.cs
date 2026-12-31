@@ -478,7 +478,8 @@ namespace MineYourBusiness.Player
             if (Down || Tumbling) return;
             if (Core.Hud.Hidden) return;
             chart ??= new TraumaView();
-            chart.Draw(this);
+            var under = healthBox?.Area ?? default;
+            chart.Draw(this, under.x, under.y);
             if (Examining) return;
             if (Time.time - handsHint < 2f && HandsTaken)
                 (handsPlate ??= new PromptPlate()).Draw("!", "EMPTY YOUR HANDS TO TREAT A WOUND", Screen.height * .7f);

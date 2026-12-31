@@ -7,7 +7,8 @@ namespace MineYourBusiness.Player
     internal sealed class StatPage : TermPage
     {
         internal const int Left = 11;
-        private const float Wide = 270, Tall = 58;
+        internal const float Wide = 270;
+        private const float Tall = 58;
 
         // The last word is the number and stands on the right.
         internal string Text = "";
