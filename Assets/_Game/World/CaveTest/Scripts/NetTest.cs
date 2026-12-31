@@ -100,7 +100,7 @@ namespace CaveTest
         }
         IEnumerator Places()
         {
-            foreach (var b in g.lobby.GetComponentsInChildren<QuotaBoard>()) b.gameObject.SetActive(false); yield return new WaitForSeconds(.5f);
+            foreach (var b in g.lobby.GetComponentsInChildren<QuotaBoard>()) b.gameObject.SetActive(false); foreach (var b in g.lobby.GetComponentsInChildren<PickaxeRack>()) b.gameObject.SetActive(false); yield return new WaitForSeconds(.5f);
             // the shop and the rack stand on their places already: the question is whether the lobby itself leaves them free
             var placed = new List<Collider>(); foreach (var c in FindObjectsByType<Collider>(FindObjectsSortMode.None)) if (c.enabled && c.GetComponentInParent<Unity.Netcode.NetworkObject>()) { c.enabled = false; placed.Add(c); }
             const float X0 = -56, Z0 = -34, S = .2f; const int PW = 460, PH = 340; var px = new Color32[PW * PH]; int ground = ~((1 << Loose.Man) | (1 << Loose.Small) | (1 << 2)), solid = ~((1 << Loose.Man) | (1 << 2)); RaycastHit hit;
@@ -133,7 +133,7 @@ namespace CaveTest
                 // the outline in white, the served side in orange
                 var q = Quaternion.Euler(0, yaw, 0); for (float u = -.5f; u <= .5f; u += .01f) { dot(p + q * new Vector3(u * size.x, 0, size.z * .5f), new Color32(255, 255, 255, 255)); dot(p + q * new Vector3(u * size.x, 0, -size.z * .5f), new Color32(255, 150, 40, 255)); dot(p + q * new Vector3(size.x * .5f, 0, u * size.z), new Color32(255, 255, 255, 255)); dot(p + q * new Vector3(-size.x * .5f, 0, u * size.z), new Color32(255, 255, 255, 255)); dot(p + q * new Vector3(u * size.x, 0, -size.z * .5f - front), new Color32(255, 150, 40, 255)); }
             }
-            var tex = new Texture2D(PW, PH, TextureFormat.RGBA32, false); tex.SetPixels32(px); tex.Apply(false); File.WriteAllBytes(Path.Combine(AutoTest.Dir, "net_places.png"), tex.EncodeToPNG()); Destroy(tex); foreach (var b in g.lobby.GetComponentsInChildren<QuotaBoard>(true)) b.gameObject.SetActive(true); foreach (var c in placed) if (c) c.enabled = true; End();
+            var tex = new Texture2D(PW, PH, TextureFormat.RGBA32, false); tex.SetPixels32(px); tex.Apply(false); File.WriteAllBytes(Path.Combine(AutoTest.Dir, "net_places.png"), tex.EncodeToPNG()); Destroy(tex); foreach (var b in g.lobby.GetComponentsInChildren<QuotaBoard>(true)) b.gameObject.SetActive(true); foreach (var b in g.lobby.GetComponentsInChildren<PickaxeRack>(true)) b.gameObject.SetActive(true); foreach (var c in placed) if (c) c.enabled = true; End();
         }
 
         IEnumerator Ride()

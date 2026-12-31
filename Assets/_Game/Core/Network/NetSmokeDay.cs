@@ -591,9 +591,10 @@ namespace MineYourBusiness.Core
             lift.Send(LiftBottom);
             yield return Until(() => world.LiftLevel < -.5f, 3f, "lift: the host's request started the ride down");
             Check(Platforms.Riding == Platforms.Lift, "lift: the world counts the host as riding the platform");
-            // The shop sells one more pickaxe, far from the lift.
-            int free = Tools() - Spawned<IGoods>().Count(g => g is ILoose && !g.IsPaid);
-            Check(Keeper && Keeper.Stowed == 1 + free, "lift: the keeper holds the piece of ore and the pickaxes on the moving platform (" + (Keeper ? Keeper.Stowed : -1) + ", pickaxes " + free + ")");
+            // The pickaxes of the crew hang on their rack, beside the lift.
+            int free = Spawned<ILoose>().Count(l => !l.IsCarried && world.OnLift(((Component)l).transform.position));
+            Check(free == 0, "lift: no pickaxe and no other loose thing lies on the platform, " + free);
+            Check(Keeper && Keeper.Stowed == 1 + free, "lift: the keeper holds the piece of ore and nothing else on the moving platform (" + (Keeper ? Keeper.Stowed : -1) + ", loose things " + free + ")");
             yield return DropOnLift();
             yield return Until(() => Mathf.Abs(world.LiftLevel - LiftBottom) < .01f, 25f, "lift: the platform reached the bottom");
             if (failed) yield break;
@@ -773,7 +774,7 @@ namespace MineYourBusiness.Core
         }
 
         // How many network objects stand in the lobby by themselves: the shop, the bar, the roulette table, the rack, the ore bay, the goods, the crew's first cash
-        // and the pickaxes on the lift.
+        // and the pickaxes on the rack by the lift.
         private static int Furniture()
         {
             int count = 0;

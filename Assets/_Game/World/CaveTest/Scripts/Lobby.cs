@@ -17,6 +17,7 @@ namespace CaveTest
             { MineYourBusiness.Core.LobbyPlaces.Shop, new[] { 21.85f, .05f, 21.85f, 45f, 6.3f, 1.9f, 2.9f, 1.6f } },
             { MineYourBusiness.Core.LobbyPlaces.Upgrades, new[] { 4.8f, .05f, 29.24f, 0f, 4.5f, 1.08f, 2.45f, 1.1f } },
             { MineYourBusiness.Core.LobbyPlaces.OreBay, new[] { -24.75f, .02f, 4.7f, 0f, 6f, 3f, 2.7f, 1.6f } },
+            { MineYourBusiness.Core.LobbyPlaces.PickaxeRack, new[] { -11f, .06f, 3.2f, 0f, 3.1f, .45f, 2.1f, 1.4f } },
             { MineYourBusiness.Core.LobbyPlaces.QuotaBoard, new[] { 19.1f, 8.45f, 0f, 90f, 13.8f, .3f, 5.8f, 2f } },
             { MineYourBusiness.Core.LobbyPlaces.StorageRack, new[] { -22.4f, .05f, 22.4f, 315f, 3.46f, .45f, 2.29f, 1f } },
             { MineYourBusiness.Core.LobbyPlaces.Bar, new[] { 19.87f, .05f, -19.87f, 135f, 17f, 7.6f, 2.9f, 1f } },
@@ -49,7 +50,7 @@ namespace CaveTest
                 // szklana czesc jezdzi razem z reszta przedmiotu
                 if (tag.StartsWith("+")) { if (last) p.transform.SetParent(last, true); continue; } last = p.transform; if (tag.Length > 0) life.Tag(p, tag); int room = Quarters.Holds(i.mesh, LobbyNew.Middle(i)); if (room >= 0) rooms.Add(new KeyValuePair<int, GameObject>(room, p)); else if (!gl && (i.flags & 4) == 0 && (tag.Length == 0 || tag.StartsWith("loose:"))) same.Add(p);
             }
-            l.mirrors = Mirrors.Create(l); foreach (var q in Props.lights) if (!LobbyNew.Skip(q)) l.Lamp(q); life.Air(); l.lift = Lift.Create(l); if (g.Net) QuotaBoard.Create(l); l.look.lit = 72;
+            l.mirrors = Mirrors.Create(l); foreach (var q in Props.lights) if (!LobbyNew.Skip(q)) l.Lamp(q); life.Air(); l.lift = Lift.Create(l); if (g.Net) { QuotaBoard.Create(l); PickaxeRack.Create(l); } l.look.lit = 72;
             LobbyNew.Build(l);
             // tunele dalej niz w modelu lobby, zeby pociag mial dokad jechac
             for (int d = -1; d <= 1; d += 2) for (int k = 0; k < 9; k++) Tube(t, Track + Dir * d * (Deep + 8 * k), Dir * d, k, l.look);

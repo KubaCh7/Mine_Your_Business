@@ -203,7 +203,3 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Player.LooseKeeper
   ShowTopMostFoldoutHeaderGroup: 1
   prefab: {fileID: 5788580112766355490, guid: 27844ebd88a4bc44ab268e26a1ffe219, type: 3}
-  pickaxes: 4
-  rowStart: {x: -3.6, y: 0.12, z: 1.2}
-  rowYaw: 90
-  rowStep: 0.8

@@ -9,17 +9,13 @@ namespace MineYourBusiness.Player
     // The loose things of the lobby and the cave, shared by everybody. Each machine builds them on its own, in the same
     // order and at the same places, and only the host lets them move. The first time one moves, or somebody takes it,
     // the host puts a LooseItem in its place. So a mug nobody has touched costs the network nothing.
-    // Also lays out the pickaxes: at the start of a run one for every seat of the crew lies on the lift. A lost one does
-    // not come back before the next run. The shop sells more of them.
+    // Also lays out the pickaxes: at the start of a run one for every seat of the crew hangs on the rack in front of the
+    // lift (PickaxeRack). A lost one does not come back before the next run. The shop sells more of them.
     // Sits on the DayManager prefab (Mine Your Business > Build Main scene).
     public sealed class LooseKeeper : NetworkBehaviour
     {
         private const float LookEvery = .1f, LayEvery = .5f, PushEvery = .15f;
         [SerializeField] private LooseItem prefab;
-        [SerializeField] private int pickaxes = 4;
-        // In a row on the lift platform, at the side the crew comes from. The middle of the platform is the middle of the lobby.
-        [SerializeField] private Vector3 rowStart = new(-3.6f, .12f, 1.2f);
-        [SerializeField] private float rowYaw = 90f, rowStep = .8f;
 
         private static LooseKeeper current;
         private static Game world;
@@ -98,7 +94,7 @@ namespace MineYourBusiness.Player
             return item;
         }
 
-        // A new run starts from zero: the pickaxes of the last one are gone, also out of the slots, and new ones lie on the lift.
+        // A new run starts from zero: the pickaxes of the last one are gone, also out of the slots, and new ones hang on the rack.
         private void NewRun()
         {
             var old = new List<LooseItem>();
@@ -111,15 +107,12 @@ namespace MineYourBusiness.Player
         private void LayPickaxes()
         {
             if (GameServices.World.CaveReady || GameServices.Train is { Stage: not (TrainStage.Away or TrainStage.Waiting or TrainStage.Coming or TrainStage.Boarding) }) return;
-            // Never into the shaft: the platform has to stand still, upstairs or below. Waiting for it to come up could last
-            // until the crew has left without its pickaxes.
-            float level = GameServices.World.LiftLevel;
-            if (GameServices.Lift is { } lift && Mathf.Abs(lift.Goal - level) > .02f) return;
             laid = true;
-            var turn = Quaternion.Euler(0f, rowYaw, 0f);
-            // Flat on the floor, the handle towards the square.
-            for (int i = 0; i < pickaxes; i++)
-                ServerSpawnPickaxe(rowStart + Vector3.up * level + turn * Vector3.right * (rowStep * i), turn * Quaternion.Euler(0f, 0f, 90f) * Quaternion.Euler(90f, 0f, 0f));
+            for (int i = 0; i < PickaxeRack.Hooks; i++)
+            {
+                PickaxeRack.Hook(i, out var hook, out var turn);
+                ServerSpawnPickaxe(hook, turn).ServerPlace(hook, turn);
+            }
         }
 
         // ---------- walking into things ----------
