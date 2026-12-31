@@ -32,14 +32,20 @@ namespace MineYourBusiness.Core
             Check(hosting.Result, "the host started on port " + port);
             if (!hosting.Result) yield break;
             yield return Until(() => InLobby() && Players == 2, 90f, "the host sees 2 players");
-            yield return Until(() => Pickaxes.Length == 4, 15f, "lift: four pickaxes lie in the lobby");
+            yield return Until(() => Pickaxes.Length == 4, 15f, "lift: four pickaxes hang in the lobby");
             if (failed) yield break;
             yield return Wait(1.5f);
             foreach (var pick in Pickaxes)
             {
                 Step("lift: pickaxe " + pick.NetworkObjectId + " at " + Text(pick.transform.position));
-                Check(pick.transform.position.y > -.3f && pick.transform.position.y < 1.2f, "lift: the pickaxe lies on the floor");
-                Check(GameServices.World.OnLift(pick.transform.position), "lift: the pickaxe lies on the lift platform");
+                Check(!GameServices.World.OnLift(pick.transform.position), "lift: the pickaxe is not on the lift platform");
+                bool hooked = false;
+                for (int i = 0; i < CaveTest.PickaxeRack.Hooks; i++)
+                {
+                    CaveTest.PickaxeRack.Hook(i, out var hook, out _);
+                    hooked |= Flat(hook, pick.transform.position) < .15f;
+                }
+                Check(hooked && pick.IsStored && pick.transform.position.y > .8f && pick.transform.up.y > .99f, "lift: the pickaxe hangs on the rack in front of the lift, the head up");
             }
             Check(Pickaxes.Length == 4, "lift: there are still four, " + Pickaxes.Length);
             FindRange();
@@ -133,7 +139,7 @@ namespace MineYourBusiness.Core
             // ---------- the pickaxe ----------
             caption = "Hold the right button to pick up a pickaxe";
             var pick = Pickaxes.OrderBy(p => Flat(p.transform.position, throwFrom)).First().NetworkObject;
-            yield return SeizeAny(() => pick.transform.position, "Pick up pickaxe");
+            yield return SeizeAny(() => pick.transform.position, "Take pickaxe");
             yield return Until(() => HasInHand(pick), 3f, "lift: the client holds the pickaxe");
             if (failed) { Pickaxe.SurfaceHit -= Count; yield break; }
             Stand(throwFrom, throwFrom + throwWay);
