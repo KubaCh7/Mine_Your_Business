@@ -192,11 +192,10 @@ A test does what a player does: it moves a simulated mouse and presses simulated
 - `Core/Day/ShiftPage.cs`: the shift box in the top right corner (clock, day of the quota, what the train does) and the one-line notice across the top. `Core/Day/ShiftPanel.cs` fills and shows them.
 - `World/CaveTest/Scripts/LiftPage.cs`, `WardrobePage.cs`, `Board.cs`: the pages this style comes from. They still use their own copy of the canvas.
 
-## Stone: menus and the drawings over the game
+## Stone: menus
 
-Since 0.8 the main menu, HOST, JOIN, pause, settings and everything drawn over the game (health, stamina, tool slots,
-shift clock, notices, hints, microphone) are made of stone. Screens inside the world (terminals, lift, wardrobe, map,
-quota board) keep the pixel look above.
+Since 0.8 the main menu, HOST, JOIN, pause and settings are made of stone. What is drawn over the game while one plays
+has the thin look below. Screens inside the world (terminals, lift, wardrobe, map, quota board) keep the pixel look above.
 
 - Code: `Core/UI/Stone.cs` (pictures, fonts, slab, meter, text) and `World/CaveTest/Scripts/MainMenuStone.cs` (menu).
 - Pictures: `Core/UI/Resources/Stone/*.bytes`. They are PNG files with another ending, so that no import setting changes
@@ -207,20 +206,27 @@ quota board) keep the pixel look above.
 - Colours: cream text, amber for what is chosen, gold stone for what is in use and for SAVE, red for danger.
 - Fonts: Bungee for titles and buttons, Barlow for the rest. All text in English.
 
+Buttons act at once, nothing waits for the animation. The stone breaks on top of the page that opened (0.67 s, in the
+settings 0.4 s), and several can break at the same time. All pictures are read once, when the menu is made (`Stone.Ready`).
+
+## Sketch: the drawings over the game
+
+Health, stamina, tool slots, clock, notices, hints, tutorial, microphone and the frame counter are thin drawn strokes and
+letters with a dark edge, without any panel behind them (`Core/UI/Sketch.cs`). All of it is on one sheet,
+`Core/UI/Resources/Stone/hud.bytes`. White is normal, orange is what is in use or a key, red is danger. Sizes of letters
+are the height of a capital letter in units of a window 900 high: 13 for hints, 10 to 11 for small things.
+
 A panel over the game is a `TermPage` with a size in `Slab` that draws itself in `Carve()`:
 
     internal sealed class DepthPage : TermPage
     {
         internal string Depth = "";
         internal DepthPage() : base("Depth", TermTheme.Ice, 8, 8) { }
-        public override Vector2 Slab => new(200, 50);
+        public override Vector2 Slab => new(200, 40);
         protected override void Draw() { }
         public override void Carve()
         {
-            Stone.Slab(new Rect(0, 0, 200, 50));
-            Stone.Text(new Rect(24, 0, 152, 50), Depth, 20, Stone.Cream);
+            Sketch.Text(new Rect(0, 0, 200, 20), Depth, 13, Sketch.White);
+            Sketch.Meter("line", 0, 30, 200, 11, .5f);
         }
     }
-
-Buttons act at once, nothing waits for the animation. The stone breaks on top of the page that opened (0.67 s, in the
-settings 0.4 s), and several can break at the same time. All pictures are read once, when the menu is made (`Stone.Ready`).

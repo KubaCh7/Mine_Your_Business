@@ -156,22 +156,21 @@ namespace CaveTest
         }
     }
 
-    /// Licznik klatek u gory ekranu: klatki na sekunde, a pod spodem czas klatki i najgorsza klatka z ostatniej pol sekundy
+    /// Licznik klatek w prawym gornym rogu: klatki na sekunde i czas klatki, srednio z pol sekundy
     public class FrameMeter : MonoBehaviour
     {
-        float sum, worst, until; int n; string main = "", more = ""; GUIStyle big, small;
+        float sum, until; int n; string main = "", more = "";
         void Awake() { useGUILayout = false; }
-        void OnEnable() { sum = worst = 0; n = 0; until = Time.unscaledTime + .5f; main = "... FPS"; more = ""; }
+        void OnEnable() { sum = 0; n = 0; until = Time.unscaledTime + .5f; main = "... FPS"; more = ""; }
         void Update()
         {
-            float d = Time.unscaledDeltaTime * 1000; sum += d; worst = Mathf.Max(worst, d); n++; if (Time.unscaledTime < until) return;
-            main = (1000 * n / sum).ToString("0") + " FPS"; more = (sum / n).ToString("0.0") + " ms   worst " + worst.ToString("0") + " ms   " + Gfx.Level + (Gfx.Sharpness < 1 ? " " + (Gfx.Sharpness * 100).ToString("0") + "%" : "") + "   [F8]"; sum = worst = 0; n = 0; until = Time.unscaledTime + .5f;
+            sum += Time.unscaledDeltaTime * 1000; n++; if (Time.unscaledTime < until) return;
+            main = (1000 * n / sum).ToString("0") + " FPS"; more = (sum / n).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms"; sum = 0; n = 0; until = Time.unscaledTime + .5f;
         }
         void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint) return; if (big == null) { big = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, fontStyle = FontStyle.Bold }; small = new GUIStyle(big) { fontStyle = FontStyle.Normal }; }
-            float k = Screen.height / 900f; GUI.depth = -50; big.fontSize = Mathf.RoundToInt(24 * k); small.fontSize = Mathf.RoundToInt(13 * k); Put(new Rect(0, 4 * k, Screen.width, 34 * k), main, big, k); Put(new Rect(0, 33 * k, Screen.width, 22 * k), more, small, k);
+            if (Event.current.type != EventType.Repaint) return; GUI.depth = -50; float k = MineYourBusiness.Core.Stone.Unit; MineYourBusiness.Core.Stone.Begin(Screen.width - 330 * k, 32 * k, k); float w = MineYourBusiness.Core.Sketch.Wide(more, 10);
+            MineYourBusiness.Core.Sketch.Text(new Rect(0, 0, 300, 18), more, 10, Color.white, TextAnchor.LowerRight); MineYourBusiness.Core.Sketch.Text(new Rect(0, 0, 300 - w - 8, 18), main, 16, Color.white, TextAnchor.LowerRight); MineYourBusiness.Core.Stone.End();
         }
-        static void Put(Rect r, string s, GUIStyle g, float k) { GUI.color = new Color(0, 0, 0, .8f); GUI.Label(new Rect(r.x + k, r.y + k, r.width, r.height), s, g); GUI.color = Color.white; GUI.Label(r, s, g); }
     }
 }
