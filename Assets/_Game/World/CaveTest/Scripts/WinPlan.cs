@@ -21,7 +21,7 @@ namespace CaveTest
         public static IntroPlan.View Camera(LossShot s, float t, int crew)
         {
             if (s == LossShot.Gun) { float j = Pop(t); return new IntroPlan.View { p = V(28.62f, 5.24f - .02f * j, 7.18f + .03f * j), at = V(28.62f, 5.70f, 6.1f), fov = 70 - 5 * j - 4 * Go(t, Lit, 4) }; }
-            if (!Party(s)) return LossPlan.Camera(s, t); float k = IntroPlan.Ease(t / LossPlan.Length(s)); return new IntroPlan.View { p = Vector3.Lerp(V(27.15f, 5.85f, .8f), V(27.85f, 6.10f, .6f), k), at = Vector3.Lerp(V(27.5f, 5.16f, 4.4f), V(27.62f, 5.16f, 4.4f), k), fov = crew == 1 ? 46 : crew == 2 ? 49 : 53 };
+            if (!Party(s)) return LossPlan.Camera(s, t); float k = IntroPlan.Ease(t / LossPlan.Length(s)); return new IntroPlan.View { p = Vector3.Lerp(V(27.15f, 5.85f, .8f), V(27.85f, 6.10f, .6f), k), at = Vector3.Lerp(V(27.5f, 5.42f, 4.4f), V(27.62f, 5.42f, 4.4f), k), fov = crew == 1 ? 46 : crew == 2 ? 49 : 53 };
         }
         static float Pop(float t) { return t < LossPlan.Shot1 ? 0 : Mathf.Exp(-(t - LossPlan.Shot1) * 9); }
         public static bool Night(LossShot s, float t) { return !(Party(s) || s == LossShot.Gun && t > Lit); }
@@ -46,7 +46,7 @@ namespace CaveTest
 
         // ---------- choragiewka ----------
         /// Po "strzale" opuszcza rece, zeby nad choragiewka bylo widac jego mine
-        static Vector3 Lower(float t) { return V(0, -.11f, .01f) * Go(t, LossPlan.Shot1 + .3f, LossPlan.Shot1 + .75f); }
+        static Vector3 Lower(float t) { return V(0, -.09f, -.11f) * Go(t, LossPlan.Shot1 + .3f, LossPlan.Shot1 + .75f); }
         public static IntroPlan.Thing Pistol(LossShot s, float t) { var g = LossPlan.Pistol(s, Aim(t)); g.p += Lower(t); return g; }
         static Vector3 Muzzle(float t) { return LossPlan.Muzzle(Aim(t)) + Lower(t); }
         public static IntroPlan.Pose Hold(float t, out Vector3 right, out Vector3 left) { var p = LossPlan.Hold(Aim(t), out right, out left); right += Lower(t); left += Lower(t); return p; }
@@ -172,7 +172,7 @@ namespace CaveTest
         public static float Clock(LossShot s, float t) { return Party(s) ? 0 : LossPlan.Clock(s, t); }
         public static float Hum(LossShot s, float t) { return Party(s) ? 0 : LossPlan.Hum(s, t); }
         public static float Patter(LossShot s, float t) { return s == LossShot.Gun ? .26f : LossPlan.Patter(s, t); }
-        /// Pieczatka DEBT PAID, a pod nia nowy dlug, gdy lektor powie, ile kosztowal tort
-        public const float Stamp = LossPlan.Stamp, Bill = 9.6f; public const int Price = 490;
+        /// Pieczatka DEBT PAID jest wyzej niz GAME OVER, zeby nie zaslaniala twarzy (High, wysokosc na ekranie 900), a na dole nowy dlug, gdy lektor powie, ile kosztowal tort
+        public const float Stamp = LossPlan.Stamp, Bill = 9.6f, High = 138; public const int Price = 490;
     }
 }
