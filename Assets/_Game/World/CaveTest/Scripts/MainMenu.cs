@@ -87,6 +87,7 @@ namespace CaveTest
                 Toggle("FPS COUNTER", "Shows frames per second at the top of the screen. Also on F8.", () => Gfx.Counter, v => Gfx.Counter = v);
                 Toggle("CAMERA SHAKE", "Shaking from explosions, trains and hard landings.", () => Options.Shake, v => Options.Shake = v);
                 Toggle("CONTROL HINTS", "The list of keys in the top left corner.", () => Options.Hints, v => Options.Hints = v);
+                if (net) Toggle("TUTORIAL", "The narrator explains the job. Turn it on again to hear it from the start.", () => Options.Tutorial, Tutorial.Set);
             }
             if (tab == 1)
             {

@@ -129,7 +129,11 @@ namespace MineYourBusiness.Player
             foreach (var id in new[] { slot1, slot2, slot3, leftId }) id.OnValueChanged += Moved;
             active.OnValueChanged += Drawn;
             if (IsServer && (BuiltInPickaxe ?? GameServices.World == null)) slot1.Value = BuiltInTool;
-            if (IsOwner) Backpacks.Mine = this;
+            if (IsOwner)
+            {
+                Backpacks.Mine = this;
+                LocalHands.Mine = this;
+            }
             Sort();
         }
 
@@ -198,6 +202,7 @@ namespace MineYourBusiness.Player
             Right = Left = null;
             Pack = null;
             if (ReferenceEquals(Backpacks.Mine, this)) Backpacks.Mine = null;
+            if (ReferenceEquals(LocalHands.Mine, this)) LocalHands.Mine = null;
         }
 
         // all: the slots are emptied too (death, leaving the game). Otherwise only the hands open.
