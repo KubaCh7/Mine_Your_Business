@@ -737,6 +737,11 @@ namespace MineYourBusiness.Core
             Check(Fangs(MyId) == had, "care: letting go too early leaves the fang in");
             float began = Time.realtimeSinceStartup;
             Buttons(false, false, key);
+            // The aim drifts to the place of the next fang: the hold stays with the one it began with.
+            yield return Wait(rules.selfSeconds * .3f);
+            GameServices.LocalBody.LookAt(Self.eulerAngles.y, FangView.Angle(slot) + (slot == 4 ? -8f : 8f));
+            yield return Wait(.3f);
+            Check(Colony.Pulling && Colony.Focused == slot, "care: the hold keeps its fang when the aim drifts (" + Colony.Focused + ", wanted " + slot + ")");
             yield return Until(() => Fangs(MyId) < had, rules.selfSeconds + 2f, "care: holding " + CaveTest.Binds.Name(Key.X) + " pulled a fang out");
             float took = Time.realtimeSinceStartup - began;
             Buttons(false);
