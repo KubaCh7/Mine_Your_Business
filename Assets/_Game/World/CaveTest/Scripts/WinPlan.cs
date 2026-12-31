@@ -21,11 +21,11 @@ namespace CaveTest
         public static IntroPlan.View Camera(LossShot s, float t, int crew)
         {
             if (s == LossShot.Gun) { float j = Pop(t); return new IntroPlan.View { p = V(28.62f, 5.24f - .02f * j, 7.18f + .03f * j), at = V(28.62f, 5.70f, 6.1f), fov = 70 - 5 * j - 4 * Go(t, Lit, 4) }; }
-            if (!Party(s)) return LossPlan.Camera(s, t); float k = IntroPlan.Ease(t / LossPlan.Length(s)); return new IntroPlan.View { p = Vector3.Lerp(V(27.15f, 5.85f, .8f), V(27.85f, 6.10f, .6f), k), at = Vector3.Lerp(V(27.5f, 5.42f, 4.4f), V(27.62f, 5.42f, 4.4f), k), fov = crew == 1 ? 46 : crew == 2 ? 49 : 53 };
+            if (!Party(s)) return LossPlan.Camera(s, t); float k = IntroPlan.Ease(t / (LossPlan.Length(s) + More)); return new IntroPlan.View { p = Vector3.Lerp(V(27.15f, 5.85f, .8f), V(27.85f, 6.10f, .6f), k), at = Vector3.Lerp(V(27.5f, 5.42f, 4.4f), V(27.62f, 5.42f, 4.4f), k), fov = crew == 1 ? 46 : crew == 2 ? 49 : 53 };
         }
         static float Pop(float t) { return t < LossPlan.Shot1 ? 0 : Mathf.Exp(-(t - LossPlan.Shot1) * 9); }
         public static bool Night(LossShot s, float t) { return !(Party(s) || s == LossShot.Gun && t > Lit); }
-        public static float Dark(LossShot s, float t) { return s == LossShot.Walk ? LossPlan.Dark(s, t) : Party(s) ? Mathf.Clamp01((t - LossPlan.Length(s) + .6f) / .5f) : 0; }
+        public static float Dark(LossShot s, float t) { return s == LossShot.Walk ? LossPlan.Dark(s, t) : Party(s) ? Mathf.Clamp01((t - LossPlan.Length(s) - More + .6f) / .5f) : 0; }
 
         static readonly Color Bulb = new Color(1, .84f, .62f), Pink = new Color(1, .35f, .62f), Blue = new Color(.30f, .72f, 1);
         static LossPlan.Bulb Lamp(LossShot s, Vector3 p, Color c, float i, float range) { return new LossPlan.Bulb { shot = s, p = p, c = c, i = i, range = range }; }
@@ -98,21 +98,23 @@ namespace CaveTest
         /// Gornicy stoja z przodu, ludzie szefa za nimi, w przerwach. Wszyscy patrza w kamere
         public static Vector3 Spot(bool boss, int i, int crew) { var row = boss ? back : front; return V(Mat.x + row[crew - 1][i], LossPlan.Under(30), boss ? 4.95f + (i == 1 ? .12f : 0) : 3.95f + (i % 2) * .12f); }
         public static Vector3 Ahead(bool boss, int i, int crew) { var a = V(27.4f, 0, .6f) - Spot(boss, i, crew); a.y = 0; return a.normalized; }
-        public static FaceMood Mood(LossShot s, float t) { return Party(s) ? FaceMood.Happy : LossPlan.Mood(s, t); }
+        public static FaceMood Mood(LossShot s, float t) { return Party(s) ? t < Hush + .3f ? FaceMood.Happy : t < Bill ? FaceMood.Scared : FaceMood.Sad : LossPlan.Mood(s, t); }
         /// Ludzie szefa tancza z ta sama mina, z ktora przyszli
         public static FaceMood MenMood(LossShot s, float t, int i) { return Party(s) ? FaceMood.Calm : LossPlan.MenMood(s, t, i); }
 
         // ---------- taniec ----------
+        /// O ile dluzsza od ostatniego ujecia przegranej jest impreza (DaySettings.winSeconds) i kiedy gasnie muzyka: wtedy wszyscy zamieraja, opuszczaja rece i sluchaja rachunku
+        public const float More = 4, Hush = 7.4f;
         /// Gornicy z zapalem, garnitury rowno i oszczednie
         public static float Late(bool boss, int i) { return boss ? 0 : .04f * i; } public static float Big(bool boss) { return boss ? .7f : 1; }
         const float Tempo = 130 / 60f; public static float Beat(float t) { return t * Tempo; }
-        /// Poza tancerza. Uklad postaci: x = jego prawa, y = gora, z = przod. hips = przesuniecie bioder, yaw i lean w stopniach, foot = jak wysoko jest stopa (0 = stoi)
-        public struct Move { public Vector3 hips, right, left; public float yaw, lean, tilt, nod, footR, footL; }
+        /// Poza tancerza. Uklad postaci: x = jego prawa, y = gora, z = przod. hips = przesuniecie bioder, yaw i lean w stopniach, foot = jak wysoko jest stopa (0 = stoi), calm = 1, gdy muzyka zgasla i postac juz tylko stoi
+        public struct Move { public Vector3 hips, right, left; public float yaw, lean, tilt, nod, footR, footL, calm; }
         /// Wszyscy tancza to samo rowno do muzyki; late = spoznienie w taktach, big = rozmach
         public static Move Dance(float t, float late, float big)
         {
-            float b = Beat(t) - late, s = Mathf.Clamp(1.5f * Mathf.Sin(Mathf.PI * b), -1, 1), bounce = .5f - .5f * Mathf.Cos(2 * Mathf.PI * b); var m = new Move { hips = V(.075f * s, -.05f - .035f * bounce, 0) * big, yaw = 9 * s * big, lean = 4 + 3 * bounce, tilt = -5 * s * big, nod = 9 * bounce - 3, footR = .075f * Mathf.Max(0, -s) * big, footL = .075f * Mathf.Max(0, s) * big };
-            int i = 0; while (i < parts.Length - 1 && b >= parts[i + 1].x) i++; Vector3 r, l; Arms((int)parts[i].y, b, out r, out l); if (i > 0 && b < parts[i].x + .5f) { Vector3 r0, l0; float k = IntroPlan.Ease((b - parts[i].x) / .5f); Arms((int)parts[i - 1].y, b, out r0, out l0); r = Vector3.Lerp(r0, r, k); l = Vector3.Lerp(l0, l, k); }
+            float b = Beat(Mathf.Min(t, Hush)) - late, s = Mathf.Clamp(1.5f * Mathf.Sin(Mathf.PI * b), -1, 1), bounce = .5f - .5f * Mathf.Cos(2 * Mathf.PI * b); var m = new Move { hips = V(.075f * s, -.05f - .035f * bounce, 0) * big, yaw = 9 * s * big, lean = 4 + 3 * bounce, tilt = -5 * s * big, nod = 9 * bounce - 3, footR = .075f * Mathf.Max(0, -s) * big, footL = .075f * Mathf.Max(0, s) * big };
+            m.calm = IntroPlan.Ease((t - Hush - .55f) / .9f); int i = 0; while (i < parts.Length - 1 && b >= parts[i + 1].x) i++; Vector3 r, l; Arms((int)parts[i].y, b, out r, out l); if (i > 0 && b < parts[i].x + .5f) { Vector3 r0, l0; float k = IntroPlan.Ease((b - parts[i].x) / .5f); Arms((int)parts[i - 1].y, b, out r0, out l0); r = Vector3.Lerp(r0, r, k); l = Vector3.Lerp(l0, l, k); }
             m.right = r; m.left = l; return m;
         }
         /// Takt poczatku i figura. Rece ida w gore dokladnie na pieczatke
@@ -139,10 +141,25 @@ namespace CaveTest
         /// Czapeczka urodzinowa w paski, zero = na czubku glowy
         public static Ring[] Hat(int i)
         {
-            Color a = Bright[i * 2 % 5], b = Bright[(i * 2 + 1) % 5]; const float R = .115f, H = .27f; var l = new Ring[5]; for (int k = 0; k < 4; k++) l[k] = Turned(0, H * k / 4, 0, R * (1 - k / 4f), R * (1 - (k + 1) / 4f), H / 4, k % 2 == 0 ? a : b); l[4] = Turned(0, H - .02f, 0, .032f, .032f, .05f, Bright[5]); return l;
+            Color a = Bright[i * 2 % 5], b = Bright[(i * 2 + 1) % 5]; const float R = Wide, H = .30f; var l = new Ring[5]; for (int k = 0; k < 4; k++) l[k] = Turned(0, H * k / 4, 0, R * (1 - k / 4f), R * (1 - (k + 1) / 4f), H / 4, k % 2 == 0 ? a : b); l[4] = Turned(0, H - .02f, 0, .032f, .032f, .05f, Bright[5]); return l;
         }
-        /// O ile czapeczka schodzi na wlosy i ile stopni jest przekrzywiona
-        public const float Sit = .035f; public static float Tip(int i) { return (i % 2 == 0 ? 1 : -1) * (7 + 3 * (i % 3)); }
+        /// Promien czapeczki, w ilu miejscach dookola mierzymy glowe i o ile brzeg schodzi we wlosy (przekrzywiona unosi sie z jednej strony)
+        const float Wide = .125f, Sit = .022f; public const int Rim = 12;
+        /// Jak wysoko siega ta czesc glowy pod kazdym punktem brzegu
+        public static void Feel(Vector3[] v, int[] id, float[] rim)
+        {
+            for (int k = 0; k < rim.Length; k++)
+            {
+                float a = k * 2 * Mathf.PI / rim.Length, x = Mathf.Cos(a) * Wide, z = Mathf.Sin(a) * Wide; for (int i = 0; i < id.Length; i += 3)
+                {
+                    Vector3 p = v[id[i]], q = v[id[i + 1]], r = v[id[i + 2]]; float d = (q.z - r.z) * (p.x - r.x) + (r.x - q.x) * (p.z - r.z); if (Mathf.Abs(d) < 1e-9f) continue; float f = ((q.z - r.z) * (x - r.x) + (r.x - q.x) * (z - r.z)) / d, g = ((r.z - p.z) * (x - r.x) + (p.x - r.x) * (z - r.z)) / d; if (f < 0 || g < 0 || f + g > 1) continue; rim[k] = Mathf.Max(rim[k], f * p.y + g * q.y + (1 - f - g) * r.y);
+                }
+            }
+        }
+        /// Wysokosc brzegu czapeczki: najnizsze miejsce pod nim, zeby nigdzie nie wisiala
+        public static float Seat(float[] rim) { float y = float.MaxValue; foreach (var h in rim) y = Mathf.Min(y, h); return y - Sit; }
+        /// Ile stopni jest przekrzywiona
+        public static float Tip(int i) { return (i % 2 == 0 ? 1 : -1) * (4 + 2 * (i % 3)); }
         public static readonly Ring[] Sweet = Bake();
         static Ring[] Bake()
         {
@@ -159,7 +176,9 @@ namespace CaveTest
             Say("3_shh", LossShot.Face, 1.5f, 2.16f, "\"Shh. Don't get up.\""),
             Say("8_surprise", LossShot.Gun, 2.6f, 1.4f, "\"Surprise.\""),
             Say("9_free", LossShot.Helmets, 1.2f, 4.28f, "Congratulations. You no longer owe anybody anything."),
-            Say("10_cake", LossShot.Helmets, 7.7f, 4.28f, "Except for the cake. The cake was four hundred and ninety dollars."),
+            Say("10_sigh", LossShot.Helmets, Hush + .4f, 2.6f, "Ehhh..."),
+            Say("11_cake", LossShot.Helmets, Hush + 3.15f, 4.0f, "Except for the cake. The cake was four hundred and ninety dollars."),
+            Say("12_mine", LossShot.Helmets, Hush + 7.5f, 1.2f, "See you in the mine."),
         };
         static LossPlan.Hit On(LossShot shot, float at, string clip, float loud) { return new LossPlan.Hit { clip = clip, shot = shot, at = at, loud = loud }; }
         public static string File(string clip) { return clip.StartsWith("win_") ? "Loss/fx_" + clip : LossPlan.File(clip); }
@@ -173,6 +192,6 @@ namespace CaveTest
         public static float Hum(LossShot s, float t) { return Party(s) ? 0 : LossPlan.Hum(s, t); }
         public static float Patter(LossShot s, float t) { return s == LossShot.Gun ? .26f : LossPlan.Patter(s, t); }
         /// Pieczatka DEBT PAID jest wyzej niz GAME OVER, zeby nie zaslaniala twarzy (High, wysokosc na ekranie 900), a na dole nowy dlug, gdy lektor powie, ile kosztowal tort
-        public const float Stamp = LossPlan.Stamp, Bill = 9.6f, High = 138; public const int Price = 490;
+        public const float Stamp = LossPlan.Stamp, Bill = Hush + 6.2f, High = 138; public const int Price = 490;
     }
 }

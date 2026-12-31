@@ -30,7 +30,7 @@ namespace CaveTest
         Game g; Action done; Player pl; Lobby lobby; Camera real, cam; Miner sleeper, hatter; LossSleeper lying; readonly Miner[] men = new Miner[LossPlan.Men]; readonly LossWalker[] walkers = new LossWalker[LossPlan.Men]; readonly List<Transform> helmets = new List<Transform>(); readonly List<UnityEngine.Object> made = new List<UnityEngine.Object>(); GameObject gun, flash, rain; Mesh fall; Vector3[] fallAt; Color[] fallCol; readonly List<GameObject> puddles = new List<GameObject>(); readonly List<GameObject> drops = new List<GameObject>(), stains = new List<GameObject>(); Texture2D splat; readonly GameObject[] lids = new GameObject[2];
         readonly List<Lamp> mine = new List<Lamp>(), out_ = new List<Lamp>(); readonly List<Renderer> veiled = new List<Renderer>(), all = new List<Renderer>(); AudioSource voice, ear, clock, hum, pour, patter, far; AudioClip[] boots; int step; AudioClip[] says, hits; LossPlan.Cue[] lines; LossPlan.Hit[] effects; LossPlan.Bulb[] bulbs; MinerFace mask; readonly MinerFace[] masks = new MinerFace[LossPlan.Men]; int cue, hit, talk = -1; float said, age, held, leaveAt = -1; bool ended, night, first = true, lamp, spill; int target, paid;
         // film wygranej: gornicy (pierwszy to spiacy), tancerze razem z ludzmi szefa, choragiewka, konfetti i tort
-        readonly List<Miner> guests = new List<Miner>(); readonly List<MinerFace> smiles = new List<MinerFace>(); readonly List<WinDancer> dance = new List<WinDancer>(); readonly List<GameObject> hats = new List<GameObject>(); GameObject cloth, rod, paper, cake; Mesh sheet; Vector3[] sheetAt, sheetUp; int crew = 1;
+        readonly List<Miner> guests = new List<Miner>(); readonly List<MinerFace> smiles = new List<MinerFace>(); readonly List<WinDancer> dance = new List<WinDancer>(); readonly List<Renderer> caps = new List<Renderer>(); readonly List<GameObject> hats = new List<GameObject>(); GameObject cloth, rod, paper, cake; Mesh sheet; Vector3[] sheetAt, sheetUp; int crew = 1;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Hook() { Now = null; Heard = Played = 0; Test = false; Game.Loss = Play; }
@@ -97,15 +97,17 @@ namespace CaveTest
             var all_ = new Mesh { name = name }; all_.SetVertices(v); all_.SetNormals(n); all_.SetTriangles(id, 0); all_.RecalculateBounds(); var made_ = Put(name, all_, Color.white, parent); all_.SetColors(c); all_.SetUVs(0, uv); return made_;
         }
         static void Dye(List<Color> c, List<Vector2> uv, int to, Color k, float glow) { k = k.linear; k.a = 0; while (c.Count < to) { c.Add(k); uv.Add(new Vector2(glow, 0)); } }
-        /// Czapeczka na tym, co postac ma na glowie. Mierzona w ukladzie kosci glowy z pliku modelu, wiec nie zalezy od pozy, w ktorej postac teraz stoi
+        /// Czapeczka prosto na glowie: kask i kaszkiet na czas imprezy znikaja, a brzeg czapeczki lezy na wlosach dookola, wiec kok chowa sie w srodku. Irokez przebija papier, dlatego tez znika
+        /// Mierzona w ukladzie kosci glowy z pliku modelu, wiec nie zalezy od pozy, w ktorej postac teraz stoi
         GameObject Hat(Miner m, int i)
         {
-            var head = m.pose.head; var rest = Quaternion.identity; float top = 0, size = head.lossyScale.x / m.transform.lossyScale.x; foreach (var r in m.parts)
+            var head = m.pose.head; var rest = Quaternion.identity; float size = head.lossyScale.x / m.transform.lossyScale.x; var rim = new float[WinPlan.Rim]; foreach (var r in m.parts)
             {
-                if (!r.gameObject.activeInHierarchy || !r.name.StartsWith("Hat_", StringComparison.Ordinal) && !r.name.StartsWith("Hair_", StringComparison.Ordinal) && r.name != "Body_Head") continue; int k = Array.IndexOf(r.bones, head); if (k < 0) continue;
-                var bind = r.sharedMesh.bindposes[k]; rest = (m.transform.worldToLocalMatrix * r.transform.localToWorldMatrix * bind.inverse).rotation; foreach (var x in r.sharedMesh.vertices) { var q = rest * bind.MultiplyPoint3x4(x) * size; if (Mathf.Abs(q.x) < .07f && Mathf.Abs(q.z) < .07f) top = Mathf.Max(top, q.y); }
+                if (!r.gameObject.activeInHierarchy) continue; if (r.name.StartsWith("Hat_", StringComparison.Ordinal) || r.name == "Hair_Mohawk") { caps.Add(r); continue; }
+                if (!r.name.StartsWith("Hair_", StringComparison.Ordinal) && r.name != "Body_Head") continue; int k = Array.IndexOf(r.bones, head); if (k < 0) continue;
+                var bind = r.sharedMesh.bindposes[k]; rest = (m.transform.worldToLocalMatrix * r.transform.localToWorldMatrix * bind.inverse).rotation; var v = r.sharedMesh.vertices; for (int j = 0; j < v.Length; j++) v[j] = rest * bind.MultiplyPoint3x4(v[j]) * size; WinPlan.Feel(v, r.sharedMesh.triangles, rim);
             }
-            if (top <= 0) Debug.LogError("CaveTest: nie widac czubka glowy, czapeczka zostaje na ziemi"); var o = Solid("Czapeczka", null, WinPlan.Hat(i), m.transform); var up = Quaternion.Inverse(rest); o.transform.position = head.TransformPoint(up * new Vector3(0, top - WinPlan.Sit, 0) / size); o.transform.rotation = head.rotation * up * Quaternion.Euler(0, 0, WinPlan.Tip(i)); o.transform.SetParent(head, true); Show(o, false); return o;
+            float top = WinPlan.Seat(rim); if (top <= 0) Debug.LogError("CaveTest: nie widac czubka glowy, czapeczka zostaje na ziemi"); var o = Solid("Czapeczka", null, WinPlan.Hat(i), m.transform); var up = Quaternion.Inverse(rest); o.transform.position = head.TransformPoint(up * new Vector3(0, top, 0) / size); o.transform.rotation = head.rotation * up * Quaternion.Euler(0, 0, WinPlan.Tip(i)); o.transform.SetParent(head, true); Show(o, false); return o;
         }
         void Sheet()
         {
@@ -238,7 +240,7 @@ namespace CaveTest
         /// Ludzie szefa musza stac na miejscu, zanim Miner ulozy im poze w LateUpdate
         void Update()
         {
-            if (ended || !Ready) return; var n = GameServices.Night; if (night && n == null) return; LossShot s; float now; if (!LossPlan.At(night ? n.LossAge : age + Time.deltaTime, out s, out now)) return; for (int i = 0; i < men.Length; i++) { walkers[i].Tick(s, now, Time.deltaTime); if (walkers[i].Boot() && leaveAt < 0) Boot(i); }
+            if (ended || !Ready) return; var n = GameServices.Night; if (night && n == null) return; LossShot s; float now; if (!LossPlan.At(night ? n.LossAge : age + Time.deltaTime, out s, out now, Won ? WinPlan.More : 0)) return; for (int i = 0; i < men.Length; i++) { walkers[i].Tick(s, now, Time.deltaTime); if (walkers[i].Boot() && leaveAt < 0) Boot(i); }
             if (Won && WinPlan.Party(s)) Gather();
         }
         /// Ciezkie, mokre buty: ten na przedzie glosno, dwaj za nim cicho i glucho
@@ -250,7 +252,7 @@ namespace CaveTest
             if (ended) return; float dt = Time.deltaTime; var n = GameServices.Night;
             // host skonczyl noc, swiat sie zmienil albo gra odebrala nam ekran
             if (night && (n == null || n.Part != NightPart.Loss && n.Part != NightPart.Win) || g.world || !g.cut) { Finish(); return; }
-            float was = age; age = night ? n.LossAge : age + dt; Frames++; if (age <= was) Still++; LossShot s; float now; bool on = LossPlan.At(age, out s, out now); if (!on) { Finish(); return; } bool fresh = first || s != shot; first = false; shot = s; t = now;
+            float was = age; age = night ? n.LossAge : age + dt; Frames++; if (age <= was) Still++; LossShot s; float now; bool on = LossPlan.At(age, out s, out now, Won ? WinPlan.More : 0); if (!on) { Finish(); return; } bool fresh = first || s != shot; first = false; shot = s; t = now;
             held = Inp.Jump ? held + dt : 0; if (held > Hold) Skip(); if (leaveAt >= 0) { leaveAt += dt; if (leaveAt > .45f) { Finish(); return; } }
             Listen(dt); if (!Ready) return; Shoot(); Faces(dt); if (fresh) lobby.look.Tick(cam.transform.position, true);
         }
@@ -260,7 +262,7 @@ namespace CaveTest
             // spozniona maszyna (doczytuje modele) opuszcza to, co juz minelo
             while (!early && cue < says.Length && LossPlan.Start(lines[cue].shot) + lines[cue].at <= age) { if (age - LossPlan.Start(lines[cue].shot) - lines[cue].at < .5f) { talk = cue; said = 0; voice.Stop(); if (says[cue]) { voice.clip = says[cue]; voice.Play(); Heard++; } } cue++; }
             while (!early && hit < hits.Length && LossPlan.Start(effects[hit].shot) + effects[hit].at <= age) { if (age - LossPlan.Start(effects[hit].shot) - effects[hit].at < .3f && hits[hit]) { ear.PlayOneShot(hits[hit], effects[hit].loud * Options.Effects); Played++; } hit++; }
-            bool speaks = Speaks; float under = speaks ? .5f : 1; voice.volume = Options.Effects * open; ear.volume = far.volume = open; /* muzyka z imprezy gra dalej pod lektorem, tylko ciszej */ if (Won && WinPlan.Party(shot)) ear.volume *= speaks ? .32f : 1; Bed(clock, early ? 0 : (Won ? WinPlan.Clock(shot, t) : LossPlan.Clock(shot, t)) * under * open, dt); Bed(hum, early ? 0 : (Won ? WinPlan.Hum(shot, t) : LossPlan.Hum(shot, t)) * under * open, dt); float wet = speaks ? .7f : 1; Bed(pour, early ? 0 : LossPlan.Pour(shot, t) * wet * open, dt); Bed(patter, early ? 0 : (Won ? WinPlan.Patter(shot, t) : LossPlan.Patter(shot, t)) * wet * open, dt);
+            bool speaks = Speaks; float under = speaks ? .5f : 1; voice.volume = Options.Effects * open; ear.volume = far.volume = open; /* muzyka z imprezy gra dalej pod lektorem, tylko ciszej */ if (Won && WinPlan.Party(shot)) ear.volume *= speaks && t < WinPlan.Hush ? .32f : 1; Bed(clock, early ? 0 : (Won ? WinPlan.Clock(shot, t) : LossPlan.Clock(shot, t)) * under * open, dt); Bed(hum, early ? 0 : (Won ? WinPlan.Hum(shot, t) : LossPlan.Hum(shot, t)) * under * open, dt); float wet = speaks ? .7f : 1; Bed(pour, early ? 0 : LossPlan.Pour(shot, t) * wet * open, dt); Bed(patter, early ? 0 : (Won ? WinPlan.Patter(shot, t) : LossPlan.Patter(shot, t)) * wet * open, dt);
         }
         /// Strzal ucisza wszystko od razu, reszta zmienia sie lagodnie
         void Bed(AudioSource a, float to, float dt) { a.volume = Mathf.MoveTowards(a.volume, to * Options.Effects, dt * (to <= 0 && shot == LossShot.Gun ? 12 : 1.4f)); if (a.volume > 0 && !a.isPlaying && a.clip) a.Play(); else if (a.volume <= 0 && a.isPlaying) a.Stop(); }
@@ -291,14 +293,14 @@ namespace CaveTest
         {
             float out__ = WinPlan.Flag(shot, t); Show(cloth, out__ > 0); Show(rod, out__ > 0); bool flies = party || out__ > 0; Show(paper, flies); if (flies) Throw(); Show(cake, party); foreach (var h in hats) Show(h, party);
             if (out__ > 0) { Quaternion q; var p = WinPlan.Banner(t, eye, out q); var ahead = WinPlan.Pistol(shot, t).ahead; cloth.transform.localPosition = p; cloth.transform.localRotation = q; cloth.transform.localScale = new Vector3(Mathf.Min(1, out__), out__, 1); float far_ = WinPlan.Rod * out__; Place(rod.transform, p - ahead * far_, ahead, Vector3.up); rod.transform.localScale = new Vector3(1, 1, far_); }
-            for (int i = 1; i < guests.Count; i++) Show(guests[i], party); if (party) for (int i = 0; i < dance.Count; i++) dance[i].Pose(t);
+            for (int i = 1; i < guests.Count; i++) Show(guests[i], party); if (!party) return; foreach (var r in caps) r.forceRenderingOff = true; for (int i = 0; i < dance.Count; i++) dance[i].Pose(t);
         }
         /// Tancerze staja na swoich miejscach jeszcze przed animacja
         void Gather() { for (int i = 0; i < dance.Count; i++) { bool boss = i < men.Length; int k = boss ? i : i - men.Length; var m = boss ? men[k] : guests[k]; Place(m.transform, WinPlan.Spot(boss, k, crew), WinPlan.Ahead(boss, k, crew), Vector3.up); m.Play("Idle"); } }
         /// Miny, te same co u graczy w grze. Spiacy ma zamkniete oczy pod powiekami z Lids, wiec jego twarz rusza sie dopiero po przebudzeniu
         void Faces(float dt)
         {
-            if (Won && WinPlan.Party(shot)) { foreach (var f in smiles) f.Tick(FaceMood.Happy, 0, dt); foreach (var f in masks) f.Tick(FaceMood.Calm, 0, dt); return; }
+            if (Won && WinPlan.Party(shot)) { foreach (var f in smiles) f.Tick(WinPlan.Mood(shot, t), 0, dt); foreach (var f in masks) f.Tick(FaceMood.Calm, 0, dt); return; }
             if (!LossPlan.Shut(shot, t)) mask.Tick(LossPlan.Mood(shot, t), 0, dt); if (!LossPlan.Crew(shot)) return;
             bool speaks = talk >= 0 && said < lines[talk].length && (lines[talk].shot == LossShot.Face || lines[talk].shot == LossShot.Gun); for (int i = 0; i < masks.Length; i++) masks[i].Tick(Won ? WinPlan.MenMood(shot, t, i) : LossPlan.MenMood(shot, t, i), speaks && i == LossPlan.Speaker ? .8f : 0, dt);
         }
@@ -324,7 +326,7 @@ namespace CaveTest
             if (ended || Event.current.type != EventType.Repaint) return; float k = Screen.height / 900f, W = Screen.width / k; const float H = 900; var scale = Matrix4x4.Scale(new Vector3(k, k, 1)); GUI.matrix = scale;
             if (say == null) { var a = Resources.Load<Font>("CaveTest/MapFont"); var b = Resources.Load<Font>("CaveTest/MapTitle"); say = new GUIStyle(GUI.skin.label) { font = a, fontSize = 27, alignment = TextAnchor.MiddleCenter, wordWrap = false }; small = new GUIStyle(say) { fontSize = 17, alignment = TextAnchor.MiddleRight }; head = new GUIStyle(say) { font = b, fontSize = 96, clipping = TextClipping.Overflow }; sum = new GUIStyle(say) { fontSize = 30 }; }
             float dark = !Ready ? 1 : Mathf.Max(Won ? WinPlan.Dark(shot, t) : LossPlan.Dark(shot, t), leaveAt / .35f); if (Ready && leaveAt < 0 && !Won) Wound(W, H); if (dark > .003f) Box(new Rect(0, 0, W, H), new Color(0, 0, 0, Mathf.Clamp01(dark))); Box(new Rect(0, 0, W, Bars), Color.black); Box(new Rect(0, H - Bars, W, Bars), Color.black); if (leaveAt >= 0) return;
-            float end = LossPlan.Length(LossShot.Helmets); if (Ready && shot == LossShot.Helmets && t > LossPlan.Stamp)
+            float end = LossPlan.Length(LossShot.Helmets) + (Won ? WinPlan.More : 0); if (Ready && shot == LossShot.Helmets && t > LossPlan.Stamp)
             {
                 // przybite jak pieczatka: najpierw duze, potem na swoim miejscu
                 float q = t - LossPlan.Stamp, big = 1 + 1.4f * Mathf.Pow(1 - Mathf.Clamp01(q / .09f), 2), x = Mathf.Sin(q * 60) * 5 * Mathf.Exp(-q * 14), a = Mathf.Clamp01((end - t) / .5f); GUI.matrix = scale * Matrix4x4.TRS(new Vector3(W / 2 + x, Won ? WinPlan.High : 235, 0), Quaternion.Euler(0, 0, Won ? -2 : -4), new Vector3(big, big, 1) * (Won ? .8f : 1)); var c = Won ? Green : Red; string word = Won ? "DEBT PAID" : "GAME OVER"; c.a = a; Put(new Rect(-500, -60, 1000, 120), word, head, c); float half = head.CalcSize(new GUIContent(word)).x / 2 + 30; foreach (float y in new[] { -66f, 60f }) Box(new Rect(-half, y, half * 2, 6), c); Box(new Rect(-half, -66, 6, 132), c); Box(new Rect(half - 6, -66, 6, 132), c); GUI.matrix = scale;

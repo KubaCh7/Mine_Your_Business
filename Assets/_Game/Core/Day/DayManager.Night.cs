@@ -55,7 +55,7 @@ namespace MineYourBusiness.Core
         public float PartAge => IsSpawned && Part != NightPart.None ? Mathf.Max(0f, (float)(Now - night.Value.Start)) : 0f;
         public bool Tired => IsSpawned && Part == NightPart.None && day.Value.Phase == DayPhase.Settlement;
         public float FallSeconds => SleepOnOrder ? QuickNight : Fall;
-        public float LossSeconds => SleepOnOrder ? QuickLoss : settings.lossSeconds;
+        public float LossSeconds => SleepOnOrder ? QuickLoss : Part == NightPart.Win ? settings.winSeconds : settings.lossSeconds;
         public float LossAge => Part is NightPart.Loss or NightPart.Win ? PartAge : 0f;
         public float Countdown => Tired && night.Value.Due > 0d ? Mathf.Max(0f, (float)(night.Value.Due - Now)) : -1f;
 

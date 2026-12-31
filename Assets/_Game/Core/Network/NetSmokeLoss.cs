@@ -27,7 +27,7 @@ namespace MineYourBusiness.Core
             Check(Camera.allCameras.Count(c => c.targetTexture == null) == 1, "loss: one camera draws the film");
             for (var shot = CaveTest.LossShot.Walk; shot <= CaveTest.LossShot.Helmets && !failed; shot++)
             {
-                float length = CaveTest.LossPlan.Length(shot);
+                float length = CaveTest.LossPlan.Length(shot) + (winRun && shot == CaveTest.LossShot.Helmets ? CaveTest.WinPlan.More : 0f);
                 yield return Until(() => LossNow && LossNow.shot == shot, 12f, "loss: " + shot + " on the " + who + ", server time " + Line.Now.ToString("0.00", Plain));
                 yield return Until(() => !LossNow || LossNow.shot != shot || LossNow.t > length * .3f, 6f, "loss: into " + shot);
                 yield return Snap(Reel + who + "_" + (int)shot + "a_" + shot);
@@ -95,8 +95,8 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             float began = Time.realtimeSinceStartup;
             yield return Until(() => LossNow && LossNow.Ready && LossNow.Won, 5f, "win: the film of the winners runs");
-            yield return Until(() => GameServices.Night.Part == NightPart.Rising, CaveTest.LossPlan.Seconds + 4f, "win: the night goes on after the film");
-            Check(Mathf.Abs(Time.realtimeSinceStartup - began - CaveTest.LossPlan.Seconds) < 1.5f, "win: it lasted " + (Time.realtimeSinceStartup - began).ToString("0.0", Plain) + " s");
+            yield return Until(() => GameServices.Night.Part == NightPart.Rising, CaveTest.LossPlan.Seconds + CaveTest.WinPlan.More + 4f, "win: the night goes on after the film");
+            Check(Mathf.Abs(Time.realtimeSinceStartup - began - CaveTest.LossPlan.Seconds - CaveTest.WinPlan.More) < 1.5f, "win: it lasted " + (Time.realtimeSinceStartup - began).ToString("0.0", Plain) + " s");
             yield return Until(() => GameServices.Night.Part == NightPart.None, 8f, "win: morning");
             Check(films == 1 && runs == 0 && Day.Phase == DayPhase.Lobby && Day.DayNumber == 2, "win: the same game goes on, films " + films + ", new games " + runs + ":" + DayText);
             Check(!LossNow && game.player.cam == eyes && eyes.enabled, "win: the player has the own camera again");
