@@ -245,6 +245,7 @@ namespace MineYourBusiness.Core
 
         private IEnumerator Start()
         {
+            CaveTest.Cutscenes.Trial = new System.Collections.Generic.HashSet<string>(); // a player who has seen no cutscene yet
             // No test plays out loud, only a run that records the sound (-soundrec) looks after that by itself.
             CaveTest.Options.Silent = Array.IndexOf(Environment.GetCommandLineArgs(), "-soundrec") < 0;
             CaveTest.Options.Hear();
@@ -958,6 +959,7 @@ namespace MineYourBusiness.Core
                 Check(CaveTest.IntroFilm.Heard == CaveTest.IntroPlan.Voice.Length, "the narrator said every line (" + CaveTest.IntroFilm.Heard + " of " + CaveTest.IntroPlan.Voice.Length + ")");
                 Check(CaveTest.IntroCrowd.Cut > 60 && CaveTest.IntroCrowd.Placed == CaveTest.IntroCrowd.Cut, "the city has real people instead of boxes (" + CaveTest.IntroCrowd.Placed + " of " + CaveTest.IntroCrowd.Cut + ")");
                 Check(CaveTest.IntroSounds.Played == CaveTest.IntroSounds.All, "the intro played every sound (" + CaveTest.IntroSounds.Played + " of " + CaveTest.IntroSounds.All + ")");
+                Check(CaveTest.Cutscenes.Seen(CaveTest.Cutscenes.Intro), "the intro counts as seen after its end");
                 Check(!game.cut, "the intro ends by itself, " + (Time.time - until + 6f).ToString("0", Plain) + " s");
                 Check(moved < .001f, "the real lift stood still during the ride of the intro (" + moved.ToString("0.000", Plain) + ")");
             }
@@ -965,7 +967,11 @@ namespace MineYourBusiness.Core
             {
                 Pressed("SPACE");
                 InputSystem.QueueStateEvent(keys, new KeyboardState(Key.Space));
-                yield return Until(() => !game.cut, 6f, "holding space skips the intro");
+                yield return Wait(1.5f);
+                Check(game.cut && CaveTest.IntroFilm.Now && !CaveTest.Cutscenes.Seen(CaveTest.Cutscenes.Intro), "holding space does not skip an intro nobody has seen here yet");
+                yield return Snap("menu_10_intro_locked");
+                CaveTest.Cutscenes.Done(CaveTest.Cutscenes.Intro);
+                yield return Until(() => !game.cut, 6f, "holding space skips the intro once it was seen");
                 InputSystem.QueueStateEvent(keys, new KeyboardState());
             }
             yield return Wait(.5f);

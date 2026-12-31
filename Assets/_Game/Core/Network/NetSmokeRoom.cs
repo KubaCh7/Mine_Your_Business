@@ -106,6 +106,9 @@ namespace MineYourBusiness.Core
         {
             Pressed("SPACE");
             InputSystem.QueueStateEvent(keys, new KeyboardState(Key.Space));
+            yield return Wait(1.5f);
+            Check(CaveTest.IntroFilm.Now, "holding space does not skip an intro the client has not seen yet");
+            CaveTest.Cutscenes.Done(CaveTest.Cutscenes.Intro);
             yield return Until(() => !CaveTest.IntroFilm.Now, 6f, "holding space skips the intro of the client");
             InputSystem.QueueStateEvent(keys, new KeyboardState());
             yield return Wait(.5f);
