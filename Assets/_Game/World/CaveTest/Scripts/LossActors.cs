@@ -6,7 +6,7 @@ namespace CaveTest
     /// Ludzie szefa ida na tych samych nogach co gracz (MinerWalk): stopa stoi na podlodze, az cialo nad nia przejdzie.
     public class LossWalker
     {
-        readonly Miner m; readonly int i; readonly MinerWalk walk; LossShot shot = (LossShot)(-1);
+        readonly Miner m; readonly int i; readonly MinerWalk walk; LossShot shot = (LossShot)(-1); int heard;
         const float Step = 1 / 60f;
 
         public LossWalker(Miner miner, int index) { m = miner; i = index; m.pose.walk = walk = new MinerWalk(m.pose); }
@@ -19,9 +19,11 @@ namespace CaveTest
             if (!LossPlan.Crew(s)) { walk.Stop(); m.Stride("Walk"); return; }
             if (!LossPlan.Walks(s)) { Place(s, t); walk.Stop(); Stand(); return; }
             // ujecie zaczyna sie w srodku marszu: kroki sprzed ciecia licza sie teraz. Kazdy idzie dluzej, wiec nikt nie trzyma rowno kroku
-            if (fresh) { walk.Stop(); for (float q = -1.3f - .23f * i; q < 0; q += Step) Go(s, t + q, Step); }
+            if (fresh) { walk.Stop(); for (float q = -1.3f - .23f * i; q < 0; q += Step) Go(s, t + q, Step); heard = walk.Steps; }
             Go(s, t, dt); if (walk.Speed > .35f) m.Stride("Walk"); else Stand();
         }
+        /// Czy teraz slychac but: jak u gracza, co drugi krok
+        public bool Boot() { if (walk.Steps - heard < 2) return false; heard = walk.Steps; return true; }
         void Stand() { m.Play("Idle", .6f + .05f * i); }
         void Go(LossShot s, float t, float dt) { if (dt <= 0) return; var a = Place(s, t - dt); var b = Place(s, t); walk.Tick((b - a) / dt, true, dt); }
         Vector3 Place(LossShot s, float t) { var o = LossPlan.Man(s, t, i); m.transform.localPosition = o.p; m.transform.localRotation = Quaternion.LookRotation(o.ahead, Vector3.up); return m.transform.position; }
