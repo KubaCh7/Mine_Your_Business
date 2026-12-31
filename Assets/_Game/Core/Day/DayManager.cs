@@ -20,7 +20,7 @@ namespace MineYourBusiness.Core
     // The world on each machine plays its own train and lift from the state kept here (ITrain, ILift) and answers
     // through IWorldService. Numbers come from DaySettings.
     [DisallowMultipleComponent]
-    public sealed partial class DayManager : NetworkBehaviour, IDayState, ITrain, ILift, INight
+    public sealed partial class DayManager : NetworkBehaviour, IDayState, ITrain, ILift, INight, ICrewRoom
     {
         // For tests only: the host's shift length in seconds, in place of DaySettings.shiftSeconds.
         private const string ShiftArgument = "-shift";
@@ -144,7 +144,9 @@ namespace MineYourBusiness.Core
             GameServices.Train = this;
             GameServices.Lift = this;
             GameServices.Night = this;
+            GameServices.Room = this;
             if (!IsServer) return;
+            OpenRoom();
             shift = settings.shiftSeconds;
             string[] args = Environment.GetCommandLineArgs();
             int at = Array.IndexOf(args, ShiftArgument);
@@ -165,6 +167,7 @@ namespace MineYourBusiness.Core
             if (ReferenceEquals(GameServices.Train, this)) GameServices.Train = null;
             if (ReferenceEquals(GameServices.Lift, this)) GameServices.Lift = null;
             if (ReferenceEquals(GameServices.Night, this)) GameServices.Night = null;
+            if (ReferenceEquals(GameServices.Room, this)) GameServices.Room = null;
             GameEvents.RunFailed -= OnRunFailed;
             GameEvents.PlayerDied -= OnPlayerDied;
         }
@@ -177,6 +180,7 @@ namespace MineYourBusiness.Core
             // The first game starts as soon as everything in the lobby stands, so what the crew buys before its first
             // train is not wiped by the start of the game. The next one starts after the night of a GameOver.
             if (!running) StartRun();
+            TickRoom();
             Awaken();
             TickNight();
             var r = rail.Value;

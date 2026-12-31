@@ -13,7 +13,7 @@ namespace CaveTest
     [DefaultExecutionOrder(-200)]
     public partial class MainMenu : MonoBehaviour
     {
-        public enum Page { None, Title, Pause, Settings, Join, Host }
+        public enum Page { None, Title, Pause, Settings, Join, Host, Room }
         public enum Cmd { Up, Down, Left, Right, Enter, Back, Next, Previous }
 
         const float FadeOut = .6f, FadeIn = 1.4f;
@@ -45,7 +45,7 @@ namespace CaveTest
         {
             if (net) { NetTitle(); return; } title = true; game.cut = true; leave = -1; shown = Time.unscaledTime; game.player.locked = true; game.player.lamp.enabled = game.player.spill.enabled = false; Show(Page.Title); if (!scene) scene = MenuScene.Create(game.lobby.look); scene.View(game.player.cam);
         }
-        void Show(Page p) { Typing(p == Page.Join); page = p; pick = 0; catching = Key.None; dragged = -1; crack = null; Fill(); if (p == Page.None) { Stone.DropSheets(); return; } Inp.shut = true; Game.Lock(false); mouse = Point(); }
+        void Show(Page p) { Typing(p == Page.Join || p == Page.Room); page = p; pick = 0; catching = Key.None; dragged = -1; crack = null; Fill(); if (p == Page.None) { Stone.DropSheets(); return; } Inp.shut = true; Game.Lock(false); mouse = Point(); }
         public void Open(int tab) { if (page != Page.Settings) back = page; this.tab = tab; Show(Page.Settings); }
 
         /// Czy Esc nalezy teraz do menu, a nie do komputera, mapy, bilardu, windy...
@@ -151,7 +151,7 @@ namespace CaveTest
         // ---------- sterowanie menu ----------
         void Back()
         {
-            if (page == Page.Settings) { Options.Save(); want = null; Show(back); Find("SETTINGS"); } else if (page == Page.Pause) Resume(); else if (page == Page.Join) Hang(); else if (page == Page.Host) HostBack();
+            if (page == Page.Settings) { Options.Save(); want = null; Show(back); Find("SETTINGS"); } else if (page == Page.Pause) Resume(); else if (page == Page.Join) Hang(); else if (page == Page.Host) HostBack(); else if (page == Page.Room) RoomBack();
         }
         /// Jedno polecenie z klawiatury (albo z testu)
         public void Do(Cmd c)
@@ -173,11 +173,11 @@ namespace CaveTest
 
         void Update()
         {
-            Options.Hear(); if (net && !title && !Playing) { if (On) Show(Page.None); Inp.shut = false; return; } for (int i = 0; i < rows.Count; i++) rows[i].lit = Mathf.MoveTowards(rows[i].lit, i == pick ? 1 : 0, Time.unscaledDeltaTime * 7); if (!On) { if (Inp.shut) Inp.shut = false; var k = Keyboard.current; if (k != null && k.escapeKey.wasPressedThisFrame) Pause(); return; }
+            Options.Hear(); if (net && !title && !Playing) { if (On) Show(Page.None); Inp.shut = false; return; } if (entering) Settle(); for (int i = 0; i < rows.Count; i++) rows[i].lit = Mathf.MoveTowards(rows[i].lit, i == pick ? 1 : 0, Time.unscaledDeltaTime * 7); if (!On) { if (Inp.shut) Inp.shut = false; var k = Keyboard.current; if (k != null && k.escapeKey.wasPressedThisFrame) Pause(); return; }
             // testy z menu Szyb 09 zaczynaja od razu w lobby
             if (title && !net && (Inp.test || Time.unscaledTime - shown < 5 && FindAnyObjectByType<AutoTest>())) { Leave(false); return; }
             if (leave >= 0) { if (Time.unscaledTime - leave > FadeOut) Leave(true); return; }
-            if (game && game.busy) return; if (Cracking() || !On) return; Warm(); if (page == Page.Join) Edit(); if (catching != Key.None) Catch(); else { Keys(); if (On) Mouse_(); }
+            if (game && game.busy) return; if (Cracking() || !On) return; Warm(); if (page == Page.Join || Naming) Edit(); if (page == Page.Room) Tell(); if (catching != Key.None) Catch(); else { Keys(); if (On) Mouse_(); }
         }
         void LateUpdate() { if (net) MineYourBusiness.Core.Hud.Hidden = On || Playing && game.cut; if (title && scene) scene.View(net ? net.Stage.cam : game.player.cam); }
         void Catch()
@@ -190,7 +190,7 @@ namespace CaveTest
             var k = Keyboard.current; if (k == null) return;
             if (k.escapeKey.wasPressedThisFrame) { Do(Cmd.Back); return; } if (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame) { Hit(); return; }
             if (k.eKey.wasPressedThisFrame || k.tabKey.wasPressedThisFrame) { Do(Cmd.Next); return; } if (k.qKey.wasPressedThisFrame) { Do(Cmd.Previous); return; }
-            bool words = page == Page.Join; /* litery sa tam czescia kodu */ if (!words && k.wKey.wasPressedThisFrame || k.upArrowKey.wasPressedThisFrame) Do(Cmd.Up); if (!words && k.sKey.wasPressedThisFrame || k.downArrowKey.wasPressedThisFrame) Do(Cmd.Down);
+            bool words = page == Page.Join || Naming; /* litery sa tam czescia kodu */ if (!words && k.wKey.wasPressedThisFrame || k.upArrowKey.wasPressedThisFrame) Do(Cmd.Up); if (!words && k.sKey.wasPressedThisFrame || k.downArrowKey.wasPressedThisFrame) Do(Cmd.Down);
             // przytrzymana strzalka przesuwa suwak dalej
             bool l = k.aKey.isPressed || k.leftArrowKey.isPressed, r = k.dKey.isPressed || k.rightArrowKey.isPressed; if (l == r) { again = 0; return; }
             if (again == 0 || rows[pick].bar != null && Time.unscaledTime > again) { Do(l ? Cmd.Left : Cmd.Right); again = Time.unscaledTime + (again == 0 ? .4f : .06f); }
@@ -232,7 +232,7 @@ namespace CaveTest
         GUIStyle big, text, right, mid; Texture2D shade;
         void OnGUI()
         {
-            GUI.depth = 5; if (Event.current.type != EventType.Repaint || !On && !(net && Time.unscaledTime < shoutTo)) return; float k = Screen.height / H, w = W; GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1)); if (big == null) Styles(); if (!On) { Announce(w); return; } Lay();
+            GUI.depth = 5; if (Event.current.type != EventType.Repaint || !On && !Blind) return; float k = Screen.height / H, w = W; GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1)); if (big == null) Styles(); if (!On) { Box(new Rect(0, 0, w, H), Color.black); return; } Lay();
             if (page == Page.Settings) Settings(w); else Front(w);
             float dark = title ? Mathf.Clamp01(1 - (Time.unscaledTime - shown - .3f) / FadeIn) : 0; if (leave >= 0) dark = Mathf.Max(dark, Mathf.Clamp01((Time.unscaledTime - leave) / (FadeOut * .85f))); if (dark > 0) Box(new Rect(0, 0, w, H), new Color(0, 0, 0, dark));
         }
@@ -240,11 +240,11 @@ namespace CaveTest
         {
             if (!title) Box(new Rect(0, 0, w, H), new Color(0, 0, 0, .35f)); GUI.color = Ink; GUI.DrawTexture(new Rect(0, 0, Mathf.Min(w, 900), H), shade); GUI.color = Color.white;
             // szyld z tytulem
-            Txt(new Rect(71, 78, 900, 84), "MINE YOUR", big, Cream); Txt(new Rect(71, 154, 900, 84), "BUSINESS", big, Amber); Stone.Picture("rail_short", new Rect(71, 250, PlateW, 14)); Txt(new Rect(71, 275, 600, 34), page == Page.Join ? "WHERE IS YOUR CREW?" : page == Page.Host ? "HOW FAR AWAY IS YOUR CREW?" : title ? "DEBT HOLE IS HIRING. NOBODY ASKS WHY." : "PAUSED. THE MINE IS NOT.", text, Dim);
-            foreach (var r in rows) Plate(r);
+            Txt(new Rect(71, 78, 900, 84), "MINE YOUR", big, Cream); Txt(new Rect(71, 154, 900, 84), "BUSINESS", big, Amber); Stone.Picture("rail_short", new Rect(71, 250, PlateW, 14)); Txt(new Rect(71, 275, 600, 34), page == Page.Join ? "WHERE IS YOUR CREW?" : page == Page.Host ? "HOW FAR AWAY IS YOUR CREW?" : page == Page.Room ? "NOBODY GOES DOWN ALONE. USUALLY." : title ? "DEBT HOLE IS HIRING. NOBODY ASKS WHY." : "PAUSED. THE MINE IS NOT.", text, Dim);
+            foreach (var r in rows) Plate(r); if (page == Page.Room) Roster(w);
             var now = rows[pick]; float foot = rows[rows.Count - 1].at.yMax + 22;
             if (net) Below(now, foot); else if (now.soon) { Crew(new Rect(74, foot, 46, 46), 1); Txt(new Rect(300, foot - 2, 700, 26), now.help, text, Cream); Txt(new Rect(300, foot + 24, 700, 26), "Co-op is not ready yet.", text, Time.unscaledTime - now.deny < 1.2f ? Amber : Dim); }
-            Txt(new Rect(72, H - 50, 800, 30), page == Page.Join ? "Type the code     Ctrl+V paste     Enter join     Esc back" : page == Page.Host ? "W/S choose     Enter select     Esc back" : title ? "W/S choose     Enter select" : "W/S choose     Enter select     Esc back to the game", text, Dim);
+            Txt(new Rect(72, H - 50, 800, 30), page == Page.Join ? "Type the code     Ctrl+V paste     Enter join     Esc back" : page == Page.Host ? "W/S choose     Enter select     Esc back" : page == Page.Room ? Naming ? "Type your name     Arrows choose     Esc leave" : "W/S choose     Enter select     Esc leave" : title ? "W/S choose     Enter select" : "W/S choose     Enter select     Esc back to the game", text, Dim);
             Shatter();
             // the number of the release, set in Project Settings > Player > Version. The crew compares it: everyone needs the same one
             Txt(new Rect(w - 372, H - 50, 300, 30), "VERSION " + Application.version, right, Cream);

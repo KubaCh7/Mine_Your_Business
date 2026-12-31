@@ -23,8 +23,8 @@ namespace CaveTest
             string s = r.text != null ? r.text() : r.name; switch (r.name)
             {
                 case "PLAY": return Of("play"); case "HOST GAME": return Of("host"); case "JOIN GAME": return Of("join"); case "SETTINGS": return Of("settings"); case "EXIT": return Of("exit"); case "RESUME": return Of("resume"); case "MAIN MENU": return Of("mainmenu"); case "RESET THIS PAGE": return Of("reset");
-                case "BACK": return s == "BACK" ? Of("back") : Of("reset_plain", s, 19); case "SAVE": return Of("save", s, 30); case "ADDRESS": return new Look { art = "slab", say = s, size = 30 };
-                case "JOIN": return Of("join_plain", s, 27); case "INTERNET": case "LOCAL": return Of("reset_plain", s, 24); default: return Of("host_plain", s, 27);
+                case "BACK": return s == "BACK" ? Of("back") : Of("reset_plain", s, 19); case "SAVE": return Of("save", s, 30); case "ADDRESS": case "NAME": return new Look { art = "slab", say = s, size = r.name == "NAME" ? 24 : 30 };
+                case "START GAME": return Of("host_plain", s, 36); case "JOIN": return Of("join_plain", s, 27); case "INTERNET": case "LOCAL": return Of("reset_plain", s, 24); default: return Of("host_plain", s, 27);
             }
         }
         static Look Of(string art, string say = null, int size = 0) { return new Look { art = art, sheet = art + "_sheet", say = say, size = size }; }
@@ -78,6 +78,7 @@ namespace CaveTest
             var full = Grow(at, Edge); if (a.sheet == null) Stone.Slab(full, a.art); else { Stone.Picture(a.art, full); float lit = r.lit * r.lit * (3 - 2 * r.lit); if (lit > 0) Stone.Picture(a.art + "_lit", full, lit * (.84f + .16f * Mathf.Cos(Time.unscaledTime * 2.618f))); }
             bool gold = r.name == "SAVE"; float pad = at.width > 340 ? 38 : 24; int size = a.size; while (a.say != null && size > 14 && Stone.Wide(a.say, size, true) > at.width - pad * 2) size--; if (a.say != null) Stone.Text(new Rect(at.x + pad, at.y, at.width, at.height), a.say, size, gold ? Stone.Ink : Stone.Cream, true, edge: !gold);
             float done = r.full != null ? Mathf.Clamp01(r.full()) : 0; if (done > 0) Stone.Meter(new Rect(at.x + pad, at.yMax - 13, at.width - pad * 2, 5), done, Stone.Amber);
+            if (r.name == "NAME") Stone.Text(new Rect(at.xMax - 200, at.y, 176, at.height), "NAME", 18, Stone.Soft, anchor: TextAnchor.MiddleRight);
             if (r.soon) Stone.Text(new Rect(at.xMax - 200, at.y, 170, at.height), "SOON", 20, Stone.Amber, anchor: TextAnchor.MiddleRight);
             Stone.Fade = 1;
         }
