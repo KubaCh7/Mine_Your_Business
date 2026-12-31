@@ -108,9 +108,18 @@ namespace MineYourBusiness.Core
         {
             const float cap = 60f / 676f;
             float end = Mathf.Min(at.height * 60f / 116f, at.width / 2f);
-            Part(kind, new Rect(at.x, at.y, end, at.height), new Rect(0f, 0f, cap, 1f), alpha);
-            Part(kind, new Rect(at.x + end, at.y, at.width - 2f * end, at.height), new Rect(cap, 0f, 1f - 2f * cap, 1f), alpha);
-            Part(kind, new Rect(at.xMax - end, at.y, end, at.height), new Rect(1f - cap, 0f, cap, 1f), alpha);
+            // The three parts meet on whole screen pixels. Between two pixels a thin line of the world would shine through.
+            float left = Whole(at.x + end), right = Whole(at.xMax - end);
+            Part(kind, new Rect(at.x, at.y, left - at.x, at.height), new Rect(0f, 0f, cap, 1f), alpha);
+            Part(kind, new Rect(left, at.y, right - left, at.height), new Rect(cap, 0f, 1f - 2f * cap, 1f), alpha);
+            Part(kind, new Rect(right, at.y, at.xMax - right, at.height), new Rect(1f - cap, 0f, cap, 1f), alpha);
+        }
+
+        // The place in the layout that lies on the nearest edge between two screen pixels.
+        private static float Whole(float x)
+        {
+            float scale = GUI.matrix.m00, shift = GUI.matrix.m03;
+            return scale > 0f ? (Mathf.Round(x * scale + shift) - shift) / scale : x;
         }
 
         // k: 0 to 1.
