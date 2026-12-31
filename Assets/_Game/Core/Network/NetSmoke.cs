@@ -1237,7 +1237,7 @@ namespace MineYourBusiness.Core
             yield return Broken();
         }
 
-        // The stones of the menu break before they open a page (0.7 s): wait for that.
+        // The stones of the menu break before they open a page (0.1 s): wait for that.
         private IEnumerator Broken()
         {
             while (menu && menu.Front && menu.Front.Busy) yield return null;
