@@ -126,7 +126,7 @@ namespace CaveTest
         {
             SkinnedMeshRenderer hat = null; foreach (var r in hatter.parts) if (r.name == "Hat_MinerHelmet") hat = r; if (!hat) { Debug.LogError("CaveTest: brak kasku w modelu gornika"); return; }
             var raw = new Mesh(); hat.BakeMesh(raw, true); var to = hatter.transform.worldToLocalMatrix * hat.transform.localToWorldMatrix; var v = raw.vertices; var n = raw.normals; for (int i = 0; i < v.Length; i++) { v[i] = to.MultiplyPoint3x4(v[i]); n[i] = to.MultiplyVector(n[i]).normalized; } raw.vertices = v; raw.normals = n; raw.RecalculateBounds(); var c = raw.bounds.center; c.y = raw.bounds.min.y; for (int i = 0; i < v.Length; i++) v[i] -= c; raw.vertices = v; raw.RecalculateBounds(); Keep(raw);
-            int crew = Mathf.Clamp(PlayerRegistry.All.Count, 1, 4); for (int i = 0; i < crew; i++)
+            int crew = Options.Whole ? 4 : Mathf.Clamp(PlayerRegistry.All.Count, 1, 4); for (int i = 0; i < crew; i++)
             {
                 var o = new GameObject("Kask po gorniku " + (i + 1)); o.transform.SetParent(transform, false); o.AddComponent<MeshFilter>().sharedMesh = raw; o.AddComponent<MeshRenderer>().sharedMaterials = hat.sharedMaterials; float x = i - (crew - 1) / 2f; Place(o.transform, LossPlan.Row + new Vector3(x * LossPlan.RowStep, 0, i % 2 == 0 ? -.05f : .05f), new Vector3(.2f * x, 0, -1), Vector3.up); o.transform.localScale = Vector3.one * LossPlan.HelmetSize; helmets.Add(o.transform);
             }
