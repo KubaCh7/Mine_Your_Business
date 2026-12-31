@@ -32,6 +32,8 @@ namespace CaveTest
         const float Contact = .06f; float Duty { get { return Mathf.Lerp(.60f, .27f, Mathf.InverseLerp(.8f, 5.5f, Speed)); } } float Jog { get { return Mathf.InverseLerp(.56f, .44f, Duty); } }
         /// Film przegranej: dlugosc kroku wzgledem gracza (wiecej = rzadsze i dluzsze kroki) i ugiecie kolan (0 = proste nogi). U gracza oba sa 1
         public float Stride = 1, Soft = 1;
+        /// Film przegranej: ile zostaje ze skrecania i kolysania tulowia na boki (0 = brzuch i krawat ida prosto). U gracza 1
+        public float Twist = 1;
         /// Droga ciala nad stojaca stopa i czas dwoch krokow
         float Reach { get { return Stride * Mathf.Lerp(.30f, .84f, Mathf.InverseLerp(.4f, 6.5f, Speed)); } } float Cycle { get { return Mathf.Clamp(Reach / (Mathf.Max(Speed, .3f) * Duty), .34f, 1.1f); } }
 
@@ -100,13 +102,16 @@ namespace CaveTest
         }
 
         // ---------- poza ----------
+        /// Zabiera kosci skret na boki, ktory dala jej animacja: brzuch wisi na spine, a krawat na chest. rest = obrot kosci w pozie z pliku
+        void Straight(Transform bone, ref Quaternion rest) { if (rest.x == 0 && rest.y == 0 && rest.z == 0 && rest.w == 0) rest = Quaternion.Inverse(b.Rest(bone)); bone.rotation = Quaternion.AngleAxis((Twist - 1) * w * Mathf.DeltaAngle(Yaw(b.root.forward), Yaw(bone.rotation * rest * Vector3.forward)), Vector3.up) * bone.rotation; }
+        Quaternion hips0, spine0, chest0;
         /// Po animacji: ustawia miednice, a potem zgina nogi tak, zeby stopy trafily na swoje miejsca. squat = przysiad po ladowaniu
         public void Apply(float squat, float dt)
         {
-            if (w <= .001f || !ready) return; float m = Going, s = Speed; var up = Vector3.up; var root = b.root.position; var was0 = b.ft[0].position; var was1 = b.ft[1].position; Quaternion chest = b.spine.rotation;
+            if (w <= .001f || !ready) return; float m = Going, s = Speed; var up = Vector3.up; var root = b.root.position; var was0 = b.ft[0].position; var was1 = b.ft[1].position; if (Twist < 1) { Straight(b.hips, ref hips0); Straight(b.spine, ref spine0); Straight(b.chest, ref chest0); } Quaternion chest = b.spine.rotation;
             // przechyl w strone przyspieszenia i biegu, lekkie kolysanie bioder w rytmie krokow
-            var lean = Vector3.ClampMagnitude(v * 1.1f + push * .35f, 9) * w; var tip = Quaternion.AngleAxis(lean.magnitude, Vector3.Cross(up, lean.sqrMagnitude > 1e-6f ? lean : b.root.forward)); float beat = Mathf.Sin((phase - Contact) * Mathf.PI * 2 + Mathf.PI * .5f) * m * w; var fwd = b.root.forward;
-            b.hips.rotation = tip * Quaternion.AngleAxis(turn * w + beat * 6, up) * Quaternion.AngleAxis(Mathf.Sin((phase - Contact) * Mathf.PI * 2) * 3 * m * w, fwd) * b.hips.rotation; /* tulow skreca sie juz w animacji, mocniejszy skret bujal dlonmi na boki */ b.spine.rotation = Quaternion.AngleAxis(beat, up) * Quaternion.Slerp(Quaternion.identity, tip, .8f) * chest;
+            var lean = Vector3.ClampMagnitude(v * 1.1f + push * .35f, 9) * w; var tip = Quaternion.AngleAxis(lean.magnitude, Vector3.Cross(up, lean.sqrMagnitude > 1e-6f ? lean : b.root.forward)); float beat = Mathf.Sin((phase - Contact) * Mathf.PI * 2 + Mathf.PI * .5f) * m * w * Twist; var fwd = b.root.forward;
+            b.hips.rotation = tip * Quaternion.AngleAxis(turn * w + beat * 6, up) * Quaternion.AngleAxis(Mathf.Sin((phase - Contact) * Mathf.PI * 2) * 3 * m * w * Twist, fwd) * b.hips.rotation; /* tulow skreca sie juz w animacji, mocniejszy skret bujal dlonmi na boki */ b.spine.rotation = Quaternion.AngleAxis(beat, up) * Quaternion.Slerp(Quaternion.identity, tip, .8f) * chest;
             for (int i = 0; i < 2; i++) { var l = legs[i]; float a = l.pitch * Mathf.Deg2Rad; var ahead = Quaternion.Euler(0, l.yaw, 0) * Vector3.forward; l.ankle = l.at + l.up * Ankle; /* but jest sztywny: przetacza sie po czubku albo po piecie i nie wchodzi w ziemie */ float edge = a > 0 ? Tip : Heel; l.ankle += ahead * (edge * (1 - Mathf.Cos(a)) + Ankle * Mathf.Sin(a)) + up * (edge * Mathf.Sin(a) - Ankle * (1 - Mathf.Cos(a))); }
             // biodra: naturalna wysokosc, troche nizej w biegu i tak nisko, zeby stojaca noga siegala ziemi
             float tall = Ankle + thigh + shin + hipUp - .012f, bob = Mathf.Cos((phase - Top) * Mathf.PI * 4) * Mathf.Lerp(.008f, .022f, Jog) * m, want = level + tall - (.015f + .014f * s) * m * Soft - squat + bob, limit = want, reach = (thigh + shin) * .992f;
