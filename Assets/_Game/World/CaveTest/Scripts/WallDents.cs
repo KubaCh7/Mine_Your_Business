@@ -23,7 +23,7 @@ namespace CaveTest
         }
         public void Dent(WallDent w)
         {
-            var d = new Dent { at = w.Point, n = w.Normal, r = w.Radius, deep = w.Depth }; dents.Add(d);
+            patchFrame = -1; var d = new Dent { at = w.Point, n = w.Normal, r = w.Radius, deep = w.Depth }; dents.Add(d);
             float reach = d.r * 1.5f + .4f; // as far as the face of a hollow looks for rock (Scar.Add)
             whole.Clear(); foreach (var f in Around(d.at, reach)) if (!dented.ContainsKey(f)) whole.Add(f); foreach (var f in whole) Break(f, d.at, reach);
             near.Clear(); rock.Clear(); foreach (var f in Around(d.at, reach)) { DentMesh m; if (dented.TryGetValue(f, out m)) { near.Add(f); rock.Add(m); } }
@@ -32,10 +32,24 @@ namespace CaveTest
         /// The visible rock on the straight line that runs against n into the wall at p. The rock stands out of the wall that stops a player, and dents lie behind it
         public Vector3 Front(Vector3 p, Vector3 n)
         {
-            const float before = .8f, max = 1.5f; var o = p + n * before; float best = max;
-            foreach (var f in Around(p, .8f)) { DentMesh m; if (dented.TryGetValue(f, out m)) best = DentMesh.Ray(m.v, m.t, o, -n, best); else { f.sharedMesh.GetVertices(tv); f.sharedMesh.GetTriangles(tt, 0); best = DentMesh.Ray(tv, tt, o, -n, best); } }
+            const float before = .8f, max = 1.5f; var o = p + n * before; Gather(p); float best = DentMesh.Ray(patch, patchT, o, -n, max);
             for (int i = 0; i < scars.Count; i++) if ((scars[i].c - p).sqrMagnitude < 9) best = DentMesh.Ray(scars[i].v, scars[i].t, o, -n, best);
             return best < max ? o - n * best : p;
+        }
+        /// The triangles of the rock within Reachable of patchAt. An ore asks for its wall about eight times in one frame, once for every small piece round it, and each time copying whole pieces of the cave with thousands of triangles made the game stutter
+        readonly List<Vector3> patch = new List<Vector3>(); readonly List<int> patchT = new List<int>(); Vector3 patchAt; int patchFrame = -1; const float Reachable = 2.5f;
+        void Gather(Vector3 p)
+        {
+            if (patchFrame == Time.frameCount && (p - patchAt).sqrMagnitude < 2.25f) return; patchFrame = Time.frameCount; patchAt = p; patch.Clear(); patchT.Clear(); Vector3 lo = p - Vector3.one * Reachable, hi = p + Vector3.one * Reachable;
+            foreach (var f in Around(p, Reachable))
+            {
+                DentMesh m; List<Vector3> v = tv; List<int> t = tt; if (dented.TryGetValue(f, out m)) { v = m.v; t = m.t; } else { f.sharedMesh.GetVertices(tv); f.sharedMesh.GetTriangles(tt, 0); }
+                for (int i = 0; i < t.Count; i += 3)
+                {
+                    Vector3 a = v[t[i]], b = v[t[i + 1]], c = v[t[i + 2]]; if (a.x < lo.x && b.x < lo.x && c.x < lo.x || a.x > hi.x && b.x > hi.x && c.x > hi.x || a.y < lo.y && b.y < lo.y && c.y < lo.y || a.y > hi.y && b.y > hi.y && c.y > hi.y || a.z < lo.z && b.z < lo.z && c.z < lo.z || a.z > hi.z && b.z > hi.z && c.z > hi.z) continue;
+                    int k = patch.Count; patch.Add(a); patch.Add(b); patch.Add(c); patchT.Add(k); patchT.Add(k + 1); patchT.Add(k + 2);
+                }
+            }
         }
         static readonly List<Vector3> tv = new List<Vector3>(); static readonly List<int> tt = new List<int>();
         IEnumerable<MeshFilter> Around(Vector3 p, float r)
@@ -80,7 +94,7 @@ namespace CaveTest
         /// The piece has a new mesh, after a blast: the dents in the old one are gone
         void Mend(MeshFilter f)
         {
-            skins = null; Broken b; if (!broken.TryGetValue(f, out b)) return; broken.Remove(f); foreach (var k in b.cells) { dented.Remove(k); merged.Remove(k.sharedMesh); Destroy(k.sharedMesh); k.gameObject.SetActive(false); k.transform.SetParent(null, false); Destroy(k.gameObject); }
+            patchFrame = -1; skins = null; Broken b; if (!broken.TryGetValue(f, out b)) return; broken.Remove(f); foreach (var k in b.cells) { dented.Remove(k); merged.Remove(k.sharedMesh); Destroy(k.sharedMesh); k.gameObject.SetActive(false); k.transform.SetParent(null, false); Destroy(k.gameObject); }
             if (b.rest) { merged.Remove(b.rest); merged.Remove(b.first); Destroy(b.rest); Destroy(b.first); }
         }
         static DentMesh Read(Mesh m) { var o = new DentMesh(); m.GetVertices(o.v); m.GetNormals(o.n); m.GetUVs(0, o.uv); m.GetColors(o.look); m.GetTriangles(o.t, 0); return o; }
