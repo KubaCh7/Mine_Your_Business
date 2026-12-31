@@ -46,6 +46,8 @@ namespace CaveTest
         void Seat(Transform t) { mount = t; MineYourBusiness.Core.Platforms.Riding = MineYourBusiness.Core.Platforms.Find(t); }
         /// Network mode: the world hurt the player. The host takes the health away; it never kills.
         public void Wound(int amount) { if (net != null) net.Hurt(amount, false); }
+        /// Network mode: the world killed the player, whatever health is left
+        public void Kill() { if (net != null) net.Hurt(9999, true); }
         /// Network mode: while the intro plays, its actor stands somewhere else than this body, which waits in the lobby
         public Transform stand; public Vector3 Spot { get { return stand ? stand.position : transform.position; } }
         public void Carried() { if (!mount) return; var d = mount.position - mountAt; mountAt = mount.position; if (d.sqrMagnitude < 1e-10f) return; transform.position += d; Physics.SyncTransforms(); }

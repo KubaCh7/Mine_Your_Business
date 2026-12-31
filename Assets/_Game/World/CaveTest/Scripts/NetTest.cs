@@ -13,6 +13,7 @@ namespace CaveTest
     /// "screens": the wardrobe screen and the lift screen, opened and closed. "lift": one ride down on the platform.
     /// "ladder": in a cave, up and down the first ladder with [E].
     /// "places": the floor kept in the lobby for the shop and the storage rack is free; saves net_places.png, the lobby seen from above.
+    /// "abyss": in a cave with a chasm, the player drops into it and dies at the bottom.
     /// "ores": the ores of many caves, see NetTestOres.cs. "pits": the spider pits of many caves, see NetTestPits.cs. "routes": the ways of the monster, see NetTestRoutes.cs.
     /// Log: Logs/CaveTest/net_screens.txt or net_lift.txt, last line "END errors n". A failed check is also a Debug.LogError.
     public partial class NetTest : MonoBehaviour
@@ -22,7 +23,7 @@ namespace CaveTest
         public static void Run(Game game, ILocalBody b, string what)
         {
             var t = game.gameObject.AddComponent<NetTest>(); t.g = game; t.body = b; Directory.CreateDirectory(AutoTest.Dir);
-            t.log = new StreamWriter(Path.Combine(AutoTest.Dir, "net_" + what + ".txt"), false) { AutoFlush = true }; t.W("START " + what); t.StartCoroutine(what == "lift" ? t.Ride() : what == "places" ? t.Places() : what == "ladder" ? t.Ladder() : what == "ores" ? t.Ores() : what == "pits" ? t.Pits() : what == "routes" ? t.Routes() : t.Screens());
+            t.log = new StreamWriter(Path.Combine(AutoTest.Dir, "net_" + what + ".txt"), false) { AutoFlush = true }; t.W("START " + what); t.StartCoroutine(what == "lift" ? t.Ride() : what == "places" ? t.Places() : what == "ladder" ? t.Ladder() : what == "abyss" ? t.Chasm() : what == "ores" ? t.Ores() : what == "pits" ? t.Pits() : what == "routes" ? t.Routes() : t.Screens());
         }
         void OnDestroy() { if (log != null) { log.Close(); log = null; } }
         void W(string s) { if (log != null) log.WriteLine(Time.realtimeSinceStartup.ToString("0.0", CultureInfo.InvariantCulture) + " " + s); }
@@ -58,6 +59,17 @@ namespace CaveTest
             lift.open = false; yield return new WaitForSeconds(1.7f);
             Ok(lift.Full <= 0 && !g.player.locked && !body.InputLocked, "the lift screen is closed and input is free"); Ok(Cursor.lockState == CursorLockMode.Locked, "the mouse is back in the game after the lift screen: " + Cursor.lockState);
             Ok((eye.localPosition - home).magnitude < .08f, "the camera is back in the head, off by " + N((eye.localPosition - home).magnitude) + " m"); End();
+        }
+
+        // ---------- a fall into the chasm ----------
+        IEnumerator Chasm()
+        {
+            yield return null; var w = g.world; Ok(w, "a cave is loaded"); if (!w) { End(); yield break; } var z = w.cave.zones.Find(x => !x.exit); if (z == null) { W("this cave has no chasm"); End(); yield break; }
+            // a free column of air down to the bed, away from the walkways
+            bool found = false; var top = Vector3.zero; for (int i = 0; i < 240 && !found; i++) { var p = z.At(i * .7f, (i % 24) * .03f); float bed = w.cave.BedAt(z, p.x, p.z); if (bed > z.floor + 2.5f) continue; p.y = z.floor + 12; found = !Physics.CheckSphere(p, 1.2f, MinerBody.Solid, QueryTriggerInteraction.Ignore) && !Physics.SphereCast(p, .6f, Vector3.down, out _, p.y - bed - 2, MinerBody.Solid, QueryTriggerInteraction.Ignore); if (found) top = p; }
+            Ok(found, "there is free air over the bottom of the chasm"); if (!found) { End(); yield break; }
+            Ok(g.Alive, "the player is alive before the fall"); g.player.Teleport(top, 0); float t = Time.time, low = top.y; bool up = false; while (g.Alive && Time.time - t < 8) { float y = g.player.transform.position.y; low = Mathf.Min(low, y); up |= y > top.y + 2; yield return null; }
+            Ok(!g.Alive, "the fall killed, after " + N(Time.time - t) + " s and " + N(top.y - low) + " m"); Ok(!up, "nobody was pulled back up"); Ok(top.y - low > 4, "it died at the bottom and not at the edge"); End();
         }
 
         // ---------- a ladder in the cave ----------
