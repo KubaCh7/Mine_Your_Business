@@ -9,7 +9,7 @@ namespace CaveTest
         readonly Miner m; readonly int i; readonly MinerWalk walk; LossShot shot = (LossShot)(-1); int heard; Quaternion[] calm;
         const float Step = 1 / 60f;
 
-        public LossWalker(Miner miner, int index) { m = miner; i = index; m.pose.walk = walk = new MinerWalk(m.pose) { Stride = LossPlan.Stride, Soft = LossPlan.Soft }; }
+        public LossWalker(Miner miner, int index) { m = miner; i = index; m.pose.walk = walk = new MinerWalk(m.pose) { Stride = LossPlan.Stride, Soft = LossPlan.Soft, Twist = LossPlan.Twist }; }
 
         /// Raz na klatke w Update, zeby cialo stalo juz na miejscu, gdy Miner uklada poze
         public void Tick(LossShot s, float t, float dt)

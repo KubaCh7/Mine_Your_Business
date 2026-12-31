@@ -156,8 +156,8 @@ namespace CaveTest
             new[] { new Vector2(21.2f, -2.4f), new Vector2(21.35f, 1.5f), new Vector2(21.95f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(25.5f, 2.6f) },
             new[] { new Vector2(21.2f, -2.4f), new Vector2(21.35f, 1.5f), new Vector2(21.95f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(24.3f, 4.1f) },
         };
-        /// Ida powoli, dlugim i ciezkim krokiem, na tych samych nogach co gracz (MinerWalk). Swing = ile zostaje z machania rekami. Brake = czas wyhamowania
-        const float Pace = .8f, Brake = .5f; public const float Stride = 1.7f, Soft = .15f, Swing = .3f;
+        /// Ida powoli, dlugim i ciezkim krokiem, na tych samych nogach co gracz (MinerWalk). Swing = ile zostaje z machania rekami, Twist = z bujania tulowiem na boki. Brake = czas wyhamowania
+        const float Pace = .8f, Brake = .5f; public const float Stride = 1.7f, Soft = .15f, Swing = .3f, Twist = .12f;
         static float Long(Vector2[] w) { float d = 0; for (int i = 1; i < w.Length; i++) d += Vector2.Distance(w[i - 1], w[i]); return d; }
         /// Punkt sciezki; przed jej poczatkiem prosta idzie dalej wstecz
         static Vector2 Point(Vector2[] w, float d) { if (d < 0) return w[0] + (w[1] - w[0]).normalized * d; for (int i = 1; i < w.Length; i++) { float l = Vector2.Distance(w[i - 1], w[i]); if (d <= l) return Vector2.Lerp(w[i - 1], w[i], d / l); d -= l; } return w[w.Length - 1]; }

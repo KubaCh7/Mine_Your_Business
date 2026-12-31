@@ -64,6 +64,9 @@ namespace CaveTest
             Debug.LogError("CaveTest: zadna czesc gornika nie uzywa kosci " + bone.name); return Quaternion.identity;
         }
 
+        /// To samo dla filmu, ktory prostuje tulow w marszu (MinerWalk.Twist)
+        public Quaternion Rest(Transform bone) { return Bind(bone); }
+
         Vector3 P(Transform t) { return root.InverseTransformPoint(t.position); }
         /// Obraca kosc tak, zeby jej koniec wskazywal kierunek d (w ukladzie postaci)
         void Aim(Transform bone, Vector3 end, Vector3 d, float w)
