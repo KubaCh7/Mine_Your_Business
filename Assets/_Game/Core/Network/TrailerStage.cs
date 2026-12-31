@@ -215,6 +215,21 @@ namespace MineYourBusiness.Core
             torchIn.lamps.Add(torch);
         }
 
+        // A light that goes with something dark, so that it can be seen.
+        public void Shine(Transform on, Vector3 where, float power, float range)
+        {
+            var into = game.world ? game.world.look : game.lobby.look;
+            into.lamps.RemoveAll(old => !old.l);
+            var lamp = new GameObject("Trailer shine").AddComponent<Light>();
+            lamp.transform.SetParent(on, false);
+            lamp.transform.localPosition = where;
+            lamp.type = LightType.Point;
+            lamp.range = range;
+            lamp.color = new Color(.72f, .84f, 1f);
+            lamp.shadows = LightShadows.None;
+            into.lamps.Add(new Lamp { l = lamp, i = power, glow = 0f, power = false, on = true });
+        }
+
         private void Leave()
         {
             if (!cam) return;

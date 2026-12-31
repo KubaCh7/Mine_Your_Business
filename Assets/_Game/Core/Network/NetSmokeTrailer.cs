@@ -815,6 +815,7 @@ namespace MineYourBusiness.Core
                 if (beast && beast.IsSpawned) beast.Despawn();
                 beast = Instantiate(Lairs.Prefab, at + Vector3.up * .46f, Quaternion.LookRotation(way));
                 beast.Spawn();
+                studio.Shine(beast.transform, new Vector3(0f, 1.7f, 2.3f), 16f, 8f);
             }
             void Crash(Vector3 at) => GameEvents.RaiseNoiseMade(new NoiseInfo { Kind = NoiseKind.ItemDrop, Radius = 120f, Position = at + Vector3.up * .2f, SourceClientId = NetworkManager.Singleton.LocalClientId });
 
@@ -870,19 +871,30 @@ namespace MineYourBusiness.Core
                 one.Mood = two.Mood = FaceMood.Terror;
                 two.EmptyHands();
                 two.Does = Gesture.Panic;
-                Bring(On(run, .2f), ahead);
+                Bring(On(run, .4f), ahead);
+                // For this shot it does not think, it just runs right behind them.
+                if (beast.TryGetComponent<MonsterAI>(out var brain)) brain.enabled = false;
                 yield return Beat(.7f);
-                Crash(On(run, 3f));
-                yield return Beat(.3f);
+                var beside = new Vector3(ahead.z, 0f, -ahead.x);
                 one.Go(run[run.Count - 1]);
-                two.Go(On(run, run.Count - 2.5f));
+                two.Go(run[run.Count - 1] - ahead * 1.2f + beside * 1f);
                 bool running = true;
-                StartCoroutine(Steps());
-                IEnumerator Steps()
+                StartCoroutine(Hunt());
+                IEnumerator Hunt()
                 {
-                    while (running && one.Body) { Crash(one.At); yield return Beat(.35f); }
+                    var from = beast.transform.position;
+                    var motion = beast.GetComponentInChildren<MonsterMotion>();
+                    if (motion) motion.Roar();
+                    while (running && one.Body && beast)
+                    {
+                        var goal = one.At - ahead * 2.3f - beside * 1.5f;
+                        if (TrailerActor.Ground(goal, 1f, out var floor)) goal = floor;
+                        from = Vector3.MoveTowards(from, goal + Vector3.up * .95f, 7.5f * Time.deltaTime);
+                        beast.transform.SetPositionAndRotation(from, Quaternion.LookRotation(ahead));
+                        yield return null;
+                    }
                 }
-                yield return Shoot("3" + (take + 2) + "_chase", 3.6f, t => new TrailerView(one.At + ahead * 3.1f + Vector3.up * .8f, one.At - ahead * .8f + Vector3.up * 1.4f, 66f, -2f));
+                yield return Shoot("3" + (take + 2) + "_chase", 2.9f, t => new TrailerView(one.At + ahead * 2.9f - beside * .3f + Vector3.up * .8f, one.At - ahead * 1.2f - beside * .5f + Vector3.up * 1.5f, 68f, -3f));
                 running = false;
 
                 // ---------- caught ----------
@@ -901,7 +913,7 @@ namespace MineYourBusiness.Core
                         yield return Beat(1.1f);
                     }
                 }
-                if (Vector3.Distance(body(), one.At) > 9f) Bring(one.At - ahead * 6f, ahead);
+                Bring(one.At - ahead * 5f, ahead);
                 yield return Await(() => Vector3.Distance(body(), one.At) < 6f, 25f, "trailer: the monster comes for him");
                 float angle = BestSide(one.At + Vector3.up * 1.2f, Quaternion.LookRotation(Vector3.Cross(Vector3.up, body() - one.At)).eulerAngles.y, 3.6f, .3f);
                 yield return Shoot("3" + (take + 4) + "_caught", 14f, t => new TrailerView(Round(one.At + Vector3.up * 1.2f, angle + 1.5f * t, 3.7f, .2f), Vector3.Lerp(one.At + Vector3.up * 1.2f, body(), .35f), 55f), () => deaths.Count > before, false, 1.8f);
