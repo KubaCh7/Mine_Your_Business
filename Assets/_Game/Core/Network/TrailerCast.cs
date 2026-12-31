@@ -52,6 +52,7 @@ namespace MineYourBusiness.Core
 
         public float Speed = 2f;            // m/s, the walk gets there softly
         public Vector3? Look;               // where it looks while it stands
+        public bool Easy;                   // turns like a person: the eyes first, then the feet, and only as far as it must
         public float? Fixed;                // walks this way round, whatever the direction
         public Vector3? Eyes;               // where only the head turns to
         public FaceMood Mood;
@@ -68,7 +69,9 @@ namespace MineYourBusiness.Core
         private readonly float skin, own;
         private Vector3? goal;
         private Vector3 at;
-        private float yaw, pace;
+        private float yaw, pace, spin, waits, headSpin, headTilt;
+        private bool turning;
+        private TrailerMeal meal;
         private bool dressed, thrown, seated;
         private Hold holding;
         private FaceMood shown;
@@ -160,6 +163,49 @@ namespace MineYourBusiness.Core
             health.StageThrow(velocity);
         }
 
+        // The monster eats it. From here on nothing else moves it. False: the monster cannot take it.
+        public TrailerMeal Feed(Monsters.MonsterAI beast)
+        {
+            if (Limp || meal != null) return meal;
+            Drop();
+            goal = null;
+            Talks = false;
+            Does = Gesture.None;
+            return meal = new TrailerMeal(beast, health);
+        }
+
+        // The pickaxe falls out of the hand.
+        private void Drop()
+        {
+            if (!Carry.PickaxeOut || !tool) return;
+            var loose = new GameObject("Trailer pickaxe");
+            loose.transform.SetPositionAndRotation(tool.position, tool.rotation);
+            var box = new Bounds();
+            foreach (var part in tool.GetComponentsInChildren<MeshRenderer>())
+            {
+                if (!part.enabled || !part.TryGetComponent<MeshFilter>(out var mesh) || !mesh.sharedMesh) continue;
+                var copy = new GameObject(part.name, typeof(MeshFilter), typeof(MeshRenderer));
+                copy.GetComponent<MeshFilter>().sharedMesh = mesh.sharedMesh;
+                copy.GetComponent<MeshRenderer>().sharedMaterials = part.sharedMaterials;
+                copy.transform.SetPositionAndRotation(part.transform.position, part.transform.rotation);
+                copy.transform.localScale = part.transform.lossyScale;
+                copy.transform.SetParent(loose.transform, true);
+                foreach (float x in new[] { -1f, 1f })
+                    foreach (float y in new[] { -1f, 1f })
+                        foreach (float z in new[] { -1f, 1f })
+                            box.Encapsulate(loose.transform.InverseTransformPoint(copy.transform.TransformPoint(mesh.sharedMesh.bounds.center + Vector3.Scale(mesh.sharedMesh.bounds.extents, new Vector3(x, y, z)))));
+            }
+            var hull = loose.AddComponent<BoxCollider>();
+            hull.center = box.center;
+            hull.size = box.size;
+            var body = loose.AddComponent<Rigidbody>();
+            body.interpolation = RigidbodyInterpolation.None;
+            body.linearVelocity = Body.right * 1.3f + Vector3.up * 1.2f;
+            body.angularVelocity = new Vector3(2f, 4f, -5f);
+            if (movement.Controller) Physics.IgnoreCollision(hull, movement.Controller);
+            Object.Destroy(loose, 15f);
+        }
+
         // ---------- the acting ----------
 
         public void Perform(float dt)
@@ -174,6 +220,11 @@ namespace MineYourBusiness.Core
             var mood = thrown ? flown < 1.6f ? FaceMood.Terror : FaceMood.Dazed : health.Grabbed ? FaceMood.Terror : Mood;
             if (mood != shown) Set(miner, "mood", shown = mood);
             miner.TestVoice = Talks && !Limp ? Mathf.Clamp01(.15f + .85f * Mathf.PerlinNoise(t * 5f, own)) * (Mathf.PerlinNoise(t * .9f, 7f + own) > .32f ? 1f : 0f) : 0f;
+            if (meal != null)
+            {
+                meal.Shape(miner.Body);
+                return;
+            }
             if (Limp || health.Grabbed) return;
             var pose = miner.Body.pose;
             Vector3 right = Body.right, up = Vector3.up, ahead = Body.forward;
@@ -189,15 +240,24 @@ namespace MineYourBusiness.Core
             }
 
             float yawTo = 7f * Mathf.Sin(t * .8f), pitchTo = 3f * Mathf.Sin(t * 1.3f);
-            if (Eyes.HasValue)
+            var sees = Eyes ?? (Easy ? Look : null);
+            if (sees.HasValue)
             {
-                var way = Quaternion.Inverse(Body.rotation) * (Eyes.Value - pose.head.position);
+                var way = Quaternion.Inverse(Body.rotation) * (sees.Value - pose.head.position);
                 yawTo = Mathf.Clamp(Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg, -52f, 52f);
                 pitchTo = Mathf.Clamp(-Mathf.Atan2(way.y, new Vector2(way.x, way.z).magnitude) * Mathf.Rad2Deg, -35f, 35f);
             }
             if (Talks) pitchTo += 6f * Mathf.Sin(t * 7f) * Mathf.PerlinNoise(t * 1.5f, 3f);
-            headYaw = Mathf.Lerp(headYaw, yawTo, 1f - Mathf.Exp(-9f * dt));
-            headPitch = Mathf.Lerp(headPitch, pitchTo, 1f - Mathf.Exp(-9f * dt));
+            if (Easy)
+            {
+                headYaw = Mathf.SmoothDamp(headYaw, yawTo, ref headSpin, .17f, 260f, dt);
+                headPitch = Mathf.SmoothDamp(headPitch, pitchTo, ref headTilt, .2f, 160f, dt);
+            }
+            else
+            {
+                headYaw = Mathf.Lerp(headYaw, yawTo, 1f - Mathf.Exp(-9f * dt));
+                headPitch = Mathf.Lerp(headPitch, pitchTo, 1f - Mathf.Exp(-9f * dt));
+            }
             var part = Quaternion.AngleAxis(headYaw * .3f, up);
             if (!loaded) pose.chest.rotation = part * pose.chest.rotation;
             pose.head.rotation = Quaternion.AngleAxis(headYaw * .7f, up) * Quaternion.AngleAxis(headPitch, right) * pose.head.rotation;
@@ -241,6 +301,13 @@ namespace MineYourBusiness.Core
             {
                 dressed = true;
                 miner.Dress(CaveTest.MinerLook.Preset(look));
+            }
+            if (meal != null)
+            {
+                meal.Tick(dt);
+                yaw = Mathf.SmoothDampAngle(yaw, meal.Facing, ref spin, .1f, 900f, dt);
+                Body.SetPositionAndRotation(meal.Place, Quaternion.Euler(0f, yaw, 0f));
+                return;
             }
             if (health.Grabbed)
             {
@@ -296,8 +363,27 @@ namespace MineYourBusiness.Core
                 if (there.sqrMagnitude > .01f) wanted = Quaternion.LookRotation(there).eulerAngles.y;
             }
             if (Fixed.HasValue) wanted = Fixed.Value;
-            yaw = Mathf.LerpAngle(yaw, wanted, 1f - Mathf.Exp(-8f * dt));
+            if (Easy) TurnEasy(wanted, left > 0f, dt);
+            else yaw = Mathf.LerpAngle(yaw, wanted, 1f - Mathf.Exp(-8f * dt));
             if (Ground(at, .8f, out var floor)) at.y = Mathf.Lerp(at.y, floor.y, 1f - Mathf.Exp(-18f * dt));
+        }
+
+        // Standing, the head does the small turns. Beyond them the feet follow a moment later, not faster than a person
+        // turns on the spot. MinerWalk puts the feet over one after the other.
+        private void TurnEasy(float wanted, bool walks, float dt)
+        {
+            float off = Mathf.Abs(Mathf.DeltaAngle(yaw, wanted));
+            if (walks || Fixed.HasValue)
+            {
+                turning = false;
+                waits = 0f;
+                yaw = Mathf.SmoothDampAngle(yaw, wanted, ref spin, .16f, 300f, dt);
+                return;
+            }
+            waits = off > 38f ? waits + dt : 0f;
+            if (waits > .16f) turning = true;
+            else if (off < 5f) turning = false;
+            yaw = Mathf.SmoothDampAngle(yaw, turning ? wanted : yaw, ref spin, turning ? .3f : .12f, 190f, dt);
         }
 
         private void Show() => Body.SetPositionAndRotation(at + Vector3.up * (skin + hop), Quaternion.Euler(0f, yaw, 0f));
@@ -320,7 +406,7 @@ namespace MineYourBusiness.Core
 
         private static void Set(object script, string field, object value) => Store(script.GetType().GetField(field, Inside).GetValue(script), value);
 
-        private static void Store(object variable, object value)
+        internal static void Store(object variable, object value)
         {
             for (var type = variable.GetType(); type != null; type = type.BaseType)
             {

@@ -40,7 +40,7 @@ namespace MineYourBusiness.Core
             foreach (string sound in new[] { "train_inside", "freight", "lift_start", "lift_motor", "cave_fungal", "beams" }) Audio.SoundBank.Muted.Add(sound);
             Player.PlayerLook.Unattended = true;
             if (Wants("gnomes")) CaveMonster.Wanted = CaveMonster.Encounter.Briars;
-            if (Wants("monster")) CaveMonster.Wanted = CaveMonster.Encounter.Vesper;
+            if (Wants("monster") || Wants("eaten")) CaveMonster.Wanted = CaveMonster.Encounter.Vesper;
         }
 
         private bool Wants(string scene) => trailerScenes.Split(',').Contains(scene);
@@ -114,7 +114,7 @@ namespace MineYourBusiness.Core
                 .Any(h => !h.collider.GetComponentInParent<PlayerMovement>());
 
         // A straight, level and wide way through the cave: the points of its floor, about a metre apart.
-        private List<Vector3> Lane(IEnumerable<Vector3> starts, float length, float half)
+        private List<Vector3> Lane(IEnumerable<Vector3> starts, float length, float half, bool tell = true)
         {
             List<Vector3> best = null;
             float score = 0f;
@@ -142,7 +142,7 @@ namespace MineYourBusiness.Core
                     score = worth;
                     best = points;
                 }
-            if (best != null) Step("trailer: a way of " + best.Count + " m from " + Numbers(best[0]) + " to " + Numbers(best[best.Count - 1]));
+            if (best != null && tell) Step("trailer: a way of " + best.Count + " m from " + Numbers(best[0]) + " to " + Numbers(best[best.Count - 1]));
             return best != null && best.Count >= length * .6f ? best : null;
         }
 
@@ -199,7 +199,7 @@ namespace MineYourBusiness.Core
             trailerGame = FindFirstObjectByType<Game>();
             studio = TrailerStage.Open(trailerGame, film, Write);
             // The monster of a shift is drawn when the shift starts.
-            if ((Wants("monster") || Wants("gnomes")) && Lairs) Lairs.AtOnce = true;
+            if ((Wants("monster") || Wants("eaten") || Wants("gnomes")) && Lairs) Lairs.AtOnce = true;
             yield return Beat(.5f);
             if (Wants("menu")) yield return Safely(SceneMenu());
             if (Wants("casino")) yield return Safely(SceneCasino());
@@ -209,7 +209,7 @@ namespace MineYourBusiness.Core
             if (Wants("night")) yield return Safely(SceneNight());
             ExitAll();
             if (Wants("lobby")) yield return Safely(SceneLobby());
-            if (!Wants("cave") && !Wants("crystal") && !Wants("monster") && !Wants("gnomes"))
+            if (!Wants("cave") && !Wants("crystal") && !Wants("monster") && !Wants("eaten") && !Wants("gnomes"))
             {
                 if (Wants("lobby")) yield return Safely(SceneRide());
                 ExitAll();
@@ -238,6 +238,7 @@ namespace MineYourBusiness.Core
                 ExitAll();
             }
             if (Wants("monster")) yield return Safely(SceneMonster());
+            if (Wants("eaten")) yield return Safely(SceneEaten());
             if (Wants("gnomes")) yield return Safely(SceneGnomes());
             ExitAll();
             studio.Close();
@@ -1077,6 +1078,166 @@ namespace MineYourBusiness.Core
             if (beast && beast.IsSpawned) beast.Despawn();
         }
 
+        // ---------- eaten ----------
+
+        // Vesper takes one of the crew by the leg, throws him up, catches him with the maw and swallows him. Seen from outside.
+        private IEnumerator SceneEaten()
+        {
+            studio.Reach = 18f;
+            studio.Light = 12f;
+            if (Lairs) Lairs.AtOnce = true;
+            yield return Await(() => Lairs && Lairs.Current, 120f, "trailer: the monster is in the cave");
+            if (!came) yield break;
+            var beast = Lairs.Current;
+            void Bring(Vector3 at, Vector3 to)
+            {
+                if (beast && beast.IsSpawned) beast.Despawn();
+                beast = Instantiate(Lairs.Prefab, at + Vector3.up * .46f, Quaternion.LookRotation(Vector3.ProjectOnPlane(to - at, Vector3.up)));
+                beast.Spawn();
+                // It does what the shot says, so it neither listens nor thinks.
+                if (beast.TryGetComponent<MonsterAI>(out var brain)) brain.enabled = false;
+                if (beast.TryGetComponent<MonsterHearing>(out var ears)) ears.enabled = false;
+                studio.Shine(beast.transform, new Vector3(0f, 1.7f, 2.3f), 16f, 8f);
+            }
+            IEnumerator Stalk(Vector3 to, float seconds, Vector3 prey)
+            {
+                var mind = beast.GetComponent<MonsterAI>();
+                var from = beast.transform.position - Vector3.up * .46f;
+                float height = from.y;
+                for (float t = 0f; t < seconds && beast; t += Time.deltaTime)
+                {
+                    TrailerMeal.Do(mind, t < seconds - .7f ? MonsterAI.Activity.Stalk : MonsterAI.Activity.Listen);
+                    float k = t / seconds;
+                    var at = Vector3.Lerp(from, to, Mathf.Lerp(k, Mathf.SmoothStep(0f, 1f, k), .7f));
+                    if (TrailerActor.Ground(new Vector3(at.x, height, at.z), .8f, out var floor)) height = Mathf.Lerp(height, floor.y, 1f - Mathf.Exp(-14f * Time.deltaTime));
+                    at.y = height;
+                    var way = Quaternion.LookRotation(Vector3.ProjectOnPlane(prey - at, Vector3.up));
+                    beast.transform.SetPositionAndRotation(at + Vector3.up * .46f, Quaternion.RotateTowards(beast.transform.rotation, way, 140f * Time.deltaTime));
+                    yield return null;
+                }
+            }
+            float Roof(Vector3 floor) => Physics.SphereCast(floor + Vector3.up * .5f, .3f, Vector3.up, out var hit, 9f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? hit.distance + .8f : 9f;
+
+            // A straight way with room over it for the throw.
+            var start = beast.transform.position;
+            var ways = GameServices.World.CaveSpots.OrderBy(s => Vector3.Distance(s.Position, start)).Where((s, i) => i % 3 == 0 && Roof(s.Position) > 4f).Take(90)
+                .Select(s => Lane(new[] { s.Position }, 11f, 1.4f, false)).Where(l => l != null && l.Count > 8)
+                .Select(l => (lane: l, roof: Enumerable.Range(2, 5).Min(m => Roof(l[m])))).OrderByDescending(l => Mathf.Min(l.roof, 4.8f) * 2f + Mathf.Min(l.lane.Count, 11)).ToList();
+            if (ways.Count == 0) { Step("NOT: trailer: no way with a high roof"); yield break; }
+            Step("trailer: " + ways.Count + " ways, the best roof is " + ways[0].roof.ToString("0.0", Plain) + " m");
+
+            for (int take = 0; take < 4; take++)
+            {
+                var lane = ways[0].lane;
+                if (take % 2 == 1) lane = ways.Select(w => w.lane).FirstOrDefault(l => Vector3.Distance(l[0], ways[0].lane[0]) > 6f) ?? lane;
+                var way = (lane[lane.Count - 1] - lane[0]).normalized;
+                var side = new Vector3(way.z, 0f, -way.x);
+                TrailerMeal meal = null;
+                float held = 0f;
+                // 0 while nothing happens, 1 while he is in the air, a little less while it chews.
+                float High()
+                {
+                    if (meal != null) held = Mathf.MoveTowards(held, meal.Chewing > .5f ? .55f : 1f, Time.deltaTime / .8f);
+                    return Mathf.SmoothStep(0f, 1f, held);
+                }
+                float high = 0f;
+
+                if (take < 2)
+                {
+                    // ---------- stand very, very still ----------
+                    float yaw = Quaternion.LookRotation(-way).eulerAngles.y;
+                    var one = Enter(0, On(lane, 2.2f) + side * .5f, yaw);
+                    var two = Enter(2, On(lane, 2.7f) - side * .55f, yaw);
+                    one.Easy = two.Easy = true;
+                    one.Low(true);
+                    two.Low(true);
+                    one.Mood = two.Mood = FaceMood.Scared;
+                    var goal = two.At + way * 1.95f;
+                    if (TrailerActor.Ground(goal, .8f, out var under)) goal = under;
+                    studio.Eye(() => new TrailerView(On(lane, .2f) + Vector3.up * .8f, On(lane, 5f) + Vector3.up * 1.1f, 50f));
+                    Bring(On(lane, lane.Count - 1.5f), two.At);
+                    yield return Beat(1f);
+                    StartCoroutine(Play());
+                    IEnumerator Play()
+                    {
+                        yield return Beat(.5f);
+                        StartCoroutine(Stalk(goal, 3.9f, two.At));
+                        yield return Beat(1.5f);
+                        one.Eyes = two.Head;
+                        yield return Beat(.9f);
+                        two.Eyes = two.At + way * 2f - side * 2f + Vector3.up * 1.5f;
+                        yield return Beat(1f);
+                        // He turns round and says hello.
+                        two.Eyes = null;
+                        two.Look = goal + Vector3.up * 1.9f;
+                        yield return Beat(1.3f);
+                        two.Low(false);
+                        two.Does = Gesture.Wave;
+                        yield return Beat(1.1f);
+                        meal = two.Feed(beast.GetComponent<MonsterAI>());
+                        Step("trailer: eaten, " + (meal.Toss ? "thrown " + meal.Peak.ToString("0.0", Plain) + " m up" : "NOT thrown, pulled in") + ", held " + meal.Holds);
+                        one.Mood = FaceMood.Terror;
+                        for (float t = 0f; t < 3.4f; t += Time.deltaTime) { one.Eyes = two.Middle; yield return null; }
+                        // The other one looks at us and does not move.
+                        one.Eyes = On(lane, .1f) + Vector3.up * .9f;
+                        yield return Await(() => meal.Over, 5f, "trailer: swallowed");
+                        for (float t = 0f; t < 2f && beast; t += Time.deltaTime)
+                        {
+                            beast.transform.rotation = Quaternion.RotateTowards(beast.transform.rotation, Quaternion.LookRotation(Vector3.ProjectOnPlane(one.At - beast.transform.position, Vector3.up)), 55f * Time.deltaTime);
+                            yield return null;
+                        }
+                    }
+                    var middle = Vector3.Lerp(two.At, goal, .5f);
+                    float from = BestSide(middle + Vector3.up * 1.4f, Quaternion.LookRotation(-side - way * .35f).eulerAngles.y, 4.4f, .1f, 8f);
+                    yield return Shoot("36_eaten_" + (take == 0 ? "front" : "side"), 11.6f, t =>
+                    {
+                        high = High();
+                        return take == 0
+                            ? new TrailerView(On(lane, .1f) + side * .15f + Vector3.up * .72f, On(lane, 4.2f) + Vector3.up * (1.15f + .75f * high), 48f + 14f * high)
+                            : new TrailerView(Round(middle + Vector3.up * 1.2f, from + 1.2f * t, 4.5f, -.1f), middle + Vector3.up * (1.35f + .55f * high), 54f + 8f * high);
+                    });
+                }
+                else
+                {
+                    // ---------- caught ----------
+                    float yaw = Quaternion.LookRotation(-way).eulerAngles.y;
+                    var one = Enter(0, On(lane, 3.6f), yaw);
+                    var last = On(lane, 5.1f);
+                    one.Easy = true;
+                    one.Fixed = yaw;
+                    one.Mood = FaceMood.Terror;
+                    one.EmptyHands();
+                    var goal = last - way * 1.95f;
+                    if (TrailerActor.Ground(goal, .8f, out var under)) goal = under;
+                    Bring(On(lane, .2f), one.At);
+                    var middle = Vector3.Lerp(last, goal, .5f);
+                    float from = BestSide(middle + Vector3.up * 1.4f, Quaternion.LookRotation(take == 2 ? side : -side - way * .7f).eulerAngles.y, 4.4f, .1f, 8f);
+                    studio.Eye(() => new TrailerView(Round(middle + Vector3.up * 1.2f, from, 4.5f, -.1f), middle + Vector3.up * 1.35f, 54f));
+                    yield return Beat(1f);
+                    StartCoroutine(Play());
+                    IEnumerator Play()
+                    {
+                        yield return Beat(.5f);
+                        StartCoroutine(Stalk(goal, 1.8f, last));
+                        one.Does = Gesture.Panic;
+                        one.Speed = 1.2f;
+                        one.Go(last);
+                        yield return Beat(1.95f);
+                        meal = one.Feed(beast.GetComponent<MonsterAI>());
+                        Step("trailer: eaten, " + (meal.Toss ? "thrown " + meal.Peak.ToString("0.0", Plain) + " m up" : "NOT thrown, pulled in") + ", held " + meal.Holds);
+                    }
+                    yield return Shoot("37_eaten_" + (take == 2 ? "side" : "half"), 7.4f, t =>
+                    {
+                        high = High();
+                        return new TrailerView(Round(middle + Vector3.up * 1.2f, from + 1.5f * t, 4.5f, -.1f), middle + Vector3.up * (1.35f + .55f * high), 54f + 8f * high);
+                    });
+                }
+                ExitAll();
+                yield return Beat(1f);
+            }
+            if (beast && beast.IsSpawned) beast.Despawn();
+        }
+
         // ---------- the gnomes ----------
 
         private IEnumerator SceneGnomes()
@@ -1100,16 +1261,32 @@ namespace MineYourBusiness.Core
             two.EmptyHands();
             two.Does = Gesture.Wave;
             two.Talks = true;
-            bool watching = true;
-            StartCoroutine(Watch());
-            IEnumerator Watch()
+            // Each of them watches one gnome for a while and then finds another, never both at once.
+            one.Easy = two.Easy = true;
+            bool watching = true, busy = false;
+            StartCoroutine(Watch(one, 2.6f, 0));
+            StartCoroutine(Watch(two, 3.3f, 1));
+            IEnumerator Watch(TrailerActor who, float each, int rank)
             {
+                int seen = -1;
+                float left = 0f;
                 while (watching)
                 {
-                    var small = Nearest();
-                    one.Look = small + Vector3.up * .3f;
-                    two.Look = small + Vector3.up * .3f;
-                    yield return Beat(.5f);
+                    left -= Time.deltaTime;
+                    if (left <= 0f && !(busy && who == one))
+                    {
+                        // Not the one just seen, and rather one in front than one behind.
+                        var ahead = who.Body.forward;
+                        float Worth(int i)
+                        {
+                            var way = Vector3.ProjectOnPlane(ring.At(i).feet - who.At, Vector3.up);
+                            return way.magnitude + Vector3.Angle(ahead, way) / 45f + (i == seen ? 9f : 0f);
+                        }
+                        seen = Enumerable.Range(0, ring.Count).OrderBy(Worth).Skip(seen < 0 ? rank : 0).First();
+                        left = each;
+                    }
+                    if (seen >= 0 && seen < ring.Count && !(busy && who == one)) who.Look = ring.At(seen).feet + Vector3.up * .3f;
+                    yield return null;
                 }
             }
             float side = BestSide(place + Vector3.up * .6f, 30f, 3.4f, .1f, 20f);
@@ -1121,6 +1298,7 @@ namespace MineYourBusiness.Core
             IEnumerator Hit()
             {
                 yield return Beat(1.2f);
+                busy = true;
                 for (int i = 0; i < 12 && !angry; i++)
                 {
                     var small = Nearest();
@@ -1132,6 +1310,7 @@ namespace MineYourBusiness.Core
                         yield return Beat(.6f);
                     }
                     one.Look = Nearest() + Vector3.up * .3f;
+                    yield return Beat(i == 0 ? .9f : .3f);
                     one.Axe.StageSwing(.72f);
                     yield return Beat(.29f);
                     var eyes = one.At + Vector3.up * 1.6f;
