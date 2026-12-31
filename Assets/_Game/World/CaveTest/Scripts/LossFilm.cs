@@ -156,8 +156,10 @@ namespace CaveTest
         /// Ludzie szefa musza stac na miejscu, zanim Miner ulozy im poze w LateUpdate
         void Update()
         {
-            if (ended || !Ready) return; var n = GameServices.Night; if (night && n == null) return; LossShot s; float now; if (!LossPlan.At(night ? n.LossAge : age + Time.deltaTime, out s, out now)) return; foreach (var w in walkers) w.Tick(s, now, Time.deltaTime);
+            if (ended || !Ready) return; var n = GameServices.Night; if (night && n == null) return; LossShot s; float now; if (!LossPlan.At(night ? n.LossAge : age + Time.deltaTime, out s, out now)) return; for (int i = 0; i < men.Length; i++) { walkers[i].Tick(s, now, Time.deltaTime); if (walkers[i].Boot() && leaveAt < 0) Boot(men[i].transform); }
         }
+        /// Te same buty co u gracza, zaleznie od podlogi, tym glosniej, im blizej kamery
+        void Boot(Transform m) { var c = MineYourBusiness.Audio.SoundBank.Get("step_" + MineYourBusiness.Audio.Ground.Name(MineYourBusiness.Audio.Ground.Under(m.position, m))); if (c) ear.PlayOneShot(c, .55f * Mathf.Clamp01(1 - (m.position - cam.transform.position).magnitude / 24) * Options.Effects); }
         void LateUpdate()
         {
             if (ended) return; float dt = Time.deltaTime; var n = GameServices.Night;
