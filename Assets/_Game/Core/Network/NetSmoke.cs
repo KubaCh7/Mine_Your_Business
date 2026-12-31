@@ -265,6 +265,7 @@ namespace MineYourBusiness.Core
                 // Nothing leaves this computer in a test: no online service, no voice.
                 connection.DirectOnly = !onlineRun;
                 StartCoroutine(Ticker());
+                if (Array.IndexOf(Environment.GetCommandLineArgs(), "-arrival") >= 0) StartCoroutine(ArrivalFrames());
                 if (runtimePrefab) yield return RuntimePrefab();
                 if (mode == "manual")
                 {
