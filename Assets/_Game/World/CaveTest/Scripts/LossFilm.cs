@@ -187,7 +187,7 @@ namespace CaveTest
             for (int i = 0; i < mine.Count; i++) { mine[i].on = LossPlan.Lamps[i].shot == shot; mine[i].i = LossPlan.Lamps[i].i * LossPlan.Shade(shot, t, i); }
             // spiacy: w ujeciu Gun kamera jest w jego glowie, a rano go juz nie ma
             bool lies = shot != LossShot.Walk && shot < LossShot.Gun; Show(sleeper, lies); if (lies) lying.Pose(shot, t); bool shut = LossPlan.Shut(shot, t); foreach (var l in lids) Show(l, lies && shut);
-            bool crew = LossPlan.Crew(shot); for (int i = 0; i < men.Length; i++) { Show(men[i], crew); if (crew) walkers[i].Look(shot, t); }
+            bool crew = LossPlan.Crew(shot); for (int i = 0; i < men.Length; i++) { Show(men[i], crew); if (crew) walkers[i].Look(shot); }
             var w = LossPlan.Pistol(shot, t); Show(gun, w.on); float bang = LossPlan.Flash(shot, t); Show(flash, bang > 0); if (w.on)
             {
                 Place(gun.transform, w.p, w.ahead, w.up); Vector3 r, l; var p = LossPlan.Hold(t, out r, out l); var a = men[1].transform; p.right = a.InverseTransformPoint(transform.TransformPoint(r)); p.left = a.InverseTransformPoint(transform.TransformPoint(l)); p.palmR = a.InverseTransformDirection(transform.TransformDirection(p.palmR)); p.palmL = a.InverseTransformDirection(transform.TransformDirection(p.palmL)); IntroFilm.Act(men[1], p);

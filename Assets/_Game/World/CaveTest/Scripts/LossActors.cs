@@ -9,7 +9,7 @@ namespace CaveTest
         readonly Miner m; readonly int i; readonly MinerWalk walk; LossShot shot = (LossShot)(-1);
         const float Step = 1 / 60f;
 
-        public LossWalker(Miner miner, int index) { m = miner; i = index; m.pose.walk = walk = new MinerWalk(m.pose) { Stride = LossPlan.Stride }; }
+        public LossWalker(Miner miner, int index) { m = miner; i = index; m.pose.walk = walk = new MinerWalk(m.pose); }
 
         /// Raz na klatke w Update, zeby cialo stalo juz na miejscu, gdy Miner uklada poze
         public void Tick(LossShot s, float t, float dt)
@@ -26,8 +26,8 @@ namespace CaveTest
         void Go(LossShot s, float t, float dt) { if (dt <= 0) return; var a = Place(s, t - dt); var b = Place(s, t); walk.Tick((b - a) / dt, true, dt); }
         Vector3 Place(LossShot s, float t) { var o = LossPlan.Man(s, t, i); m.transform.localPosition = o.p; m.transform.localRotation = Quaternion.LookRotation(o.ahead, Vector3.up); return m.transform.position; }
 
-        /// Po animacji: rozglada sie w marszu, a nad lozkiem patrzy w dol na spiacego
-        public void Look(LossShot s, float t) { var g = LossPlan.Gaze(s, t, i); var b = m.pose; LossSleeper.Turn(b.neck, b.root.up, g.x * .4f); LossSleeper.Turn(b.head, b.root.up, g.x * .6f); LossSleeper.Turn(b.head, b.root.right, g.y); }
+        /// Po animacji: nad lozkiem patrzy w dol na spiacego
+        public void Look(LossShot s) { LossSleeper.Turn(m.pose.head, m.pose.root.right, LossPlan.Gaze(s)); }
     }
 
     /// Spiacy: na plecach, glowa przechylona na poduszce, jedna reka pod glowa, druga na brzuchu, jedno kolano ugiete. Oddycha.
