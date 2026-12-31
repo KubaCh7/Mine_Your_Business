@@ -198,6 +198,8 @@ namespace MineYourBusiness.Core
             yield return Wait(2f);
             trailerGame = FindFirstObjectByType<Game>();
             studio = TrailerStage.Open(trailerGame, film, Write);
+            // The monster of a shift is drawn when the shift starts.
+            if ((Wants("monster") || Wants("gnomes")) && Lairs) Lairs.AtOnce = true;
             yield return Beat(.5f);
             if (Wants("casino")) yield return Safely(SceneCasino());
             ExitAll();
@@ -358,15 +360,21 @@ namespace MineYourBusiness.Core
                 }
                 hit = true;
                 Step("trailer: the train hits him at " + trainScript.v.ToString("0.0", Plain) + " m/s");
-                victim.Fly(new Vector3(3.2f, 6.6f, 10.8f));
+                victim.Fly(new Vector3(2.4f, 6.6f, 10.4f));
                 foreach (var actor in crew.Take(3)) { actor.Does = Gesture.None; actor.Look = null; actor.Mood = FaceMood.Terror; }
+                float told = 0f;
+                bool down = false;
                 for (float t = 0f; t < 3f; t += Time.deltaTime)
                 {
+                    // The train would swallow him: nothing touches him until he comes down over the platform.
+                    down |= t > .8f && victim.Middle.x > -37.9f && victim.Middle.y < 1.1f || t > 1.5f;
+                    foreach (var part in victim.Parts) part.detectCollisions = down;
+                    if (t >= told) { told += .2f; Step("trailer: he flies at " + Text(victim.Middle)); }
                     foreach (var actor in crew.Take(3)) actor.Eyes = victim.Middle;
                     yield return null;
                 }
             }
-            yield return Shoot("02_train", 7f, t => new TrailerView(new Vector3(-36.3f, 1.6f, 2.4f), hit ? Vector3.Lerp(victim.Middle, new Vector3(-39f, 1f, -5f), .12f) : new Vector3(-39.4f, .8f, -5f), 42f), () => hit, false, 2.4f);
+            yield return Shoot("02_train", 7f, t => new TrailerView(new Vector3(-36.6f, 1.3f, 9.4f), hit ? Vector3.Lerp(victim.Middle, new Vector3(-39f, 1f, -5f), .15f) : new Vector3(-39.3f, 1f, -5f), hit ? 44f : 28f), () => hit, false, 2.4f);
             Exit(victim);
         }
 
@@ -601,6 +609,10 @@ namespace MineYourBusiness.Core
                 yield return Beat(.8f);
                 yield return Shoot("2" + made + "_two_dig", 6f, t => new TrailerView(
                     Round(middle, side - 6f + 2f * t, 2.85f - .12f * t, -.1f + .1f * t), Vector3.Lerp(middle, rock.Spot.Position, .45f), 50f));
+                // What the rock sees: both faces, and two pickaxes that come closer.
+                Vector3 inside = rock.Spot.Position + outward * .3f + Vector3.up * (rock.Stand.y + 1.5f - rock.Spot.Position.y);
+                crew[0].Eyes = crew[1].Eyes = inside;
+                yield return Shoot("2" + (made + 2) + "_rock_sees", 5f, t => new TrailerView(inside + outward * (.02f * t), rock.Stand + outward * .25f + Vector3.up * 1.32f, 78f - 2f * t), null, true);
                 on = false;
                 yield return Beat(.8f);
                 ExitAll();
@@ -647,6 +659,7 @@ namespace MineYourBusiness.Core
             friend.EmptyHands();
             friend.Does = Gesture.Cheer;
             friend.Talks = true;
+            float near = Clear(cart.transform.position + Vector3.up, cart.transform.position + Vector3.up + cart.transform.right * 2.6f, .3f) ? 1f : -1f;
             bool pushing = true;
             StartCoroutine(Push());
             IEnumerator Push()
@@ -654,15 +667,18 @@ namespace MineYourBusiness.Core
                 pusher.Hold(new Hold(HoldKind.CartPush, cart.Id, 1, true));
                 while (pushing && pusher.Body)
                 {
+                    pusher.Eyes = friend.Head;
+                    friend.Eyes = pusher.Head;
                     pusher.Turn(Quaternion.LookRotation(cart.Ahead).eulerAngles.y);
-                    friend.Go(cart.transform.position - cart.Ahead * 2.6f + cart.transform.right * .9f);
+                    friend.Go(cart.transform.position - cart.Ahead * 1.5f + cart.transform.right * (1.35f * near));
                     yield return null;
                 }
             }
-            float side = Clear(cart.transform.position + Vector3.up, cart.transform.position + Vector3.up + cart.transform.right * 2.6f, .3f) ? 1f : -1f;
+            float side = near;
+            pusher.Talks = true;
             yield return Beat(.8f);
             yield return Shoot("12_push", 5f, t => new TrailerView(
-                cart.transform.position + cart.transform.right * (side * 2.3f) + cart.Ahead * (2.4f - .35f * t) + Vector3.up * 1.05f, cart.transform.position - cart.Ahead * .6f + Vector3.up * 1.05f, 56f));
+                cart.transform.position + cart.transform.right * (side * 2.5f) + cart.Ahead * (1.5f - .2f * t) + Vector3.up * 1.35f, cart.transform.position - cart.Ahead * .95f + Vector3.up * 1.1f, 60f));
             pushing = false;
             pusher.Hold(default);
             Exit(friend);
@@ -786,14 +802,21 @@ namespace MineYourBusiness.Core
 
         private IEnumerator SceneMonster()
         {
-            studio.Reach = 14f;
-            studio.Light = 7f;
+            studio.Reach = 18f;
+            studio.Light = 12f;
             if (Lairs) Lairs.AtOnce = true;
             yield return Await(() => Lairs && Lairs.Current, 120f, "trailer: the monster is in the cave");
             if (!came) yield break;
             var beast = Lairs.Current;
             Func<Vector3> body = () => beast ? beast.transform.position : Vector3.zero;
-            void Crash(Vector3 at) => GameEvents.RaiseNoiseMade(new NoiseInfo { Kind = NoiseKind.ItemDrop, Radius = 30f, Position = at + Vector3.up * .2f, SourceClientId = NetworkManager.Singleton.LocalClientId });
+            // A fresh one stands where the shot needs it, put there the way the game does it (CaveMonster.Put).
+            void Bring(Vector3 at, Vector3 way)
+            {
+                if (beast && beast.IsSpawned) beast.Despawn();
+                beast = Instantiate(Lairs.Prefab, at + Vector3.up * .46f, Quaternion.LookRotation(way));
+                beast.Spawn();
+            }
+            void Crash(Vector3 at) => GameEvents.RaiseNoiseMade(new NoiseInfo { Kind = NoiseKind.ItemDrop, Radius = 120f, Position = at + Vector3.up * .2f, SourceClientId = NetworkManager.Singleton.LocalClientId });
 
             for (int take = 0; take < 2; take++)
             {
@@ -812,16 +835,15 @@ namespace MineYourBusiness.Core
                 two.Low(true);
                 one.Mood = two.Mood = FaceMood.Scared;
                 studio.Eye(() => new TrailerView(On(lane, .2f) + Vector3.up * .8f, On(lane, 5f) + Vector3.up * 1.1f, 50f));
-                for (float t = 0f; t < 40f && Vector3.Distance(body(), On(lane, 6f)) > 6f; t += 2f)
-                {
-                    Crash(On(lane, 6.5f));
-                    yield return Beat(2f);
-                }
+                Bring(On(lane, 11.5f), -way);
+                yield return Beat(1f);
                 Step("trailer: the monster is " + Vector3.Distance(body(), On(lane, 6f)).ToString("0.0", Plain) + " m from the crew's back");
                 StartCoroutine(Lure());
                 IEnumerator Lure()
                 {
-                    yield return Beat(2f);
+                    yield return Beat(.6f);
+                    Crash(On(lane, 6f));
+                    yield return Beat(1.4f);
                     one.Look = On(lane, 0f) + side * 2f + Vector3.up * 1.4f;
                     yield return Beat(1.2f);
                     one.Look = null;
@@ -830,8 +852,12 @@ namespace MineYourBusiness.Core
                 yield return Shoot("3" + take + "_still", 9f, t => new TrailerView(On(lane, .15f) + side * (.3f - .05f * t) + Vector3.up * .75f, On(lane, 4.5f) + Vector3.up * 1.15f, 48f - t));
 
                 // ---------- run ----------
-                one.Low(false);
-                two.Low(false);
+                // Fresh ones: the monster may have knocked one of them down.
+                ExitAll();
+                yield return Beat(.4f);
+                one = Enter(take, On(lane, 2.2f), yaw);
+                two = Enter(take + 2, On(lane, 2.7f), yaw);
+                yield return Beat(.3f);
                 var run = new List<Vector3>(lane);
                 run.Reverse();
                 var on = Lane(new[] { lane[0], lane[1] }, 18f, 1f);
@@ -839,20 +865,25 @@ namespace MineYourBusiness.Core
                 var ahead = (run[run.Count - 1] - run[0]).normalized;
                 one.Put(On(run, 4f), Quaternion.LookRotation(ahead).eulerAngles.y);
                 two.Put(On(run, 2.8f) + new Vector3(ahead.z, 0f, -ahead.x) * .7f, Quaternion.LookRotation(ahead).eulerAngles.y);
-                one.Speed = 5.4f;
-                two.Speed = 5.2f;
+                one.Speed = 4.6f;
+                two.Speed = 4.4f;
                 one.Mood = two.Mood = FaceMood.Terror;
                 two.EmptyHands();
                 two.Does = Gesture.Panic;
-                for (int i = 0; i < 6 && Vector3.Distance(body(), On(run, 0f)) > 5f; i++)
-                {
-                    Crash(On(run, 1.5f));
-                    yield return Beat(1f);
-                }
+                Bring(On(run, .2f), ahead);
+                yield return Beat(.7f);
+                Crash(On(run, 3f));
+                yield return Beat(.3f);
                 one.Go(run[run.Count - 1]);
                 two.Go(On(run, run.Count - 2.5f));
-                Crash(On(run, 3f));
-                yield return Shoot("3" + (take + 2) + "_chase", 3.6f, t => new TrailerView(one.At + ahead * 2.8f + Vector3.up * .95f, one.At - ahead * .8f + Vector3.up * 1.25f, 64f, -2f));
+                bool running = true;
+                StartCoroutine(Steps());
+                IEnumerator Steps()
+                {
+                    while (running && one.Body) { Crash(one.At); yield return Beat(.35f); }
+                }
+                yield return Shoot("3" + (take + 2) + "_chase", 3.6f, t => new TrailerView(one.At + ahead * 3.1f + Vector3.up * .8f, one.At - ahead * .8f + Vector3.up * 1.4f, 66f, -2f));
+                running = false;
 
                 // ---------- caught ----------
                 Exit(two);
@@ -870,6 +901,7 @@ namespace MineYourBusiness.Core
                         yield return Beat(1.1f);
                     }
                 }
+                if (Vector3.Distance(body(), one.At) > 9f) Bring(one.At - ahead * 6f, ahead);
                 yield return Await(() => Vector3.Distance(body(), one.At) < 6f, 25f, "trailer: the monster comes for him");
                 float angle = BestSide(one.At + Vector3.up * 1.2f, Quaternion.LookRotation(Vector3.Cross(Vector3.up, body() - one.At)).eulerAngles.y, 3.6f, .3f);
                 yield return Shoot("3" + (take + 4) + "_caught", 14f, t => new TrailerView(Round(one.At + Vector3.up * 1.2f, angle + 1.5f * t, 3.7f, .2f), Vector3.Lerp(one.At + Vector3.up * 1.2f, body(), .35f), 55f), () => deaths.Count > before, false, 1.8f);
@@ -878,14 +910,15 @@ namespace MineYourBusiness.Core
                 ExitAll();
                 yield return Beat(2f);
             }
+            if (beast && beast.IsSpawned) beast.Despawn();
         }
 
         // ---------- the gnomes ----------
 
         private IEnumerator SceneGnomes()
         {
-            studio.Reach = 14f;
-            studio.Light = 7f;
+            studio.Reach = 18f;
+            studio.Light = 11f;
             if (Lairs) Lairs.AtOnce = true;
             yield return Await(() => Ring, 60f, "trailer: the ring is in the cave");
             if (!came) yield break;
@@ -957,7 +990,22 @@ namespace MineYourBusiness.Core
             two.Look = two.At + away * 4f + Vector3.up * 1.5f;
             yield return Await(() => Large(ring), 90f, "trailer: the gnomes grow");
             if (!came) yield break;
-            yield return Shoot("32_large", 5.5f, t => new TrailerView(Round(one.At + Vector3.up * .9f, side, 3.9f, .05f + .05f * t), one.At + Vector3.up * 1.35f, 58f));
+            // The pack closes in from all sides. Whoever stands between the camera and the crew is not drawn.
+            var pack = ring.transform.Cast<Transform>().Select(root => root.GetComponentsInChildren<Renderer>(true)).Where(all => all.Length > 0).ToArray();
+            TrailerView Free(Vector3 from, Vector3 to, float fov)
+            {
+                var ahead = (one.At + Vector3.up - from).normalized;
+                float crewAt = Vector3.Dot(one.At + Vector3.up - from, ahead);
+                foreach (var gnome in pack)
+                {
+                    var box = gnome[0].bounds;
+                    foreach (var part in gnome) box.Encapsulate(part.bounds);
+                    bool before = Vector3.Dot(box.center - from, ahead) < crewAt + .2f;
+                    foreach (var part in gnome) part.forceRenderingOff = before;
+                }
+                return new TrailerView(from, to, fov);
+            }
+            yield return Shoot("32_large", 2.9f, t => Free(Round(one.At + Vector3.up * .9f, side, 3.6f, .05f + .05f * t), one.At + Vector3.up * 1.3f, 58f));
             var lane = Lane(new[] { one.At, two.At }, 14f, .9f);
             if (lane != null)
             {
@@ -969,7 +1017,7 @@ namespace MineYourBusiness.Core
                 var way = (lane[lane.Count - 1] - lane[0]).normalized;
                 one.Go(lane[lane.Count - 1]);
                 two.Go(On(lane, lane.Count - 2.2f));
-                yield return Shoot("33_away", 3.2f, t => new TrailerView(one.At + way * 3f + Vector3.up * .9f, one.At - way * .5f + Vector3.up * 1.2f, 62f, 2f));
+                yield return Shoot("33_away", 3.2f, t => Free(one.At + way * 3.2f + Vector3.up * .9f, one.At - way * .5f + Vector3.up * 1.3f, 64f));
             }
         }
     }

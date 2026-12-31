@@ -102,6 +102,8 @@ namespace MineYourBusiness.Core
         // Where it is in the picture, also while it flies.
         public Vector3 Middle => miner.Tumble != null ? miner.Tumble.Hips : (Body ? Body.position : at) + Vector3.up;
         public Vector3 Head => miner.Body ? miner.Body.pose.head.position : at + Vector3.up * 1.6f;
+        // The parts of the thrown body. The falling body is not a child of the player.
+        public Rigidbody[] Parts => miner.Body ? miner.Body.GetComponentsInChildren<Rigidbody>() : System.Array.Empty<Rigidbody>();
         public bool Limp => thrown || !Body || !health.IsAlive;
 
         // ---------- orders ----------
@@ -165,6 +167,10 @@ namespace MineYourBusiness.Core
             if (!Body || !miner.Body) return;
             float t = Time.time + own;
             if (thrown) flown += dt;
+            // A copy of a thrown body is drawn to the place its owner reports, five times the distance every second.
+            // Nobody reports for an actor, so the place runs ahead of the body and never holds it back.
+            if (thrown && miner.Tumble != null && miner.Body.pose.hips.TryGetComponent<Rigidbody>(out var hips))
+                Body.position = new Vector3(hips.position.x + hips.linearVelocity.x * .2f, hips.position.y, hips.position.z + hips.linearVelocity.z * .2f);
             var mood = thrown ? flown < 1.6f ? FaceMood.Terror : FaceMood.Dazed : health.Grabbed ? FaceMood.Terror : Mood;
             if (mood != shown) Set(miner, "mood", shown = mood);
             miner.TestVoice = Talks && !Limp ? Mathf.Clamp01(.15f + .85f * Mathf.PerlinNoise(t * 5f, own)) * (Mathf.PerlinNoise(t * .9f, 7f + own) > .32f ? 1f : 0f) : 0f;
