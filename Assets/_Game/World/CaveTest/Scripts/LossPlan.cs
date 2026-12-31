@@ -1,3 +1,4 @@
+using MineYourBusiness.Player;
 using UnityEngine;
 
 namespace CaveTest
@@ -15,10 +16,10 @@ namespace CaveTest
 
         /// Czern na poczatku: w tym czasie powstaja aktorzy. Na wolnym PC trwa to poltorej sekundy, a zegar jest wspolny dla wszystkich, wiec film nie moze na nich czekac
         public const float Lead = 2;
-        static readonly float[] time = { 5, 6.5f, 5, 3.5f, 4, 7 };
+        static readonly float[] time = { 5, 6.5f, 5, 3.5f, 4, 13 };
         public static float Length(LossShot s) { return time[(int)s]; }
         /// Dlugosc calosci. Tyle trzyma ekipe host (DaySettings.lossSeconds)
-        public const float Seconds = 33;
+        public const float Seconds = 39;
         /// Ktore ujecie trwa w tej sekundzie filmu i ile juz trwa. false = koniec
         public static bool At(float age, out LossShot s, out float t) { t = age - Lead; s = LossShot.Walk; if (t < 0) { t = 0; return true; } for (int i = 0; i < time.Length; i++) { s = (LossShot)i; if (t < time[i]) return true; t -= time[i]; } t = time[time.Length - 1]; return false; }
         /// Sekunda filmu, w ktorej zaczyna sie ujecie
@@ -153,6 +154,14 @@ namespace CaveTest
         /// Powieki: srodek nad okiem w ukladzie stojacej postaci (x w obie strony) i polosie
         public static readonly Vector3 Lid = V(.082f, 1.537f, .186f), LidSize = V(.066f, .068f, .046f);
 
+        // ---------- miny ----------
+        /// Spiacy: spokojny, a po otwarciu oczu najpierw nie rozumie, potem juz tak
+        public static FaceMood Mood(LossShot s, float t) { return s != LossShot.Face || t < Wake ? FaceMood.Calm : t < Wake + .45f ? FaceMood.Scared : FaceMood.Terror; }
+        /// Ludzie szefa: pierwszy jest zly, trzeciego to bawi, a srodkowy, ten z pistoletem, robi swoje
+        public static FaceMood MenMood(LossShot s, float t, int i) { return i == 0 ? FaceMood.Strain : i == 2 ? s == LossShot.Walk ? FaceMood.Calm : FaceMood.Happy : s == LossShot.Gun ? FaceMood.Strain : FaceMood.Calm; }
+        /// Kto mowi "Shh. Don't get up."
+        public const int Speaker = 1;
+
         // ---------- swiatlo i czern ----------
         static readonly Color Warm = new Color(1, .72f, .42f), Cold = new Color(.45f, .80f, .95f), Day = new Color(1, .81f, .64f);
         static Bulb Lamp(LossShot s, float x, float y, float z, Color c, float i, float range) { return new Bulb { shot = s, p = V(x, y, z), c = c, i = i, range = range }; }
@@ -175,7 +184,7 @@ namespace CaveTest
         /// 0 = widac, 1 = czern. Drugi strzal gasi obraz i juz nie jest jasno az do rana
         public static float Dark(LossShot s, float t)
         {
-            if (s == LossShot.Walk) return 1 - Mathf.Clamp01(t / .9f); if (s == LossShot.Gun) return t > Shot2 + .10f ? 1 : .5f * Go(t, Shot1 + .15f, Shot2) * (1 - Flash(s, t)); if (s == LossShot.Helmets) return Mathf.Max(1 - Mathf.Clamp01((t - 1) / .5f), Mathf.Clamp01((t - 6.4f) / .5f)); return 0;
+            if (s == LossShot.Walk) return 1 - Mathf.Clamp01(t / .9f); if (s == LossShot.Gun) return t > Shot2 + .10f ? 1 : .5f * Go(t, Shot1 + .15f, Shot2) * (1 - Flash(s, t)); if (s == LossShot.Helmets) return Mathf.Max(1 - Mathf.Clamp01((t - 1) / .5f), Mathf.Clamp01((t - Length(s) + .6f) / .5f)); return 0;
         }
 
         // ---------- lektor, efekty, napis koncowy ----------
@@ -188,21 +197,22 @@ namespace CaveTest
             Say("2_contract", LossShot.Sleep, .5f, 4.8f, "There was a line about this in the contract. You signed it without reading a word."),
             Say("3_shh", LossShot.Face, 1.5f, 2.16f, "\"Shh. Don't get up.\""),
             Say("4_beds", LossShot.Helmets, 1.5f, 4.56f, "And so the beds were free again. So were the helmets."),
+            Say("5_over", LossShot.Helmets, 7.5f, 4.48f, "Game over. The good news? The mine is hiring again."),
         };
         public struct Hit { public string clip; public LossShot shot; public float at, loud; }
         static Hit On(LossShot shot, float at, string clip, float loud) { return new Hit { clip = clip, shot = shot, at = at, loud = loud }; }
-        /// Prawdziwe nagrania. gun_* leza w CaveTest/Loss, reszta to pliki z intro (CaveTest/Intro/fx_*)
-        public static string File(string clip) { return (clip.StartsWith("gun_") ? "Loss/fx_" : "Intro/fx_") + clip; }
+        /// Prawdziwe nagrania. gun_* i over leza w CaveTest/Loss, reszta to pliki z intro (CaveTest/Intro/fx_*)
+        public static string File(string clip) { return (clip.StartsWith("gun_") || clip == "over" ? "Loss/fx_" : "Intro/fx_") + clip; }
         public static readonly Hit[] Sounds =
         {
             On(LossShot.Walk, .2f, "steps_come", .30f), On(LossShot.Walk, 1.7f, "steps_come", .40f), On(LossShot.Walk, 3.2f, "steps_come", .52f), On(LossShot.Sleep, 4.6f, "groan", .16f), On(LossShot.Sleep, 5.2f, "steps_come", .22f),
             On(LossShot.Door, .1f, "steps_come", .46f), On(LossShot.Door, 2.1f, "chair", .34f), On(LossShot.Face, 1.45f, "boss", .50f), On(LossShot.Gun, .15f, "rustle", .45f), On(LossShot.Gun, Cock, "gun_cock", .80f), On(LossShot.Gun, Shot1, "gun_shot1", 1), On(LossShot.Gun, Shot2, "gun_shot2", 1),
-            On(LossShot.Helmets, .95f, "hall", .60f), On(LossShot.Helmets, Stamp, "stamp", .95f),
+            On(LossShot.Helmets, .95f, "hall", .60f), On(LossShot.Helmets, Stamp, "stamp", .55f), On(LossShot.Helmets, Stamp + .15f, "over", .8f),
         };
         /// Tlo w petli: zegar w kwaterze i cisza nocy
         public static float Clock(LossShot s, float t) { return s == LossShot.Walk ? 0 : s == LossShot.Gun ? (t < Shot1 ? .85f : 0) : s == LossShot.Helmets ? 0 : .85f; }
         public static float Hum(LossShot s, float t) { return s == LossShot.Gun && t > Shot1 || s == LossShot.Helmets && t < 1 ? 0 : .22f; }
-        /// GAME OVER przybija sie jak pieczatka na umowie
-        public const float Stamp = 3.85f;
+        /// GAME OVER przybija sie jak pieczatka na umowie, gdy lektor skonczy zdanie o kaskach. Potem ciche pianino (over) i ostatnie zdanie
+        public const float Stamp = 6.4f;
     }
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using MineYourBusiness.Player;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -30,6 +31,9 @@ namespace CaveTest
             "Eyes_Crazy,Mouth_Smile,Hair_Mohawk,,,,Top_Hoodie,,Bottom_Jeans,Shoes_WorkBoots,,,,;3FAE5A;EAB28C;-0.8|Top_Hoodie=3A3550|0",
             "Eyes_Normal,Mouth_Smile,Hair_Bun,,,,Top_Suit,,Bottom_Jeans,Shoes_DressShoes,,,,;8A3F1E;F0C09C;-0.7|Top_Suit=5A3A5E|0",
         };
+        /// Miny mieszkancow, zeby nie wszyscy mieli te sama twarz
+        static readonly FaceMood[] Moods = { FaceMood.Happy, FaceMood.Tired, FaceMood.Strain, FaceMood.Drunk, FaceMood.Sad, FaceMood.Calm, FaceMood.Scared };
+        readonly List<MinerFace> faces = new List<MinerFace>(); float before;
         /// Kolejnosc wygladow: sasiedzi sa rozni, a zielony irokez trafia sie dwa razy rzadziej niz reszta
         static int Look(int i) { int c = (i * 7 + 4) % 23; return c < 12 ? c : c == 22 ? 11 : c - 12; }
         static Vector3 V(float x, float y, float z) { return new Vector3(x, y, z); }
@@ -92,15 +96,15 @@ namespace CaveTest
         public IEnumerator Fill(Transform home, Material paint)
         {
             Arrange(); if (spots.Count == 0) { Debug.LogError("CaveTest: w intro.bytes nie ma ludzi z pudelek, miasto zostaje puste"); yield break; }
-            var model = Miner.Create("Model tlumu", home); if (!model) yield break; model.transform.localPosition = new Vector3(0, -40, 0); foreach (var r in model.parts) r.forceRenderingOff = true; var bake = new Mesh[Looks.Length, Poses];
-            for (int k = 0; k < Looks.Length; k++) { model.Apply(Looks[k]); yield return null; yield return null; for (int q = 0; q < Poses; q++) bake[k, q] = Bake(model, q, k); }
+            var model = Miner.Create("Model tlumu", home); if (!model) yield break; model.transform.localPosition = new Vector3(0, -40, 0); foreach (var r in model.parts) r.forceRenderingOff = true; var bake = new Mesh[Looks.Length, Poses]; var mask = new MinerFace(model);
+            for (int k = 0; k < Looks.Length; k++) { model.Apply(Looks[k]); yield return null; yield return null; mask.Dress(); for (int q = 0; q < Poses; q++) { mask.Tick(Moods[(k * Poses + q) % Moods.Length], 0, 10); bake[k, q] = Bake(model, q, k); } }
             Object.Destroy(model.gameObject);
             for (int i = 0; i < spots.Count; i++)
             {
                 var s = spots[i]; bool walker = s.parent.name.StartsWith("przechodzien", StringComparison.Ordinal); int look = Look(i); Transform x;
                 if (walker || Near(s))
                 {
-                    var m = Miner.Create("Mieszkaniec " + i, s.parent); m.Apply(Looks[look]); m.Play(walker ? "Walk" : "Idle", walker ? .8f : .85f + Dice(i, 3) * .3f); foreach (var r in m.parts) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; x = m.transform; x.localPosition = s.p; x.localRotation = Quaternion.Euler(0, walker ? 0 : s.yaw, 0);
+                    var m = Miner.Create("Mieszkaniec " + i, s.parent); m.Apply(Looks[look]); faces.Add(new MinerFace(m)); m.Play(walker ? "Walk" : "Idle", walker ? .8f : .85f + Dice(i, 3) * .3f); foreach (var r in m.parts) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; x = m.transform; x.localPosition = s.p; x.localRotation = Quaternion.Euler(0, walker ? 0 : s.yaw, 0);
                 }
                 else
                 {
@@ -110,7 +114,7 @@ namespace CaveTest
             }
         }
         /// Nieruchome postacie lekko przestepuja z nogi na noge, zeby tlum nie wygladal jak zdjecie
-        public void Live(float t) { for (int i = 0; i < still.Count; i++) still[i].localRotation = Quaternion.Euler(0, turn[i] + Mathf.Sin(t * (.5f + Dice(i, 5) * .5f) + i) * 7, Mathf.Sin(t * (.9f + Dice(i, 6) * .6f) + i * 2) * 1.2f); }
+        public void Live(float t) { float dt = Mathf.Max(0, t - before); before = t; for (int i = 0; i < faces.Count; i++) faces[i].Tick(Moods[i % Moods.Length], i % 3 == 1 ? .6f : 0, dt); for (int i = 0; i < still.Count; i++) still[i].localRotation = Quaternion.Euler(0, turn[i] + Mathf.Sin(t * (.5f + Dice(i, 5) * .5f) + i) * 7, Mathf.Sin(t * (.9f + Dice(i, 6) * .6f) + i * 2) * 1.2f); }
 
         // ---------- pieczenie ----------
         static Color Dye(Miner m, Material a) { string n = a.name; return n == "Hair" ? m.HairColor : n == "Skin" ? m.SkinColor : n.StartsWith("Tint_", StringComparison.Ordinal) ? m.PartColor(n.Substring(5)) : a.GetColor("_BaseColor"); }

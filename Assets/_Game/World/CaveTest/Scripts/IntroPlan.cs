@@ -1,3 +1,4 @@
+using MineYourBusiness.Player;
 using UnityEngine;
 
 namespace CaveTest
@@ -98,6 +99,34 @@ namespace CaveTest
         }
         /// Pracodawca pokazuje palcem w gore: tam jest praca
         public static Pose Point(float t) { float k = Go(t, .7f, 1.15f), jab = Mathf.Sin(Mathf.Clamp01((t - 1.3f) / .7f) * Mathf.PI * 4) * .035f; return new Pose { arms = k, right = V(.42f, 1.50f + jab, .20f), left = Vector3.zero, palmR = V(.08f, 1, .05f) }; }
+
+        // ---------- miny ----------
+        /// Mina gornika. Te same miny, ktore gracze maja w grze (FaceMoods)
+        public static FaceMood Mood(Shot s, float t)
+        {
+            switch (s)
+            {
+                // zmeczony po pracy, lyk herbaty i od razu lepiej
+                case Shot.Home: return t < 4.2f ? FaceMood.Tired : t < 5.9f ? FaceMood.Drinking : FaceMood.Happy;
+                case Shot.Door: return FaceMood.Calm;
+                case Shot.Read: return t < 1.1f ? FaceMood.Calm : t < 2.4f ? FaceMood.Scared : FaceMood.Terror;
+                // za kartka: dlug, a potem ogloszenie o pracy
+                case Shot.Letter: return t < 9.35f ? FaceMood.Scared : t < 14 ? FaceMood.Happy : FaceMood.Scared;
+                case Shot.Dark: return t < 1.45f ? FaceMood.Sad : t < 2.4f ? FaceMood.Terror : FaceMood.Sad;
+                case Shot.Office: case Shot.Boss: return FaceMood.Scared;
+                // przytakuje z wymuszonym usmiechem
+                case Shot.Nod: return t < 1.5f ? FaceMood.Scared : FaceMood.Happy;
+                case Shot.Contract: return t < 3.4f ? FaceMood.Happy : t < 5.7f ? FaceMood.Strain : FaceMood.Terror;
+                case Shot.Order: return FaceMood.Scared;
+                case Shot.Leave: return t < 1.8f ? FaceMood.Sad : FaceMood.Calm;
+                case Shot.Ride: return t < 1.9f ? FaceMood.Happy : t < 3.7f ? FaceMood.Scared : FaceMood.Terror;
+                default: return FaceMood.Calm;
+            }
+        }
+        /// Mina pracodawcy: zly, a po "Good enough" zadowolony
+        public static FaceMood BossMood(Shot s, float t) { return s == Shot.Boss && t > 1.9f || s == Shot.Contract ? FaceMood.Happy : FaceMood.Strain; }
+        /// Czy to zdanie mowi pracodawca. Jego kwestie sa w cudzyslowie, wiec wtedy rusza ustami
+        public static bool BossSays(Cue c) { return c.text[0].StartsWith("\""); }
 
         // ---------- lektor ----------
         /// Jedno nagranie lektora (Resources/CaveTest/Intro/clip). Rusza w ujeciu shot po at sekundach i moze przejsc na nastepne ujecie. length = dlugosc nagrania,

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using MineYourBusiness.Core;
+using MineYourBusiness.Player;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -24,7 +25,7 @@ namespace CaveTest
         public static int Frames { get; private set; } public static int Still { get; private set; }
 
         Game g; Action done; Player pl; Lobby lobby; Camera real, cam; Miner sleeper, hatter; readonly Miner[] men = new Miner[LossPlan.Men]; readonly List<Transform> helmets = new List<Transform>(); readonly List<UnityEngine.Object> made = new List<UnityEngine.Object>(); GameObject gun, flash; readonly List<GameObject> drops = new List<GameObject>(), stains = new List<GameObject>(); Texture2D splat; readonly GameObject[] lids = new GameObject[2];
-        readonly List<Lamp> mine = new List<Lamp>(), out_ = new List<Lamp>(); readonly List<Renderer> veiled = new List<Renderer>(), all = new List<Renderer>(); AudioSource voice, ear, clock, hum; AudioClip[] says, hits; int cue, hit, talk = -1; float said, age, held, leaveAt = -1; bool ended, night, first = true, wide, lamp, spill; int target, paid;
+        readonly List<Lamp> mine = new List<Lamp>(), out_ = new List<Lamp>(); readonly List<Renderer> veiled = new List<Renderer>(), all = new List<Renderer>(); AudioSource voice, ear, clock, hum; AudioClip[] says, hits; MinerFace mask; readonly MinerFace[] masks = new MinerFace[LossPlan.Men]; int cue, hit, talk = -1; float said, age, held, leaveAt = -1; bool ended, night, first = true, lamp, spill; int target, paid;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Hook() { Now = null; Heard = Played = 0; Game.Loss = Play; }
@@ -55,8 +56,8 @@ namespace CaveTest
         {
             // kazda postac w osobnej klatce, pod czernia z poczatku filmu
             Sounds(); Lights(); yield return null;
-            sleeper = Miner.Create("Spiacy", transform); if (!sleeper) { Finish(); yield break; } sleeper.SetBigHead(false); Rest(sleeper); Place(sleeper.transform, LossPlan.Bed, LossPlan.BedAhead, LossPlan.BedUp); Lids(); yield return null;
-            for (int i = 0; i < men.Length; i++) { men[i] = Miner.Create("Czlowiek szefa " + (i + 1), transform); men[i].Apply(LossPlan.Looks[i]); Rest(men[i]); yield return null; }
+            sleeper = Miner.Create("Spiacy", transform); if (!sleeper) { Finish(); yield break; } sleeper.SetBigHead(false); Rest(sleeper); Place(sleeper.transform, LossPlan.Bed, LossPlan.BedAhead, LossPlan.BedUp); Lids(); mask = new MinerFace(sleeper); mask.Tick(FaceMood.Calm, 0, 10); yield return null;
+            for (int i = 0; i < men.Length; i++) { men[i] = Miner.Create("Czlowiek szefa " + (i + 1), transform); men[i].Apply(LossPlan.Looks[i]); Rest(men[i]); masks[i] = new MinerFace(men[i]); yield return null; }
             Gun(); Blood(); yield return null; hatter = Miner.Create("Kask", transform); hatter.Apply("Eyes_Angry,Mouth_Grumpy,,,Hat_MinerHelmet,,Top_Suit,,Bottom_TrackPants,Shoes_DressShoes,,,,;1F1A18;D9A07A;0||0"); hatter.transform.localPosition = new Vector3(0, -40, 0); foreach (var r in hatter.parts) r.forceRenderingOff = true; yield return null; yield return null;
             Helmets(); Ready = true;
         }
@@ -158,7 +159,7 @@ namespace CaveTest
             if (night && (n == null || n.Part != NightPart.Loss) || g.world || !g.cut) { Finish(); return; }
             float was = age; age = night ? n.LossAge : age + dt; Frames++; if (age <= was) Still++; LossShot s; float now; bool on = LossPlan.At(age, out s, out now); if (!on) { Finish(); return; } bool fresh = first || s != shot; first = false; shot = s; t = now;
             held = Inp.Jump ? held + dt : 0; if (held > Hold) Skip(); if (leaveAt >= 0) { leaveAt += dt; if (leaveAt > .45f) { Finish(); return; } }
-            Listen(dt); if (!Ready) return; Shoot(); if (fresh) lobby.look.Tick(cam.transform.position, true);
+            Listen(dt); if (!Ready) return; Shoot(); Faces(dt); if (fresh) lobby.look.Tick(cam.transform.position, true);
         }
         void Listen(float dt)
         {
@@ -179,7 +180,7 @@ namespace CaveTest
             Look.Air(Fog, dark ? Top : DayTop, dark ? Low : DayLow, .012f, new Color(.2f, .2f, .2f)); Shader.SetGlobalVector("_CaveAmbSide", Vector4.zero); cam.backgroundColor = Fog;
             for (int i = 0; i < mine.Count; i++) { mine[i].on = LossPlan.Lamps[i].shot == shot; mine[i].i = LossPlan.Lamps[i].i * LossPlan.Shade(shot, t, i); }
             // spiacy: w ujeciu Gun kamera jest w jego glowie, a rano go juz nie ma
-            bool lies = shot != LossShot.Walk && shot < LossShot.Gun; Show(sleeper, lies); bool shut = LossPlan.Shut(shot, t); foreach (var l in lids) Show(l, lies && shut); if (lies && !shut && !wide) { wide = true; sleeper.look.SetPart("Eyes", "Eyes_Crazy"); }
+            bool lies = shot != LossShot.Walk && shot < LossShot.Gun; Show(sleeper, lies); bool shut = LossPlan.Shut(shot, t); foreach (var l in lids) Show(l, lies && shut);
             bool crew = LossPlan.Crew(shot); for (int i = 0; i < men.Length; i++)
             {
                 Show(men[i], crew); if (!crew) continue; var m = LossPlan.Man(shot, t, i); Place(men[i].transform, m.p, m.ahead, Vector3.up); men[i].Play(m.walk ? "Walk" : "Idle", m.walk ? 1 : .6f + .05f * i);
@@ -192,6 +193,12 @@ namespace CaveTest
             for (int i = 0; i < drops.Count; i++) { Vector3 q; float z; bool fly = LossPlan.Drop(i, shot, t, out q, out z); Show(drops[i], fly); if (fly) { drops[i].transform.localPosition = q; drops[i].transform.localScale = Vector3.one * z; } }
             foreach (var x in stains) Show(x, shot == LossShot.Helmets);
             foreach (var h in helmets) Show(h.gameObject, shot == LossShot.Helmets);
+        }
+        /// Miny, te same co u graczy w grze. Spiacy ma zamkniete oczy pod powiekami z Lids, wiec jego twarz rusza sie dopiero po przebudzeniu
+        void Faces(float dt)
+        {
+            if (!LossPlan.Shut(shot, t)) mask.Tick(LossPlan.Mood(shot, t), 0, dt); if (!LossPlan.Crew(shot)) return;
+            bool speaks = talk >= 0 && said < LossPlan.Voice[talk].length && LossPlan.Voice[talk].shot == LossShot.Face; for (int i = 0; i < masks.Length; i++) masks[i].Tick(LossPlan.MenMood(shot, t, i), speaks && i == LossPlan.Speaker ? .8f : 0, dt);
         }
         /// Postac chowamy bez wylaczania: po wlaczeniu Animator pokazalby przez klatke poze z pliku
         static void Show(Miner m, bool on) { foreach (var r in m.parts) r.forceRenderingOff = !on; }
