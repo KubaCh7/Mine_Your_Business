@@ -72,7 +72,7 @@ namespace MineYourBusiness.Core
         private int refused;
         private float shift;
         private int warned;
-        private bool running, lost;
+        private bool running, lost, won;
         private float fallenAt = -1f;   // Time.time at which the lobby first had a dead player it must not wait with
 
         // ---------- IDayState ----------
@@ -158,6 +158,7 @@ namespace MineYourBusiness.Core
                 Debug.Log("DayManager: test shift of " + seconds.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " s");
             }
             GameEvents.RunFailed += OnRunFailed;
+            GameEvents.RunWon += OnRunWon;
             GameEvents.PlayerDied += OnPlayerDied;
             if (TryGetComponent<LobbyFixtures>(out var fixtures)) fixtures.ServerSpawn();
         }
@@ -171,6 +172,7 @@ namespace MineYourBusiness.Core
             if (ReferenceEquals(GameServices.Room, this)) GameServices.Room = null;
             DespawnTeam();
             GameEvents.RunFailed -= OnRunFailed;
+            GameEvents.RunWon -= OnRunWon;
             GameEvents.PlayerDied -= OnPlayerDied;
         }
 
@@ -532,6 +534,9 @@ namespace MineYourBusiness.Core
         // The quota manager answers DayEnded with this, in the night (EndDay). Should it ever come at another time, the
         // crew does not survive its next night.
         private void OnRunFailed(QuotaResultInfo result) => lost = true;
+
+        // Comes with DayEnded too. The night is longer by the cutscene, nothing else changes.
+        private void OnRunWon() => won = true;
 
         // Nothing to do at once: the shift clock sees every frame whether anybody is still alive.
         private void OnPlayerDied(PlayerDiedInfo info)

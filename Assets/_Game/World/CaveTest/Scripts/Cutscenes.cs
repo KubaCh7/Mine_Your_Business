@@ -6,7 +6,7 @@ namespace CaveTest
     /// Ktore cutscenki ten komputer juz obejrzal do konca. Pominac mozna tylko taka. Nic nie idzie do sieci: kazdy gracz ma swoj zapis
     public static class Cutscenes
     {
-        public const string Intro = "intro", Loss = "loss";
+        public const string Intro = "intro", Loss = "loss", Win = "win";
         /// Napis dla kogos, kto trzyma spacje, a filmu jeszcze nie widzial
         public const string Locked = "Watch it once to skip it next time";
         const string Key = "CaveTest.seen.";
