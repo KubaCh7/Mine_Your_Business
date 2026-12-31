@@ -164,14 +164,14 @@ namespace MineYourBusiness.Core
         }
 
         // The monster eats it. From here on nothing else moves it. False: the monster cannot take it.
-        public TrailerMeal Feed(Monsters.MonsterAI beast)
+        public TrailerMeal Feed(Monsters.MonsterAI beast, bool cup = false)
         {
             if (Limp || meal != null) return meal;
             Drop();
             goal = null;
             Talks = false;
             Does = Gesture.None;
-            return meal = new TrailerMeal(beast, health);
+            return meal = new TrailerMeal(beast, health, cup);
         }
 
         // The pickaxe falls out of the hand.

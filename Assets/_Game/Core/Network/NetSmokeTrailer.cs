@@ -1097,7 +1097,7 @@ namespace MineYourBusiness.Core
                 // It does what the shot says, so it neither listens nor thinks.
                 if (beast.TryGetComponent<MonsterAI>(out var brain)) brain.enabled = false;
                 if (beast.TryGetComponent<MonsterHearing>(out var ears)) ears.enabled = false;
-                studio.Shine(beast.transform, new Vector3(0f, 1.7f, 2.3f), 16f, 8f);
+                studio.Shine(beast.transform, new Vector3(0f, 1.9f, 2.6f), 7f, 8f);
             }
             IEnumerator Stalk(Vector3 to, float seconds, Vector3 prey)
             {
@@ -1129,12 +1129,19 @@ namespace MineYourBusiness.Core
             for (int take = 0; take < 4; take++)
             {
                 var lane = ways[0].lane;
-                if (take % 2 == 1) lane = ways.Select(w => w.lane).FirstOrDefault(l => Vector3.Distance(l[0], ways[0].lane[0]) > 6f) ?? lane;
+                if (take > 1) lane = ways.Select(w => w.lane).FirstOrDefault(l => Vector3.Distance(l[0], ways[0].lane[0]) > 6f) ?? lane;
                 var way = (lane[lane.Count - 1] - lane[0]).normalized;
                 var side = new Vector3(way.z, 0f, -way.x);
                 TrailerMeal meal = null;
                 float held = 0f;
                 // 0 while nothing happens, 1 while he is in the air, a little less while it chews.
+                // A lamp on the side of the camera, so the throw and the maw are not black.
+                var mark = new GameObject("Trailer mark").transform;
+                void Lamp(Vector3 at)
+                {
+                    mark.position = at;
+                    studio.Shine(mark, Vector3.zero, 16f, 10f);
+                }
                 float High()
                 {
                     if (meal != null) held = Mathf.MoveTowards(held, meal.Chewing > .5f ? .55f : 1f, Time.deltaTime / .8f);
@@ -1146,9 +1153,10 @@ namespace MineYourBusiness.Core
                 {
                     // ---------- stand very, very still ----------
                     float yaw = Quaternion.LookRotation(-way).eulerAngles.y;
-                    var one = Enter(0, On(lane, 2.2f) + side * .5f, yaw);
+                    var one = Enter(0, On(lane, 2.3f) + side * .75f, yaw);
                     var two = Enter(2, On(lane, 2.7f) - side * .55f, yaw);
                     one.Easy = two.Easy = true;
+                    if (take == 0) one.EmptyHands();
                     one.Low(true);
                     two.Low(true);
                     one.Mood = two.Mood = FaceMood.Scared;
@@ -1189,11 +1197,12 @@ namespace MineYourBusiness.Core
                     }
                     var middle = Vector3.Lerp(two.At, goal, .5f);
                     float from = BestSide(middle + Vector3.up * 1.4f, Quaternion.LookRotation(-side - way * .35f).eulerAngles.y, 4.4f, .1f, 8f);
+                    Lamp(take == 0 ? On(lane, 1.2f) - side * 1.4f + Vector3.up * 3f : Round(middle, from + 25f, 2.4f, 3f));
                     yield return Shoot("36_eaten_" + (take == 0 ? "front" : "side"), 11.6f, t =>
                     {
                         high = High();
                         return take == 0
-                            ? new TrailerView(On(lane, .1f) + side * .15f + Vector3.up * .72f, On(lane, 4.2f) + Vector3.up * (1.15f + .75f * high), 48f + 14f * high)
+                            ? new TrailerView(On(lane, .1f) + side * .5f + Vector3.up * .72f, On(lane, 4.2f) - side * .1f + Vector3.up * (1.15f + .75f * high), 48f + 14f * high)
                             : new TrailerView(Round(middle + Vector3.up * 1.2f, from + 1.2f * t, 4.5f, -.1f), middle + Vector3.up * (1.35f + .55f * high), 54f + 8f * high);
                     });
                 }
@@ -1223,9 +1232,10 @@ namespace MineYourBusiness.Core
                         one.Speed = 1.2f;
                         one.Go(last);
                         yield return Beat(1.95f);
-                        meal = one.Feed(beast.GetComponent<MonsterAI>());
+                        meal = one.Feed(beast.GetComponent<MonsterAI>(), take == 3);
                         Step("trailer: eaten, " + (meal.Toss ? "thrown " + meal.Peak.ToString("0.0", Plain) + " m up" : "NOT thrown, pulled in") + ", held " + meal.Holds);
                     }
+                    Lamp(Round(middle, from + 25f, 2.4f, 3f));
                     yield return Shoot("37_eaten_" + (take == 2 ? "side" : "half"), 7.4f, t =>
                     {
                         high = High();
@@ -1233,6 +1243,7 @@ namespace MineYourBusiness.Core
                     });
                 }
                 ExitAll();
+                Destroy(mark.gameObject);
                 yield return Beat(1f);
             }
             if (beast && beast.IsSpawned) beast.Despawn();

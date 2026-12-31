@@ -227,7 +227,8 @@ namespace MineYourBusiness.Core
             lamp.range = range;
             lamp.color = new Color(.72f, .84f, 1f);
             lamp.shadows = LightShadows.None;
-            into.lamps.Add(new Lamp { l = lamp, i = power, glow = 0f, power = false, on = true });
+            // Look puts out what is too far from the eye. It gets the place of the lamp, high enough to throw no shadows.
+            into.lamps.Add(new Lamp { l = lamp, i = power, glow = 0f, power = false, on = true, p = lamp.transform.position + Vector3.up * 24f, room = -24f });
         }
 
         private void Leave()
