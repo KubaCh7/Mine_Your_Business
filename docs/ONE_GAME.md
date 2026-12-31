@@ -5,7 +5,7 @@ Tu jest wszystko, co zrobiliśmy do tej pory, w jednej grze. Ten branch jest do 
 ## Co tu jest
 
 - Lobby, pociąg, winda i trzy jaskinie (Rusty Vein, Fungal Hollow, Flooded Shaft) dla 2 do 4 graczy.
-- Dzień pracy: zamówienie pociągu, zmiana 10 minut, powrót do lobby, sen w kwaterach.
+- Dzień pracy: zamówienie pociągu, zmiana 15 minut, powrót do lobby, sen w kwaterach.
 - Menu główne z Januszem w jadącym pociągu, ustawienia, pauza i intro (mieszkanie, list, umowa, winda).
 - Nowe lobby Gabulozy: pociąg z nowymi wagonami, pociąg towarowy, bilard, pianino, garderoba, lustra, pył.
 - Postać z garderoby. Kto nic nie wybrał, jest Januszem. Inni widzą Twoje ubranie, a Ty swoje rękawy i dłonie. W lustrze widać całą postać z kilofem.
@@ -40,7 +40,7 @@ Otwórz scenę `Assets/_Game/Scenes/Main` i wciśnij Play.
 - **Host:** HOST GAME. To samo co PLAY, ale gra pokazuje adres dla znajomych. Adres jest też w menu pod Esc.
 - **Drugi gracz:** JOIN GAME, wpisz adres hosta i wciśnij Enter. Trafiasz prosto do lobby, bez intro. Obaj musicie być w tej samej sieci.
 - **Dwóch graczy na jednym komputerze:** w Unity kliknij menu Mine Your Business > Build test player (Windows). Gra trafi do folderu `MYB_builds/test` obok repo. Uruchom tam dwa razy `start-okno.cmd`. W jednym oknie wybierz HOST GAME, w drugim JOIN GAME z adresem `127.0.0.1`.
-- **Krótka zmiana:** `start-okno-krotka-zmiana.cmd` daje hostowi zmianę 3 minut zamiast 10.
+- **Krótka zmiana:** `start-okno-krotka-zmiana.cmd` daje hostowi zmianę 3 minut zamiast 15.
 
 Ważne klawisze: prawy przycisk myszy (trzymaj) trzyma rzecz w ręce, puszczenie ją upuszcza, lewy przycisk kopie i pije, Q (przytrzymaj) rzuca, także kilofem, 1/2/3 sloty na narzędzia, F przekłada rzecz do lewej ręki, F + Q rzuca z lewej, E dźwignie, lada i kasjer, B bandaże, X wyjmowanie kłów, T lampa, M mapa w jaskini, Ctrl kucanie, Esc menu. Klawisze i czułość myszy zmienisz w SETTINGS.
 

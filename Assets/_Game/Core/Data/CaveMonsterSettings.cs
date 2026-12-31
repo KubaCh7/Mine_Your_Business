@@ -8,8 +8,8 @@ namespace MineYourBusiness.Core
     public sealed class CaveMonsterSettings : ScriptableObject
     {
         [Header("When it comes")]
-        [Range(0f, .9f)] public float arriveAt = .3f;    // share of the shift without a monster (.3 of 10 minutes = 3 minutes)
-        [Range(0f, .3f)] public float colonyStep = .07f; // share of the shift from one place of a colony to the next (.07 of 10 minutes = 42 seconds)
+        [Range(0f, .9f)] public float arriveAt = .3f;    // share of the shift without a monster (.3 of 15 minutes = 4.5 minutes)
+        [Range(0f, .3f)] public float colonyStep = .07f; // share of the shift from one place of a colony to the next (.07 of 15 minutes = 63 seconds)
         // For every cave (Rusty Vein, Fungal Hollow, Flooded Shaft): share of the shift until a second, different one comes. 0 = none.
         public float[] secondAt = { 0f, .6f, .5f };
 
