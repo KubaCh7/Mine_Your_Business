@@ -26,7 +26,7 @@ namespace CaveTest
         Vector2 mouse; int dragged = -1; float again;
 
         /// Jeden wiersz menu. bar = suwak 0-1, step = zmiana strzalkami, act = Enter albo klikniecie
-        class Row { public string name, help; /* napis zamiast nazwy i pasek postepu 0-1 na tabliczce */ public Func<string> text; public Func<float> full; public float lit, deny = -9; public bool soon; public Func<string> value; public Func<float> bar; public Action<float> drag; public Action<int> step; public Action act; public Func<bool> off; public Rect at; public bool Dead { get { return off != null && off(); } } }
+        class Row { public string name, help; /* napis zamiast nazwy i pasek postepu 0-1 na tabliczce */ public Func<string> text; public Func<float> full; public float lit, deny = -9; public bool soon; /* przycisk na dole ustawien */ public bool foot; public Func<string> value; public Func<float> bar; public Action<float> drag; public Action<int> step; public Action act; public Func<bool> off; public Rect at; public bool Dead { get { return off != null && off(); } } }
 
         public static MainMenu Create(Game g)
         {
@@ -110,8 +110,9 @@ namespace CaveTest
                 Toggle("INVERT MOUSE Y", "Mouse up looks down.", () => Options.Invert, v => Options.Invert = v);
                 foreach (var b in net ? Binds.Net : Binds.List) { var k = b.Key; rows.Add(new Row { name = b.Value, help = "Enter or click, then press the new key. If the key is taken, the two swap.", value = () => catching == k ? "PRESS A KEY..." : Binds.Name(k), act = () => catching = k }); }
             }
-            rows.Add(new Row { name = "RESET THIS PAGE", help = tab == 1 ? "Back to the original settings on this page. Quality stays as you chose it." : "Back to the original settings on this page.", act = () => { Options.Reset(tab); want = null; int at = pick; Show(page); pick = at; } });
-            rows.Add(new Row { name = "BACK", help = "", act = Back });
+            rows.Add(new Row { name = "SAVE", foot = true, text = () => Saved ? "SAVED" : "SAVE", help = "Saves all pages and switches to the chosen display mode and resolution.", act = Keep });
+            rows.Add(new Row { name = "RESET THIS PAGE", foot = true, help = tab == 1 ? "Back to the original settings on this page. Quality stays as you chose it." : "Back to the original settings on this page.", act = () => { Options.Reset(tab); want = null; int at = pick; Show(page); pick = at; } });
+            rows.Add(new Row { name = "BACK", foot = true, help = "", act = Back });
         }
         static readonly int[] Limits = { 0, 30, 60, 90, 120, 144, 165, 240 };
         void Button(string n, Action a) { rows.Add(new Row { name = n, act = a }); }
@@ -125,18 +126,25 @@ namespace CaveTest
         }
         void Volume(string n, string help, Func<float> get, Action<float> set) { Slider(n, help, 0, 1, .05f, get, set, v => (v * 100).ToString("0") + "%"); }
 
-        // ---------- okno i rozdzielczosc: zmieniaja sie dopiero po APPLY ----------
-        class Window { public int w, h; public FullScreenMode mode; }
-        Window want;
+        // ---------- okno i rozdzielczosc: zmieniaja sie dopiero po SAVE ----------
+        class Window { public int w, h; public FullScreenMode mode; /* gracz cos wybral, a jeszcze nie zapisal */ public bool fresh; }
+        Window want; float savedAt = -9;
+        /// Przed chwila zapisano: przycisk mowi SAVED
+        public bool Saved { get { return Time.unscaledTime - savedAt < 1.6f; } }
+        /// Przycisk SAVE: zapisuje wszystkie strony, a okno zmienia tylko wtedy, gdy gracz wybral tu cos nowego
+        void Keep()
+        {
+            Options.Save(); savedAt = Time.unscaledTime; if (want == null || !want.fresh || Application.isEditor) return;
+            want.fresh = false; Screen.SetResolution(want.w, want.h, want.mode);
+        }
         void Screens()
         {
             if (want == null) want = new Window { w = Screen.width, h = Screen.height, mode = Screen.fullScreenMode };
             var modes = new List<FullScreenMode> { FullScreenMode.FullScreenWindow, FullScreenMode.Windowed }; if (Application.platform == RuntimePlatform.WindowsPlayer) modes.Insert(1, FullScreenMode.ExclusiveFullScreen);
             var sizes = Screen.resolutions.Select(r => new Vector2Int(r.width, r.height)).Concat(new[] { new Vector2Int(want.w, want.h) }).Distinct().OrderBy(r => r.x).ThenBy(r => r.y).ToList();
             Func<bool> off = () => Application.isEditor; string note = Application.isEditor ? "Works only in the built game, not in the Unity editor." : null;
-            Choice("DISPLAY MODE", note ?? "Borderless switches between windows fastest.", modes.Select(m => m == FullScreenMode.Windowed ? "WINDOW" : m == FullScreenMode.ExclusiveFullScreen ? "FULLSCREEN" : "BORDERLESS").ToArray(), () => Mathf.Max(0, modes.IndexOf(want.mode)), i => want.mode = modes[i], off);
-            Choice("RESOLUTION", note ?? "Lower is faster and less sharp.", sizes.Select(r => r.x + " x " + r.y).ToArray(), () => Mathf.Max(0, sizes.IndexOf(new Vector2Int(want.w, want.h))), i => { want.w = sizes[i].x; want.h = sizes[i].y; }, off);
-            rows.Add(new Row { name = "APPLY SCREEN CHANGES", help = note ?? "Uses the display mode and resolution chosen above.", act = () => Screen.SetResolution(want.w, want.h, want.mode), off = () => off() || want.w == Screen.width && want.h == Screen.height && want.mode == Screen.fullScreenMode });
+            Choice("DISPLAY MODE", note ?? "Borderless switches between windows fastest. Changes after SAVE.", modes.Select(m => m == FullScreenMode.Windowed ? "WINDOW" : m == FullScreenMode.ExclusiveFullScreen ? "FULLSCREEN" : "BORDERLESS").ToArray(), () => Mathf.Max(0, modes.IndexOf(want.mode)), i => { want.mode = modes[i]; want.fresh = true; }, off);
+            Choice("RESOLUTION", note ?? "Lower is faster and less sharp. Changes after SAVE.", sizes.Select(r => r.x + " x " + r.y).ToArray(), () => Mathf.Max(0, sizes.IndexOf(new Vector2Int(want.w, want.h))), i => { want.w = sizes[i].x; want.h = sizes[i].y; want.fresh = true; }, off);
         }
 
         // ---------- sterowanie menu ----------
@@ -152,6 +160,7 @@ namespace CaveTest
             else if (c == Cmd.Back) { Sound(press); Back(); }
             else if (c == Cmd.Next || c == Cmd.Previous) { if (page == Page.Settings) { tab = (tab + (c == Cmd.Next ? 1 : Tabs.Length - 1)) % Tabs.Length; Show(page); Sound(tick); } }
             else if (r.Dead) return; else if (c == Cmd.Enter) { if (r.act != null) { Sound(press); r.act(); } }
+            else if (r.foot) { int to = pick + (c == Cmd.Left ? -1 : 1); if (to < rows.Count && rows[to].foot) { pick = to; Sound(tick); } }
             else if (r.step != null) { r.step(c == Cmd.Left ? -1 : 1); Sound(tick); }
         }
         /// Zaznacza wiersz po nazwie; false, gdy go nie ma
@@ -199,14 +208,16 @@ namespace CaveTest
         static Rect TabAt(int i) { float w = Wide / Tabs.Length; return new Rect(Left + i * w, 140, w - 8, 46); }
         /// Suwak w prawej czesci wiersza; za nim liczba
         static Rect Bar(Rect r) { return new Rect(r.xMax - ValueW + 24, r.center.y - 4, ValueW - 134, 8); }
+        /// Przyciski na dole ustawien stoja zawsze w tym samym miejscu: SAVE, reset strony, powrot
+        static Rect FootAt(int i) { float big = Wide * .4f, rest = Wide * .3f; return new Rect(i == 0 ? Left : Left + big + (i - 1) * rest, 748, (i == 0 ? big : rest) - 8, 52); }
         void Lay()
         {
-            float y = page == Page.Settings ? 214 : 372; for (int i = 0; i < rows.Count; i++) { if (page == Page.Settings) { if (i == rows.Count - 2) y += 12; rows[i].at = new Rect(Left, y, Wide, RowH); y += RowH; } else { float h = i == 0 ? 78 : 58; rows[i].at = new Rect(72, y, PlateW, h); y += h + 14; } }
+            float y = page == Page.Settings ? 214 : 372; for (int i = 0; i < rows.Count; i++) { if (rows[i].foot) rows[i].at = FootAt(i - rows.Count + 3); else if (page == Page.Settings) { rows[i].at = new Rect(Left, y, Wide, RowH); y += RowH; } else { float h = i == 0 ? 78 : 58; rows[i].at = new Rect(72, y, PlateW, h); y += h + 14; } }
         }
 
         // ---------- rysowanie ----------
         static readonly Color Amber = new Color(1, .66f, .24f), Cream = new Color(.96f, .90f, .78f), Dim = new Color(.96f, .90f, .78f, .55f), Ink = new Color(.030f, .024f, .020f);
-        GUIStyle big, item, small, head, text, right, mid; Texture2D shade, plate, link, hat;
+        GUIStyle big, item, save_, small, head, text, right, mid; Texture2D shade, plate, link, hat;
         void OnGUI()
         {
             GUI.depth = 5; if (Event.current.type != EventType.Repaint || !On && !(net && Time.unscaledTime < shoutTo)) return; float k = Screen.height / H, w = W; GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1)); if (big == null) Styles(); if (!On) { Announce(w); return; } Lay();
@@ -243,18 +254,24 @@ namespace CaveTest
             for (int i = 0; i < Tabs.Length; i++) { var t = TabAt(i); bool on = i == tab; Box(t, on ? Amber : t.Contains(mouse) ? new Color(1, .66f, .24f, .22f) : new Color(1, .66f, .24f, .10f)); if (on) Flat(t, Tabs[i], mid, Ink); else Txt(t, Tabs[i], mid, Cream); }
             for (int i = 0; i < rows.Count; i++)
             {
-                var r = rows[i]; bool on = i == pick, dead = r.Dead; var c = dead ? new Color(Cream.r, Cream.g, Cream.b, .48f) : on ? Amber : Cream; if (on) { Box(r.at, new Color(1, .66f, .24f, .12f)); Box(new Rect(r.at.x, r.at.y, 5, r.at.height), Amber); } else if (i % 2 == 0) Box(r.at, new Color(1, 1, 1, .025f));
+                var r = rows[i]; if (r.foot) { Foot(r, i == pick); continue; } bool on = i == pick, dead = r.Dead; var c = dead ? new Color(Cream.r, Cream.g, Cream.b, .48f) : on ? Amber : Cream; if (on) { Box(r.at, new Color(1, .66f, .24f, .12f)); Box(new Rect(r.at.x, r.at.y, 5, r.at.height), Amber); } else if (i % 2 == 0) Box(r.at, new Color(1, 1, 1, .025f));
                 Txt(new Rect(r.at.x + 20, r.at.y, wide - ValueW - 20, r.at.height), r.name, text, c); if (r.value == null) continue; var v = new Rect(r.at.xMax - ValueW, r.at.y, ValueW - 20, r.at.height);
                 if (r.bar != null) { var b = Bar(r.at); float q = b.width * r.bar(); Box(b, new Color(1, 1, 1, .14f)); Box(new Rect(b.x, b.y, q, b.height), c); Box(new Rect(b.x + q - 5, b.y - 6, 10, b.height + 12), on ? Cream : c); Txt(v, r.value(), right, c); }
                 else { Txt(v, r.value(), mid, c); if (r.step != null && !dead) { Txt(new Rect(v.x + 4, v.y, 30, v.height), "<", mid, on ? Amber : Dim); Txt(new Rect(v.xMax - 34, v.y, 30, v.height), ">", mid, on ? Amber : Dim); } }
             }
             if (!string.IsNullOrEmpty(rows[pick].help)) Txt(new Rect(x + 20, H - 92, wide, 30), rows[pick].help, text, Cream); Txt(new Rect(x + 20, H - 54, wide, 30), "W/S choose     A/D change     Q/E page     Esc back", text, Dim);
         }
+        /// Przycisk na dole ustawien. SAVE jest zawsze zolty, zeby bylo go widac, a wybrany przycisk ma jasna ramke
+        void Foot(Row r, bool on)
+        {
+            bool save = r.name == "SAVE"; var at = r.at; if (on) Box(new Rect(at.x - 3, at.y - 3, at.width + 6, at.height + 6), Cream);
+            Box(at, Ink); Tex(at, plate, save ? Saved ? Cream : Amber : new Color(.38f, .35f, .32f)); if (save) Flat(at, r.text(), save_, Ink); else Txt(at, r.name, mid, Cream);
+        }
         /// Pasek ostrzegawczy z ukosnych czesci
         void Hazard(Rect r) { Box(r, Ink); float s = r.height * 1.6f; int n = Mathf.CeilToInt(r.width / (s * 2)); for (int i = 0; i < n; i++) for (int j = 0; j < 4; j++) { float a = r.x + i * s * 2 + (3 - j) * r.height / 4, b = Mathf.Min(a + s, r.xMax); if (b > a) Box(new Rect(a, r.y + j * r.height / 4, b - a, r.height / 4), Amber); } }
         void Styles()
         {
-            var f = Resources.Load<Font>("CaveTest/MapFont"); var t = Resources.Load<Font>("CaveTest/MapTitle"); big = new GUIStyle(GUI.skin.label) { font = t, fontSize = 74, alignment = TextAnchor.MiddleLeft, wordWrap = false, clipping = TextClipping.Overflow }; item = new GUIStyle(big) { fontSize = 30 }; head = new GUIStyle(big) { fontSize = 44 };
+            var f = Resources.Load<Font>("CaveTest/MapFont"); var t = Resources.Load<Font>("CaveTest/MapTitle"); big = new GUIStyle(GUI.skin.label) { font = t, fontSize = 74, alignment = TextAnchor.MiddleLeft, wordWrap = false, clipping = TextClipping.Overflow }; item = new GUIStyle(big) { fontSize = 30 }; save_ = new GUIStyle(item) { alignment = TextAnchor.MiddleCenter }; head = new GUIStyle(big) { fontSize = 44 };
             text = new GUIStyle(big) { font = f, fontSize = 20 }; right = new GUIStyle(text) { alignment = TextAnchor.MiddleRight }; mid = new GUIStyle(text) { alignment = TextAnchor.MiddleCenter }; small = new GUIStyle(mid) { fontSize = 18 };
             // ciemna strona pod napisami, gasnaca w prawo
             shade = new Texture2D(64, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave }; for (int i = 0; i < 64; i++) { float a = 1 - i / 63f; shade.SetPixel(i, 0, new Color(1, 1, 1, .94f * a * a * (3 - 2 * a))); } shade.Apply(false, true);
