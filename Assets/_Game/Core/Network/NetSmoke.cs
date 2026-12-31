@@ -885,6 +885,18 @@ namespace MineYourBusiness.Core
             var names = front.Names;
             Check(CaveTest.Binds.Net.All(b => names.Contains(b.Value)), "settings: all " + CaveTest.Binds.Net.Length + " keys are on the page (" + string.Join(", ", names) + ")");
             Check(front.Bottom <= 1f - 92f / 900f, "settings: the last row ends above the help, at " + front.Bottom.ToString("0.000", Plain) + " of the height");
+            // SAVE stands at the bottom of every page. A click stores the settings and the page stays open.
+            float view = CaveTest.Options.Fov;
+            CaveTest.Options.Fov = view > 90f ? 80f : view + 5f;
+            float chosen = CaveTest.Options.Fov;
+            yield return PointAt("SAVE", .4f);
+            yield return Click();
+            Check(front.page == CaveTest.MainMenu.Page.Settings && front.Saved && Mathf.Abs(PlayerPrefs.GetFloat("CaveTest.opt.fov", 0f) - chosen) < .01f, "a click on SAVE stores the settings, page " + front.page + ", on " + front.Picked);
+            yield return Snap("menu_09c_saved");
+            CaveTest.Options.Fov = view;
+            for (int i = 0; i < 2; i++) yield return Tap(Key.Q);
+            yield return Wait(1.8f);
+            yield return Snap("menu_09d_graphics");
             yield return Tap(Key.Escape);
             Check(front.page == CaveTest.MainMenu.Page.Title && front.Picked == "SETTINGS", "Esc goes back from the settings, page " + front.page);
             yield return PointAt("EXIT", .5f);
