@@ -73,7 +73,7 @@ namespace MineYourBusiness.Audio
                     else if (now < was.credit && desk is Bar bar && bar.Sells(was.credit - now))
                         After(.1f, () => { if (bar) At("pour", bar.transform.position + Vector3.up, .5f, 14, 1, .04f, 2); });
                     else if (now < was.credit && levels == was.levels && !(desk is RouletteTable)) At("cash", at, .4f, 16, 1, .05f, 2);
-                    if (levels > was.levels) At("upgrade", at, .5f, 22, 1, .02f, 3);
+                    if (levels > was.levels) At("upgrade", at, .8f, 22, 1, .02f, 3);
                 }
                 credits[desk] = (now, levels);
             }
