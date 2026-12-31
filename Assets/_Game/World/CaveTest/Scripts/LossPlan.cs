@@ -125,30 +125,62 @@ namespace CaveTest
         /// Drzwi sa szerokie na metr (z od 1.7 do 2.8), wiec wchodza gesiego srodkiem i dopiero w pokoju sie rozchodza. Na lewo od drzwi stoi automat (x od 24.3, z do 1.6)
         static readonly Vector2[][] way =
         {
-            new[] { new Vector2(21.9f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(24.9f, 3.3f) },
-            new[] { new Vector2(21.1f, 1.95f), new Vector2(21.7f, 2.25f), new Vector2(23.05f, 2.25f), new Vector2(23.65f, 1.4f) },
-            new[] { new Vector2(20.95f, 1.0f), new Vector2(21.6f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(23.65f, 3.7f) },
+            new[] { new Vector2(21.2f, -2.4f), new Vector2(21.35f, 1.5f), new Vector2(21.95f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(26.6f, 4.6f) },
+            new[] { new Vector2(21.2f, -2.4f), new Vector2(21.35f, 1.5f), new Vector2(21.95f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(25.5f, 2.6f) },
+            new[] { new Vector2(21.2f, -2.4f), new Vector2(21.35f, 1.5f), new Vector2(21.95f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(24.3f, 4.1f) },
         };
-        const float Pace = 1.4f;
+        /// Ida na tych samych nogach co gracz (MinerWalk), troche wolniej niz jego 4.2 m/s. Brake = czas wyhamowania
+        const float Pace = 3.2f, Brake = .35f;
         static float Long(Vector2[] w) { float d = 0; for (int i = 1; i < w.Length; i++) d += Vector2.Distance(w[i - 1], w[i]); return d; }
-        static Vector2 Along(Vector2[] w, float d) { d = Mathf.Max(0, d); for (int i = 1; i < w.Length; i++) { float l = Vector2.Distance(w[i - 1], w[i]); if (d <= l) return Vector2.Lerp(w[i - 1], w[i], d / l); d -= l; } return w[w.Length - 1]; }
+        /// Punkt sciezki; przed jej poczatkiem prosta idzie dalej wstecz
+        static Vector2 Point(Vector2[] w, float d) { if (d < 0) return w[0] + (w[1] - w[0]).normalized * d; for (int i = 1; i < w.Length; i++) { float l = Vector2.Distance(w[i - 1], w[i]); if (d <= l) return Vector2.Lerp(w[i - 1], w[i], d / l); d -= l; } return w[w.Length - 1]; }
+        /// Ta sama sciezka ze scietymi zakretami
+        static Vector2 Along(Vector2[] w, float d) { var q = new Vector2(0, 0); for (int k = -3; k <= 3; k++) q += Point(w, d + k * .15f); return q * (1 / 7f); }
+        /// Droga po t sekundach: rowny marsz, a na koncu wyhamowanie zamiast staniecia w miejscu
+        static float Way(float l, float t) { float a = t - (l / Pace - Brake * .5f); return a < 0 ? Pace * t : l - Pace * Brake * .5f * Mathf.Pow(1 - Mathf.Clamp01(a / Brake), 2); }
         static readonly Vector2[] face = { new Vector2(28, 5.75f), new Vector2(29.7f, 5.7f), new Vector2(27, 5.2f) }, over = { new Vector2(27.85f, 6.05f), new Vector2(28.6f, 6.05f), new Vector2(29.4f, 6.05f) };
-        static readonly float[] lane = { 21.12f, 20.74f, 21.6f }, behind = { 0, 1.1f, 1.5f }, late = { 0, .05f, .2f };
+        static readonly float[] lane = { 21.12f, 20.74f, 21.6f }, behind = { 0, 1.3f, 2.4f }, late = { -1.05f, 0, 1 };
+        /// Galeria: gesiego zza rogu przy korytarzu, a na prostej kazdy swoim torem na kamere
+        static Vector2[] Gallery(int i) { return new[] { new Vector2(12.1f, -17.3f), new Vector2(21.1f, -8.3f), new Vector2(lane[i], -4.5f), new Vector2(lane[i], 4) }; }
         public static bool Crew(LossShot s) { return s != LossShot.Sleep && s != LossShot.Helmets; }
         public static Stand Man(LossShot s, float t, int i)
         {
             var o = new Stand { turn = i * .3f };
-            if (s == LossShot.Walk) { o.p = V(lane[i], Floor, -4.6f + 1.25f * t - behind[i]); o.ahead = Vector3.forward; o.walk = true; return o; }
+            if (s == LossShot.Walk) { var w = Gallery(i); float d = Long(w) - 2.35f - Pace * (time[0] - t) - behind[i]; var q = Along(w, d); var h = (Along(w, d + .4f) - Along(w, d - .4f)).normalized; o.p = V(q.x, Floor, q.y); o.ahead = V(h.x, 0, h.y); o.walk = true; return o; }
             if (s == LossShot.Door)
             {
-                // zakrety sa sciete tylko w kierunku patrzenia, a na koncu obraca sie do lozka
-                var w = way[i]; float l = Long(w), d = Mathf.Min(l, Mathf.Max(0, t - late[i]) * Pace), over = Mathf.Max(0, t - late[i]) - l / Pace; var q = Along(w, d); var h = (Along(w, Mathf.Min(l, d + .3f)) - Along(w, Mathf.Min(l, d + .3f) - .6f)).normalized; var bed = (new Vector2(28.6f, 6) - q).normalized;
-                h = Vector2.Lerp(h, bed, Go(over, -.15f, .35f)); o.p = V(q.x, Floor, q.y); o.walk = over < 0; o.ahead = V(h.x, 0, h.y); return o;
+                // na koncu obraca sie do lozka
+                var w = way[i]; float l = Long(w), d = Way(l, t - late[i]), rest = t - late[i] - l / Pace; var q = Along(w, d); var h = (Along(w, d + .25f) - Along(w, d - .25f)).normalized; var bed = (new Vector2(28.6f, 6) - q).normalized;
+                h = Vector2.Lerp(h, bed, Go(rest, -.1f, .35f)); o.p = V(q.x, Floor, q.y); o.walk = rest < 0; o.ahead = V(h.x, 0, h.y); return o;
             }
             var a = s == LossShot.Face ? face[i] : over[i]; o.p = V(a.x, Floor, a.y); o.ahead = V(28.6f - a.x, 0, s == LossShot.Face ? 1.2f : 1); return o;
         }
 
+        /// Ujecia, w ktorych ida
+        public static bool Walks(LossShot s) { return s == LossShot.Walk || s == LossShot.Door; }
+        /// O ile stopni w dol patrzy. W marszu glowa jest taka jak u gracza
+        public static float Gaze(LossShot s) { return s == LossShot.Face ? 14 : 0; }
+
         // ---------- spiacy ----------
+        /// Koniec konczyny, dokad idzie lokiec albo kolano, kierunek palcow i grzbiet dloni. Uklad postaci: x = jej prawa, y = do glowy, z = w gore, bo lezy na plecach
+        public struct Limb { public Vector3 at, bend, ahead, up; }
+        /// breath: 0 = wydech, 1 = wdech. Katy w stopniach: look w prawo (do pokoju), tilt ucho do prawego barku, lift broda do piersi
+        public struct Lying { public float breath, curl, look, tilt, lift; public Limb right, left, rightLeg, leftLeg; }
+        /// O ile brzuch opada przy wydechu
+        public const float Belly = .16f;
+        static Limb Mix(Limb a, Limb b, float k) { return new Limb { at = Vector3.Lerp(a.at, b.at, k), bend = Vector3.Lerp(a.bend, b.bend, k), ahead = Vector3.Lerp(a.ahead, b.ahead, k), up = Vector3.Lerp(a.up, b.up, k) }; }
+        public static Lying Sleep(LossShot s, float t)
+        {
+            // wdech jest krotszy niz wydech, a po nim chwila spokoju
+            float age = s < LossShot.Face ? Start(s) + t : t, q = age / 3.6f; q -= Mathf.Floor(q); float up = q < .38f ? IntroPlan.Ease(q / .38f) : 1 - IntroPlan.Ease((q - .38f) / .47f), wake = s == LossShot.Face ? Go(t, Wake, Wake + .28f) : 0; up = Mathf.Lerp(up, .5f + .5f * Mathf.Sin(t * 11), wake);
+            var belly = new Limb { at = V(.43f, .70f, -.09f), bend = V(1, 0, -.2f), ahead = V(.1f, -1, -.05f), up = V(.1f, 0, 1) }; var guard = new Limb { at = V(.20f, 1.16f, .47f), bend = V(1, -.6f, -.1f), ahead = V(-.15f, .9f, .35f), up = V(-.45f, .3f, -.9f) };
+            return new Lying
+            {
+                breath = up, curl = 1.5f * up + 4 * wake, look = Mathf.Lerp(24 + 1.5f * up, 34, wake), tilt = Mathf.Lerp(9, 2, wake), lift = Mathf.Lerp(3 - 1.5f * up, 15, wake), right = Mix(belly, guard, wake),
+                left = new Limb { at = V(-.19f, 1.43f, -.06f), bend = V(-1, .15f, -.05f), ahead = V(.85f, .45f, .05f), up = V(0, 0, -1) },
+                rightLeg = new Limb { at = V(.20f, .125f, -.02f), bend = V(.35f, 0, 1), ahead = V(.55f, -.25f, .8f) }, leftLeg = new Limb { at = V(-.16f, .33f, -.02f), bend = V(-.45f, 0, 1), ahead = V(-.12f, -1, -.08f) },
+            };
+        }
         /// Do tej sekundy ujecia Face ma zamkniete oczy
         public const float Wake = 1.5f; public static bool Shut(LossShot s, float t) { return s < LossShot.Face || s == LossShot.Face && t < Wake; }
         /// Powieki: srodek nad okiem w ukladzie stojacej postaci (x w obie strony) i polosie
@@ -199,14 +231,17 @@ namespace CaveTest
             Say("4_beds", LossShot.Helmets, 1.5f, 4.56f, "And so the beds were free again. So were the helmets."),
             Say("5_over", LossShot.Helmets, 7.5f, 4.48f, "Game over. The good news? The mine is hiring again."),
         };
+        static readonly Cue Alone = Say("4_bed", LossShot.Helmets, 1.5f, 3.75f, "And so the bed was free again. So was the helmet.");
+        /// Kwestie dla tylu graczy: jeden gornik to jedno lozko i jeden kask
+        public static Cue[] Lines(int crew) { var a = (Cue[])Voice.Clone(); if (crew == 1) a[3] = Alone; return a; }
         public struct Hit { public string clip; public LossShot shot; public float at, loud; }
         static Hit On(LossShot shot, float at, string clip, float loud) { return new Hit { clip = clip, shot = shot, at = at, loud = loud }; }
         /// Prawdziwe nagrania. gun_* i over leza w CaveTest/Loss, reszta to pliki z intro (CaveTest/Intro/fx_*)
         public static string File(string clip) { return (clip.StartsWith("gun_") || clip == "over" ? "Loss/fx_" : "Intro/fx_") + clip; }
         public static readonly Hit[] Sounds =
         {
-            On(LossShot.Walk, .2f, "steps_come", .30f), On(LossShot.Walk, 1.7f, "steps_come", .40f), On(LossShot.Walk, 3.2f, "steps_come", .52f), On(LossShot.Sleep, 4.6f, "groan", .16f), On(LossShot.Sleep, 5.2f, "steps_come", .22f),
-            On(LossShot.Door, .1f, "steps_come", .46f), On(LossShot.Door, 2.1f, "chair", .34f), On(LossShot.Face, 1.45f, "boss", .50f), On(LossShot.Gun, .15f, "rustle", .45f), On(LossShot.Gun, Cock, "gun_cock", .80f), On(LossShot.Gun, Shot1, "gun_shot1", 1), On(LossShot.Gun, Shot2, "gun_shot2", 1),
+            On(LossShot.Sleep, 4.6f, "groan", .16f), On(LossShot.Sleep, 5.2f, "steps_come", .22f),
+            On(LossShot.Door, 2.1f, "chair", .34f), On(LossShot.Face, 1.45f, "boss", .50f), On(LossShot.Gun, .15f, "rustle", .45f), On(LossShot.Gun, Cock, "gun_cock", .80f), On(LossShot.Gun, Shot1, "gun_shot1", 1), On(LossShot.Gun, Shot2, "gun_shot2", 1),
             On(LossShot.Helmets, .95f, "hall", .60f), On(LossShot.Helmets, Stamp, "stamp", .55f), On(LossShot.Helmets, Stamp + .15f, "over", .8f),
         };
         /// Tlo w petli: zegar w kwaterze i cisza nocy

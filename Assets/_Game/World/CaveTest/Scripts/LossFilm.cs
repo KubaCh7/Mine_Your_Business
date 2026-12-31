@@ -24,8 +24,8 @@ namespace CaveTest
         /// Ile klatek mial ostatni film i w ilu z nich obraz stal w miejscu, bo zegar nie poszedl do przodu. Dla testu
         public static int Frames { get; private set; } public static int Still { get; private set; }
 
-        Game g; Action done; Player pl; Lobby lobby; Camera real, cam; Miner sleeper, hatter; readonly Miner[] men = new Miner[LossPlan.Men]; readonly List<Transform> helmets = new List<Transform>(); readonly List<UnityEngine.Object> made = new List<UnityEngine.Object>(); GameObject gun, flash; readonly List<GameObject> drops = new List<GameObject>(), stains = new List<GameObject>(); Texture2D splat; readonly GameObject[] lids = new GameObject[2];
-        readonly List<Lamp> mine = new List<Lamp>(), out_ = new List<Lamp>(); readonly List<Renderer> veiled = new List<Renderer>(), all = new List<Renderer>(); AudioSource voice, ear, clock, hum; AudioClip[] says, hits; MinerFace mask; readonly MinerFace[] masks = new MinerFace[LossPlan.Men]; int cue, hit, talk = -1; float said, age, held, leaveAt = -1; bool ended, night, first = true, lamp, spill; int target, paid;
+        Game g; Action done; Player pl; Lobby lobby; Camera real, cam; Miner sleeper, hatter; LossSleeper lying; readonly Miner[] men = new Miner[LossPlan.Men]; readonly LossWalker[] walkers = new LossWalker[LossPlan.Men]; readonly List<Transform> helmets = new List<Transform>(); readonly List<UnityEngine.Object> made = new List<UnityEngine.Object>(); GameObject gun, flash; readonly List<GameObject> drops = new List<GameObject>(), stains = new List<GameObject>(); Texture2D splat; readonly GameObject[] lids = new GameObject[2];
+        readonly List<Lamp> mine = new List<Lamp>(), out_ = new List<Lamp>(); readonly List<Renderer> veiled = new List<Renderer>(), all = new List<Renderer>(); AudioSource voice, ear, clock, hum; AudioClip[] says, hits; LossPlan.Cue[] lines; MinerFace mask; readonly MinerFace[] masks = new MinerFace[LossPlan.Men]; int cue, hit, talk = -1; float said, age, held, leaveAt = -1; bool ended, night, first = true, lamp, spill; int target, paid;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Hook() { Now = null; Heard = Played = 0; Game.Loss = Play; }
@@ -56,8 +56,8 @@ namespace CaveTest
         {
             // kazda postac w osobnej klatce, pod czernia z poczatku filmu
             Sounds(); Lights(); yield return null;
-            sleeper = Miner.Create("Spiacy", transform); if (!sleeper) { Finish(); yield break; } sleeper.SetBigHead(false); Rest(sleeper); Place(sleeper.transform, LossPlan.Bed, LossPlan.BedAhead, LossPlan.BedUp); Lids(); mask = new MinerFace(sleeper); mask.Tick(FaceMood.Calm, 0, 10); yield return null;
-            for (int i = 0; i < men.Length; i++) { men[i] = Miner.Create("Czlowiek szefa " + (i + 1), transform); men[i].Apply(LossPlan.Looks[i]); Rest(men[i]); masks[i] = new MinerFace(men[i]); yield return null; }
+            sleeper = Miner.Create("Spiacy", transform); if (!sleeper) { Finish(); yield break; } sleeper.SetBigHead(false); Rest(sleeper); Place(sleeper.transform, LossPlan.Bed, LossPlan.BedAhead, LossPlan.BedUp); Lids(); lying = new LossSleeper(sleeper); mask = new MinerFace(sleeper); mask.Tick(FaceMood.Calm, 0, 10); yield return null;
+            for (int i = 0; i < men.Length; i++) { men[i] = Miner.Create("Czlowiek szefa " + (i + 1), transform); men[i].Apply(LossPlan.Looks[i]); Rest(men[i]); walkers[i] = new LossWalker(men[i], i); masks[i] = new MinerFace(men[i]); yield return null; }
             Gun(); Blood(); yield return null; hatter = Miner.Create("Kask", transform); hatter.Apply("Eyes_Angry,Mouth_Grumpy,,,Hat_MinerHelmet,,Top_Suit,,Bottom_TrackPants,Shoes_DressShoes,,,,;1F1A18;D9A07A;0||0"); hatter.transform.localPosition = new Vector3(0, -40, 0); foreach (var r in hatter.parts) r.forceRenderingOff = true; yield return null; yield return null;
             Helmets(); Ready = true;
         }
@@ -121,12 +121,13 @@ namespace CaveTest
         }
         /// Poszarpany brzeg plamy
         static float Ragged(int k, int i) { float c = LossPlan.Chance(k * 31 + i, 8); return .62f + .26f * LossPlan.Chance(k * 31 + i / 2, 9) + (c > .78f ? .45f * c : 0); }
+        static int Crew { get { return Mathf.Clamp(PlayerRegistry.All.Count, 1, 4); } }
         /// Tyle kaskow na lozku, ilu bylo gornikow
         void Helmets()
         {
             SkinnedMeshRenderer hat = null; foreach (var r in hatter.parts) if (r.name == "Hat_MinerHelmet") hat = r; if (!hat) { Debug.LogError("CaveTest: brak kasku w modelu gornika"); return; }
             var raw = new Mesh(); hat.BakeMesh(raw, true); var to = hatter.transform.worldToLocalMatrix * hat.transform.localToWorldMatrix; var v = raw.vertices; var n = raw.normals; for (int i = 0; i < v.Length; i++) { v[i] = to.MultiplyPoint3x4(v[i]); n[i] = to.MultiplyVector(n[i]).normalized; } raw.vertices = v; raw.normals = n; raw.RecalculateBounds(); var c = raw.bounds.center; c.y = raw.bounds.min.y; for (int i = 0; i < v.Length; i++) v[i] -= c; raw.vertices = v; raw.RecalculateBounds(); Keep(raw);
-            int crew = Mathf.Clamp(PlayerRegistry.All.Count, 1, 4); for (int i = 0; i < crew; i++)
+            int crew = Crew; for (int i = 0; i < crew; i++)
             {
                 var o = new GameObject("Kask po gorniku " + (i + 1)); o.transform.SetParent(transform, false); o.AddComponent<MeshFilter>().sharedMesh = raw; o.AddComponent<MeshRenderer>().sharedMaterials = hat.sharedMaterials; float x = i - (crew - 1) / 2f; Place(o.transform, LossPlan.Row + new Vector3(x * LossPlan.RowStep, 0, i % 2 == 0 ? -.05f : .05f), new Vector3(.2f * x, 0, -1), Vector3.up); o.transform.localScale = Vector3.one * LossPlan.HelmetSize; helmets.Add(o.transform);
             }
@@ -144,7 +145,7 @@ namespace CaveTest
         void Sounds()
         {
             voice = Source(false); ear = Source(false); clock = Source(true); hum = Source(true); clock.clip = Load("Intro/fx_clock"); hum.clip = Load("Intro/fx_dark");
-            says = new AudioClip[LossPlan.Voice.Length]; for (int i = 0; i < says.Length; i++) says[i] = Load("Loss/" + LossPlan.Voice[i].clip); hits = new AudioClip[LossPlan.Sounds.Length]; for (int i = 0; i < hits.Length; i++) hits[i] = Load(LossPlan.File(LossPlan.Sounds[i].clip));
+            lines = LossPlan.Lines(Crew); says = new AudioClip[lines.Length]; for (int i = 0; i < says.Length; i++) says[i] = Load("Loss/" + lines[i].clip); hits = new AudioClip[LossPlan.Sounds.Length]; for (int i = 0; i < hits.Length; i++) hits[i] = Load(LossPlan.File(LossPlan.Sounds[i].clip));
         }
         AudioSource Source(bool loop) { var a = gameObject.AddComponent<AudioSource>(); a.spatialBlend = 0; a.playOnAwake = false; a.loop = loop; a.volume = 0; return a; }
         static AudioClip Load(string n) { var c = Resources.Load<AudioClip>("CaveTest/" + n); if (!c) Debug.LogError("CaveTest: brak nagrania " + n + " (git lfs pull?)"); return c; }
@@ -152,6 +153,13 @@ namespace CaveTest
         // ---------- przebieg ----------
         /// Pomija reszte filmu (spacja, test)
         public void Skip() { if (leaveAt < 0) leaveAt = 0; }
+        /// Ludzie szefa musza stac na miejscu, zanim Miner ulozy im poze w LateUpdate
+        void Update()
+        {
+            if (ended || !Ready) return; var n = GameServices.Night; if (night && n == null) return; LossShot s; float now; if (!LossPlan.At(night ? n.LossAge : age + Time.deltaTime, out s, out now)) return; for (int i = 0; i < men.Length; i++) { walkers[i].Tick(s, now, Time.deltaTime); if (walkers[i].Boot() && leaveAt < 0) Boot(men[i].transform); }
+        }
+        /// Te same buty co u gracza, zaleznie od podlogi, tym glosniej, im blizej kamery
+        void Boot(Transform m) { var c = MineYourBusiness.Audio.SoundBank.Get("step_" + MineYourBusiness.Audio.Ground.Name(MineYourBusiness.Audio.Ground.Under(m.position, m))); if (c) ear.PlayOneShot(c, .55f * Mathf.Clamp01(1 - (m.position - cam.transform.position).magnitude / 24) * Options.Effects); }
         void LateUpdate()
         {
             if (ended) return; float dt = Time.deltaTime; var n = GameServices.Night;
@@ -165,9 +173,9 @@ namespace CaveTest
         {
             float open = leaveAt < 0 ? 1 : 1 - Mathf.Clamp01(leaveAt / .35f); if (talk >= 0) said += dt; bool early = age < LossPlan.Lead;
             // spozniona maszyna (doczytuje modele) opuszcza to, co juz minelo
-            while (!early && cue < says.Length && LossPlan.Start(LossPlan.Voice[cue].shot) + LossPlan.Voice[cue].at <= age) { if (age - LossPlan.Start(LossPlan.Voice[cue].shot) - LossPlan.Voice[cue].at < .5f) { talk = cue; said = 0; voice.Stop(); if (says[cue]) { voice.clip = says[cue]; voice.Play(); Heard++; } } cue++; }
+            while (!early && cue < says.Length && LossPlan.Start(lines[cue].shot) + lines[cue].at <= age) { if (age - LossPlan.Start(lines[cue].shot) - lines[cue].at < .5f) { talk = cue; said = 0; voice.Stop(); if (says[cue]) { voice.clip = says[cue]; voice.Play(); Heard++; } } cue++; }
             while (!early && hit < hits.Length && LossPlan.Start(LossPlan.Sounds[hit].shot) + LossPlan.Sounds[hit].at <= age) { if (age - LossPlan.Start(LossPlan.Sounds[hit].shot) - LossPlan.Sounds[hit].at < .3f && hits[hit]) { ear.PlayOneShot(hits[hit], LossPlan.Sounds[hit].loud * Options.Effects); Played++; } hit++; }
-            bool speaks = talk >= 0 && said < LossPlan.Voice[talk].length; float under = speaks ? .5f : 1; voice.volume = Options.Effects * open; ear.volume = open; Bed(clock, early ? 0 : LossPlan.Clock(shot, t) * under * open, dt); Bed(hum, early ? 0 : LossPlan.Hum(shot, t) * under * open, dt);
+            bool speaks = talk >= 0 && said < lines[talk].length; float under = speaks ? .5f : 1; voice.volume = Options.Effects * open; ear.volume = open; Bed(clock, early ? 0 : LossPlan.Clock(shot, t) * under * open, dt); Bed(hum, early ? 0 : LossPlan.Hum(shot, t) * under * open, dt);
         }
         /// Strzal ucisza wszystko od razu, reszta zmienia sie lagodnie
         void Bed(AudioSource a, float to, float dt) { a.volume = Mathf.MoveTowards(a.volume, to * Options.Effects, dt * (to <= 0 && shot == LossShot.Gun ? 12 : 1.4f)); if (a.volume > 0 && !a.isPlaying && a.clip) a.Play(); else if (a.volume <= 0 && a.isPlaying) a.Stop(); }
@@ -180,11 +188,8 @@ namespace CaveTest
             Look.Air(Fog, dark ? Top : DayTop, dark ? Low : DayLow, .012f, new Color(.2f, .2f, .2f)); Shader.SetGlobalVector("_CaveAmbSide", Vector4.zero); cam.backgroundColor = Fog;
             for (int i = 0; i < mine.Count; i++) { mine[i].on = LossPlan.Lamps[i].shot == shot; mine[i].i = LossPlan.Lamps[i].i * LossPlan.Shade(shot, t, i); }
             // spiacy: w ujeciu Gun kamera jest w jego glowie, a rano go juz nie ma
-            bool lies = shot != LossShot.Walk && shot < LossShot.Gun; Show(sleeper, lies); bool shut = LossPlan.Shut(shot, t); foreach (var l in lids) Show(l, lies && shut);
-            bool crew = LossPlan.Crew(shot); for (int i = 0; i < men.Length; i++)
-            {
-                Show(men[i], crew); if (!crew) continue; var m = LossPlan.Man(shot, t, i); Place(men[i].transform, m.p, m.ahead, Vector3.up); men[i].Play(m.walk ? "Walk" : "Idle", m.walk ? 1 : .6f + .05f * i);
-            }
+            bool lies = shot != LossShot.Walk && shot < LossShot.Gun; Show(sleeper, lies); if (lies) lying.Pose(shot, t); bool shut = LossPlan.Shut(shot, t); foreach (var l in lids) Show(l, lies && shut);
+            bool crew = LossPlan.Crew(shot); for (int i = 0; i < men.Length; i++) { Show(men[i], crew); if (crew) walkers[i].Look(shot); }
             var w = LossPlan.Pistol(shot, t); Show(gun, w.on); float bang = LossPlan.Flash(shot, t); Show(flash, bang > 0); if (w.on)
             {
                 Place(gun.transform, w.p, w.ahead, w.up); Vector3 r, l; var p = LossPlan.Hold(t, out r, out l); var a = men[1].transform; p.right = a.InverseTransformPoint(transform.TransformPoint(r)); p.left = a.InverseTransformPoint(transform.TransformPoint(l)); p.palmR = a.InverseTransformDirection(transform.TransformDirection(p.palmR)); p.palmL = a.InverseTransformDirection(transform.TransformDirection(p.palmL)); IntroFilm.Act(men[1], p);
@@ -198,7 +203,7 @@ namespace CaveTest
         void Faces(float dt)
         {
             if (!LossPlan.Shut(shot, t)) mask.Tick(LossPlan.Mood(shot, t), 0, dt); if (!LossPlan.Crew(shot)) return;
-            bool speaks = talk >= 0 && said < LossPlan.Voice[talk].length && LossPlan.Voice[talk].shot == LossShot.Face; for (int i = 0; i < masks.Length; i++) masks[i].Tick(LossPlan.MenMood(shot, t, i), speaks && i == LossPlan.Speaker ? .8f : 0, dt);
+            bool speaks = talk >= 0 && said < lines[talk].length && lines[talk].shot == LossShot.Face; for (int i = 0; i < masks.Length; i++) masks[i].Tick(LossPlan.MenMood(shot, t, i), speaks && i == LossPlan.Speaker ? .8f : 0, dt);
         }
         /// Postac chowamy bez wylaczania: po wlaczeniu Animator pokazalby przez klatke poze z pliku
         static void Show(Miner m, bool on) { foreach (var r in m.parts) r.forceRenderingOff = !on; }
@@ -228,7 +233,7 @@ namespace CaveTest
                 float q = t - LossPlan.Stamp, big = 1 + 1.4f * Mathf.Pow(1 - Mathf.Clamp01(q / .09f), 2), x = Mathf.Sin(q * 60) * 5 * Mathf.Exp(-q * 14), a = Mathf.Clamp01((end - t) / .5f); GUI.matrix = scale * Matrix4x4.TRS(new Vector3(W / 2 + x, 235, 0), Quaternion.Euler(0, 0, -4), new Vector3(big, big, 1)); var c = Red; c.a = a; Put(new Rect(-500, -60, 1000, 120), "GAME OVER", head, c); float half = head.CalcSize(new GUIContent("GAME OVER")).x / 2 + 30; foreach (float y in new[] { -66f, 60f }) Box(new Rect(-half, y, half * 2, 6), c); Box(new Rect(-half, -66, 6, 132), c); Box(new Rect(half - 6, -66, 6, 132), c); GUI.matrix = scale;
                 if (q > .5f && target > 0) { var d = Parlor.Cream; d.a *= a * Mathf.Clamp01((q - .5f) / .3f); Put(new Rect(0, 330, W, 44), "Quota $" + target + ".  Paid $" + paid + ".", sum, d); }
             }
-            if (talk >= 0 && said < LossPlan.Voice[talk].length) Put(new Rect(0, H - Bars - 62, W, 44), LossPlan.Voice[talk].text, say, Parlor.Cream);
+            if (talk >= 0 && said < lines[talk].length) Put(new Rect(0, H - Bars - 62, W, 44), lines[talk].text, say, Parlor.Cream);
             if (Ready && !(shot == LossShot.Helmets && t > LossPlan.Stamp)) { Put(new Rect(W - 400, H - 50, 370, 30), "[Space] Hold to skip", small, Parlor.Faint); if (held > 0) Box(new Rect(W - 30 - 160 * Mathf.Clamp01(held / Hold), H - 18, 160 * Mathf.Clamp01(held / Hold), 3), Parlor.Amber); }
         }
         /// Postrzelony widzi na czerwono, a blysk na chwile oslepia
