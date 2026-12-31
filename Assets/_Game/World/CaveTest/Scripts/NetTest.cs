@@ -16,6 +16,7 @@ namespace CaveTest
     /// "abyss": in a cave with a chasm, the player drops into it and dies at the bottom, or is pulled back up in god mode.
     /// "ores": the ores of many caves, see NetTestOres.cs. "pits": the spider pits of many caves, see NetTestPits.cs. "routes": the ways of the monster, see NetTestRoutes.cs.
     /// "tutorial": the recordings, subtitles and marks of the tutorial, see NetTestTutorial.cs.
+    /// "stairs": in the lobby, on foot from the square up both flights beside the bar and along the gallery to the doors of the crew quarters.
     /// Log: Logs/CaveTest/net_screens.txt or net_lift.txt, last line "END errors n". A failed check is also a Debug.LogError.
     public partial class NetTest : MonoBehaviour
     {
@@ -24,7 +25,7 @@ namespace CaveTest
         public static void Run(Game game, ILocalBody b, string what)
         {
             var t = game.gameObject.AddComponent<NetTest>(); t.g = game; t.body = b; Directory.CreateDirectory(AutoTest.Dir);
-            t.log = new StreamWriter(Path.Combine(AutoTest.Dir, "net_" + what + ".txt"), false) { AutoFlush = true }; t.W("START " + what); t.StartCoroutine(what == "lift" ? t.Ride() : what == "places" ? t.Places() : what == "ladder" ? t.Ladder() : what == "abyss" ? t.Chasm() : what == "ores" ? t.Ores() : what == "pits" ? t.Pits() : what == "routes" ? t.Routes() : what == "tutorial" ? t.Lessons() : t.Screens());
+            t.log = new StreamWriter(Path.Combine(AutoTest.Dir, "net_" + what + ".txt"), false) { AutoFlush = true }; t.W("START " + what); t.StartCoroutine(what == "lift" ? t.Ride() : what == "places" ? t.Places() : what == "ladder" ? t.Ladder() : what == "stairs" ? t.Stairs() : what == "abyss" ? t.Chasm() : what == "ores" ? t.Ores() : what == "pits" ? t.Pits() : what == "routes" ? t.Routes() : what == "tutorial" ? t.Lessons() : t.Screens());
         }
         void OnDestroy() { if (log != null) { log.Close(); log = null; } }
         void W(string s) { if (log != null) log.WriteLine(Time.realtimeSinceStartup.ToString("0.0", CultureInfo.InvariantCulture) + " " + s); }
@@ -83,6 +84,29 @@ namespace CaveTest
             if (act != null) act(); yield return new WaitForSeconds(1.3f); var p = g.player.transform.position; Ok(Mathf.Abs(p.y - high.y) < 1.2f && flat(p, high) < 2.5f, "the player stands at the top, " + N(p.y - low.y) + " m above the foot (the ladder is " + N(high.y - low.y) + " m)"); Ok(!g.player.locked && !body.InputLocked, "input is free again at the top");
             hint = w.Hint(p, out act); Ok(hint == "[E] Climb down" && act != null, "the ladder offers the way down: " + hint); if (act != null) act(); yield return new WaitForSeconds(1.3f);
             p = g.player.transform.position; Ok(Mathf.Abs(p.y - low.y) < 1.2f && flat(p, low) < 2.5f, "the player stands at the foot again, " + N(p.y - low.y) + " m above it"); g.player.Teleport(back, yaw); End();
+        }
+
+        // ---------- the stairs to the beds ----------
+        /// Pushes the body along the floor to a point, as fast as a player walks.
+        IEnumerator March(Vector3 to, string what)
+        {
+            const float Speed = 4; var root = body.Root; float t = 0, way = 0, fall = to.y < root.position.y - 1 ? 4 : 1, last = root.position.y; Vector3 d; d = to - root.position; d.y = 0; float limit = d.magnitude / Speed * 1.6f + 1;
+            while (t < limit) { d = to - root.position; d.y = 0; if (d.magnitude < .25f) break; var from = root.position; body.Controller.Move((d.normalized * Speed + Vector3.down * fall) * Time.deltaTime); way += (root.position - from).magnitude; last = root.position.y; t += Time.deltaTime; yield return null; }
+            Ok(d.magnitude < .25f && Mathf.Abs(last - to.y) < .35f, what + ": " + N(t) + " s, " + N(way) + " m, now at height " + N(last) + " (wanted " + N(to.y) + "), " + N(d.magnitude) + " m left");
+        }
+        IEnumerator Stairs()
+        {
+            yield return new WaitForSeconds(.5f); var back = g.player.transform.position; float yaw = body.Root.eulerAngles.y;
+            for (int k = 0; k < LobbyNew.Beds.Length; k++)
+            {
+                float a = LobbyNew.Beds[k] * Mathf.Deg2Rad; var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); string name = "stairs " + LobbyNew.Beds[k].ToString("0.0", CultureInfo.InvariantCulture);
+                // quarters 0 and 1 lie on the side of the first flight, 2 and 3 on the side of the second; the nearer door first
+                int near = k == 0 ? 0 : 3, far = k == 0 ? 1 : 2; const float Deck = 4.24f; g.player.Teleport(d * (LobbyNew.StairLow - 2) + Vector3.up * .15f, yaw); yield return new WaitForSeconds(.4f);
+                yield return StartCoroutine(March(d * 21.9f + Vector3.up * Deck, name + " up"));
+                foreach (int q in new[] { near, far }) { Quarters.Middle(q, out var mid, out _); float s = (q % 2 == 0 ? 1 : -1) * 2, b = q < 2 ? 0 : -45 * Mathf.Deg2Rad; System.Func<float, Vector3> at = r => new Vector3(Mathf.Cos(b) * r - Mathf.Sin(b) * s, Deck, Mathf.Sin(b) * r + Mathf.Cos(b) * s); yield return StartCoroutine(March(at(21.2f), name + " to the door of quarter " + q)); if (g.lobby.quarters.IsOpen(q)) { yield return StartCoroutine(March(at(23.4f), name + " through the door of quarter " + q)); yield return StartCoroutine(March(mid, name + " into quarter " + q)); yield return StartCoroutine(March(at(23.4f), name + " back to the door of quarter " + q)); yield return StartCoroutine(March(at(21.2f), name + " out of quarter " + q)); } }
+                yield return StartCoroutine(March(d * 21.9f + Vector3.up * Deck, name + " back to the top")); yield return StartCoroutine(March(d * (LobbyNew.StairLow - 1.5f), name + " down"));
+            }
+            g.player.Teleport(back, yaw); End();
         }
 
         // ---------- places kept for other systems ----------
