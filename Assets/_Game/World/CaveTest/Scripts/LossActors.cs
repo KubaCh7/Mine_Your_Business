@@ -33,7 +33,7 @@ namespace CaveTest
         /// Po animacji: w marszu rece prawie wisza, a nad lozkiem patrzy w dol na spiacego
         public void Look(LossShot s)
         {
-            var b = m.pose; if (LossPlan.Walks(s)) for (int k = 0; k < 6; k++) { var a = (k < 2 ? b.ua : k < 4 ? b.la : b.ha)[k % 2]; a.localRotation = Quaternion.Slerp(calm[k], a.localRotation, LossPlan.Swing); }
+            var b = m.pose; if (calm != null && LossPlan.Walks(s)) for (int k = 0; k < 6; k++) { var a = (k < 2 ? b.ua : k < 4 ? b.la : b.ha)[k % 2]; a.localRotation = Quaternion.Slerp(calm[k], a.localRotation, LossPlan.Swing); }
             LossSleeper.Turn(m.pose.head, m.pose.root.right, LossPlan.Gaze(s));
         }
     }
