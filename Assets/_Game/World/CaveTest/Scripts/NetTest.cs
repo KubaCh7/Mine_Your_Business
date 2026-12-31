@@ -15,6 +15,7 @@ namespace CaveTest
     /// "places": the floor kept in the lobby for the shop and the storage rack is free; saves net_places.png, the lobby seen from above.
     /// "abyss": in a cave with a chasm, the player drops into it and dies at the bottom, or is pulled back up in god mode.
     /// "ores": the ores of many caves, see NetTestOres.cs. "pits": the spider pits of many caves, see NetTestPits.cs. "routes": the ways of the monster, see NetTestRoutes.cs.
+    /// "tutorial": the recordings, subtitles and marks of the tutorial, see NetTestTutorial.cs.
     /// Log: Logs/CaveTest/net_screens.txt or net_lift.txt, last line "END errors n". A failed check is also a Debug.LogError.
     public partial class NetTest : MonoBehaviour
     {
@@ -23,7 +24,7 @@ namespace CaveTest
         public static void Run(Game game, ILocalBody b, string what)
         {
             var t = game.gameObject.AddComponent<NetTest>(); t.g = game; t.body = b; Directory.CreateDirectory(AutoTest.Dir);
-            t.log = new StreamWriter(Path.Combine(AutoTest.Dir, "net_" + what + ".txt"), false) { AutoFlush = true }; t.W("START " + what); t.StartCoroutine(what == "lift" ? t.Ride() : what == "places" ? t.Places() : what == "ladder" ? t.Ladder() : what == "abyss" ? t.Chasm() : what == "ores" ? t.Ores() : what == "pits" ? t.Pits() : what == "routes" ? t.Routes() : t.Screens());
+            t.log = new StreamWriter(Path.Combine(AutoTest.Dir, "net_" + what + ".txt"), false) { AutoFlush = true }; t.W("START " + what); t.StartCoroutine(what == "lift" ? t.Ride() : what == "places" ? t.Places() : what == "ladder" ? t.Ladder() : what == "abyss" ? t.Chasm() : what == "ores" ? t.Ores() : what == "pits" ? t.Pits() : what == "routes" ? t.Routes() : what == "tutorial" ? t.Lessons() : t.Screens());
         }
         void OnDestroy() { if (log != null) { log.Close(); log = null; } }
         void W(string s) { if (log != null) log.WriteLine(Time.realtimeSinceStartup.ToString("0.0", CultureInfo.InvariantCulture) + " " + s); }

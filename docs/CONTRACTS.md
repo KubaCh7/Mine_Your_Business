@@ -618,6 +618,16 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - `ConnectMenu`, `ConnectPage` i `PausePage` zostają w repo, ale scena `Main` ich nie używa.
 - **Test.** `-netsmoke host|client -menu` to menu, ustawienia, poczekalnia (`NetSmokeRoom.cs`: imię, wyjście i powrót, start, wyjście hosta), intro u obu, pauza, wyjście i błędy połączenia. Z `-whole` jest PLAY bez poczekalni i dołączenie w trakcie intra i po nim.
 
+## Tutorial z lektorem
+
+- **`Tutorial`** (World, na obiekcie `Game`, tylko gra sieciowa) mówi głosem z intro. Kwestie, napisy i czasy są w `TutorialPlan.cs`, nagrania w `Resources/CaveTest/Tutorial/*.mp3`. Bez nagrania zostaje sam napis.
+- **Każdy ma swój.** Nic nie idzie przez sieć, nikt na nikogo nie czeka, potwór lektora nie słyszy.
+- **Krok włącza się, gdy pasuje do chwili** (`When`), i kończy, gdy gracz zrobi swoje (`Did`), chwila minie albo skończy się cierpliwość (`Step.wait`). Kwestia raz powiedziana nie wraca, także w następnej grze (`Options.Lessons`, jeden bit na krok, dlatego nowe kroki dopisuj na końcu). Ostatnie 4 minuty zmiany należą do powrotu do pociągu.
+- **Pomijanie:** przytrzymane N. TUTORIAL w ustawieniach (GAME) włącza go od początku.
+- **Klawiszy lektor nie nazywa**, bo gracz może je zmienić. Są w bursztynowej linijce na karcie (`Tutorial.Goal`, przez `Binds.Name`).
+- **`ILocalHands`** (`LocalHands.Mine`, robi to `PlayerCarry`) mówi, co lokalny gracz ma przy sobie i gdzie jest najbliższa ruda.
+- **Testy:** `-netsmoke` wyłącza tutorial, chyba że jest `-tutorial` (wtedy zaczyna od zera i nie zapisuje kroków). Sprawdzian nagrań, napisów i znaczników: `-netsmoke world -selftest tutorial -tutorial`.
+
 ## Ręka, rzut i sloty
 
 - **Trzymanie.** Rzecz jest w ręce tak długo, jak gracz trzyma prawy przycisk (`Grab`). Po puszczeniu `PlayerInteractor` prosi hosta o upuszczenie i ponawia prośbę co 0,25 s, dopóki rzecz jest w ręce. Nad ladą i regałem puszczenie oddaje towar. Nieopłacony towar wraca na półkę.

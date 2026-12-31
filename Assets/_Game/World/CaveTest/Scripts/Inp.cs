@@ -40,6 +40,8 @@ namespace CaveTest
         public static bool Home { get { return D(Key.H); } }
         public static bool Fly { get { return D(Key.V); } }
         public static bool Dynamite { get { return D(Key.G); } }
+        /// Held: ends the tutorial
+        public static bool Skip { get { return H(Key.N); } }
         public static bool Esc { get { return D(Key.Escape); } }
         public static Vector2 Point { get { return Mouse.current == null ? Vector2.zero : Mouse.current.position.ReadValue(); } }
         public static bool Up { get { return D(Key.W) || D(Key.UpArrow); } }
@@ -71,6 +73,7 @@ namespace CaveTest
         public static bool Home { get { return Input.GetKeyDown(KeyCode.H); } }
         public static bool Fly { get { return Input.GetKeyDown(KeyCode.V); } }
         public static bool Dynamite { get { return Input.GetKeyDown(KeyCode.G); } }
+        public static bool Skip { get { return Input.GetKey(KeyCode.N); } }
         public static bool Esc { get { return Input.GetKeyDown(KeyCode.Escape); } }
         public static Vector2 Point { get { return Input.mousePosition; } }
         public static bool Up { get { return Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.UpArrow); } }

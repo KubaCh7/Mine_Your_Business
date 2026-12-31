@@ -73,6 +73,22 @@ namespace MineYourBusiness.Player
             return best;
         }
 
+        // The nearest ore that still sits in a wall.
+        internal static bool Nearest(Vector3 from, float within, out Vector3 point)
+        {
+            point = default;
+            float nearest = within;
+            foreach (var deposit in inWalls)
+            {
+                if (deposit.Depleted || deposit.Released) continue;
+                float distance = Vector3.Distance(deposit.GemPoint, from);
+                if (distance >= nearest) continue;
+                nearest = distance;
+                point = deposit.GemPoint;
+            }
+            return nearest < within;
+        }
+
         private void Awake() => bites = new NetworkList<Vector4>();
 
         // Host only, between Instantiate and Spawn. Without it the deposit rolls its own ore.
