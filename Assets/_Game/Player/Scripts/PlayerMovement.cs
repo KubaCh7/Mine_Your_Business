@@ -599,15 +599,15 @@ namespace MineYourBusiness.Player
 
         private static float Boots => 1f + CrewUpgrades.Of(Upgrade.Speed);
 
-        // How much a load slows the player down: an ore as before, a mug not at all, a full barrel almost by half.
-        private float Burden
+        // How much a load slows the player down: an ore as before, a mug not at all, a full barrel almost by half,
+        // a full backpack only a little. The backpack counts apart from what the hands hold.
+        internal float Burden
         {
             get
             {
-                float slow = Mathf.Lerp(1f, .55f, Mathf.InverseLerp(6f, 30f, carry.LoadKg));
-                // Nothing held in the hands weighs more than 30 kg, but a full backpack does. Pushing a cart stays faster.
-                slow *= Mathf.Lerp(1f, .65f, Mathf.InverseLerp(30f, 60f, carry.LoadKg));
+                float slow = Mathf.Lerp(1f, .55f, Mathf.InverseLerp(6f, 30f, carry.LoadKg - carry.PackKg));
                 if (carry.Holding || carry.Left is OreItem) slow = Mathf.Min(slow, settings.oreSpeedMultiplier);
+                slow *= Mathf.Lerp(1f, settings.packSpeedMultiplier, Mathf.InverseLerp(20f, 60f, carry.PackKg));
                 return Mathf.Lerp(slow, 1f, CrewUpgrades.Of(Upgrade.Strength));
             }
         }

@@ -41,6 +41,7 @@ MonoBehaviour:
   coyoteTime: 0.1
   jumpBuffer: 0.12
   oreSpeedMultiplier: 0.75
+  packSpeedMultiplier: 0.8
   oreJumpHeightMultiplier: 0.65
   degreesPerPixel: 0.115
   pitchLimit: 85
