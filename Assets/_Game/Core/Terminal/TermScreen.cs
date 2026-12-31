@@ -71,6 +71,12 @@ namespace MineYourBusiness.Core
             if (Live) Page.Keys(Read());
             else seen = count;
             float t = Time.unscaledTime;
+            if (Page.Slab.x > 0f)
+            {
+                Page.Beat(t);
+                drawn = t;
+                return;
+            }
             if (t >= drawn && t < drawn + .04f) return;
             Page.Paint(t, Mathf.Clamp(t - drawn, 0f, .1f));
             Page.C.Send();
@@ -82,6 +88,15 @@ namespace MineYourBusiness.Core
         public void Draw()
         {
             if (Shown <= 0f || drawn < 0f || Event.current == null || Event.current.type != EventType.Repaint) return;
+            if (Page.Slab.x > 0f)
+            {
+                // Stone fades in and settles by a few units, away from its edge of the window.
+                float k = Mathf.SmoothStep(0f, 1f, Shown), side = (int)corner / 3 == 0 ? -1f : 1f;
+                Stone.Begin(Area.x, Area.y + side * (1f - k) * 14f * Stone.Unit, Stone.Unit, k);
+                Page.Carve();
+                Stone.End();
+                return;
+            }
             var matrix = GUI.matrix;
             var colour = GUI.color;
             GUI.matrix = Matrix4x4.identity;
@@ -151,11 +166,14 @@ namespace MineYourBusiness.Core
             }
             // About the pixel size a full page has in this window, as a whole number. In between it leans to the larger
             // one: a panel that is a little big reads better than one that is too small.
+            // Stone panels scale freely; their margins count in the same page pixels, 2.5 units each.
+            bool stone = Page.Slab.x > 0f;
             int k = Mathf.Max(1, Mathf.FloorToInt(Mathf.Min(sw / TermPage.FullW, sh / TermPage.FullH) + .6f));
-            float pw = Page.W * k, ph = Page.H * k;
+            float pw = stone ? Page.Slab.x * Stone.Unit : Page.W * k, ph = stone ? Page.Slab.y * Stone.Unit : Page.H * k;
+            float mx = marginX * (stone ? 2.5f * Stone.Unit : k), my = marginY * (stone ? 2.5f * Stone.Unit : k);
             int column = (int)corner % 3, line = (int)corner / 3;
-            float x = column == 0 ? marginX * k : column == 1 ? (sw - pw) / 2f : sw - pw - marginX * k;
-            float y = line == 0 ? marginY * k : line == 1 ? (sh - ph) / 2f : sh - ph - marginY * k;
+            float x = column == 0 ? mx : column == 1 ? (sw - pw) / 2f : sw - pw - mx;
+            float y = line == 0 ? my : line == 1 ? (sh - ph) / 2f : sh - ph - my;
             Area = new Rect(Mathf.Round(x), Mathf.Round(y), pw, ph);
         }
 

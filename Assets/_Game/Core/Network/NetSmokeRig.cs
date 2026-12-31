@@ -350,7 +350,11 @@ namespace MineYourBusiness.Core
             Write("WALLED " + Numbers(RigArena.Walled.transform.position));
             Mark("walled");
             yield return Until(() => Marked("client", "rigdone"), 90f, "rig: the client is through");
+            yield return StoppedByBodies(cart);
+            if (failed) yield break;
             // Hit by another cart: it stands at the end of the rails and is shoved back up a little.
+            cart.Sim.S = RigArena.TrackLength - 2f;
+            yield return Wait(.5f);
             float stood = cart.Sim.S;
             cart.Struck(-cart.transform.forward * 5f);
             yield return Wait(2f);
@@ -365,6 +369,82 @@ namespace MineYourBusiness.Core
             yield return HeapedCart(cart, prefab);
             Mark("end");
             yield return Wait(1.5f);
+        }
+
+        private static void Roll(OreCart cart, float s, float v)
+        {
+            cart.Sim.S = s;
+            cart.Sim.V = v;
+            cart.Sim.Braked = v == 0f;
+        }
+
+        // Host: the cart rolls at somebody. Slowly a body stops it for good, fast it bowls the body over and loses speed.
+        private IEnumerator StoppedByBodies(OreCart cart)
+        {
+            Roll(cart, 9f, 0f);
+            yield return To(RigArena.Rail(9f) + new Vector3(0f, 0f, 3f), 180f);
+            Mark("rollready");
+            yield return Until(() => Marked("client", "inway"), 30f, "body: the client stands on the rails");
+            if (failed) yield break;
+            Roll(cart, 9f, 2f);
+            yield return Wait(3f);
+            var other = Other().Body.GetComponent<PlayerHealth>();
+            Check(cart.Sim.V == 0f && cart.Sim.Braked && cart.Sim.S is > 11.5f and < 14.2f, "body: the client stopped it, it stands at " + cart.Sim.S.ToString("0.00", Plain));
+            Check(!other.Tumbling, "body: the client is still on its feet");
+            yield return ViewOther("rig_host_8_body", new Vector3(-1.2f, .8f, -3.4f));
+            float stood = cart.Sim.S;
+            Mark("stopped");
+            yield return Until(() => Marked("client", "aside"), 20f, "body: the client steps aside");
+            if (failed) yield break;
+            yield return Wait(1.5f);
+            Check(cart.Sim.S == stood, "body: it stays where it was stopped");
+
+            // Uphill, against the host at the end with the handle.
+            Roll(cart, 14f, 0f);
+            yield return Wait(.4f);
+            yield return To(cart.transform.TransformPoint(new Vector3(0f, 0f, -2.2f)), 90f);
+            Roll(cart, 14f, -2.6f);
+            yield return Wait(2f);
+            Check(cart.Sim.V == 0f && Upright && 14f - cart.Sim.S is > .5f and < 1.9f, "body: the host stopped it with its own, after " + (14f - cart.Sim.S).ToString("0.00", Plain) + " m");
+
+            yield return To(RigArena.Rail(9f) + new Vector3(0f, 0f, 3f), 180f);
+            Roll(cart, 9f, 0f);
+            Mark("fast");
+            yield return Until(() => Marked("client", "inway2"), 20f, "body: the client stands there again");
+            if (failed) yield break;
+            Roll(cart, 9f, 5f);
+            float before = 0f;
+            for (float end = Time.time + 4f; !other.Tumbling && Time.time < end;)
+            {
+                before = cart.Sim.V;
+                yield return null;
+            }
+            yield return Wait(.15f);
+            Check(other.Tumbling && cart.Sim.V < before * .7f, "body: fast it knocks the client over and slows from " + before.ToString("0.0", Plain) + " to " + cart.Sim.V.ToString("0.0", Plain) + " m/s");
+            Roll(cart, cart.Sim.S, 0f);
+            Mark("bowled");
+            yield return Until(() => Marked("client", "clear"), 25f, "body: the client is off the rails");
+        }
+
+        private IEnumerator StandInTheWay()
+        {
+            yield return Until(() => Marked("host", "rollready"), 30f, "body: the cart is ready");
+            if (failed) yield break;
+            yield return To(RigArena.Rail(14f), -90f);
+            Mark("inway");
+            yield return Until(() => Marked("host", "stopped"), 20f, "body: it has been stopped");
+            if (failed) yield break;
+            Check(Upright, "body: it did not knock the client over");
+            yield return To(RigArena.Rail(14f) + new Vector3(0f, 0f, -3f), 0f);
+            Mark("aside");
+            yield return Until(() => Marked("host", "fast"), 30f, "body: now a fast one");
+            if (failed) yield break;
+            yield return To(RigArena.Rail(14f), -90f);
+            Mark("inway2");
+            yield return Until(() => Marked("host", "bowled"), 20f, "body: it was fast");
+            yield return Fresh("body");
+            yield return To(RigArena.Rail(14f) + new Vector3(0f, 0f, -3f), 0f);
+            Mark("clear");
         }
 
         // A cart heaped over its rim starts, stops and changes direction again and again, and nothing may fall out of it.
@@ -503,6 +583,8 @@ namespace MineYourBusiness.Core
             }
             Check(missed == 0, "into: ore let go while looking into the cart lands in it, missed " + missed + " of " + spots.Length);
 
+            // Out of its way, or the body stops it.
+            yield return To(cart.transform.TransformPoint(new Vector3(-2.6f, 0f, -2f)), 0f);
             missed = 0;
             for (int i = 0; i < 10; i++)
             {
@@ -759,6 +841,8 @@ namespace MineYourBusiness.Core
             yield return Wait(.5f);
             Check(RigArena.Walled.Off && Vector3.Distance(RigArena.Walled.transform.position, Parse(Read("host", "WALLED"))) < .02f, "wreck: both see the other one at " + Place3(RigArena.Walled.transform.position));
             Mark("rigdone");
+            yield return StandInTheWay();
+            if (failed) yield break;
             yield return Until(() => Marked("host", "heap"), 40f, "heap: the cart is full");
             if (failed) yield break;
             var heap = Read("host", "HEAP").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Where(w => ulong.TryParse(w, out _)).Select(w => NetworkManager.Singleton.SpawnManager.SpawnedObjects[ulong.Parse(w)]).ToArray();

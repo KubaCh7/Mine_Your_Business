@@ -191,3 +191,36 @@ A test does what a player does: it moves a simulated mouse and presses simulated
 - `Player/Scripts/StatPage.cs`: the health and stamina boxes of the player.
 - `Core/Day/ShiftPage.cs`: the shift box in the top right corner (clock, day of the quota, what the train does) and the one-line notice across the top. `Core/Day/ShiftPanel.cs` fills and shows them.
 - `World/CaveTest/Scripts/LiftPage.cs`, `WardrobePage.cs`, `Board.cs`: the pages this style comes from. They still use their own copy of the canvas.
+
+## Stone: menus and the drawings over the game
+
+Since 0.8 the main menu, HOST, JOIN, pause, settings and everything drawn over the game (health, stamina, tool slots,
+shift clock, notices, hints, microphone) are made of stone. Screens inside the world (terminals, lift, wardrobe, map,
+quota board) keep the pixel look above.
+
+- Code: `Core/UI/Stone.cs` (pictures, fonts, slab, meter, text) and `World/CaveTest/Scripts/MainMenuStone.cs` (menu).
+- Pictures: `Core/UI/Resources/Stone/*.bytes`. They are PNG files with another ending, so that no import setting changes
+  them. Still pictures are drawn at twice their size with 4 pixels of room on every side. `_lit` is the same stone with
+  glowing ore, `_sheet` is the breaking animation: 4 x 5 frames, 45 per second.
+- Layout: units of a window 900 high. In a window narrower than 16:10 panels get smaller.
+- Colours: cream text, amber for what is chosen, gold stone for what is in use and for SAVE, red for danger.
+- Fonts: Bungee for titles and buttons, Barlow for the rest. All text in English.
+
+A panel over the game is a `TermPage` with a size in `Slab` that draws itself in `Carve()`:
+
+    internal sealed class DepthPage : TermPage
+    {
+        internal string Depth = "";
+        internal DepthPage() : base("Depth", TermTheme.Ice, 8, 8) { }
+        public override Vector2 Slab => new(200, 50);
+        protected override void Draw() { }
+        public override void Carve()
+        {
+            Stone.Slab(new Rect(0, 0, 200, 50));
+            Stone.Text(new Rect(24, 0, 152, 50), Depth, 20, Stone.Cream);
+        }
+    }
+
+Buttons that open another page act 0.1 s after the click; the shards go on falling over the new page (0.44 s in all).
+`MainMenu.Busy` is true during the 0.1 s. `MainMenu.Do()` for
+tests acts at once. All pictures are read once, when the menu is made (`Stone.Ready`).

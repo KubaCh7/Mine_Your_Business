@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using MineYourBusiness.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -12,7 +13,7 @@ namespace CaveTest
     [DefaultExecutionOrder(-200)]
     public partial class MainMenu : MonoBehaviour
     {
-        public enum Page { None, Title, Pause, Settings, Join, Host }
+        public enum Page { None, Title, Pause, Settings, Join, Host, Room }
         public enum Cmd { Up, Down, Left, Right, Enter, Back, Next, Previous }
 
         const float FadeOut = .6f, FadeIn = 1.4f;
@@ -26,7 +27,7 @@ namespace CaveTest
         Vector2 mouse; int dragged = -1; float again;
 
         /// Jeden wiersz menu. bar = suwak 0-1, step = zmiana strzalkami, act = Enter albo klikniecie
-        class Row { public string name, help; /* napis zamiast nazwy i pasek postepu 0-1 na tabliczce */ public Func<string> text; public Func<float> full; public float lit, deny = -9; public bool soon; public Func<string> value; public Func<float> bar; public Action<float> drag; public Action<int> step; public Action act; public Func<bool> off; public Rect at; public bool Dead { get { return off != null && off(); } } }
+        class Row { public string name, help; /* napis zamiast nazwy i pasek postepu 0-1 na tabliczce */ public Func<string> text; public Func<float> full; public float lit, deny = -9; public bool soon; /* przycisk na dole ustawien */ public bool foot; public Func<string> value; public Func<float> bar; public Action<float> drag; public Action<int> step; public Action act; public Func<bool> off; public Rect at; public bool Dead { get { return off != null && off(); } } }
 
         public static MainMenu Create(Game g)
         {
@@ -34,9 +35,9 @@ namespace CaveTest
         }
         void Setup(Transform t)
         {
-            var m = this; Inp.shut = false; m.voice = new GameObject("Dzwiek menu").AddComponent<AudioSource>(); m.voice.transform.SetParent(t, false); m.voice.playOnAwake = false; m.tick = Resources.Load<AudioClip>("GameSounds/screen_off_1"); m.press = Resources.Load<AudioClip>("GameSounds/screen_on_1");
+            var m = this; Inp.shut = false; Stone.Ready(); m.voice = new GameObject("Dzwiek menu").AddComponent<AudioSource>(); m.voice.transform.SetParent(t, false); m.voice.playOnAwake = false; m.tick = Resources.Load<AudioClip>("GameSounds/screen_off_1"); m.press = Resources.Load<AudioClip>("GameSounds/screen_on_1");
         }
-        void OnDestroy() { Typing(false); Inp.shut = false; Options.End(); if (shade) Destroy(shade); if (plate) Destroy(plate); if (link) Destroy(link); if (hat) Destroy(hat); if (scene) Destroy(scene.gameObject); }
+        void OnDestroy() { Typing(false); Inp.shut = false; Options.End(); if (shade) Destroy(shade); if (scene) Destroy(scene.gameObject); }
 
         // ---------- otwieranie i zamykanie ----------
         /// Ekran startowy. Gracz czeka w lobby, a jego kamera oglada scenke z pociagiem
@@ -44,7 +45,7 @@ namespace CaveTest
         {
             if (net) { NetTitle(); return; } title = true; game.cut = true; leave = -1; shown = Time.unscaledTime; game.player.locked = true; game.player.lamp.enabled = game.player.spill.enabled = false; Show(Page.Title); if (!scene) scene = MenuScene.Create(game.lobby.look); scene.View(game.player.cam);
         }
-        void Show(Page p) { Typing(p == Page.Join); page = p; pick = 0; catching = Key.None; dragged = -1; Fill(); if (p == Page.None) return; Inp.shut = true; Game.Lock(false); mouse = Point(); }
+        void Show(Page p) { Typing(p == Page.Join || p == Page.Room); page = p; pick = 0; catching = Key.None; dragged = -1; crack = null; Fill(); if (p == Page.None) return; Inp.shut = true; Game.Lock(false); mouse = Point(); }
         public void Open(int tab) { if (page != Page.Settings) back = page; this.tab = tab; Show(Page.Settings); }
 
         /// Czy Esc nalezy teraz do menu, a nie do komputera, mapy, bilardu, windy...
@@ -110,8 +111,9 @@ namespace CaveTest
                 Toggle("INVERT MOUSE Y", "Mouse up looks down.", () => Options.Invert, v => Options.Invert = v);
                 foreach (var b in net ? Binds.Net : Binds.List) { var k = b.Key; rows.Add(new Row { name = b.Value, help = "Enter or click, then press the new key. If the key is taken, the two swap.", value = () => catching == k ? "PRESS A KEY..." : Binds.Name(k), act = () => catching = k }); }
             }
-            rows.Add(new Row { name = "RESET THIS PAGE", help = tab == 1 ? "Back to the original settings on this page. Quality stays as you chose it." : "Back to the original settings on this page.", act = () => { Options.Reset(tab); want = null; int at = pick; Show(page); pick = at; } });
-            rows.Add(new Row { name = "BACK", help = "", act = Back });
+            rows.Add(new Row { name = "SAVE", foot = true, text = () => Saved ? "SAVED" : "SAVE", help = "Saves all pages and switches to the chosen display mode and resolution.", act = Keep });
+            rows.Add(new Row { name = "RESET THIS PAGE", foot = true, help = tab == 1 ? "Back to the original settings on this page. Quality stays as you chose it." : "Back to the original settings on this page.", act = () => { Options.Reset(tab); want = null; int at = pick; Show(page); pick = at; } });
+            rows.Add(new Row { name = "BACK", foot = true, help = "", act = Back });
         }
         static readonly int[] Limits = { 0, 30, 60, 90, 120, 144, 165, 240 };
         void Button(string n, Action a) { rows.Add(new Row { name = n, act = a }); }
@@ -125,24 +127,31 @@ namespace CaveTest
         }
         void Volume(string n, string help, Func<float> get, Action<float> set) { Slider(n, help, 0, 1, .05f, get, set, v => (v * 100).ToString("0") + "%"); }
 
-        // ---------- okno i rozdzielczosc: zmieniaja sie dopiero po APPLY ----------
-        class Window { public int w, h; public FullScreenMode mode; }
-        Window want;
+        // ---------- okno i rozdzielczosc: zmieniaja sie dopiero po SAVE ----------
+        class Window { public int w, h; public FullScreenMode mode; /* gracz cos wybral, a jeszcze nie zapisal */ public bool fresh; }
+        Window want; float savedAt = -9;
+        /// Przed chwila zapisano: przycisk mowi SAVED
+        public bool Saved { get { return Time.unscaledTime - savedAt < 1.6f; } }
+        /// Przycisk SAVE: zapisuje wszystkie strony, a okno zmienia tylko wtedy, gdy gracz wybral tu cos nowego
+        void Keep()
+        {
+            Options.Save(); savedAt = Time.unscaledTime; if (want == null || !want.fresh || Application.isEditor) return;
+            want.fresh = false; Screen.SetResolution(want.w, want.h, want.mode);
+        }
         void Screens()
         {
             if (want == null) want = new Window { w = Screen.width, h = Screen.height, mode = Screen.fullScreenMode };
             var modes = new List<FullScreenMode> { FullScreenMode.FullScreenWindow, FullScreenMode.Windowed }; if (Application.platform == RuntimePlatform.WindowsPlayer) modes.Insert(1, FullScreenMode.ExclusiveFullScreen);
             var sizes = Screen.resolutions.Select(r => new Vector2Int(r.width, r.height)).Concat(new[] { new Vector2Int(want.w, want.h) }).Distinct().OrderBy(r => r.x).ThenBy(r => r.y).ToList();
             Func<bool> off = () => Application.isEditor; string note = Application.isEditor ? "Works only in the built game, not in the Unity editor." : null;
-            Choice("DISPLAY MODE", note ?? "Borderless switches between windows fastest.", modes.Select(m => m == FullScreenMode.Windowed ? "WINDOW" : m == FullScreenMode.ExclusiveFullScreen ? "FULLSCREEN" : "BORDERLESS").ToArray(), () => Mathf.Max(0, modes.IndexOf(want.mode)), i => want.mode = modes[i], off);
-            Choice("RESOLUTION", note ?? "Lower is faster and less sharp.", sizes.Select(r => r.x + " x " + r.y).ToArray(), () => Mathf.Max(0, sizes.IndexOf(new Vector2Int(want.w, want.h))), i => { want.w = sizes[i].x; want.h = sizes[i].y; }, off);
-            rows.Add(new Row { name = "APPLY SCREEN CHANGES", help = note ?? "Uses the display mode and resolution chosen above.", act = () => Screen.SetResolution(want.w, want.h, want.mode), off = () => off() || want.w == Screen.width && want.h == Screen.height && want.mode == Screen.fullScreenMode });
+            Choice("DISPLAY MODE", note ?? "Borderless switches between windows fastest. Changes after SAVE.", modes.Select(m => m == FullScreenMode.Windowed ? "WINDOW" : m == FullScreenMode.ExclusiveFullScreen ? "FULLSCREEN" : "BORDERLESS").ToArray(), () => Mathf.Max(0, modes.IndexOf(want.mode)), i => { want.mode = modes[i]; want.fresh = true; }, off);
+            Choice("RESOLUTION", note ?? "Lower is faster and less sharp. Changes after SAVE.", sizes.Select(r => r.x + " x " + r.y).ToArray(), () => Mathf.Max(0, sizes.IndexOf(new Vector2Int(want.w, want.h))), i => { want.w = sizes[i].x; want.h = sizes[i].y; want.fresh = true; }, off);
         }
 
         // ---------- sterowanie menu ----------
         void Back()
         {
-            if (page == Page.Settings) { Options.Save(); want = null; Show(back); Find("SETTINGS"); } else if (page == Page.Pause) Resume(); else if (page == Page.Join) Hang(); else if (page == Page.Host) HostBack();
+            if (page == Page.Settings) { Options.Save(); want = null; Show(back); Find("SETTINGS"); } else if (page == Page.Pause) Resume(); else if (page == Page.Join) Hang(); else if (page == Page.Host) HostBack(); else if (page == Page.Room) RoomBack();
         }
         /// Jedno polecenie z klawiatury (albo z testu)
         public void Do(Cmd c)
@@ -150,9 +159,12 @@ namespace CaveTest
             if (!On || leave >= 0) return; var r = rows[pick]; int d = c == Cmd.Up ? -1 : c == Cmd.Down ? 1 : 0;
             if (d != 0) { do pick = (pick + d + rows.Count) % rows.Count; while (rows[pick].Dead); Sound(tick); }
             else if (c == Cmd.Back) { Sound(press); Back(); }
-            else if (c == Cmd.Next || c == Cmd.Previous) { if (page == Page.Settings) { tab = (tab + (c == Cmd.Next ? 1 : Tabs.Length - 1)) % Tabs.Length; Show(page); Sound(tick); } }
+            else if (c == Cmd.Next || c == Cmd.Previous) { if (page == Page.Settings) Turn((tab + (c == Cmd.Next ? 1 : Tabs.Length - 1)) % Tabs.Length); }
             else if (r.Dead) return; else if (c == Cmd.Enter) { if (r.act != null) { Sound(press); r.act(); } }
+            else if (r.foot) { int to = pick + (c == Cmd.Left ? -1 : 1); if (to < rows.Count && rows[to].foot) { pick = to; Sound(tick); } }
             else if (r.step != null) { r.step(c == Cmd.Left ? -1 : 1); Sound(tick); }
+            // klawisze stoja w dwoch kolumnach: A i D przechodza miedzy nimi
+            else if (IsKey(r)) { int to = pick + (c == Cmd.Left ? -KeysDown : KeysDown); if (to >= 0 && to < rows.Count && IsKey(rows[to])) { pick = to; Sound(tick); } }
         }
         /// Zaznacza wiersz po nazwie; false, gdy go nie ma
         public bool Find(string name) { int i = rows.FindIndex(r => r.name == name); if (i >= 0) pick = i; return i >= 0; }
@@ -161,11 +173,11 @@ namespace CaveTest
 
         void Update()
         {
-            Options.Hear(); if (net && !title && !Playing) { if (On) Show(Page.None); Inp.shut = false; return; } for (int i = 0; i < rows.Count; i++) rows[i].lit = Mathf.MoveTowards(rows[i].lit, i == pick ? 1 : 0, Time.unscaledDeltaTime * 7); if (!On) { if (Inp.shut) Inp.shut = false; var k = Keyboard.current; if (k != null && k.escapeKey.wasPressedThisFrame) Pause(); return; }
+            Options.Hear(); if (net && !title && !Playing) { if (On) Show(Page.None); Inp.shut = false; return; } if (entering) Settle(); for (int i = 0; i < rows.Count; i++) rows[i].lit = Mathf.MoveTowards(rows[i].lit, i == pick ? 1 : 0, Time.unscaledDeltaTime * 7); if (!On) { if (Inp.shut) Inp.shut = false; var k = Keyboard.current; if (k != null && k.escapeKey.wasPressedThisFrame) Pause(); return; }
             // testy z menu Szyb 09 zaczynaja od razu w lobby
             if (title && !net && (Inp.test || Time.unscaledTime - shown < 5 && FindAnyObjectByType<AutoTest>())) { Leave(false); return; }
             if (leave >= 0) { if (Time.unscaledTime - leave > FadeOut) Leave(true); return; }
-            if (game && game.busy) return; if (page == Page.Join) Edit(); if (catching != Key.None) Catch(); else { Keys(); if (On) Mouse_(); }
+            if (game && game.busy) return; if (Cracking() || !On) return; if (page == Page.Join || Naming) Edit(); if (page == Page.Room) Tell(); if (catching != Key.None) Catch(); else { Keys(); if (On) Mouse_(); }
         }
         void LateUpdate() { if (net) MineYourBusiness.Core.Hud.Hidden = On || Playing && game.cut; if (title && scene) scene.View(net ? net.Stage.cam : game.player.cam); }
         void Catch()
@@ -176,40 +188,51 @@ namespace CaveTest
         void Keys()
         {
             var k = Keyboard.current; if (k == null) return;
-            if (k.escapeKey.wasPressedThisFrame) { Do(Cmd.Back); return; } if (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame) { Do(Cmd.Enter); return; }
+            if (k.escapeKey.wasPressedThisFrame) { Do(Cmd.Back); return; } if (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame) { Hit(); return; }
             if (k.eKey.wasPressedThisFrame || k.tabKey.wasPressedThisFrame) { Do(Cmd.Next); return; } if (k.qKey.wasPressedThisFrame) { Do(Cmd.Previous); return; }
-            bool words = page == Page.Join; /* litery sa tam czescia kodu */ if (!words && k.wKey.wasPressedThisFrame || k.upArrowKey.wasPressedThisFrame) Do(Cmd.Up); if (!words && k.sKey.wasPressedThisFrame || k.downArrowKey.wasPressedThisFrame) Do(Cmd.Down);
+            bool words = page == Page.Join || Naming; /* litery sa tam czescia kodu */ if (!words && k.wKey.wasPressedThisFrame || k.upArrowKey.wasPressedThisFrame) Do(Cmd.Up); if (!words && k.sKey.wasPressedThisFrame || k.downArrowKey.wasPressedThisFrame) Do(Cmd.Down);
             // przytrzymana strzalka przesuwa suwak dalej
             bool l = k.aKey.isPressed || k.leftArrowKey.isPressed, r = k.dKey.isPressed || k.rightArrowKey.isPressed; if (l == r) { again = 0; return; }
             if (again == 0 || rows[pick].bar != null && Time.unscaledTime > again) { Do(l ? Cmd.Left : Cmd.Right); again = Time.unscaledTime + (again == 0 ? .4f : .06f); }
         }
         void Mouse_()
         {
-            var m = Mouse.current; if (m == null) return; var p = Point(); bool moved = (p - mouse).sqrMagnitude > 1, click = m.leftButton.wasPressedThisFrame; mouse = p; Lay();
+            var m = Mouse.current; if (m == null) return; var p = Point(); bool moved = (p - mouse).sqrMagnitude > 1, click = m.leftButton.wasPressedThisFrame && !Echo(p); mouse = p; Lay();
             if (dragged >= 0) { if (m.leftButton.isPressed) { var b = Bar(rows[dragged].at); rows[dragged].drag(Mathf.Clamp01((p.x - b.x) / b.width)); } else dragged = -1; return; }
-            if (page == Page.Settings && click) for (int i = 0; i < Tabs.Length; i++) if (TabAt(i).Contains(p)) { tab = i; Show(page); Sound(tick); return; }
+            if (page == Page.Settings && click) for (int i = 0; i < Tabs.Length; i++) if (TabAt(i).Contains(p)) { if (i != tab) Turn(i); return; }
             int hit = rows.FindIndex(x => x.at.Contains(p)); if (hit < 0 || rows[hit].Dead) return; if ((moved || click) && hit != pick) { pick = hit; if (!click) Sound(tick); } if (!click) return; var r = rows[hit];
-            if (r.bar != null) { var b = Bar(r.at); if (p.x > b.x - 14 && p.x < b.xMax + 14) { dragged = hit; r.drag(Mathf.Clamp01((p.x - b.x) / b.width)); } } else if (r.step != null) Do(p.x > r.at.xMax - ValueW && p.x < r.at.xMax - ValueW / 2 ? Cmd.Left : Cmd.Right); else Do(Cmd.Enter);
+            if (r.bar != null) { var b = Bar(r.at); if (p.x > b.x - 14 && p.x < b.xMax + 14) { dragged = hit; r.drag(Mathf.Clamp01((p.x - b.x) / b.width)); } } else if (r.step != null) Do(p.x > r.at.xMax - ValueW && p.x < r.at.xMax - ValueW / 2 ? Cmd.Left : Cmd.Right); else Hit();
         }
 
         // ---------- uklad: wysokosc ekranu to zawsze 900 ----------
-        const float H = 900, ValueW = 380, PlateW = 430; float RowH { get { return rows.Count > 22 ? 25 : rows.Count > 21 ? 26 : rows.Count > 20 ? 27 : rows.Count > 19 ? 28 : rows.Count > 17 ? 30 : rows.Count > 15 ? 36 : 38; } } static float W { get { return Screen.width * H / Screen.height; } }
+        const float H = 900, ValueW = 390, PlateW = 432; static float W { get { return Screen.width * H / Screen.height; } }
+        /// Klawisze na stronie CONTROLS: stoja w dwoch kolumnach pod dwoma zwyklymi wierszami
+        bool IsKey(Row r) { return page == Page.Settings && tab == 3 && !r.foot && r.step == null; }
+        int KeysDown { get { int n = 0; foreach (var r in rows) if (IsKey(r)) n++; return (n + 1) / 2; } }
         static Vector2 Point() { var p = Inp.Point; float k = H / Screen.height; return new Vector2(p.x * k, (Screen.height - p.y) * k); }
-        static float Wide { get { return Mathf.Min(W - 120, 1000); } } static float Left { get { return (W - Wide) / 2; } }
-        static Rect TabAt(int i) { float w = Wide / Tabs.Length; return new Rect(Left + i * w, 140, w - 8, 46); }
+        static float Wide { get { return Mathf.Min(1120, W - Left * 2); } } static float Left { get { return Mathf.Max(40, (W - 1240) / 2); } }
+        static Rect TabAt(int i) { float w = (Wide - 32) / Tabs.Length; return new Rect(Left + i * (w + 10.6f), 150, w, 56); }
         /// Suwak w prawej czesci wiersza; za nim liczba
-        static Rect Bar(Rect r) { return new Rect(r.xMax - ValueW + 24, r.center.y - 4, ValueW - 134, 8); }
+        static Rect Bar(Rect r) { return new Rect(r.xMax - ValueW, r.center.y + 10, 290, 4); }
+        /// Przyciski na dole ustawien stoja zawsze w tym samym miejscu: SAVE, reset strony, powrot
+        static Rect FootAt(int i) { float k = Wide / 1120; return i == 0 ? new Rect(Left, 739, 432 * k, 60) : new Rect(Left + (i == 1 ? 446 : 790) * k, 744, 330 * k, 50); }
         void Lay()
         {
-            float y = page == Page.Settings ? 214 : 372; for (int i = 0; i < rows.Count; i++) { if (page == Page.Settings) { if (i == rows.Count - 2) y += 12; rows[i].at = new Rect(Left, y, Wide, RowH); y += RowH; } else { float h = i == 0 ? 78 : 58; rows[i].at = new Rect(72, y, PlateW, h); y += h + 14; } }
+            float y = page == Page.Settings ? 230 : 326; int keys = 0, down = KeysDown; float high = down > 0 ? Mathf.Min(39, 370f / down) : 39, half = (Wide - 16) / 2;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var r = rows[i]; if (r.foot) r.at = FootAt(i - rows.Count + 3); else if (IsKey(r)) { r.at = new Rect(Left + (keys < down ? 0 : half + 16), y + 12 + keys % down * high, half, high - 1); keys++; }
+                else if (page == Page.Settings) { r.at = new Rect(Left, y, Wide, 46); y += 46; }
+                else { float h = i == 0 ? page == Page.Host ? 72 : 80 : r.name == "BACK" ? 50 : 60; r.at = new Rect(71, y, r.name == "BACK" ? 330 : PlateW, h); y += h + 12; }
+            }
         }
 
         // ---------- rysowanie ----------
         static readonly Color Amber = new Color(1, .66f, .24f), Cream = new Color(.96f, .90f, .78f), Dim = new Color(.96f, .90f, .78f, .55f), Ink = new Color(.030f, .024f, .020f);
-        GUIStyle big, item, small, head, text, right, mid; Texture2D shade, plate, link, hat;
+        GUIStyle big, text, right, mid; Texture2D shade;
         void OnGUI()
         {
-            GUI.depth = 5; if (Event.current.type != EventType.Repaint || !On && !(net && Time.unscaledTime < shoutTo)) return; float k = Screen.height / H, w = W; GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1)); if (big == null) Styles(); if (!On) { Announce(w); return; } Lay();
+            GUI.depth = 5; if (Event.current.type != EventType.Repaint || !On && !Blind) return; float k = Screen.height / H, w = W; GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1)); if (big == null) Styles(); if (!On) { Box(new Rect(0, 0, w, H), Color.black); return; } Lay();
             if (page == Page.Settings) Settings(w); else Front(w);
             float dark = title ? Mathf.Clamp01(1 - (Time.unscaledTime - shown - .3f) / FadeIn) : 0; if (leave >= 0) dark = Mathf.Max(dark, Mathf.Clamp01((Time.unscaledTime - leave) / (FadeOut * .85f))); if (dark > 0) Box(new Rect(0, 0, w, H), new Color(0, 0, 0, dark));
         }
@@ -217,70 +240,24 @@ namespace CaveTest
         {
             if (!title) Box(new Rect(0, 0, w, H), new Color(0, 0, 0, .35f)); GUI.color = Ink; GUI.DrawTexture(new Rect(0, 0, Mathf.Min(w, 900), H), shade); GUI.color = Color.white;
             // szyld z tytulem
-            Txt(new Rect(68, 84, 900, 84), "MINE YOUR", big, Cream); Txt(new Rect(68, 160, 900, 84), "BUSINESS", big, Amber); Hazard(new Rect(72, 258, PlateW, 12)); Txt(new Rect(72, 280, 600, 34), page == Page.Join ? "WHERE IS YOUR CREW?" : page == Page.Host ? "HOW FAR AWAY IS YOUR CREW?" : title ? "DEBT HOLE IS HIRING. NOBODY ASKS WHY." : "PAUSED. THE MINE IS NOT.", text, Dim);
-            // tabliczki wisza jedna pod druga na dwoch lancuchach
-            float from = 322; foreach (var r in rows) { for (int i = 0; i < 2; i++) for (float y = from; y < r.at.y + 6; y += 16) Tex(new Rect((i == 0 ? r.at.x + 44 : r.at.x + PlateW - 56), y, 12, 20), link, new Color(.62f, .55f, .46f)); from = r.at.yMax - 6; }
-            foreach (var r in rows) Plate(r);
+            Txt(new Rect(71, 78, 900, 84), "MINE YOUR", big, Cream); Txt(new Rect(71, 154, 900, 84), "BUSINESS", big, Amber); Stone.Picture("rail_short", new Rect(71, 250, PlateW, 14)); Txt(new Rect(71, 275, 600, 34), page == Page.Join ? "WHERE IS YOUR CREW?" : page == Page.Host ? "HOW FAR AWAY IS YOUR CREW?" : page == Page.Room ? "NOBODY GOES DOWN ALONE. USUALLY." : title ? "DEBT HOLE IS HIRING. NOBODY ASKS WHY." : "PAUSED. THE MINE IS NOT.", text, Dim);
+            foreach (var r in rows) Plate(r); if (page == Page.Room) Roster(w);
             var now = rows[pick]; float foot = rows[rows.Count - 1].at.yMax + 22;
             if (net) Below(now, foot); else if (now.soon) { Crew(new Rect(74, foot, 46, 46), 1); Txt(new Rect(300, foot - 2, 700, 26), now.help, text, Cream); Txt(new Rect(300, foot + 24, 700, 26), "Co-op is not ready yet.", text, Time.unscaledTime - now.deny < 1.2f ? Amber : Dim); }
-            Txt(new Rect(72, H - 50, 800, 30), page == Page.Join ? "Type the code     Ctrl+V paste     Enter join     Esc back" : page == Page.Host ? "W/S choose     Enter select     Esc back" : title ? "W/S choose     Enter select" : "W/S choose     Enter select     Esc back to the game", text, Dim);
+            Txt(new Rect(72, H - 50, 800, 30), page == Page.Join ? "Type the code     Ctrl+V paste     Enter join     Esc back" : page == Page.Host ? "W/S choose     Enter select     Esc back" : page == Page.Room ? Naming ? "Type your name     Arrows choose     Esc leave" : "W/S choose     Enter select     Esc leave" : title ? "W/S choose     Enter select" : "W/S choose     Enter select     Esc back to the game", text, Dim);
+            Shatter();
             // the number of the release, set in Project Settings > Player > Version. The crew compares it: everyone needs the same one
             Txt(new Rect(w - 372, H - 50, 300, 30), "VERSION " + Application.version, right, Cream);
         }
-        /// Stalowa tabliczka z nitami. Wybrana wysuwa sie w prawo i robi sie zolta, a niedostepna odmawia potrzasnieciem
-        void Plate(Row r)
-        {
-            float k = r.lit * r.lit * (3 - 2 * r.lit), no = Time.unscaledTime - r.deny, shake = no < .35f ? Mathf.Sin(no * 60) * 7 * (1 - no / .35f) : 0; bool main = r == rows[0]; var at = new Rect(r.at.x + 20 * k + shake, r.at.y, r.at.width, r.at.height);
-            Tex(new Rect(at.x + 5, at.y + 7, at.width, at.height), plate, new Color(0, 0, 0, .55f)); var steel = r.soon ? new Color(.25f, .25f, .27f) : main ? new Color(.56f, .34f, .13f) : new Color(.38f, .35f, .32f); Tex(at, plate, Color.Lerp(steel, r.soon ? new Color(.62f, .50f, .32f) : Amber, k));
-            var c = Color.Lerp(r.soon ? new Color(Cream.r, Cream.g, Cream.b, .62f) : Cream, Ink, k); var t = new Rect(at.x + 40, at.y, at.width - 60, at.height); string say = r.text != null ? r.text() : r.name; float done = r.full != null ? Mathf.Clamp01(r.full()) : 0; if (done > 0) Hazard(new Rect(at.x + 40, at.yMax - 17, (at.width - 80) * done, 7)); if (k > .5f) Flat(t, say, main ? head : item, c); else Txt(t, say, main ? head : item, c);
-            if (r.soon) { var b = new Rect(at.xMax - 124, at.center.y - 14, 84, 28); Box(b, k > .5f ? Ink : new Color(0, 0, 0, .45f)); Flat(b, "SOON", small, Amber); } else if (k > .02f) Hazard(new Rect(at.xMax - 40 - 74 * k, at.center.y - 7, 74 * k, 14));
-        }
-        /// Cztery kaski: pelna ekipa. Zapalonych jest tyle, ilu gornikow
-        void Crew(Rect r, int n) { for (int i = 0; i < 4; i++) { Tex(new Rect(r.x + 2, r.y + 3, r.width, r.height), hat, new Color(0, 0, 0, .6f)); Tex(r, hat, i < n ? Amber : new Color(.42f, .40f, .38f, .75f)); r.x += r.width + 8; } }
-        void Settings(float w)
-        {
-            Box(new Rect(0, 0, w, H), new Color(Ink.r, Ink.g, Ink.b, .86f)); float x = Left, wide = Wide; Txt(new Rect(x, 58, wide, 60), "SETTINGS", head, Cream); Hazard(new Rect(x, 122, wide - 8, 6));
-            for (int i = 0; i < Tabs.Length; i++) { var t = TabAt(i); bool on = i == tab; Box(t, on ? Amber : t.Contains(mouse) ? new Color(1, .66f, .24f, .22f) : new Color(1, .66f, .24f, .10f)); if (on) Flat(t, Tabs[i], mid, Ink); else Txt(t, Tabs[i], mid, Cream); }
-            for (int i = 0; i < rows.Count; i++)
-            {
-                var r = rows[i]; bool on = i == pick, dead = r.Dead; var c = dead ? new Color(Cream.r, Cream.g, Cream.b, .48f) : on ? Amber : Cream; if (on) { Box(r.at, new Color(1, .66f, .24f, .12f)); Box(new Rect(r.at.x, r.at.y, 5, r.at.height), Amber); } else if (i % 2 == 0) Box(r.at, new Color(1, 1, 1, .025f));
-                Txt(new Rect(r.at.x + 20, r.at.y, wide - ValueW - 20, r.at.height), r.name, text, c); if (r.value == null) continue; var v = new Rect(r.at.xMax - ValueW, r.at.y, ValueW - 20, r.at.height);
-                if (r.bar != null) { var b = Bar(r.at); float q = b.width * r.bar(); Box(b, new Color(1, 1, 1, .14f)); Box(new Rect(b.x, b.y, q, b.height), c); Box(new Rect(b.x + q - 5, b.y - 6, 10, b.height + 12), on ? Cream : c); Txt(v, r.value(), right, c); }
-                else { Txt(v, r.value(), mid, c); if (r.step != null && !dead) { Txt(new Rect(v.x + 4, v.y, 30, v.height), "<", mid, on ? Amber : Dim); Txt(new Rect(v.xMax - 34, v.y, 30, v.height), ">", mid, on ? Amber : Dim); } }
-            }
-            if (!string.IsNullOrEmpty(rows[pick].help)) Txt(new Rect(x + 20, H - 92, wide, 30), rows[pick].help, text, Cream); Txt(new Rect(x + 20, H - 54, wide, 30), "W/S choose     A/D change     Q/E page     Esc back", text, Dim);
-        }
-        /// Pasek ostrzegawczy z ukosnych czesci
-        void Hazard(Rect r) { Box(r, Ink); float s = r.height * 1.6f; int n = Mathf.CeilToInt(r.width / (s * 2)); for (int i = 0; i < n; i++) for (int j = 0; j < 4; j++) { float a = r.x + i * s * 2 + (3 - j) * r.height / 4, b = Mathf.Min(a + s, r.xMax); if (b > a) Box(new Rect(a, r.y + j * r.height / 4, b - a, r.height / 4), Amber); } }
         void Styles()
         {
-            var f = Resources.Load<Font>("CaveTest/MapFont"); var t = Resources.Load<Font>("CaveTest/MapTitle"); big = new GUIStyle(GUI.skin.label) { font = t, fontSize = 74, alignment = TextAnchor.MiddleLeft, wordWrap = false, clipping = TextClipping.Overflow }; item = new GUIStyle(big) { fontSize = 30 }; head = new GUIStyle(big) { fontSize = 44 };
-            text = new GUIStyle(big) { font = f, fontSize = 20 }; right = new GUIStyle(text) { alignment = TextAnchor.MiddleRight }; mid = new GUIStyle(text) { alignment = TextAnchor.MiddleCenter }; small = new GUIStyle(mid) { fontSize = 18 };
+            var f = Resources.Load<Font>("CaveTest/MapFont"); var t = Resources.Load<Font>("CaveTest/MapTitle"); big = new GUIStyle(GUI.skin.label) { font = t, fontSize = 74, alignment = TextAnchor.MiddleLeft, wordWrap = false, clipping = TextClipping.Overflow };
+            text = new GUIStyle(big) { font = f, fontSize = 20 }; right = new GUIStyle(text) { alignment = TextAnchor.MiddleRight }; mid = new GUIStyle(text) { alignment = TextAnchor.MiddleCenter };
             // ciemna strona pod napisami, gasnaca w prawo
             shade = new Texture2D(64, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave }; for (int i = 0; i < 64; i++) { float a = 1 - i / 63f; shade.SetPixel(i, 0, new Color(1, 1, 1, .94f * a * a * (3 - 2 * a))); } shade.Apply(false, true);
-            plate = Draw(860, 120, Steel); link = Draw(24, 40, Link); hat = Draw(96, 96, Hat);
-        }
-        /// Rysuje teksture z funkcji; x i y w pikselach, y od gory
-        static Texture2D Draw(int w, int h, Func<float, float, int, int, Color> f) { var t = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave }; var p = new Color[w * h]; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) p[(h - 1 - y) * w + x] = f(x + .5f, y + .5f, w, h); t.SetPixels(p); t.Apply(false, true); return t; }
-        /// Blacha: sciete rogi, jasna krawedz u gory, przetarcia, rdzawe plamy i cztery nity. Kolor nadaje dopiero Tex
-        static Color Steel(float x, float y, int w, int h)
-        {
-            float dx = Mathf.Min(x, w - x), dy = Mathf.Min(y, h - y), d = Mathf.Min(Mathf.Min(dx, dy), (dx + dy - 26) * .707f); if (d <= 0) return Color.clear;
-            float v = .80f + .10f * (1 - y / h) + (Mathf.PerlinNoise(x * .012f, y * .55f) - .5f) * .16f + (Mathf.PerlinNoise(x * .03f + 9, y * .03f) - .5f) * .16f, worn = Mathf.PerlinNoise(x * .09f + 31, y * .09f);
-            if (d < 6) v = y < h * .5f ? 1.12f + worn * .25f : .52f; else if (d < 9) v *= .72f; if (worn > .74f) v += .16f; float rust = Mathf.Clamp01((Mathf.PerlinNoise(x * .021f + 70, y * .034f + 5) - .60f) * 4) * .55f;
-            for (int i = 0; i < 4; i++) { float nx = x - (i % 2 == 0 ? 34 : w - 34), ny = y - (i < 2 ? 26 : h - 26), n = Mathf.Sqrt(nx * nx + ny * ny); if (n < 13) v = n > 9.5f ? .42f : .95f - (nx + ny) * .035f; }
-            return new Color(Mathf.Clamp01(v), Mathf.Clamp01(v * (1 - rust * .35f)), Mathf.Clamp01(v * (1 - rust * .65f)), Mathf.Clamp01(d));
-        }
-        static Color Link(float x, float y, int w, int h) { float cy = Mathf.Max(0, Mathf.Abs(y - h / 2f) - 10), cx = x - w / 2f, r = Mathf.Sqrt(cx * cx + cy * cy), a = Mathf.Clamp01(3 - Mathf.Abs(r - 7)); float v = x < w / 2f ? 1 : .6f; return new Color(v, v, v, a); }
-        /// Kask gornika z lampka
-        static Color Hat(float x, float y, int w, int h)
-        {
-            float u = (x / w - .5f) * 2, v = (y / h - .5f) * 2; Func<float, float> soft = q => Mathf.Clamp01(q * w * .4f); float dome = v < .30f ? soft(1 - Mathf.Sqrt(u * u / .52f + (v - .30f) * (v - .30f) / 1.0f)) : 0, brim = Mathf.Min(soft(.92f - Mathf.Abs(u)), soft(.11f - Mathf.Abs(v - .40f))), lamp = soft(.24f - Mathf.Sqrt(u * u + (v + .06f) * (v + .06f))), rim = soft(.33f - Mathf.Sqrt(u * u + (v + .06f) * (v + .06f)));
-            float s = v < .30f ? .95f - .25f * Mathf.Abs(u) : .75f; if (Mathf.Abs(u) < .07f && v < -.38f) s = .6f; s = Mathf.Lerp(s, .18f, rim); s = Mathf.Lerp(s, 1, lamp); return new Color(s, s, s, Mathf.Max(dome, brim));
         }
         static void Flat(Rect r, string s, GUIStyle g, Color c) { GUI.color = c; GUI.Label(r, s, g); GUI.color = Color.white; }
         static void Txt(Rect r, string s, GUIStyle g, Color c) { Flat(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), s, g, new Color(0, 0, 0, .75f * c.a)); Flat(r, s, g, c); }
-        static void Tex(Rect r, Texture2D t, Color c) { GUI.color = c; GUI.DrawTexture(r, t); GUI.color = Color.white; }
         static void Box(Rect r, Color c) { GUI.color = c; GUI.DrawTexture(r, Texture2D.whiteTexture); GUI.color = Color.white; }
     }
 }

@@ -20,7 +20,7 @@ namespace MineYourBusiness.Core
     //         the client leaves and joins again, the host quits and the client is back in the menu.
     //         FilmEncoder (editor) turns the frames into a film.
     //     -netsmoke host|client -menu [-whole] [-out <folder>] [-shots <folder>] [-film <folder>]
-    //         (-whole: the host clicks PLAY instead of HOST GAME and watches the intro to its end)
+    //         (-whole: the host clicks PLAY instead of HOST GAME, so there is no waiting room, and watches the intro to its end)
     //         The two instances use the crew terminal the way players do, through a simulated keyboard and mouse:
     //         the host clicks through the rows and clicks OPEN THE SHAFT, the client walks the rows with the keys,
     //         types the address and presses E, both open the panel with Esc, the host clicks LEAVE TO MENU, the client
@@ -885,6 +885,18 @@ namespace MineYourBusiness.Core
             var names = front.Names;
             Check(CaveTest.Binds.Net.All(b => names.Contains(b.Value)), "settings: all " + CaveTest.Binds.Net.Length + " keys are on the page (" + string.Join(", ", names) + ")");
             Check(front.Bottom <= 1f - 92f / 900f, "settings: the last row ends above the help, at " + front.Bottom.ToString("0.000", Plain) + " of the height");
+            // SAVE stands at the bottom of every page. A click stores the settings and the page stays open.
+            float view = CaveTest.Options.Fov;
+            CaveTest.Options.Fov = view > 90f ? 80f : view + 5f;
+            float chosen = CaveTest.Options.Fov;
+            yield return PointAt("SAVE", .4f);
+            yield return Click();
+            Check(front.page == CaveTest.MainMenu.Page.Settings && front.Saved && Mathf.Abs(PlayerPrefs.GetFloat("CaveTest.opt.fov", 0f) - chosen) < .01f, "a click on SAVE stores the settings, page " + front.page + ", on " + front.Picked);
+            yield return Snap("menu_09c_saved");
+            CaveTest.Options.Fov = view;
+            for (int i = 0; i < 2; i++) yield return Tap(Key.Q);
+            yield return Wait(1.8f);
+            yield return Snap("menu_09d_graphics");
             yield return Tap(Key.Escape);
             Check(front.page == CaveTest.MainMenu.Page.Title && front.Picked == "SETTINGS", "Esc goes back from the settings, page " + front.page);
             yield return PointAt("EXIT", .5f);
@@ -906,7 +918,10 @@ namespace MineYourBusiness.Core
             Mark("hosting");
             if (failed) yield break;
 
-            caption = "The intro plays for the host only";
+            if (!wholeIntro) yield return RoomHost(front);
+            if (failed) yield break;
+
+            caption = wholeIntro ? "PLAY: the intro at once" : "The intro plays for both";
             var game = FindFirstObjectByType<CaveTest.Game>();
             var home = GameServices.LocalBody.Root.position;
             float lift = GameServices.World.LiftLevel, moved = 0f, walked = 0f;
@@ -924,7 +939,7 @@ namespace MineYourBusiness.Core
                 if (!shot && Time.time > until - 2f) { shot = true; yield return Snap("menu_10_intro"); }
                 yield return null;
             }
-            Check(game.cut && Players == 2, "a friend joined during the intro, players " + Players);
+            Check(game.cut && Players == 2, "both players are here during the intro, players " + Players);
             Check(moved < .001f && walked < .3f, "the intro moved neither the lift (" + moved.ToString("0.000", Plain) + ") nor the body of the host (" + walked.ToString("0.00", Plain) + " m)");
             if (wholeIntro)
             {
@@ -962,6 +977,7 @@ namespace MineYourBusiness.Core
             Check(lying.All(i => i.GetComponentsInChildren<MeshRenderer>().Any(r => r.enabled && !r.forceRenderingOff)), "and they are drawn again after it");
             yield return Snap("menu_11_lobby_address");
             Mark("intro_over");
+            if (wholeIntro) yield return Until(() => Marked("client", "late_done"), 150f, "the client saw the intro from its start and came back after it");
             yield return Until(() => Players == 2, 90f, "the host sees 2 players");
             if (failed) yield break;
             caption = "Second player joins";
@@ -999,6 +1015,7 @@ namespace MineYourBusiness.Core
             yield return Snap("menu_12_back");
             // The host waits here while the client shows what a call without a host looks like.
             yield return Until(() => Marked("client", "client_done"), 60f, "the client finished its part");
+            if (!wholeIntro && !failed) yield return RoomQuitHost(front);
             yield return Wait(1f);
         }
 
@@ -1049,9 +1066,10 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             yield return Until(() => InLobby() && Players == 2, 30f, "the client stands in the lobby and sees 2 players");
             if (failed) yield break;
-            Check(!FindFirstObjectByType<CaveTest.IntroFilm>() && !GameServices.LocalBody.InputLocked && !front.On, "the client goes straight to the lobby, without the intro");
-            caption = "Second player joins";
-            yield return Watch(() => Marked("host", "host_paused"), wholeIntro ? 150f : 60f);
+            yield return wholeIntro ? LateClient() : RoomClient(front);
+            if (failed) yield break;
+            caption = "Both are in the lobby";
+            yield return Watch(() => Marked("host", "host_paused"), 60f);
             yield return Wait(1f);
 
             caption = "Esc: the pause menu";
@@ -1114,6 +1132,7 @@ namespace MineYourBusiness.Core
             yield return Wait(1.5f);
             yield return Snap("menu_04_error");
             Mark("client_done");
+            if (!wholeIntro && !failed) yield return RoomQuitClient(front);
             yield return Wait(1.5f);
         }
 
@@ -1222,6 +1241,13 @@ namespace MineYourBusiness.Core
             InputSystem.QueueStateEvent(mouse, new MouseState { position = pointer });
             yield return null;
             yield return null;
+            yield return Broken();
+        }
+
+        // The stones of the menu break before they open a page (0.1 s): wait for that.
+        private IEnumerator Broken()
+        {
+            while (menu && menu.Front && menu.Front.Busy) yield return null;
         }
 
         // One key of the simulated keyboard, pressed and let go.
@@ -1232,6 +1258,7 @@ namespace MineYourBusiness.Core
             for (int i = 0; i < frames; i++) yield return null;
             InputSystem.QueueStateEvent(keys, new KeyboardState());
             for (int i = 0; i < frames; i++) yield return null;
+            yield return Broken();
         }
 
         private void Pressed(string name)

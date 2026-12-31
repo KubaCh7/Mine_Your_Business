@@ -1,10 +1,12 @@
+using UnityEngine;
+
 namespace MineYourBusiness.Core
 {
-    // The small box in the top right corner of the game, a panel of the terminal kit. In the cave it is the shift
-    // clock with a bar that runs out; in the lobby it says what the train is doing. The day of the quota is always there.
+    // The stone in the top right corner of the game. In the cave it is the shift clock with a bar that runs out; in the
+    // lobby it says what the train is doing. The day of the quota is always there.
     public sealed class ShiftPage : TermPage
     {
-        public const int Wide = 126, Tall = 26;
+        private const float Wide = 300, Tall = 72;
 
         // Set by the owner before every paint.
         public string Clock = "", Days = "", Line = "";
@@ -12,17 +14,19 @@ namespace MineYourBusiness.Core
         public float Level = -1f;
         public TermTone Mood;
 
-        public ShiftPage() : base("Shift box", TermTheme.Ice, Wide, Tall) { }
+        public ShiftPage() : base("Shift box", TermTheme.Ice, 8, 8) { }
 
-        protected override void Draw()
+        public override Vector2 Slab => new(Wide, Tall);
+        protected override void Draw() { }
+
+        public override void Carve()
         {
-            C.Clear(T.Back);
-            C.Frame(0, 0, W, H, Mood == TermTone.Normal ? T.Dark : Tone(Mood, T.Dark));
+            Stone.Slab(new Rect(0, 0, Wide, Tall));
             // The last seconds blink.
-            C.Text(6, 4, Clock, Mood == TermTone.Bad && !Blink ? T.Mid : Tone(Mood, T.Pale));
-            C.Right(W - 6, 4, Days, T.Mid);
-            if (Level >= 0f) BarAt(5, 15, W - 10, 6, Level, Mood);
-            else C.Text(6, 15, Line, T.Ink);
+            Stone.Text(new Rect(24, 9, 190, 28), Clock, 21, Mood == TermTone.Bad && !Blink ? Stone.Soft : Stone.Mood(Mood, Stone.Cream), true);
+            Stone.Text(new Rect(24, 9, Wide - 48, 28), Days, 19, Stone.Soft, anchor: TextAnchor.MiddleRight);
+            if (Level >= 0f) Stone.Meter(new Rect(24, 46, Wide - 48, 8), Level, Mood == TermTone.Bad ? Stone.Red : Stone.Amber);
+            else Stone.Text(new Rect(24, 37, Wide - 48, 24), Line, 19, Stone.Mood(Mood, Stone.Cream));
         }
     }
 
@@ -30,23 +34,23 @@ namespace MineYourBusiness.Core
     // found with this machine's cave.
     public sealed class NoticePage : TermPage
     {
-        public const int Wide = 260, Tall = 22;
+        private const float Wide = 640, Tall = 58;
 
         public string Text = "";
         public TermTone Mood = TermTone.Warn;
 
-        public NoticePage() : base("Notice", TermTheme.Ice, Wide, Tall) { }
+        public NoticePage() : base("Notice", TermTheme.Ice, 8, 8) { }
 
-        protected override void Draw()
+        public override Vector2 Slab => new(Wide, Tall);
+        protected override void Draw() { }
+
+        public override void Carve()
         {
-            var ink = Tone(Mood, T.Pale);
-            C.Clear(T.Back);
-            C.Frame(0, 0, W, H, ink);
-            C.Box(0, 0, 3, H, ink);
-            C.Box(W - 3, 0, 3, H, ink);
-            // Long lines are set in the small size.
-            int size = TermCanvas.Wide(Text, 2) <= W - 16 ? 2 : 1;
-            C.Center(W / 2, size == 2 ? 4 : 8, Text, Blink || Mood == TermTone.Bad ? ink : T.Pale, size);
+            Stone.Slab(new Rect(0, 0, Wide, Tall));
+            // Long lines are set in smaller letters.
+            int size = 26;
+            while (size > 13 && Stone.Wide(Text, size, true) > Wide - 60) size--;
+            Stone.Text(new Rect(30, 0, Wide - 60, Tall), Text, size, Blink || Mood == TermTone.Bad ? Stone.Mood(Mood, Stone.Cream) : Stone.Cream, true, TextAnchor.MiddleCenter);
         }
     }
 }

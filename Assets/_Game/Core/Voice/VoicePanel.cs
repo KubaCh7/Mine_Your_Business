@@ -13,23 +13,25 @@ namespace MineYourBusiness.Core
             internal TermTone Mood;
             internal bool Crossed;
 
-            internal MicBox() : base("Voice panel", TermTheme.Ice, 92, 17) { }
+            internal MicBox() : base("Voice panel", TermTheme.Ice, 8, 8) { }
 
-            protected override void Draw()
+            public override Vector2 Slab => new(216, 46);
+            protected override void Draw() { }
+
+            public override void Carve()
             {
-                C.Clear(T.Back);
-                C.Frame(0, 0, W, H, T.Mid);
-                var ink = Tone(Mood, T.Ink);
+                Stone.Slab(new Rect(0, 0, 216, 46));
+                var ink = Stone.Mood(Mood, Stone.Cream);
                 // The microphone: a head, a cradle and a foot.
-                C.Box(7, 3, 4, 6, ink);
-                C.Box(5, 7, 1, 3, ink);
-                C.Box(12, 7, 1, 3, ink);
-                C.Box(6, 10, 6, 1, ink);
-                C.Box(8, 11, 2, 2, ink);
-                C.Box(6, 13, 6, 1, ink);
-                if (Crossed) C.Line(4, 13, 13, 3, T.Bad);
-                if (Level >= 0f) BarAt(18, 5, W - 24, 7, Level, Level > .8f ? TermTone.Bad : Level > .45f ? TermTone.Warn : TermTone.Normal);
-                else C.Text(18, 5, Line, ink);
+                Stone.Fill(new Rect(26, 9, 9, 15), ink);
+                Stone.Fill(new Rect(21, 18, 2, 9), ink);
+                Stone.Fill(new Rect(38, 18, 2, 9), ink);
+                Stone.Fill(new Rect(21, 27, 19, 2), ink);
+                Stone.Fill(new Rect(29, 29, 3, 5), ink);
+                Stone.Fill(new Rect(24, 34, 13, 2), ink);
+                if (Crossed) for (int i = 0; i < 12; i++) Stone.Fill(new Rect(18 + i * 2, 34 - i * 2, 4, 3), Stone.Red);
+                if (Level >= 0f) Stone.Meter(new Rect(54, 18, 138, 10), Level, Level > .8f ? Stone.Red : Stone.Amber);
+                else Stone.Text(new Rect(54, 0, 140, 46), Line, 19, ink);
             }
         }
 

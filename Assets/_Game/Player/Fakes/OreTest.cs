@@ -529,7 +529,7 @@ namespace MineYourBusiness.Player.Fakes
             var hologram = FindFirstObjectByType<OreHologram>();
             bool visible = hologram && hologram.transform.localScale.x > .1f;
             if (name == null) Check(!visible, "no hologram");
-            else Check(visible && hologram.GetComponentsInChildren<TMPro.TMP_Text>().Any(text => text.text.StartsWith(name.ToUpperInvariant())),
+            else Check(visible && hologram.GetComponentsInChildren<TMPro.TMP_Text>().Any(text => text.text.Contains(">" + name.ToUpperInvariant() + "\n")),
                 "hologram shows " + name);
         }
 

@@ -15,6 +15,8 @@ namespace MineYourBusiness.Core
         public static ILift Lift { get; set; }
         // Beds, sleep and the end of the day (DayManager). Null until that object has spawned, and in the solo scene.
         public static INight Night { get; set; }
+        // The waiting room before a hosted game starts (DayManager). Null until that object has spawned, and in the solo scene.
+        public static ICrewRoom Room { get; set; }
         // Breaks stone off the cave walls. Null while no DayManager has spawned.
         public static IWallDigger Digger { get; set; }
         // The safe place for ore in the lobby. Null until it has spawned.
@@ -47,6 +49,7 @@ namespace MineYourBusiness.Core
             Train = null;
             Lift = null;
             Night = null;
+            Room = null;
             Digger = null;
             OreBay = null;
             localBody = null;

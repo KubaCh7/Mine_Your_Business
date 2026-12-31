@@ -442,10 +442,11 @@ namespace MineYourBusiness.Player
             if (healthBox == null)
             {
                 if (!show) return;
-                healthPage = new StatPage("Health box", 13);
-                healthBox = new TermScreen(healthPage, TextAnchor.LowerLeft, StatPage.Left, 34);
+                healthPage = new StatPage("Health box") { BarTone = TermTone.Bad };
+                healthBox = new TermScreen(healthPage, TextAnchor.LowerLeft, StatPage.Left, 36);
             }
             healthPage.Text = "HEALTH " + Health + "/" + MaxHealth;
+            healthPage.Level = Health / (float)Mathf.Max(1, MaxHealth);
             healthBox.Open = show;
             healthBox.Tick();
         }
@@ -477,7 +478,8 @@ namespace MineYourBusiness.Player
             if (Down || Tumbling) return;
             if (Core.Hud.Hidden) return;
             chart ??= new TraumaView();
-            chart.Draw(this);
+            var under = healthBox?.Area ?? default;
+            chart.Draw(this, under.x, under.y);
             if (Examining) return;
             if (Time.time - handsHint < 2f && HandsTaken)
                 (handsPlate ??= new PromptPlate()).Draw("!", "EMPTY YOUR HANDS TO TREAT A WOUND", Screen.height * .7f);

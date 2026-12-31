@@ -120,7 +120,7 @@ namespace CaveTest
 
         internal sealed class Miner
         {
-            public Transform Body; public IHolder Holder; public IPlayer Player; public bool Own; public Vector3 At, Speed; public float Wet, RippleAt;
+            public Transform Body; public IHolder Holder; public IPlayer Player; public bool Own, Down, Fell; public Vector3 At, Speed; public float Wet, RippleAt;
             public Hold Holds { get { return Holder != null ? Holder.Holding : default(Hold); } }
         }
         internal readonly List<Miner> crew = new List<Miner>(); readonly Swimmer swimmer = new Swimmer(); IBodyDriver last; Breath breath; float tripped;
@@ -152,6 +152,7 @@ namespace CaveTest
             {
                 if (!p.Body) continue; Miner m = null; foreach (var x in crew) if (x.Body == p.Body) { m = x; break; }
                 if (m == null) { m = new Miner { Body = p.Body, Player = p, Holder = p.Body.GetComponent<IHolder>(), At = p.Body.position }; crew.Add(m); }
+                bool down = m.Holder != null && m.Holder.Down; m.Fell = down && !m.Down; m.Down = down;
                 m.Own = own != null && own.Root == p.Body; var at = p.Body.position; var step = at - m.At; m.At = at;
                 m.Speed = step.sqrMagnitude > 9 ? Vector3.zero : Vector3.Lerp(m.Speed, step / dt, 1 - Mathf.Exp(-14 * dt));
             }

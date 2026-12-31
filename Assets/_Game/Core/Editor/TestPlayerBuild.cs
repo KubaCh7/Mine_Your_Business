@@ -10,10 +10,13 @@ namespace MineYourBusiness.Core.EditorTools
     // The scene list is passed here, so the project's build settings stay as they are.
     // Output: a folder next to the project folder, or the folder given with -buildOut. It is never inside the repo.
     // Menu: Mine Your Business > Build test player. Command line:
-    // -executeMethod MineYourBusiness.Core.EditorTools.TestPlayerBuild.Build [-buildOut <folder>] [-buildRelease]
+    // -executeMethod MineYourBusiness.Core.EditorTools.TestPlayerBuild.Build [-buildOut <folder>] [-buildRelease] [-buildProduct <name>]
     // A development player listens for the Unity profiler, so Windows asks about the firewall the first time a new
     // build folder is started. -buildRelease builds a plain player that does not: automated runs then need nobody
     // at the computer, as long as they host on 127.0.0.1 only (NetSmoke does).
+    // -buildProduct "Mine Your Business Test" gives this one build its own name, and with it its own settings and log:
+    // the registry key and the log folder follow the name. So test runs leave the settings of the player alone.
+    // The project keeps its name. Never use it for a release.
     public static class TestPlayerBuild
     {
         private const string ExeName = "MineYourBusiness.exe";
@@ -28,16 +31,23 @@ namespace MineYourBusiness.Core.EditorTools
             if (folder.StartsWith(Path.GetFullPath(project), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("The build folder must be outside the project folder: " + folder);
 
-            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            string name = PlayerSettings.productName, other = Arg("-buildProduct");
+            BuildReport report;
+            try
             {
-                scenes = Scenes,
-                locationPathName = Path.Combine(folder, ExeName),
-                targetGroup = BuildTargetGroup.Standalone,
-                target = BuildTarget.StandaloneWindows64,
-                options = Array.IndexOf(Environment.GetCommandLineArgs(), "-buildRelease") >= 0 ? BuildOptions.None : BuildOptions.Development
-            });
+                if (!string.IsNullOrWhiteSpace(other)) PlayerSettings.productName = other;
+                report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+                {
+                    scenes = Scenes,
+                    locationPathName = Path.Combine(folder, ExeName),
+                    targetGroup = BuildTargetGroup.Standalone,
+                    target = BuildTarget.StandaloneWindows64,
+                    options = Array.IndexOf(Environment.GetCommandLineArgs(), "-buildRelease") >= 0 ? BuildOptions.None : BuildOptions.Development
+                });
+            }
+            finally { PlayerSettings.productName = name; }
             var summary = report.summary;
-            string line = "Build test player: " + summary.result + ", errors " + summary.totalErrors + ", size " +
+            string line = "Build test player: " + summary.result + (string.IsNullOrWhiteSpace(other) ? "" : " as " + other) + ", errors " + summary.totalErrors + ", size " +
                           (summary.totalSize / (1024 * 1024)) + " MB, folder " + folder;
             if (summary.result == BuildResult.Succeeded)
             {

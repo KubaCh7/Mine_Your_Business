@@ -1,26 +1,34 @@
 using MineYourBusiness.Core;
+using UnityEngine;
 
 namespace MineYourBusiness.Player
 {
-    // The small boxes in the bottom left corner of the game (health, stamina), as panels of the terminal kit:
-    // one line of text and, for stamina, a meter.
+    // The stones in the bottom left corner of the game (health, stamina): a name, its number and a meter.
     internal sealed class StatPage : TermPage
     {
-        internal const int Wide = 96, Left = 11;
+        internal const int Left = 11;
+        internal const float Wide = 270;
+        private const float Tall = 58;
 
+        // The last word is the number and stands on the right.
         internal string Text = "";
         // 0-1. Below 0: no meter.
         internal float Level = -1f;
         internal TermTone BarTone;
 
-        internal StatPage(string name, int height) : base(name, TermTheme.Ice, Wide, height) { }
+        internal StatPage(string name) : base(name, TermTheme.Ice, 8, 8) { }
 
-        protected override void Draw()
+        public override Vector2 Slab => new(Wide, Tall);
+        protected override void Draw() { }
+
+        public override void Carve()
         {
-            C.Clear(T.Back);
-            C.Frame(0, 0, W, H, T.Dark);
-            C.Text(6, 3, Text, T.Ink);
-            if (Level >= 0f) BarAt(5, H - 9, W - 10, 6, Level, BarTone);
+            Stone.Slab(new Rect(0, 0, Wide, Tall));
+            int cut = Text.LastIndexOf(' ');
+            var line = new Rect(24, 6, Wide - 48, 28);
+            Stone.Text(line, cut < 0 ? Text : Text[..cut], 19, Stone.Cream);
+            if (cut >= 0) Stone.Text(line, Text[(cut + 1)..], 19, Stone.Cream, anchor: TextAnchor.MiddleRight);
+            if (Level >= 0f) Stone.Meter(new Rect(24, 38, Wide - 48, 7), Level, BarTone == TermTone.Bad ? Stone.Red : Stone.Amber);
         }
     }
 }

@@ -609,12 +609,14 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 
 - **`NetMenu`** (World) siedzi na obiekcie `Menu` w scenie `Main` i ma podpięte `ConnectionManager` oraz kamerę menu. Wstawia go Mine Your Business > Build Main scene. To jest to samo `MainMenu` co w scenie solo, część sieciowa jest w `MainMenuNet.cs`.
 - **Przed połączeniem** nie ma gracza ani lobby, więc menu ma własną scenę (`MenuStage`): kamerę, światło, efekty obrazu i grafikę. Znika tuż przed budową lobby (`NetWorld.Opening`) i wraca po wyjściu.
-- **PLAY i HOST GAME** wołają `HostAsync`, potem jest intro, potem gra. **JOIN GAME** woła `JoinAsync` i nie ma intra. Bezpośrednie `HostAsync()` z testu też pomija intro.
-- **Intro jest tylko u tego, kto je ogląda.** Ma swoją kopię platformy windy (`Lift.Twin`), swoją kamerę i swoje miejsce aktora. Prawdziwa winda i ciało gracza stoją w tym czasie w lobby i film ich nie rusza. Gdy ekipa odjedzie pociągiem, film się kończy.
+- **PLAY** woła `HostAsync` i od razu jest intro, potem gra. Bezpośrednie `HostAsync()` z testu pomija intro i poczekalnię.
+- **HOST GAME otwiera poczekalnię** (`MainMenuRoom.cs`, stan w `DayManager.Room.cs`, dostęp przez `GameServices.Room`, `ICrewRoom`): kod gry, lista graczy z imionami, liczba graczy. O starcie decyduje host przyciskiem START GAME, wtedy intro rusza u wszystkich od początku. Menu ustawia przed `HostAsync` flagę `ConnectionManager.WaitForCrew`, która działa na jedną grę.
+- **Kto dołączy po starcie:** gdy intro jeszcze trwa u hosta (około 70 s), ogląda je u siebie od początku i może pominąć spacją. Później wchodzi prosto do lobby. Podczas wyprawy i w nocy dalej nie da się dołączyć.
+- **Każdy ogląda intro u siebie.** Ma swoją kopię platformy windy (`Lift.Twin`), swoją kamerę i swoje miejsce aktora. Prawdziwa winda i ciało gracza stoją w tym czasie w lobby i film ich nie rusza. Gdy ekipa odjedzie pociągiem, film się kończy.
 - **Pauza jest jedna.** `Hud.EscMenu` mówi, że Esc należy do menu, a `ILocalBody.EscTaken`, że Esc zamyka teraz kartę zdrowia. `Hud.Hidden` chowa małe napisy innych systemów pod menu i filmem.
 - **Ustawienia** (`Options`, `Binds`) działają na gracza sieciowego: czułość, odwrócenie myszy, pole widzenia, wstrząsy kamery i klawisze. Nowy klawisz w kodzie gracza czytaj przez `CaveTest.Binds.Of(Key.X)`.
 - `ConnectMenu`, `ConnectPage` i `PausePage` zostają w repo, ale scena `Main` ich nie używa.
-- **Test.** `-netsmoke host|client -menu` to menu, ustawienia, intro z dołączeniem w trakcie, pauza, wyjście i błędy połączenia.
+- **Test.** `-netsmoke host|client -menu` to menu, ustawienia, poczekalnia (`NetSmokeRoom.cs`: imię, wyjście i powrót, start, wyjście hosta), intro u obu, pauza, wyjście i błędy połączenia. Z `-whole` jest PLAY bez poczekalni i dołączenie w trakcie intra i po nim.
 
 ## Ręka, rzut i sloty
 
@@ -693,6 +695,7 @@ Kod: `Assets/_Game/World/CavePhysics`. Generator woła `CaveRig` podczas budowan
 - **`IBodyDriver`** (`ILocalBody.Driver`): rzecz świata, która rusza lokalnym graczem zamiast nóg. **`IHolder.Holding`**: co gracz trzyma, widoczne na wszystkich komputerach.
 - **`IWorldService.WaterAt(point)`**: wysokość wody w danym miejscu, z falą. `WaterLevel` to dalej jedno wspólne lustro.
 - **Wózek:** to, co się w nim uleży, trzyma na sztywno, także na postoju (`IResting` pozwala wtedy podnosić). Rudy wychodzą z niego tylko w rękach albo po wysypaniu. Ruda puszczona przez gracza, który patrzy do wózka, trafia do środka (`CaveRig.IntoCart`). Puszczony na postoju stoi na hamulcu, puszczony w biegu toczy się dalej.
+- **Wózek i ciało:** kto stoi na torach przed jadącym wózkiem (do `CartSim.Knock`, 3 m/s), zatrzymuje go sobą i wózek zostaje na hamulcu. Pełny cofa gracza dalej niż pusty. Nie da się też wepchnąć wózka w stojącego gracza. Szybszy wózek przewraca, ale na każdym traci część prędkości. Liczy to host (`OreCart.Bodies`), a `IHolder.Down` mówi mu, kto leży.
 - **Wrak na torach** (`RailWreck.cs`): zostaje po rozpędzonym wózku z wydarzenia i zagradza tory. E obok niego zrzuca go na bok, dalej od pchającego, a przy ścianie na tę stronę, gdzie jest więcej miejsca. Miejsce wybiera host, potwór to słyszy. Kto stoi po drugiej stronie, przewraca się.
 - **Woda:** pływa się od 1,2 m głębokości. Powietrza starcza na 24 s, potem host odejmuje zdrowie.
 - **Test:** `-netsmoke host|client -rig`, działa też z `-batchmode` (bez `-nographics`, bo lobby potrzebuje karty graficznej). Arena jest w `RigArena.cs`.

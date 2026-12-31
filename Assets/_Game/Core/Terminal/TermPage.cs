@@ -131,6 +131,17 @@ namespace MineYourBusiness.Core
 
         protected abstract void Draw();
 
+        // A panel of stone instead of pixels (see Core/UI/Stone.cs) gives its size here, in units of a window 900 high,
+        // and draws itself in Carve(). It has no canvas picture, so its Draw() is never called.
+        public virtual Vector2 Slab => Vector2.zero;
+        public virtual void Carve() { }
+
+        internal void Beat(float t)
+        {
+            Now = t;
+            Blink = Mathf.Repeat(t, 1f) < .6f;
+        }
+
         // Called once when the row changed.
         protected virtual void OnSelect() { }
 

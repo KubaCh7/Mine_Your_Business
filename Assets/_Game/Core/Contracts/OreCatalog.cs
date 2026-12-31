@@ -103,13 +103,14 @@ namespace MineYourBusiness.Core
         // Radius in metres. The same rule for every ore, so size always tells the weight.
         public static float RadiusOf(float kg) => .105f * Mathf.Pow(Mathf.Max(.1f, kg), 1f / 3f);
 
+        // The name of an ore in its hologram.
         public static Color ColorOf(OreRarity rarity) => rarity switch
         {
-            OreRarity.Common => new Color(.80f, .82f, .84f),
-            OreRarity.Uncommon => new Color(.42f, .88f, .42f),
-            OreRarity.Rare => new Color(.35f, .67f, 1f),
-            OreRarity.Epic => new Color(.78f, .46f, 1f),
-            _ => new Color(1f, .70f, .20f)
+            OreRarity.Common => new Color(.78f, .80f, .82f),
+            OreRarity.Uncommon => new Color(.20f, 1f, .30f),
+            OreRarity.Rare => new Color(.20f, .58f, 1f),
+            OreRarity.Epic => new Color(.58f, .24f, 1f),
+            _ => new Color(1f, .62f, .08f)
         };
 
         public static string NameOf(OreRarity rarity) => rarity switch

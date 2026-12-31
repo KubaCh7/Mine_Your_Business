@@ -15,8 +15,9 @@ namespace CaveTest
         const float Speed = 11, Pair = 16, Joint = 1.25f; const int Lamps = 6; const float Behind = -70;
         /// Kamera w srodku wagonu patrzy w tyl, na otwarte przejscie, za ktorym uciekaja szyny. Po lewej zostaje miejsce na napisy
         static readonly Vector3 Eye = new Vector3(-1, 2.25f, -.35f), Target = new Vector3(-5.2f, 1.85f, .22f); const float Fov = 50;
+        /// Skrzynia konczy sie na z = 1.34: obie stopy musza stac przed nia, inaczej noga przechodzi przez skrzynie
         /// Podloga wagonu, miejsce Janusza na skrzyni, jego obrot, wysokosc bioder i punkt pod sufitem, na ktorym wisi lampa
-        const float Deck = 1.07f, Yaw = 135, Hips = .53f; static readonly Vector3 Seat = new Vector3(-3.75f, Deck, 1.62f), Hook = new Vector3(-4.7f, 3.96f, .25f);
+        const float Deck = 1.07f, Yaw = 155, Hips = .56f; static readonly Vector3 Seat = new Vector3(-3.75f, Deck, 1.50f), Hook = new Vector3(-4.7f, 3.96f, .25f);
         /// Co ile sekund Janusz przysypia
         const float Doze = 21;
 
@@ -82,7 +83,7 @@ namespace CaveTest
             float side = -Roll(t - .22f) * 8, late = -Roll(t - .45f) * 7, fore = Mathf.Sin(t * 1.1f - .5f) * 1.5f, breath = Mathf.Sin(t * (1.9f - .5f * sleep)); var rail = car.right; var across = car.forward;
             r.position += car.TransformPoint(Seat + Vector3.up * (Hips - .008f * bump)) - b.hips.position; Quaternion right = b.ft[0].rotation, left = b.ft[1].rotation;
             Turn(b.spine, rail, side * .6f); Turn(b.spine, across, fore); Turn(b.spine, r.right, -6 + sleep * 7 + nod * .15f + breath * .6f - wake * 5); Turn(b.chest, rail, side * .4f); Turn(b.chest, r.right, -4 + sleep * 5 + breath * .8f);
-            Step(b, 0, right, new Vector3(.19f, .12f, .42f)); Step(b, 1, left, new Vector3(-.20f, .12f, .36f));
+            Step(b, 0, right, new Vector3(.17f, .12f, .44f)); Step(b, 1, left, new Vector3(-.17f, .12f, .48f));
             // rece ida za klatka piersiowa: lewa lezy na udzie, prawa trzyma trzonek
             var sway = b.chest.position - (r.position + r.up * 1.03f); Reach(b.ua[1], b.la[1], b.ha[1], r.TransformPoint(new Vector3(-.30f, .93f, .36f)) + sway * .3f, r.TransformDirection(new Vector3(-.9f, -.5f, -.1f))); Reach(b.ua[0], b.la[0], b.ha[0], r.TransformPoint(new Vector3(.20f, 1.02f + bump * .012f, .42f)) + sway, r.TransformDirection(new Vector3(.9f, -.6f, -.1f)));
             float look = (8 + 16 * Mathf.Sin(t * .37f)) * (1 - sleep) + 26 * wake * Mathf.Sin((nap - 17) * 5); Turn(b.neck, r.up, look * .35f); Turn(b.head, r.up, look * .65f); Turn(b.neck, rail, -late * .5f); Turn(b.head, rail, -late * .6f + side * .3f); Turn(b.neck, r.right, sleep * 12); Turn(b.head, r.right, 3 + nod + sleep * 20 - wake * 9);

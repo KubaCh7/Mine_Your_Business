@@ -576,7 +576,7 @@ namespace MineYourBusiness.Player
             if (staminaBox == null)
             {
                 if (!show) return;
-                staminaPage = new StatPage("Stamina box", 22);
+                staminaPage = new StatPage("Stamina box");
                 staminaBox = new TermScreen(staminaPage, TextAnchor.LowerLeft, StatPage.Left, 10);
             }
             bool gasping = Air < .995f;
