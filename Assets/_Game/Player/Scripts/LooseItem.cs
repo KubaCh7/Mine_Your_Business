@@ -439,7 +439,11 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
         private void ImpactRpc(Vector3 point, Vector3 normal, float strength)
         {
-            if (impactEffect) Instantiate(impactEffect, point, Quaternion.FromToRotation(Vector3.up, normal)).Play(strength);
+            if (!impactEffect) return;
+            Audio.Ground.Made(this, out var made);
+            string recording = shape.Value.Glass != 0 ? "glass_clink" : made == Audio.Ground.Kind.Metal ? "drop_metal" :
+                made == Audio.Ground.Kind.Dirt || made == Audio.Ground.Kind.Carpet ? "drop_soft" : "drop_wood";
+            Instantiate(impactEffect, point, Quaternion.FromToRotation(Vector3.up, normal)).Play(strength, null, recording, this);
         }
 
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
@@ -447,7 +451,7 @@ namespace MineYourBusiness.Player
         {
             smashed = true;
             if (LooseKeeper.World) LooseKeeper.World.Shards(point);
-            GlassSounds.Play(point, false, true);
+            GlassSounds.Smash(point);
         }
     }
 }

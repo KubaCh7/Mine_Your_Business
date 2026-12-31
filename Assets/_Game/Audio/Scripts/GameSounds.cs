@@ -101,6 +101,8 @@ namespace MineYourBusiness.Audio
                 TickCrew(dt);
                 TickCarts(dt);
                 TickMoney();
+                TickDesks();
+                TickPacks();
                 TickScreens();
             }
             Settle(dt);
@@ -145,27 +147,27 @@ namespace MineYourBusiness.Audio
         }
 
         // Once, at a point. Quieter with every metre and silent at "far".
-        private void At(string sound, Vector3 point, float volume, float far, float pitch = 1, float spread = .04f, float near = 1.5f)
+        private AudioSource At(string sound, Vector3 point, float volume, float far, float pitch = 1, float spread = .04f, float near = 1.5f)
         {
-            if (!ear || (point - Ear).sqrMagnitude > far * far) return;
-            Once(sound, point, volume, far, pitch, spread, near, false);
+            if (!ear || (point - Ear).sqrMagnitude > far * far) return null;
+            return Once(sound, point, volume, far, pitch, spread, near, false);
         }
 
         // Once, in the player's own ears.
         private void Own(string sound, float volume, float pitch = 1, float spread = .03f) =>
             Once(sound, Ear, volume, 500, pitch, spread, 400, true);
 
-        private void Once(string sound, Vector3 point, float volume, float far, float pitch, float spread, float near, bool own)
+        private AudioSource Once(string sound, Vector3 point, float volume, float far, float pitch, float spread, float near, bool own)
         {
             var clip = SoundBank.Get(sound);
-            if (!clip) return;
+            if (!clip) return null;
             Voice voice = null;
             for (int i = 0; i < Voices && voice == null; i++)
             {
                 nextVoice = (nextVoice + 1) % Voices;
                 if (!voices[nextVoice].Source.isPlaying) voice = voices[nextVoice];
             }
-            if (voice == null) return;   // too much at once: what already plays goes on
+            if (voice == null) return null;   // too much at once: what already plays goes on
             var source = voice.Source;
             source.transform.position = point;
             source.clip = clip;
@@ -177,6 +179,7 @@ namespace MineYourBusiness.Audio
             Dampen(voice, own);
             source.Play();
             SoundCheck.Write(sound, point, source.volume, own);
+            return source;
         }
 
         private void After(float seconds, Action play) => later.Add(new Later { At = Time.time + seconds, Play = play });

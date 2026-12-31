@@ -8,22 +8,39 @@ namespace MineYourBusiness.Player
     internal static class GlassSounds
     {
         private static AudioClip snap, clink, chip, burst;
-        internal static AudioClip Break => burst ? burst : burst = Make("Glass shatter", 3);
+        internal static AudioClip Break
+        {
+            get
+            {
+                var recorded = Audio.SoundBank.Get("glass_smash");
+                return recorded ? recorded : burst ? burst : burst = Make("Glass shatter", 3);
+            }
+        }
+        internal static void Smash(Vector3 point) => Put(Break, point, .9f, 26);
         internal static void Play(Vector3 point, bool finger, bool damage)
         {
-            if (!snap) snap = Make("Finger snap", 0);
-            if (!clink) clink = Make("Glass tap", 1);
-            if (!chip) chip = Make("Glass chip", 2);
-            var clip = finger ? snap : damage ? chip : clink;
+            var clip = Audio.SoundBank.Get(finger ? "glass_snap" : damage ? "glass_chip" : "glass_clink");
+            if (!clip)
+            {
+                if (!snap) snap = Make("Finger snap", 0);
+                if (!clink) clink = Make("Glass tap", 1);
+                if (!chip) chip = Make("Glass chip", 2);
+                clip = finger ? snap : damage ? chip : clink;
+            }
+            Put(clip, point, finger ? .96f : damage ? .83f : .52f, 22);
+        }
+
+        private static void Put(AudioClip clip, Vector3 point, float volume, float far)
+        {
             var audio = new GameObject(clip.name).AddComponent<AudioSource>();
             audio.transform.position = point;
             audio.spatialBlend = 1;
             audio.minDistance = 1.8f;
-            audio.maxDistance = 22;
+            audio.maxDistance = far;
             audio.clip = clip;
-            audio.volume = finger ? .96f : damage ? .83f : .52f;
+            audio.volume = volume * CaveTest.Options.Effects;
             AcousticWall.Play(audio);
-            Object.Destroy(audio.gameObject, 1.8f);
+            Object.Destroy(audio.gameObject, clip.length + .3f);
         }
 
         // Dry palm impulse for the snap, decaying inharmonic resonances for glass.
@@ -609,7 +626,7 @@ namespace MineYourBusiness.Player
             {
                 var main = shards.main;
                 main.startColor = new Color(.78f, .94f, 1f);
-                breaks.Play(audio, GlassSounds.Break, 1f, 1f);
+                breaks.Play(audio, GlassSounds.Break, 1f, CaveTest.Options.Effects);
             }
             else breaks.Play(audio, audio.clip, .93f, 1, .075f);
             shards.Play();

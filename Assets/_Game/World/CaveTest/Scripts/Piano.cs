@@ -45,7 +45,7 @@ namespace CaveTest
             foreach (var x in voices) if (x != v && x.key == key) x.key = -1; int s = Mathf.Min(key / Every, notes.Length - 1); v.key = key; v.at = Time.time; v.vol = .75f * loud; v.a.transform.localPosition = new Vector3(31.4f, 1, Across(key)); v.a.clip = Note(s); v.a.pitch = Mathf.Pow(2, (key - s * Every) / 12f); v.a.volume = v.vol * Options.Music; v.a.Play();
         }
         public void Release(int key) { if (key >= 0 && key < Keys) { down[key] = false; busy = true; } }
-        AudioClip Note(int s) { if (!notes[s]) notes[s] = Synth.Note(440 * Mathf.Pow(2, (Low + s * Every - 69) / 12f)); return notes[s]; }
+        AudioClip Note(int s) { var c = MineYourBusiness.Audio.SoundBank.Take("piano", s + 1); if (c) return c; if (!notes[s]) notes[s] = Synth.Note(440 * Mathf.Pow(2, (Low + s * Every - 69) / 12f)); return notes[s]; }
         void Update()
         {
             // struny liczone po jednej na klatke, zeby gra nie przyciela

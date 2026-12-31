@@ -154,6 +154,7 @@ namespace MineYourBusiness.Core
             yield return Until(() => InLobby() && Players == 2 && TheBay, 30f, "bay: the client is in the lobby again");
             if (failed) yield break;
             Stand(TheBay.transform.TransformPoint(0f, 0f, -3.8f), TheBay.transform.position);
+            Self.GetComponent<Player.PlayerInteractor>().GripLocked = true;
             yield return Wait(1f);
             yield return SameBay("joined", BayPieces + 1);
             if (failed) yield break;

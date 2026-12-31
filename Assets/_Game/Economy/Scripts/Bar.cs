@@ -92,6 +92,12 @@ namespace MineYourBusiness.Economy
 
         // ---------- called by DrinkCard ----------
 
+        internal bool Sells(int price)
+        {
+            foreach (var drink in settings.drinks) if (drink.price == price) return true;
+            return false;
+        }
+
         internal string OrderPrompt(int drink)
         {
             var wanted = settings.drinks[drink];

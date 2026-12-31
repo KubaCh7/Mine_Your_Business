@@ -37,10 +37,12 @@ namespace CaveTest
         public void Refresh() { Place(0); }
 
         // ---------- dzwiek ----------
-        void Hear(Pool.Sound s, Vector2 p, float k)
+        void Hear(Pool.Sound s, Vector2 p, float k) { Hear(s, p, k, s == Pool.Sound.Hit ? "pool_hit" : s == Pool.Sound.Rail ? "pool_rail" : "pool_pocket"); }
+        /// recording: a name from SoundFiles. The computed knock plays when it is not there
+        void Hear(Pool.Sound s, Vector2 p, float k, string recording)
         {
             if (voice == null) { voice = new AudioSource[5]; for (int i = 0; i < voice.Length; i++) voice[i] = Synth.Source(transform, 1.5f, 16); hit = Synth.Knock("Bila", 2300, .012f, .25f); rail = Synth.Knock("Banda", 170, .03f, .45f); drop = Synth.Knock("Luza", 120, .07f, .55f); }
-            var a = voice[turn = (turn + 1) % voice.Length]; a.transform.localPosition = At(p, Felt); a.pitch = Random.Range(.94f, 1.06f); a.volume = Options.Effects * (s == Pool.Sound.Pocket ? .55f : Mathf.Clamp01(.05f + Mathf.Sqrt(k) * (s == Pool.Sound.Hit ? .8f : .5f))); a.clip = s == Pool.Sound.Hit ? hit : s == Pool.Sound.Rail ? rail : drop; a.Play();
+            var a = voice[turn = (turn + 1) % voice.Length]; a.transform.localPosition = At(p, Felt); a.pitch = Random.Range(.94f, 1.06f); a.volume = Options.Effects * (s == Pool.Sound.Pocket ? .55f : Mathf.Clamp01(.05f + Mathf.Sqrt(k) * (s == Pool.Sound.Hit ? .8f : .5f))); var c = MineYourBusiness.Audio.SoundBank.Get(recording); a.clip = c ? c : s == Pool.Sound.Hit ? hit : s == Pool.Sound.Rail ? rail : drop; a.Play();
         }
 
         // ---------- gracz ----------
@@ -65,7 +67,7 @@ namespace CaveTest
             angle -= m.x * Mathf.Deg2Rad * (Inp.Run ? .08f : .5f); lift = Mathf.Clamp(lift - m.y * .5f, 13, 55); spin = Mathf.Clamp(spin + Inp.Move.y * dt * 1.6f, -1, 1); if (press && !up) { held = true; hold = 0; power = 0; }
         }
         /// Uderza biala bile w kierunku, w ktory patrzy kij
-        public bool Fire(float k) { bool ok = game.Shoot(new Pool.Shot { angle = angle, power = k, spin = spin }); if (ok) { from = At(game.balls[0].p, 0); Hear(Pool.Sound.Hit, game.balls[0].p, k * .5f); } return ok; }
+        public bool Fire(float k) { bool ok = game.Shoot(new Pool.Shot { angle = angle, power = k, spin = spin }); if (ok) { from = At(game.balls[0].p, 0); Hear(Pool.Sound.Hit, game.balls[0].p, k * .5f, "pool_cue"); } return ok; }
         public void Turn(float a) { angle = a; }
         void Drop(float dt, Vector2 m, bool press) { spot += m * .010f + Inp.Move * dt * .6f; bool ok = game.Put(spot, press && !up); spot = game.balls[0].p; Place(0); if (press) { if (ok) shown = -9; up = true; } }
 

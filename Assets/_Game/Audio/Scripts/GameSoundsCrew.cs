@@ -16,6 +16,8 @@ namespace MineYourBusiness.Audio
             public Pickaxe Pickaxe;
             public IHolder Holder;
             public ILamp Lamp;
+            public PlayerMovement Legs;
+            public int Jumps, Bed = -1;
             public bool Seen, Alive, Lamped, Drank, Wet, Swung;
             public int Points;
             public HoldKind Hold;
@@ -38,6 +40,10 @@ namespace MineYourBusiness.Audio
             carts.Clear();
             cartSpeed.Clear();
             railCarts.Clear();
+            sacks.Clear();
+            packs = System.Array.Empty<Backpack>();
+            packsAt = 0;
+            startedAt = Time.time;
             wasUnder = false;
         }
 
@@ -86,7 +92,7 @@ namespace MineYourBusiness.Audio
                 m = crew[player] = new Member
                 {
                     Health = body.GetComponent<PlayerHealth>(), Pickaxe = body.GetComponent<Pickaxe>(),
-                    Holder = body.GetComponent<IHolder>(), Lamp = body.GetComponent<ILamp>()
+                    Holder = body.GetComponent<IHolder>(), Lamp = body.GetComponent<ILamp>(), Legs = body.GetComponent<PlayerMovement>()
                 };
             }
             var at = player.Body.position;
@@ -113,6 +119,8 @@ namespace MineYourBusiness.Audio
             }
             if (m.Health) TickCare(m, at, own, alive, points);
             if (own && m.Pickaxe) TickSwing(m);
+            if (own && m.Legs) TickLegs(m, at, alive);
+            TickBed(player, m, at);
             m.At = at;
             m.Alive = alive;
             m.Lamped = lamped;
@@ -145,6 +153,63 @@ namespace MineYourBusiness.Audio
             if (lean < m.Swing && m.Swing > .8f && !m.Swung) { m.Swung = true; Own("swing", .26f, 1, .06f); }
             if (lean <= 0) m.Swung = false;
             m.Swing = lean;
+        }
+
+        // The own jump, and the breath of somebody who ran until nothing was left.
+        private void TickLegs(Member m, Vector3 at, bool alive)
+        {
+            if (m.Legs.Jumps != m.Jumps) { m.Jumps = m.Legs.Jumps; At("jump", at, .3f, 10, 1, .05f, 3); }
+            if (alive && m.Legs.Winded && !Under) KeepAround("tired", "tired", .3f);
+        }
+
+        private void TickBed(IPlayer player, Member m, Vector3 at)
+        {
+            var night = GameServices.Night;
+            if (night == null) return;
+            int bed = night.BedOf(player.ClientId);
+            if (bed != m.Bed && Time.time > startedAt + 3) At("bed", at + Vector3.up * .5f, .5f, 14, 1, .05f, 2);
+            m.Bed = bed;
+        }
+
+        // ---------- backpacks ----------
+
+        private sealed class Sack { public bool Carried, Worn, Pouring; public int Count; public AudioSource Pour; public AudioClip Poured; public float Loud; }
+        private readonly Dictionary<Backpack, Sack> sacks = new Dictionary<Backpack, Sack>();
+        private Backpack[] packs = System.Array.Empty<Backpack>();
+        private float packsAt, startedAt;
+
+        private void TickPacks()
+        {
+            if (Time.time > packsAt)
+            {
+                packsAt = Time.time + 1;
+                packs = FindObjectsByType<Backpack>(FindObjectsSortMode.None);
+            }
+            foreach (var pack in packs)
+            {
+                if (!pack || !pack.IsSpawned) continue;
+                bool carried = pack.IsCarried, worn = pack.Worn, pouring = pack.Pouring;
+                int count = pack.Count;
+                if (!sacks.TryGetValue(pack, out var was)) sacks[pack] = was = new Sack { Carried = carried, Worn = worn, Pouring = pouring, Count = count };
+                var at = pack.transform.position;
+                if (worn && !was.Worn || carried && !was.Carried) At("pack_on", at, .5f, 14, 1, .05f, 2);
+                else if (was.Carried && !carried) At("pack_off", at, .5f, 16, 1, .05f, 2);
+                else if (was.Worn && !worn) At("pack_on", at, .35f, 12, .94f, .05f, 2);
+                if (pouring && !was.Pouring)
+                {
+                    was.Pour = At("pack_pour", at, .6f, 24, 1, .04f, 2.5f);
+                    if (was.Pour) { was.Poured = was.Pour.clip; was.Loud = was.Pour.volume; }
+                }
+                // The rustle makes room for the ores that land. The voice may already belong to another sound.
+                if (was.Pour && (!was.Pour.isPlaying || was.Pour.clip != was.Poured)) was.Pour = null;
+                if (was.Pour) was.Pour.volume = Mathf.MoveTowards(was.Pour.volume,
+                    was.Loud * Mathf.Lerp(1, .5f, MineYourBusiness.Player.OreImpact.Crowd("drop_ore", at) * 2), Time.deltaTime * 6);
+                if (count > was.Count) At("drop_soft", at, .35f, 14, 1, .06f, 2);
+                was.Carried = carried;
+                was.Worn = worn;
+                was.Pouring = pouring;
+                was.Count = count;
+            }
         }
 
         // ---------- water and ropes ----------
