@@ -128,7 +128,9 @@ namespace MineYourBusiness.Core
             yield return HomeHurt(1);
             if (failed) yield break;
             Check(deaths.Count == 0 && Players == 2 && Other().IsAlive, "home: both came home alive (" + deaths.Count + " deaths)");
-            Check(Keeper && Keeper.Stowed <= 1, "home: nothing of the colony is kept with the cargo");
+            // The keeper gives the things of the lobby back in the frame after the train has stopped.
+            yield return Until(() => Keeper && Keeper.Stowed <= 1, 3f, "home: nothing of the colony is kept with the cargo");
+            if (failed) yield break;
             yield return Until(() => Marked("client", "home1"), 25f, "home: the client looked too");
 
             // ---------- day 2 ----------
@@ -154,11 +156,11 @@ namespace MineYourBusiness.Core
             yield return Until(() => victim.Grabbed && victim.GripAge > 2.6f, 30f, "gone: a pit has the client");
             if (failed) yield break;
             var lairs = Lairs;
-            typeof(CaveMonster).GetMethod("Remove", Inside).Invoke(lairs, null);
+            typeof(CaveMonster).GetMethod("Clear", Inside).Invoke(lairs, null);
             yield return Wait(.4f);
             Check(!Colony && !victim.Grabbed && Other().IsAlive, "gone: the colony was taken away and let the client go, alive");
             yield return Until(() => Marked("client", "freed"), 15f, "gone: the client looked at itself");
-            typeof(CaveMonster).GetMethod("Put", Inside).Invoke(lairs, new object[] { true });
+            typeof(CaveMonster).GetMethod("Put", Inside).Invoke(lairs, new[] { typeof(CaveMonster).GetField("first", Inside).GetValue(lairs), true });
             yield return NewColony(3);
             if (failed) yield break;
 
