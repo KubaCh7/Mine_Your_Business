@@ -217,6 +217,7 @@ Prawdziwe nagrania pistoletu 1911, przycięte, pogłośnione i z dodanym odbicie
 |---|---|---|---|---|
 | `fx_gun_shot1.wav`, `fx_gun_shot2.wav` | Prepared SFX/1911/A_42P.wav | Ben Jaszczak (Free Firearm Sound Library) | https://github.com/buddingmonkey/FreeFirearmsSFXLibrary | CC0 |
 | `fx_gun_cock.wav` | Master Tracks/1911/A_29.wav | Ben Jaszczak (Free Firearm Sound Library) | https://github.com/buddingmonkey/FreeFirearmsSFXLibrary | CC0 |
+| `fx_over.wav` | Ds3, A3, Ds4, Fs4, A4, C5 (złożone w krótki motyw, przyciemnione) | Alexander Holm (Salamander Grand Piano) | jak `piano_1.wav` wyżej | CC BY 3.0 |
 
 ## Efekty w intro
 
