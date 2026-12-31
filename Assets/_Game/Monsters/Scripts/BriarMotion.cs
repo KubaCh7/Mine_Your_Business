@@ -46,6 +46,7 @@ namespace MineYourBusiness.Monsters
                 spores.localScale = Vector3.one*(.21f+burst*1.23f);
             }
             var old = root.position;
+            float oldYaw=root.eulerAngles.y;
             root.position = Vector3.Distance(old,g.feet)>2 ? g.feet : Vector3.Lerp(old,g.feet,1-Exp(-23*dt));
             root.rotation = Quaternion.Slerp(root.rotation,Quaternion.Euler(0,g.yaw,0),1-Exp(-18*dt));
             root.localScale = Vector3.one*scale;
@@ -61,7 +62,14 @@ namespace MineYourBusiness.Monsters
             var delta = root.InverseTransformDirection(root.position-old);
             float distance = Min(delta.magnitude,8*dt);
             pace = Lerp(pace,Clamp01(distance/Max(.001f,dt*1.1f)),1-Exp(-16*dt));
-            stride += distance*PI/Max(.28f,scale*1.15f);
+            bool moving=(g.phase is Phase.Hunt or Phase.Search) && !g.feeding;
+            var planar=new Vector3(delta.x,0,delta.z);
+            if(moving && planar.sqrMagnitude>.000001f)
+                gaitDirection=Vector3.Slerp(gaitDirection,planar.normalized,1-Exp(-14*dt)).normalized;
+            running=Lerp(running,Ease(1.95f,3.55f,distance/Max(.001f,dt)),1-Exp(-6*dt));
+            bank=Lerp(bank,Clamp(DeltaAngle(oldYaw,root.eulerAngles.y)/Max(1,dt*235),-1,1),1-Exp(-9*dt));
+            if(g.phase==Phase.Slash) pace=0;
+            else stride+=distance*PI/Max(.28f,scale*(moving?Lerp(.92f,1.27f,running):1.15f));
             float cycle = stride + bias*PI;
             float bob = pace*Cos(2*cycle);
             bool stare = g.phase==Phase.Tease && pace < .35f;
@@ -132,7 +140,11 @@ namespace MineYourBusiness.Monsters
                 claws[i].localScale = Vector3.one*beast;
                 Bend(claws[i],9+21*wind-21*hit+4*breath);
             }
-            SpecialPose(g,t,clock,swing,wind,hit);
+            if(moving) Walk(cycle,scale,g.phase==Phase.Search);
+            else supporting[0]=supporting[1]=false;
+            SpecialPose(g,t,clock,swing,wind);
+            if(split>0) FitHead(g.feet,dt,scale);
+            else { recoil=Vector3.zero; tuck=0; }
             if(shock>0)
             {
                 hips.localPosition-=Vector3.up*(.26f*shock);
@@ -162,8 +174,8 @@ namespace MineYourBusiness.Monsters
             if (previous==Phase.Throw && g.phase==Phase.Lure) sound.Impact(g.rockTo);
             if (g.phase==Phase.Dead && previous!=g.phase) sound.Bite(hips.position);
             if (g.leader && g.phase==Phase.Rise && lastBeat < .25f && growth >= .25f) sound.Impact(hips.position);
-            if (g.phase==Phase.Hunt && pace>.35f && Physics.Raycast(root.position+Vector3.up*.3f,Vector3.down,out var rock,.6f))
-                sound.Step(rock.collider,rock.point,pace);
+            if(g.phase==Phase.Slash && g.attack==BriarRing.Attack.Leap &&
+               lastBeat<rules.contact && swing>=rules.contact) sound.Impact(root.position);
             if (g.leader && g.phase==Phase.Rise && lastBeat < .56f && growth >= .56f) sound.Roar(skull.position);
             if (g.phase==Phase.Slash && lastBeat < rules.contact && swing >= rules.contact) sound.Bite(jaw.position);
             if (beast>.85f && g.leader) sound.Breathe(skull.position,.88f,dt);
@@ -172,7 +184,166 @@ namespace MineYourBusiness.Monsters
             previous = g.phase;
         }
 
-        private void SpecialPose(BriarRing.Gnome g,float age,float clock,float swing,float wind,float hit)
+        // The server tests the route. Each peer also has to fit the animated
+        // skull between network samples, including turns and the bite follow-through.
+        private readonly RaycastHit[] surfaces=new RaycastHit[12];
+        private Vector3 recoil;
+        private float tuck;
+
+        // Split each generated mesh into short sections once. Project their
+        // boxes onto the wall normal instead of guessing how far a tooth extends.
+        private readonly Bounds[] upperHull,lowerHull;
+        private static Bounds[] Sections(Transform bone)
+        {
+            var mesh=bone.GetComponent<MeshFilter>().sharedMesh;
+            var bounds=mesh.bounds;
+            var boxes=new Bounds[16];
+            var used=new bool[boxes.Length];
+            foreach(var p in mesh.vertices)
+            {
+                int row=Min(3,(int)(4*InverseLerp(bounds.min.y,bounds.max.y,p.y)));
+                int column=Min(3,(int)(4*InverseLerp(bounds.min.z,bounds.max.z,p.z)));
+                int i=4*row+column;
+                if(used[i]) boxes[i].Encapsulate(p);
+                else { boxes[i]=new Bounds(p,Vector3.zero); used[i]=true; }
+            }
+            return boxes;
+        }
+
+        private static float Support(Transform bone,Bounds[] boxes,Vector3 normal)
+        {
+            var axis=bone.localToWorldMatrix.transpose.MultiplyVector(normal);
+            var extent=new Vector3(Abs(axis.x),Abs(axis.y),Abs(axis.z));
+            float low=0;
+            foreach(var box in boxes)
+                low=Min(low,Vector3.Dot(axis,box.center)-Vector3.Dot(extent,box.extents));
+            return Vector3.Dot(normal,bone.position)+low;
+        }
+
+        private void FitHead(Vector3 feet,float dt,float scale)
+        {
+            // Use authoritative feet even when the displayed root is interpolating.
+            var origin=feet+Vector3.up*Mathf.Clamp(skull.position.y-feet.y,.65f,2.38f);
+            var push=Vector3.zero;
+            Probe(origin,skull.position,.39f*scale,ref push);
+            Probe(origin,muzzle.TransformPoint(0,-.08f,.745f),.27f*scale,ref push);
+            Probe(origin,jaw.TransformPoint(0,-.09f,.47f),.28f*scale,ref push);
+
+            // Straighten the spine before pulling the neck back. Let go gradually
+            // when the wall ends, but never ease into an obstruction.
+            float bend=Clamp(Vector3.Dot(push,-root.forward)*44,0,36);
+            tuck=Max(bend,MoveTowards(tuck,0,dt*132));
+            ribs.localRotation*=Quaternion.Euler(-tuck,0,0);
+            skull.localRotation*=Quaternion.Euler(tuck*1.35f,0,0);
+            push=Vector3.Lerp(recoil,Vector3.zero,1-Exp(-16*dt));
+            for(int side=-1;side<=1;side+=2)
+            {
+                Probe(origin,muzzle.TransformPoint(.37f*side,-.06f,.015f),.36f*scale,ref push);
+                Probe(origin,muzzle.TransformPoint(.414f*side,.45f,-.15f),.34f*scale,ref push);
+            }
+            Probe(origin,skull.position,.42f*scale,ref push);
+            Probe(origin,jaw.TransformPoint(0,-.10f,.42f),.33f*scale,ref push);
+            Probe(origin,muzzle.TransformPoint(0,-.16f,.48f),.38f*scale,ref push);
+            Probe(origin,muzzle.TransformPoint(0,-.08f,.756f),.285f*scale,ref push);
+            skull.position+=push;
+            recoil=push;
+        }
+
+        private void Probe(Vector3 origin,Vector3 center,float radius,ref Vector3 push)
+        {
+            var end=center+push;
+            var path=end-origin;
+            float distance=path.magnitude;
+            if(distance<.001f) return;
+            int count=Physics.SphereCastNonAlloc(origin,radius,path/distance,surfaces,distance+.025f,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            for(int i=0;i<count;i++)
+            {
+                var hit=surfaces[i];
+                if(hit.collider is CharacterController || (hit.rigidbody && !hit.rigidbody.isKinematic)) continue;
+                var normal=hit.normal;
+                float low=Min(Support(muzzle,upperHull,normal),Support(jaw,lowerHull,normal));
+                float depth=.025f+Vector3.Dot(hit.point-push,normal)-low;
+                if(depth>0) push+=normal*depth;
+            }
+        }
+
+        private readonly Vector3[] planted=new Vector3[2];
+        private readonly bool[] supporting=new bool[2];
+        private Vector3 gaitDirection=Vector3.forward;
+        private float running,bank;
+
+        private void Walk(float cycle,float scale,bool search)
+        {
+            float lean=Sin(cycle)*pace;
+            hips.localPosition+=new Vector3(.055f*lean,(-.058f*running-.04f*Abs(lean))*pace,0);
+            Bend(hips,0,9*lean,4*lean+bank*5);
+            Bend(ribs,35+running*13+(search?9:0)+4*Cos(cycle*2)*pace,-19*lean,-6*lean+bank*8);
+            Bend(skull,-12-running*12+(search?4:0)+3*Sin(cycle*2),9*lean+(search?Sin(cycle*.61f)*18:0),-bank*6);
+            for(int i=0;i<2;i++)
+            {
+                int side=2*i-1;
+                float u=Repeat(cycle/(2*PI)+i*.5f,1);
+                float support=Lerp(.59f,.42f,running);
+                bool down=u<support;
+                float swing=InverseLerp(support,1,u);
+                float lift=Sin(PI*swing)*pace;
+                float extent=.53f*pace;
+                float step=down?1-2*u/support:2*SmoothStep(0,1,swing)-1;
+                var foot=new Vector3(side*.31f,.134f,0)+gaitDirection*(step*extent);
+                var target=root.TransformPoint(foot);
+                var up=Vector3.up;
+                bool grounded=Physics.Raycast(target+Vector3.up*.39f,Vector3.down,out var rock,.92f,
+                    Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && rock.collider is not CharacterController;
+                if(grounded)
+                {
+                    target.y=rock.point.y+.134f*scale;
+                    up=rock.normal;
+                }
+                if(down && !supporting[i])
+                {
+                    planted[i]=target;
+                    if(grounded) sound.Step(rock.collider,rock.point,pace*(search?.65f:1));
+                }
+                supporting[i]=down;
+                if(down) target=Vector3.Lerp(target,planted[i],Ease(.15f,.7f,pace)*(1-Ease(.77f,1,u/support)));
+                target.y+=lift*scale*(.155f+.16f*running);
+
+                // Aim a two-link leg at the planted world point, including lateral steps.
+                var d=hips.InverseTransformPoint(target)-thighs[i].localPosition;
+                float length=Clamp(d.magnitude,.16f,1.049f);
+                float knee=Acos(Clamp((length*length-.54f*.54f-.51f*.51f)/(2*.54f*.51f),-1,1));
+                float hip=-Atan2(.51f*Sin(knee),.54f+.51f*Cos(knee));
+                thighs[i].localRotation=Quaternion.FromToRotation(Vector3.down,d.normalized)*Quaternion.Euler(hip*Rad2Deg,0,0);
+                Bend(shins[i],knee*Rad2Deg);
+                toes[i].rotation=Quaternion.FromToRotation(Vector3.up,up)*root.rotation*Quaternion.Euler(23*lift,side*7,0);
+                float pendulum=step*pace;
+                Bend(arms[i],10+pendulum*(30+16*running)-10*running,-9*side*running,side*(15+6*lift));
+                Bend(wrists[i],-44-13*lift-22*running+9*pendulum,0,side*6);
+                Bend(claws[i],9+lift*17);
+            }
+        }
+
+        private void Brace(int i,float weight)
+        {
+            if(weight<=0) return;
+            // Fold the elbow backward. The knuckles stay down as the shoulders
+            // absorb the landing instead of swinging up past the wolf's ears.
+            int side=2*i-1;
+            var target=root.TransformPoint(side*.77f,.198f,1.18f);
+            if(Physics.Raycast(target+Vector3.up*.39f,Vector3.down,out var rock,.94f,
+               Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore) && rock.collider is not CharacterController)
+                target.y=rock.point.y+.198f*root.localScale.y;
+            var d=ribs.InverseTransformPoint(target)-arms[i].localPosition;
+            float bend=Acos(Clamp((d.sqrMagnitude-.56f*.56f-.625f*.625f)/(2*.56f*.625f),-1,1));
+            float shoulder=Atan2(.625f*Sin(bend),.56f+.625f*Cos(bend));
+            var aim=Quaternion.FromToRotation(Vector3.down,d.normalized)*Quaternion.Euler(shoulder*Rad2Deg,0,0);
+            arms[i].localRotation=Quaternion.Slerp(arms[i].localRotation,aim,weight);
+            wrists[i].localRotation=Quaternion.Slerp(wrists[i].localRotation,Quaternion.Euler(-bend*Rad2Deg,0,0),weight);
+            claws[i].rotation=Quaternion.Slerp(claws[i].rotation,root.rotation*Quaternion.Euler(-53,side*11,0),weight);
+        }
+
+        private void SpecialPose(BriarRing.Gnome g,float age,float clock,float swing,float wind)
         {
             bool stunned=g.phase==Phase.Stunned;
             dizziness.gameObject.SetActive(stunned);
@@ -200,33 +371,60 @@ namespace MineYourBusiness.Monsters
                 Bend(arms[1],-165*load+75*release+90*settle,0,35*(1-release));
                 Bend(wrists[1],-88*(1-release));
             }
-            if(g.phase!=Phase.Slash || g.attack==BriarRing.Attack.Claw) return;
+            if(g.phase!=Phase.Slash) return;
+            // Blend from the idle rig and recover before the server unlocks movement.
+            float ready=Ease(0,.18f,swing)*(1-Ease(.78f,1,swing));
+            float contact=rules.contact;
+            float drive=Ease(contact-.16f,contact,swing)*(1-Ease(contact+.065f,1,swing));
+            float recoil=Ease(contact,contact+.09f,swing)*(1-Ease(contact+.09f,1,swing));
+            if(g.attack==BriarRing.Attack.Claw)
+            {
+                // Reach past the target and decelerate across the opposite hip.
+                var slash=Ease(contact-.13f,contact+.12f,swing)*(1-Ease(contact+.12f,1,swing));
+                Bend(ribs,35-17*wind+18*drive, -48*wind+53*slash,-13*wind+16*slash);
+                Bend(skull,-11+10*wind-23*drive,33*wind-42*slash,-8*slash);
+                Bend(arms[1],12-172*wind-141*drive+37*slash,52*wind-62*slash,16+41*wind+19*drive);
+                Bend(wrists[1],-48+36*drive-25*slash,-17*slash,5+17*wind);
+                Bend(arms[0],12-58*wind+36*drive,18*drive,-16-26*drive);
+                Bend(claws[1],9+24*wind-32*drive+18*slash);
+                return;
+            }
             if(g.attack==BriarRing.Attack.Bite)
             {
-                hips.localPosition+=Vector3.forward*(.33f*hit-.12f*wind);
-                Bend(ribs,38-19*wind+(g.feeding?52:29)*hit);
-                Bend(skull,-26-12*wind+17*hit);
-                Bend(jaw,12+56*wind-5*hit);
-                for(int i=0;i<2;i++) { Bend(arms[i],-58*hit+22*wind,0,(i*2-1)*24); Bend(wrists[i],-62); }
-            }
-            else
-            {
-                float coil=Ease(0,.27f,swing)*(1-Ease(.3f,.4f,swing));
-                float air=InverseLerp(.32f,rules.contact,swing);
-                float arc=swing>=.32f && swing<rules.contact?Sin(air*PI):0;
-                hips.localPosition+=new Vector3(0,-.37f*coil+.68f*arc,0);
-                Bend(ribs,67*coil+22*arc+16*hit);
-                Bend(skull,-36*coil-19*arc);
+                float snap=Ease(contact-.065f,contact+.015f,swing);
+                float tug=Sin(InverseLerp(contact,1,swing)*PI*2)*recoil;
+                hips.localPosition+=Vector3.forward*(.17f*drive-.12f*wind-.16f*recoil);
+                Bend(ribs,35-16*wind+(g.feeding?52:26)*drive-12*recoil,12*tug,7*tug);
+                Bend(skull,-11-17*wind-16*drive+9*recoil,17*tug,-14*tug);
+                Bend(jaw,12+46*Ease(.1f,contact-.1f,swing)*(1-snap)-13*drive);
                 for(int i=0;i<2;i++)
                 {
                     int side=i*2-1;
-                    Bend(arms[i],-78*coil-126*arc-38*hit,0,side*(15+18*arc));
-                    Bend(wrists[i],-23*coil-32*arc-47*hit);
-                    Bend(thighs[i],-72*coil+27*arc,0,side*16);
-                    Bend(shins[i],104*coil+25*arc);
+                    Bend(arms[i],12-71*drive+21*wind,side*12*drive,side*(16+14*ready));
+                    Bend(wrists[i],-48-15*ready+12*tug);
                 }
-                Bend(jaw,13+35*arc+30*hit);
+                return;
             }
+
+            float coil=Ease(0,.245f,swing)*(1-Ease(.255f,.36f,swing));
+            float flight=InverseLerp(.32f,contact,swing);
+            float air=4*flight*(1-flight);
+            float reach=Ease(.26f,.39f,swing)*(1-Ease(contact,contact+.15f,swing));
+            float land=Ease(contact-.035f,contact+.085f,swing)*(1-Ease(contact+.085f,.96f,swing));
+            hips.localPosition=new Vector3(0,1.014f-.37f*coil+.68f*air-.39f*land,.22f*reach-.19f*coil);
+            Bend(ribs,35+29*coil+19*air+26*land,0,4*land);
+            Bend(skull,-11-26*coil-32*air-18*land);
+            for(int i=0;i<2;i++)
+            {
+                int side=i*2-1;
+                Bend(arms[i],12-71*coil-132*reach*(1-land)-69*land,0,side*(16+14*air));
+                Bend(wrists[i],-48+31*coil+32*air-14*land);
+                Bend(thighs[i],-32-37*coil+47*air-31*land+side*13*air,0,side*(11+7*land));
+                Bend(shins[i],65+48*coil+30*air+46*land);
+                Bend(toes[i],-33-11*coil-15*land+13*air,side*8);
+                Brace(i,Max(coil,land));
+            }
+            Bend(jaw,12+35*air+19*reach);
         }
     }
 }

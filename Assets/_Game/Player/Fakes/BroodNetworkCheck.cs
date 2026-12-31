@@ -9,8 +9,162 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace MineYourBusiness.Monsters
 {
+    internal sealed partial class BriarRig
+    {
+        internal void Preview(BriarRing.Gnome g,Transform stage)
+        {
+            var camera=new GameObject("Attack camera").AddComponent<Camera>();
+            camera.transform.SetParent(stage);
+            camera.enabled=false;
+            camera.fieldOfView=46;
+            camera.clearFlags=CameraClearFlags.SolidColor;
+            camera.backgroundColor=new Color(.095f,.113f,.16f);
+            var light=new GameObject("Key").AddComponent<Light>();
+            light.transform.SetParent(stage);
+            light.type=LightType.Point;
+            light.range=10;
+            light.intensity=13;
+            var target=RenderTexture.GetTemporary(420,360,24);
+            var old=RenderTexture.active;
+            var sheet=new Texture2D(1260,1080,TextureFormat.RGB24,false);
+            var start=g.feet;
+            try
+            {
+                camera.targetTexture=target;
+                for(int row=0;row<3;row++)
+                {
+                    g.phase=BriarRing.Phase.Slash;
+                    g.attack=(BriarRing.Attack)row;
+                    for(int col=0;col<3;col++)
+                    {
+                        float phase=row==2 ? (col==0?.24f:col==1?.46f:.66f) : (col==0?.39f:col==1?.58f:.73f);
+                        g.feet=start;
+                        Pose(g,g.start+phase*rules.Duration(g.attack),.12f);
+                        camera.transform.position=start+new Vector3(3.95f,1.88f,3.54f);
+                        camera.transform.LookAt(start+new Vector3(0,1.29f,.70f));
+                        light.transform.position=start+new Vector3(2,3.8f,2.4f);
+                        camera.Render();
+                        RenderTexture.active=target;
+                        sheet.ReadPixels(new Rect(0,0,420,360),420*col,360*(2-row));
+                    }
+                }
+                System.IO.Directory.CreateDirectory("Logs");
+                System.IO.File.WriteAllBytes("Logs/WolfAttacks.jpg",sheet.EncodeToJPG(93));
+            }
+            finally
+            {
+                camera.targetTexture=null;
+                RenderTexture.active=old;
+                RenderTexture.ReleaseTemporary(target);
+                Object.Destroy(sheet);
+            }
+        }
+
+        internal float WallClearance(BriarRing.Gnome g,float distance)
+        {
+            var upper=muzzle.GetComponent<MeshFilter>().sharedMesh.vertices;
+            var lower=jaw.GetComponent<MeshFilter>().sharedMesh.vertices;
+            float clearance=10;
+            var start=g.feet;
+            void Check(Transform part,Vector3[] points)
+            {
+                var matrix=part.localToWorldMatrix;
+                foreach(var point in points)
+                {
+                    var p=matrix.MultiplyPoint3x4(point)-start;
+                    clearance=Mathf.Min(clearance,distance-Mathf.Max(p.z,p.x));
+                }
+            }
+            // Test the actual deformed silhouettes, not the physics probe positions.
+            for(int action=0;action<5;action++)
+            {
+                g.phase=action==0?BriarRing.Phase.Hunt:action==1?BriarRing.Phase.Search:BriarRing.Phase.Slash;
+                g.attack=(BriarRing.Attack)Mathf.Max(0,action-2);
+                for(int frame=0;frame<=40;frame++)
+                {
+                    float t=frame/40f;
+                    g.feet=action<2 ? start-Vector3.forward*(1.9f*(1-t)) : start;
+                    g.yaw=action<2?Mathf.Lerp(-90,140,t):(action-2)*45;
+                    Pose(g,g.start+t*rules.Duration(g.attack),.033f);
+                    Check(muzzle,upper);
+                    Check(jaw,lower);
+                }
+            }
+            return clearance;
+        }
+    }
+
     public sealed partial class BriarRing
     {
+        internal bool CheckWalls()
+        {
+            var stage=new GameObject("Wolf wall regression");
+            var point=new Vector3(80,10,80);
+            void Box(Vector3 offset,Vector3 size)
+            {
+                var part=new GameObject("Rock").transform;
+                part.SetParent(stage.transform);
+                part.position=point+offset;
+                part.gameObject.AddComponent<BoxCollider>().size=size;
+            }
+            Box(Vector3.down*.5f,new Vector3(15,1,15));
+            Physics.SyncTransforms();
+            var wolf=new Gnome { feet=point,seed=23 };
+            var rig=new BriarRig(stage.transform,paint,rules,wolf);
+            try
+            {
+                if(IsServer && System.Array.Exists(System.Environment.GetCommandLineArgs(),a=>a=="-briarPreview"))
+                    rig.Preview(wolf,stage.transform);
+                bool open=CanPounce(point,Vector3.forward,2.4f);
+                bool Chooses(float range,Attack kind)
+                {
+                    var sample=wolf;
+                    return TryStrike(ref sample,new Intent(),Vector3.forward*range,range,Now) && sample.attack==kind;
+                }
+                bool attacks=Chooses(1.17f,Attack.Bite) && Chooses(1.78f,Attack.Claw) && Chooses(3.8f,Attack.Leap);
+                const float gap=.86f;
+                Box(new Vector3(0,2,gap+.025f),new Vector3(10,4,.05f));
+                Box(new Vector3(gap+.025f,2,0),new Vector3(.05f,4,10));
+                Physics.SyncTransforms();
+                bool closed=!CanPounce(point,Vector3.forward,2.4f);
+                var brain=new Intent { takeoff=point };
+                wolf.aim=point+Vector3.forward*2.4f;
+                Leap(ref wolf,brain,rules.contact);
+                bool stopped=brain.blocked && wolf.feet==point;
+                float clearance=rig.WallClearance(wolf,gap);
+                wolf.feet=point+new Vector3(.21f,0,.21f);
+                clearance=Mathf.Min(clearance,rig.WallClearance(wolf,gap-.21f));
+                wolf.feet=point-new Vector3(.65f,0,.65f);
+                clearance=Mathf.Min(clearance,rig.WallClearance(wolf,gap+.65f));
+                wolf.feet=point;
+                bool pass=open && closed && stopped && clearance>=0 && attacks && !Chooses(1.78f,Attack.Claw);
+                Debug.Log($"BRIAR WALL server={IsServer} open={open} closed={closed} stopped={stopped} clearance={clearance} attacks={attacks} pass={pass}");
+                return pass;
+            }
+            finally
+            {
+                rig.Dispose();
+                Destroy(stage);
+            }
+        }
+
+        // Start on a flat lane outside melee range. The normal host logic
+        // selects the attack, checks the flight path and applies damage.
+        internal void StageApproach()
+        {
+            for(int i=0;i<Count;i++)
+            {
+                var wolf=pack[i];
+                wolf.feet=new Vector3(i==0?-6:4+i,0,-11);
+                wolf.yaw=0;
+                Set(ref wolf,Phase.Search,Now);
+                minds[i].hasClue=false;
+                minds[i].leapReady=0;
+                pack[i]=wolf;
+            }
+            nextSwing=Now;
+        }
+
         internal bool CheckRoutes()
         {
             double now=Now;
@@ -419,6 +573,13 @@ namespace MineYourBusiness.Player.Fakes
             while (PlayerRegistry.All.Count<2) yield return null;
             var ring = FindAnyObjectByType<BriarRing>();
             while (!ring || ring.Count<4) { yield return null; ring=FindAnyObjectByType<BriarRing>(); }
+            if(System.Array.Exists(System.Environment.GetCommandLineArgs(),a=>a=="-briarWall"))
+            {
+                bool clear=ring.CheckWalls();
+                yield return new WaitForSeconds(host?1.5f:.2f);
+                Application.Quit(clear?0:1);
+                yield break;
+            }
             PlayerHealth victim=null, witness=null;
             foreach (var p in PlayerRegistry.All)
                 if (p.ClientId==0) witness=(PlayerHealth)p;
@@ -443,6 +604,7 @@ namespace MineYourBusiness.Player.Fakes
             int helper=-1;
             Vector3 from=default;
             float run=0;
+            int expectedDamage=0;
             var phase=BriarRing.Phase.Tease;
             bool returned=false;
             while (victim.Health==hp && witness.Health==safe)
@@ -458,7 +620,11 @@ namespace MineYourBusiness.Player.Fakes
                 {
                     var member=ring.At(i);
                     if (member.phase==BriarRing.Phase.Rise && member.start==g.start && member.target==victim.ClientId) wolves++;
-                    if (member.phase==BriarRing.Phase.Slash) slash=true;
+                    if (member.phase==BriarRing.Phase.Slash)
+                    {
+                        slash=true;
+                        if(!member.feeding) expectedDamage=ring.rules.Damage(member.attack);
+                    }
                     if (member.phase==BriarRing.Phase.Guard) { helper=i; from=member.feet; }
                     if (member.phase==BriarRing.Phase.Throw && i==helper)
                         thrown=member.thrown>0 && member.rockTo.y>member.rockFrom.y;
@@ -485,7 +651,7 @@ namespace MineYourBusiness.Player.Fakes
                 yield return null;
             }
             bool afterFeast=dead && ring.NetworkManager.ServerTime.Time-ring.At(helper).start>=ring.rules.feastSeconds;
-            bool hit=hp-victim.Health+safe-witness.Health==ring.rules.damage;
+            bool hit=expectedDamage>0 && hp-victim.Health+safe-witness.Health==expectedDamage;
             bool ok=ring.Count==4 && rise && slash && hit &&
                 (rescue ? thrown && distracted && caught && afterFeast && protectedMiner && run>1 &&
                     ring.At(helper).phase==BriarRing.Phase.Dead : helper<0 && witness.Health==safe);
@@ -549,9 +715,9 @@ namespace MineYourBusiness.Player.Fakes
                 Debug.Log($"BRIAR SEARCH host={host} searching={searching} moved={Vector3.Distance(before,ring.At(0).feet)} pass={ok}");
                 if(host)
                 {
-                    var wolf=ring.At(0);
-                    var forward=Quaternion.Euler(0,wolf.yaw,0)*Vector3.forward;
-                    victim.ServerRevive(wolf.feet+forward*1.6f+Vector3.up*.04f);
+                    victim.ServerRevive(new Vector3(-6,.04f,-7));
+                    yield return new WaitForSeconds(.3f);
+                    ring.StageApproach();
                 }
                 var kinds=new System.Collections.Generic.HashSet<BriarRing.Attack>();
                 float combatUntil=Time.time+35;

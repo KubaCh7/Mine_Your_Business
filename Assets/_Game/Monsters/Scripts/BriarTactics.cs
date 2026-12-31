@@ -115,7 +115,7 @@ namespace MineYourBusiness.Monsters
                 float angle=((j+1)/2)*30*(j%2==0?1:-1);
                 var direction=Quaternion.Euler(0,angle,0)*brain.patrol;
                 var next=wolf.feet+direction*dt*rules.searchSpeed;
-                if(!Ground(next,.5f,true,out var floor) ||
+                if(!Ground(next,.5f,true,out var floor) || !Corridor(floor,direction,1.32f) ||
                    Physics.Linecast(wolf.feet+Vector3.up*.45f,floor+Vector3.up*.45f,Layers,Ignore)) continue;
                 wolf.feet=floor;
                 wolf.yaw=Mathf.MoveTowardsAngle(wolf.yaw,Quaternion.LookRotation(direction).eulerAngles.y,dt*240);
@@ -131,15 +131,85 @@ namespace MineYourBusiness.Monsters
             brain.hasClue=false;
         }
 
-        private void Leap(ref Gnome wolf,float dt,float age)
+        private readonly RaycastHit[] contacts=new RaycastHit[12];
+
+        // Test a volume at shoulder and head height. Players are targets, not walls.
+        private bool Corridor(Vector3 feet,Vector3 direction,float distance,bool airborne=false)
         {
-            // The takeoff aim is fixed. Turning or stepping aside can evade the landing.
-            if(age<.32f || age>rules.contact) return;
-            var next=Vector3.MoveTowards(wolf.feet,wolf.aim,
-                rules.leapTravel*dt/(rules.leapSeconds*(rules.contact-.32f)));
-            if(Ground(next,.5f,true,out var floor) &&
-               !Physics.Linecast(wolf.feet+Vector3.up*.6f,floor+Vector3.up*.6f,Layers,Ignore))
+            if(distance<.001f) return true;
+            int count=Physics.CapsuleCastNonAlloc(feet+Vector3.up*(airborne?.55f:1.04f),
+                feet+Vector3.up*(airborne?2.74f:2.14f),.37f,direction,contacts,distance,Layers,Ignore);
+            for(int j=0;j<count;j++)
+                if(contacts[j].collider is not CharacterController &&
+                   (!contacts[j].rigidbody || contacts[j].rigidbody.isKinematic)) return false;
+            return count<contacts.Length;
+        }
+
+        private bool CanPounce(Vector3 feet,Vector3 direction,float travel)
+        {
+            if(!Corridor(feet,direction,travel+1.48f,true)) return false;
+            var previous=feet;
+            int steps=Mathf.CeilToInt(travel/.45f);
+            for(int j=1;j<=steps;j++)
+            {
+                Vector3 next=feet+direction*(travel*j/steps);
+                if(!Ground(next,.52f,true,out var floor) || Mathf.Abs(floor.y-previous.y)>.36f) return false;
+                previous=floor;
+            }
+            return true;
+        }
+
+        private void Leap(ref Gnome wolf,Intent brain,float age)
+        {
+            // The server and animation share takeoff / landing times. Integrate
+            // the complete interval even when a tick straddles the contact frame.
+            if(brain.blocked) return;
+            float progress=Mathf.InverseLerp(.32f,rules.contact,age);
+            var next=Vector3.Lerp(brain.takeoff,wolf.aim,progress);
+            var motion=Flat(next-wolf.feet);
+            if(motion.sqrMagnitude<.000001f) return;
+            if(!Corridor(wolf.feet,motion.normalized,motion.magnitude+1.1f,true))
+            {
+                brain.blocked=true;
+                return;
+            }
+            int steps=Mathf.CeilToInt(motion.magnitude/.32f);
+            for(int j=0;j<steps;j++)
+            {
+                if(!Ground(wolf.feet+motion/steps,.5f,true,out var floor))
+                {
+                    brain.blocked=true;
+                    return;
+                }
                 wolf.feet=floor;
+            }
+        }
+
+        private bool TryStrike(ref Gnome wolf,Intent brain,Vector3 toward,float distance,double now)
+        {
+            var dir=toward.normalized;
+            float travel=Mathf.Min(rules.leapTravel,distance-1.18f);
+            Attack kind;
+            if(distance>rules.reach*1.32f && distance<=rules.leapRange && now>=brain.leapReady &&
+               CanPounce(wolf.feet,dir,travel))
+                kind=Attack.Leap;
+            else if(distance<rules.reach*.59f) kind=Attack.Bite;
+            else if(distance<rules.reach*.81f && now>=brain.closeUntil)
+                kind=Attack.Claw;
+            else return false;
+            if(!Corridor(wolf.feet,dir,Mathf.Max(.05f,distance-.33f))) return false;
+            if(distance>.01f) wolf.yaw=Quaternion.LookRotation(dir).eulerAngles.y;
+            wolf.attack=kind;
+            // After a swipe, try to close to biting range. Revert to the
+            // longer reach if a ledge or another miner prevents the approach.
+            brain.closeUntil=kind==Attack.Claw?now+rules.swingSeconds+2*rules.attackPause:0;
+            brain.takeoff=wolf.feet;
+            brain.blocked=brain.struck=false;
+            wolf.aim=wolf.feet+dir*Mathf.Max(0,travel);
+            if(kind==Attack.Leap) brain.leapReady=now+rules.leapSeconds*3;
+            Set(ref wolf,Phase.Slash,now);
+            nextSwing=now+rules.Duration(kind)+rules.attackPause;
+            return true;
         }
 
         public Vector3 Head(int index) => index<rigs.Count ? rigs[index].Head : HeadPosition(pack[index]);

@@ -263,6 +263,8 @@ namespace MineYourBusiness.Monsters
                     m.Spike(new(s*(.017f+.033f*j),-.098f,.609f),new(s*(.017f+.034f*j),-.027f,.616f),.017f,ivory);
             }
             Bake(jaw);
+            upperHull=Sections(muzzle);
+            lowerHull=Sections(jaw);
 
             for (int i=0;i<2;i++)
             {

@@ -36,7 +36,10 @@ namespace MineYourBusiness.Monsters
             internal Vector3 seen, patrol, lastMark, destination;
             internal bool hasMark, hasClue;
             internal double seenAt = double.NegativeInfinity, wander;
-            internal int attacks;
+            internal bool blocked;
+            internal Vector3 takeoff;
+            internal double leapReady, closeUntil;
+            internal int turnSide;
         }
 
         public BriarSettings rules;
@@ -50,7 +53,7 @@ namespace MineYourBusiness.Monsters
         private CaveTest.World cave;
         private int helper = -1, striker;
         private bool rolled;
-        private double huntStart, nextSwing, lureEnd, release;
+        private double nextSwing, lureEnd, release;
         private Vector3 escape;
         private bool Distracted(double now) => helper >= 0 &&
             (pack[helper].phase is Phase.Lure or Phase.Caught ||
@@ -321,7 +324,6 @@ namespace MineYourBusiness.Monsters
                 if (helper==angry) helper=-1;
                 striker = angry;
                 nextSwing = now+rules.riseSeconds;
-                huntStart = nextSwing;
             }
             for (int j=0;j<Count;j++)
             {
@@ -532,13 +534,14 @@ namespace MineYourBusiness.Monsters
             if (g.phase == Phase.Slash)
             {
                 float duration=rules.Duration(g.attack);
-                if(g.attack==Attack.Leap) Leap(ref g,dt,(float)age/duration);
+                if(g.attack==Attack.Leap) Leap(ref g,brain,(float)age/duration);
                 toward=Flat(feet-g.feet);
                 float reach=g.attack==Attack.Bite?rules.reach*.68f:rules.reach;
                 if (!brain.struck && age >= duration*rules.contact)
                 {
                     brain.struck = true;
-                    if (!diverted && Vector3.Distance(feet,g.feet) <= reach &&
+                    if (!brain.blocked && !diverted && Vector3.Distance(feet,g.feet) <= reach &&
+                        Corridor(g.feet,toward.normalized,Mathf.Max(.05f,toward.magnitude-.32f)) &&
                         Vector3.Dot(Quaternion.Euler(0,g.yaw,0)*Vector3.forward,toward.normalized) > .4f &&
                         PitSites.Clear(g.feet+Vector3.up*1.6f,feet+Vector3.up,p.Body))
                         p.ServerTakeDamage(rules.Damage(g.attack),DeathCause.Monster);
@@ -568,7 +571,7 @@ namespace MineYourBusiness.Monsters
                     return;
                 }
             }
-            if (now >= brain.next)
+            if (!large && now >= brain.next)
             {
                 brain.next = now+Random.Range(rules.minWhim,rules.maxWhim);
                 var dir = Quaternion.Euler(0,Random.Range(-135f,135f),0)*(-toward.normalized);
@@ -609,22 +612,23 @@ namespace MineYourBusiness.Monsters
             {
                 g.feeding = diverted && distance<1.85f;
                 bool attack = !diverted && visible && i==striker && now>=nextSwing;
-                float angle = (i-angry)*360f/Count + (float)(now-huntStart)*18;
-                var flank = Quaternion.Euler(0,angle,0)*Vector3.forward;
-                goal = attack || (!visible && !diverted) ? toward : toward+flank*(diverted?.96f:rules.reach*1.36f);
-                speed = rules.speed;
-                var kind=(Attack)(brain.attacks%3);
-                float range=kind==Attack.Leap?rules.leapRange:kind==Attack.Bite?rules.reach*.58f:rules.reach*.8f;
-                if (attack && distance < range && Mathf.Abs(feet.y-g.feet.y)<1 &&
-                    PitSites.Clear(g.feet+Vector3.up*1.6f,feet+Vector3.up,p.Body))
+                // Keep two lanes relative to the quarry instead of circling a world-space point.
+                var back=-toward.normalized;
+                float side=((i+Count-striker)%Count%2==0?1:-1);
+                var flank=Quaternion.Euler(0,side*(36+12*(i%3)),0)*back;
+                var wing=flank*(diverted?.96f:rules.reach*1.25f);
+                goal=attack || (!visible && !diverted) ? toward : toward+wing;
+                speed=rules.speed;
+                if(!attack && !diverted && visible)
                 {
-                    if (distance > .01f) g.yaw = Quaternion.LookRotation(toward).eulerAngles.y;
-                    g.attack=kind;
-                    brain.attacks++;
-                    g.aim=g.feet+Vector3.ClampMagnitude(toward,rules.leapTravel);
-                    Set(ref g,Phase.Slash,now);
-                    brain.struck = false;
-                    nextSwing = now+rules.Duration(kind)+rules.attackPause;
+                    if(!Corridor(g.feet,goal.normalized,Mathf.Min(goal.magnitude,1.45f)))
+                        goal=toward+back*(rules.reach*1.14f);
+                    speed*=Mathf.Lerp(.48f,1,Mathf.Clamp01(goal.magnitude*.52f));
+                }
+                if(attack && Mathf.Abs(feet.y-g.feet.y)<1 &&
+                   PitSites.Clear(g.feet+Vector3.up*1.6f,feet+Vector3.up,p.Body) &&
+                   TryStrike(ref g,brain,toward,distance,now))
+                {
                     striker = (i+1)%Count;
                     pack[i] = g;
                     return;
@@ -638,7 +642,7 @@ namespace MineYourBusiness.Monsters
                         var apart = Flat(g.feet-pack[j].feet);
                         goal += apart.normalized * Mathf.Max(0,(large?1.26f:.62f)-apart.magnitude)*3;
                     }
-            var facing = !large && goal.magnitude > .16f ? goal : toward;
+            var facing = (!large || distance>rules.leapRange) && goal.magnitude>.16f ? goal : toward;
             if (facing.sqrMagnitude > .001f)
                 g.yaw = Mathf.MoveTowardsAngle(g.yaw,Quaternion.LookRotation(facing).eulerAngles.y,dt*480);
             if (goal.magnitude > .11f)
@@ -646,13 +650,23 @@ namespace MineYourBusiness.Monsters
                 var step = Vector3.ClampMagnitude(goal,speed*dt);
                 for (int j=0;j<9;j++)
                 {
-                    float turn = (j+1)/2 * 43 * (j%2 == 0 ? 1 : -1) * (i%2 == 0 ? 1 : -1);
+                    int preferred=large && brain.turnSide!=0 ? brain.turnSide : (i%2==0?1:-1);
+                    float turn=(j+1)/2 * (large?32:43) * (j%2==0?1:-1) * preferred;
                     var candidate = g.feet + Quaternion.Euler(0,turn,0)*step;
                     // Stop just short of the boot. Steering around it every tick
                     // lets a gnome dodge even a miner walking directly over it.
                     if (g.phase==Phase.Tease && UnderBoot(candidate)) break;
                     if (!Ground(candidate,large?.5f:.32f,large,out var floor) ||
                         !PitSites.Clear(g.feet+Vector3.up*.32f,floor+Vector3.up*.32f,p.Body)) continue;
+                    if(large)
+                    {
+                        var dir=Flat(floor-g.feet).normalized;
+                        if(!Corridor(floor,dir,1.17f)) continue;
+                        // Stick to one side of a corner until the direct route reopens.
+                        brain.turnSide=turn==0?0:turn>0?-1:1;
+                        if(j>0 && !Corridor(floor,toward.normalized,1.2f))
+                            g.yaw=Mathf.MoveTowardsAngle(g.yaw,Quaternion.LookRotation(dir).eulerAngles.y,dt*720);
+                    }
                     g.feet = floor;
                     break;
                 }
