@@ -18,8 +18,8 @@ namespace CaveTest
         bool entering; float since, toldAt; string told;
         /// Wybrane jest pole z imieniem: litery naleza do niego, a po menu chodza strzalki
         bool Naming { get { return page == Page.Room && rows.Count > 0 && rows[pick].name == "NAME"; } }
-        /// Klatka albo dwie miedzy zbudowaniem lobby a pierwsza wiadomoscia od hosta: czern zamiast migniecia lobby
-        bool Blind { get { return net && Playing && entering && !On && GameServices.Room == null; } }
+        /// Od zbudowania lobby do pierwszej strony, filmu albo gry: czern. Pierwsza klatka lobby trwa ponad sekunde, wiec bez tego widac je zamiast poczekalni
+        bool Blind { get { return net && Playing && entering && !On; } }
         bool Hosting { get { return net && net.Connection && net.Connection.Hosting; } }
 
         /// Lobby stoi i gracz w nim jest
