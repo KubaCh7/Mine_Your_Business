@@ -207,7 +207,7 @@ namespace CaveTest
         {
             On(LossShot.Walk, .2f, "steps_come", .30f), On(LossShot.Walk, 1.7f, "steps_come", .40f), On(LossShot.Walk, 3.2f, "steps_come", .52f), On(LossShot.Sleep, 4.6f, "groan", .16f), On(LossShot.Sleep, 5.2f, "steps_come", .22f),
             On(LossShot.Door, .1f, "steps_come", .46f), On(LossShot.Door, 2.1f, "chair", .34f), On(LossShot.Face, 1.45f, "boss", .50f), On(LossShot.Gun, .15f, "rustle", .45f), On(LossShot.Gun, Cock, "gun_cock", .80f), On(LossShot.Gun, Shot1, "gun_shot1", 1), On(LossShot.Gun, Shot2, "gun_shot2", 1),
-            On(LossShot.Helmets, .95f, "hall", .60f), On(LossShot.Helmets, Stamp, "stamp", .55f), On(LossShot.Helmets, Stamp + .15f, "over", .7f),
+            On(LossShot.Helmets, .95f, "hall", .60f), On(LossShot.Helmets, Stamp, "stamp", .55f), On(LossShot.Helmets, Stamp + .15f, "over", .8f),
         };
         /// Tlo w petli: zegar w kwaterze i cisza nocy
         public static float Clock(LossShot s, float t) { return s == LossShot.Walk ? 0 : s == LossShot.Gun ? (t < Shot1 ? .85f : 0) : s == LossShot.Helmets ? 0 : .85f; }
