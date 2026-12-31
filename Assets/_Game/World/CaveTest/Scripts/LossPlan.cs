@@ -125,42 +125,41 @@ namespace CaveTest
         /// Drzwi sa szerokie na metr (z od 1.7 do 2.8), wiec wchodza gesiego srodkiem i dopiero w pokoju sie rozchodza. Na lewo od drzwi stoi automat (x od 24.3, z do 1.6)
         static readonly Vector2[][] way =
         {
-            new[] { new Vector2(21.9f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(24.9f, 3.3f) },
-            new[] { new Vector2(21.1f, 1.95f), new Vector2(21.7f, 2.25f), new Vector2(23.05f, 2.25f), new Vector2(23.65f, 1.4f) },
-            new[] { new Vector2(20.95f, 1.0f), new Vector2(21.6f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(23.65f, 3.7f) },
+            new[] { new Vector2(21.2f, -2.4f), new Vector2(21.35f, 1.5f), new Vector2(21.95f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(26.6f, 4.6f) },
+            new[] { new Vector2(21.2f, -2.4f), new Vector2(21.35f, 1.5f), new Vector2(21.95f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(25.5f, 2.6f) },
+            new[] { new Vector2(21.2f, -2.4f), new Vector2(21.35f, 1.5f), new Vector2(21.95f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(24.3f, 4.1f) },
         };
-        /// Tempo marszu (m/s), czas wyhamowania i dlugosc kroku wzgledem kroku gracza
-        const float Pace = 1.12f, Brake = .8f; public const float Stride = 1.2f;
+        /// Ida jak gracz: ta sama predkosc co PlayerSettings.walkSpeed i te same nogi (MinerWalk). Brake = czas wyhamowania
+        const float Pace = 4.2f, Brake = .3f;
         static float Long(Vector2[] w) { float d = 0; for (int i = 1; i < w.Length; i++) d += Vector2.Distance(w[i - 1], w[i]); return d; }
         /// Punkt sciezki; przed jej poczatkiem prosta idzie dalej wstecz
         static Vector2 Point(Vector2[] w, float d) { if (d < 0) return w[0] + (w[1] - w[0]).normalized * d; for (int i = 1; i < w.Length; i++) { float l = Vector2.Distance(w[i - 1], w[i]); if (d <= l) return Vector2.Lerp(w[i - 1], w[i], d / l); d -= l; } return w[w.Length - 1]; }
         /// Ta sama sciezka ze scietymi zakretami
-        static Vector2 Along(Vector2[] w, float d) { var q = new Vector2(0, 0); for (int k = -3; k <= 3; k++) q += Point(w, d + k * .09f); return q * (1 / 7f); }
+        static Vector2 Along(Vector2[] w, float d) { var q = new Vector2(0, 0); for (int k = -3; k <= 3; k++) q += Point(w, d + k * .15f); return q * (1 / 7f); }
         /// Droga po t sekundach: rowny marsz, a na koncu wyhamowanie zamiast staniecia w miejscu
         static float Way(float l, float t) { float a = t - (l / Pace - Brake * .5f); return a < 0 ? Pace * t : l - Pace * Brake * .5f * Mathf.Pow(1 - Mathf.Clamp01(a / Brake), 2); }
         static readonly Vector2[] face = { new Vector2(28, 5.75f), new Vector2(29.7f, 5.7f), new Vector2(27, 5.2f) }, over = { new Vector2(27.85f, 6.05f), new Vector2(28.6f, 6.05f), new Vector2(29.4f, 6.05f) };
-        static readonly float[] lane = { 21.12f, 20.74f, 21.6f }, behind = { 0, 1.1f, 1.5f }, late = { 0, .05f, .2f };
+        static readonly float[] lane = { 21.12f, 20.74f, 21.6f }, behind = { 0, 1.3f, 2.4f }, late = { -.75f, .1f, .95f };
+        /// Galeria: gesiego zza rogu przy korytarzu, a na prostej kazdy swoim torem na kamere
+        static Vector2[] Gallery(int i) { return new[] { new Vector2(12.1f, -17.3f), new Vector2(21.1f, -8.3f), new Vector2(lane[i], -4.5f), new Vector2(lane[i], 4) }; }
         public static bool Crew(LossShot s) { return s != LossShot.Sleep && s != LossShot.Helmets; }
         public static Stand Man(LossShot s, float t, int i)
         {
             var o = new Stand { turn = i * .3f };
-            if (s == LossShot.Walk) { o.p = V(lane[i], Floor, 1.65f - Pace * (time[0] - t) - behind[i]); o.ahead = Vector3.forward; o.walk = true; return o; }
+            if (s == LossShot.Walk) { var w = Gallery(i); float d = Long(w) - 2.35f - Pace * (time[0] - t) - behind[i]; var q = Along(w, d); var h = (Along(w, d + .4f) - Along(w, d - .4f)).normalized; o.p = V(q.x, Floor, q.y); o.ahead = V(h.x, 0, h.y); o.walk = true; return o; }
             if (s == LossShot.Door)
             {
                 // na koncu obraca sie do lozka
-                var w = way[i]; float l = Long(w), d = Way(l, t - late[i]), rest = t - late[i] - l / Pace; var q = Along(w, d); var h = (Along(w, d + .05f) - Along(w, d - .35f)).normalized; var bed = (new Vector2(28.6f, 6) - q).normalized;
-                h = Vector2.Lerp(h, bed, Go(rest, -.5f, .5f)); o.p = V(q.x, Floor, q.y); o.walk = rest < 0; o.ahead = V(h.x, 0, h.y); return o;
+                var w = way[i]; float l = Long(w), d = Way(l, t - late[i]), rest = t - late[i] - l / Pace; var q = Along(w, d); var h = (Along(w, d + .25f) - Along(w, d - .25f)).normalized; var bed = (new Vector2(28.6f, 6) - q).normalized;
+                h = Vector2.Lerp(h, bed, Go(rest, -.1f, .35f)); o.p = V(q.x, Floor, q.y); o.walk = rest < 0; o.ahead = V(h.x, 0, h.y); return o;
             }
             var a = s == LossShot.Face ? face[i] : over[i]; o.p = V(a.x, Floor, a.y); o.ahead = V(28.6f - a.x, 0, s == LossShot.Face ? 1.2f : 1); return o;
         }
 
         /// Ujecia, w ktorych ida
         public static bool Walks(LossShot s) { return s == LossShot.Walk || s == LossShot.Door; }
-        /// Dokad patrzy w stopniach: x w prawo, y w dol. Pierwszy pilnuje drogi, pozostali rozgladaja sie na boki
-        public static Vector2 Gaze(LossShot s, float t, int i)
-        {
-            if (!Walks(s)) return new Vector2(0, s == LossShot.Face ? 14 : 0); float a = Mathf.Sin(t * (.9f + .23f * i) + 2.1f * i); return new Vector2(i == 0 ? 5 * a : 6 * a + (i == 1 ? -13 : 13) * Go(Mathf.Sin(t * 1.15f + i), .1f, .7f), 3 + 2 * Mathf.Sin(t * .7f + i));
-        }
+        /// O ile stopni w dol patrzy. W marszu glowa jest taka jak u gracza
+        public static float Gaze(LossShot s) { return s == LossShot.Face ? 14 : 0; }
 
         // ---------- spiacy ----------
         /// Koniec konczyny, dokad idzie lokiec albo kolano, kierunek palcow i grzbiet dloni. Uklad postaci: x = jej prawa, y = do glowy, z = w gore, bo lezy na plecach
@@ -174,7 +173,7 @@ namespace CaveTest
         {
             // wdech jest krotszy niz wydech, a po nim chwila spokoju
             float age = s < LossShot.Face ? Start(s) + t : t, q = age / 3.6f; q -= Mathf.Floor(q); float up = q < .38f ? IntroPlan.Ease(q / .38f) : 1 - IntroPlan.Ease((q - .38f) / .47f), wake = s == LossShot.Face ? Go(t, Wake, Wake + .28f) : 0; up = Mathf.Lerp(up, .5f + .5f * Mathf.Sin(t * 11), wake);
-            var belly = new Limb { at = V(.03f, .93f, .335f + .030f * up), bend = V(1, -.25f, -.35f), ahead = V(-1, .12f, -.12f), up = V(-.1f, 0, 1) }; var guard = new Limb { at = V(.20f, 1.16f, .47f), bend = V(1, -.6f, -.1f), ahead = V(-.15f, .9f, .35f), up = V(-.45f, .3f, -.9f) };
+            var belly = new Limb { at = V(.43f, .70f, -.09f), bend = V(1, 0, -.2f), ahead = V(.1f, -1, -.05f), up = V(.1f, 0, 1) }; var guard = new Limb { at = V(.20f, 1.16f, .47f), bend = V(1, -.6f, -.1f), ahead = V(-.15f, .9f, .35f), up = V(-.45f, .3f, -.9f) };
             return new Lying
             {
                 breath = up, curl = 1.5f * up + 4 * wake, look = Mathf.Lerp(24 + 1.5f * up, 34, wake), tilt = Mathf.Lerp(9, 2, wake), lift = Mathf.Lerp(3 - 1.5f * up, 15, wake), right = Mix(belly, guard, wake),

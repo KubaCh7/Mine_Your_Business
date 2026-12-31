@@ -30,10 +30,8 @@ namespace CaveTest
 
         // w animacji prawa reka jest najbardziej z przodu tuz po poczatku cyklu, wtedy laduje lewa stopa
         const float Contact = .06f; float Duty { get { return Mathf.Lerp(.60f, .27f, Mathf.InverseLerp(.8f, 5.5f, Speed)); } } float Jog { get { return Mathf.InverseLerp(.56f, .44f, Duty); } }
-        /// Dlugosc kroku wzgledem kroku gracza: 1 = tak samo, wiecej = rzadsze i dluzsze kroki (film przegranej)
-        public float Stride = 1;
         /// Droga ciala nad stojaca stopa i czas dwoch krokow
-        float Reach { get { return Stride * Mathf.Lerp(.30f, .84f, Mathf.InverseLerp(.4f, 6.5f, Speed)); } } float Cycle { get { return Mathf.Clamp(Reach / (Mathf.Max(Speed, .3f) * Duty), .34f, 1.1f); } }
+        float Reach { get { return Mathf.Lerp(.30f, .84f, Mathf.InverseLerp(.4f, 6.5f, Speed)); } } float Cycle { get { return Mathf.Clamp(Reach / (Mathf.Max(Speed, .3f) * Duty), .34f, 1.1f); } }
 
         public MinerWalk(MinerPose pose)
         {
