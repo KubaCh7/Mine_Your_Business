@@ -98,6 +98,12 @@ namespace CaveTest
             while (q.Count > 0) { int k = q.Dequeue(), i0 = k % (K + 1), j0 = k / (K + 1); for (int d = 0; d < 4; d++) { int i = i0 + (d == 0 ? 1 : d == 1 ? -1 : 0), j = j0 + (d == 2 ? 1 : d == 3 ? -1 : 0); if (i < 0 || j < 0 || i > K || j > K || o[i, j]) continue; float x = z.pos.x - h + i * w, u = z.pos.z - h + j * w; if (z.Q(x, u) > 1.2f || Sample(new Vector3(x, y, u)) <= 0) continue; o[i, j] = true; q.Enqueue(i + j * (K + 1)); } }
             return o;
         }
+        /// Is that the bottom of a chasm nobody walks out of: just above its bed or its river, or standing on something down there.
+        /// Slopes and ledges near the rooms around it do not count.
+        public bool Deep(Vector3 p, bool stands)
+        {
+            foreach (var z in zones) if (!z.exit && p.y < z.floor + 4.5f && z.Q(p.x, p.z) < 1.15f && (stands || p.y < Mathf.Max(BedAt(z, p.x, p.z), River(z)) + 1.5f)) return true; return false;
+        }
         public static float River(Zone r) { return r.bottom == Bottom.River ? r.floor - 1.1f : -999; }
         /// Dziura w stropie, przez ktora wpada swiatlo
         void Shaft(Vector4 q)

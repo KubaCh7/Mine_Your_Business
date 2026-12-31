@@ -979,19 +979,19 @@ namespace MineYourBusiness.Core
                                                            ", mouse " + Cursor.lockState : "nothing\""));
         }
 
-        // The client drops out of the world. The crew pulls it back and the host takes health for it.
+        // The client slips out under the cave, away from any chasm. The crew pulls it back and the host takes health for it.
         private IEnumerator Fall()
         {
             int before = Health();
             var from = Self.position;
             float yaw = Self.eulerAngles.y;
             GameServices.LocalBody.Teleport(from + Vector3.down * 400f, yaw);
-            yield return Until(() => Self.position.y > from.y - 40f, 5f, "abyss: the crew pulled the client back up");
+            yield return Until(() => Self.position.y > from.y - 40f, 5f, "under the cave: the crew pulled the client back up");
             yield return Wait(1f);
             int after = Health();
-            Check(before > 0 && after == before - 30 && SelfAlive, "abyss: the fall cost 30 health through the host (" + before + " to " + after + ")");
+            Check(before > 0 && after == before - 30 && SelfAlive, "under the cave: it cost 30 health through the host (" + before + " to " + after + ")");
             GameServices.LocalBody.Teleport(from, yaw);
-            yield return Until(() => Platforms.Riding == Platforms.Train, 3f, "abyss: the client stands in the train again");
+            yield return Until(() => Platforms.Riding == Platforms.Train, 3f, "under the cave: the client stands in the train again");
         }
 
         // Health is the player system's own number. The test reads it without knowing that system's classes.

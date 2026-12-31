@@ -121,18 +121,25 @@ namespace CaveTest
         }
         Vector3 safe; float safeT, wetT;
         /// Kto spadnie w otchlan, tego ekipa wyciaga na ostatnia bezpieczna wyspe
+        /// In the network game a fall into a chasm kills (Kuba, 31.12). The pull back up is left for the solo test game and for a body that slipped out under the cave
         void Falling(Player pl, Vector3 p)
         {
             if (!game.Alive) return; if (pl.Grounded && Time.time > safeT) { safeT = Time.time + .5f; if (cave.RoomAt(p) != null && p.y > water - .6f) safe = p; bool brink = false; foreach (var s in swings) if (Flat2(p, s.a) < 3 || Flat2(p, s.b) < 3) brink = true; foreach (var s in brinks) if (Flat2(p, s) < 2.4f) brink = true; if (brink && p.y > water - .6f) safe = p; } if (pl.locked || pl.fly) return; wetT = pl.swimming ? wetT + Time.deltaTime : 0; bool lost = p.y < cave.Lowest - 6; foreach (var q in pits) if ((p.y < q.y - 9 || pl.swimming && wetT > 3 && p.y < q.y - 1) && Flat2(p, new Vector3(q.x, 0, q.z)) < q.w) lost = true; if (plan == null && pl.swimming && wetT < 20 && !lost) return; foreach (var z in cave.zones) if ((!z.exit && p.y < z.floor + 7 || pl.swimming && !z.exit) && z.Q(p.x, p.z) < 1.15f) lost = true;
+            if (plan != null && game.Net) { if (Deadly(p, pl.Grounded)) Kill(pl); else if (p.y < cave.Lowest - 6) Rescue(pl); return; }
             // new caves: water is there to swim in, only a fall into the dry depth of a chasm costs something
             if (plan != null) lost = pl.swimming ? p.y < cave.Lowest - 6 || Fallen(p) : Abyss(p);
             if (lost) Rescue(pl);
         }
         /// The dry depth of a chasm, or under the cave: also for a body that tumbles
         public bool Abyss(Vector3 p) { if (p.y < cave.Lowest - 6 || Fallen(p)) return true; if (p.y > water) foreach (var z in cave.zones) if (!z.exit && p.y < z.floor + 7 && z.Q(p.x, p.z) < 1.15f) return true; return false; }
+        /// The bottom of a chasm, or a hole under sinking caps
+        public bool Deadly(Vector3 p, bool stands) { return Fallen(p) || p.y > water && cave.Deep(p, stands); }
+        float killT;
+        /// The host does the killing. Until its answer is here it is only asked again after a while
+        void Kill(Player pl) { if (Time.time < killT) return; killT = Time.time + 1; pl.Kill(); game.Note("You fell into the abyss.", 4); }
         public void Rescue(Player pl)
         {
-            if (safe == Vector3.zero) safe = spawn; float h = pl.health; pl.Teleport(safe + Vector3.up * .3f, spawnYaw); pl.health = Mathf.Max(10, h - 30); pl.Wound(Game.Bruise); game.Note("You fell into the abyss. The crew pulled you back up.", 4);
+            if (safe == Vector3.zero) safe = spawn; float h = pl.health; pl.Teleport(safe + Vector3.up * .3f, spawnYaw); pl.health = Mathf.Max(10, h - 30); pl.Wound(Game.Bruise); game.Note(game.Net ? "You slipped out of the cave. The crew pulled you back in." : "You fell into the abyss. The crew pulled you back up.", 4);
         }
         void Dust(Vector3 c, int n) { var e = new ParticleSystem.EmitParams(); for (int i = 0; i < n; i++) { e.position = c + Random.insideUnitSphere * .16f; e.velocity = Vector3.down * Random.Range(.05f, .9f) + Random.insideUnitSphere * .12f; e.startSize = Random.Range(.018f, .06f); e.startLifetime = 1.5f; e.startColor = new Color(.78f, .68f, .54f, .75f); drips.Emit(e, 1); } }
         /// Ze stropu kapie woda albo sypie sie piach

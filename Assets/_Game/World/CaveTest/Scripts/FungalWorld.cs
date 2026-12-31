@@ -8,7 +8,7 @@ namespace CaveTest
 {
     public partial class World
     {
-        /// Holes under the sinking caps: middle, edge height (y) and radius (w). Whoever falls in is pulled out by the crew.
+        /// Holes under the sinking caps: middle, edge height (y) and radius (w). Whoever falls in dies (World.Falling).
         readonly List<Vector4> wells = new List<Vector4>();
         bool Fallen(Vector3 p) { foreach (var q in wells) if (p.y < q.y - 9 && Flat2(p, new Vector3(q.x, 0, q.z)) < q.w) return true; return false; }
 
