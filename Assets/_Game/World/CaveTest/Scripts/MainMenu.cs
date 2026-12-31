@@ -27,7 +27,7 @@ namespace CaveTest
         Vector2 mouse; int dragged = -1; float again; /* ostatnie klikniecie: strona, miejsce, czas */ Page clicked; Vector2 clickOn; float clickAt = -9;
 
         /// Jeden wiersz menu. bar = suwak 0-1, step = zmiana strzalkami, act = Enter albo klikniecie
-        class Row { public string name, help; /* napis zamiast nazwy i pasek postepu 0-1 na tabliczce */ public Func<string> text; public Func<float> full; public float lit, deny = -9; public bool soon; /* przycisk na dole ustawien */ public bool foot; public Func<string> value; public Func<float> bar; public Action<float> drag; public Action<int> step; public Action act; public Func<bool> off; public Rect at; public bool Dead { get { return off != null && off(); } } }
+        class Row { public string name, help; /* napis zamiast nazwy i pasek postepu 0-1 na tabliczce */ public Func<string> text; public Func<float> full; public float lit, deny = -9; public bool soon; /* przycisk na dole ustawien */ public bool foot; /* poza kolumna: UPDATE w prawym dolnym rogu */ public bool side; public Func<string> value; public Func<float> bar; public Action<float> drag; public Action<int> step; public Action act; public Func<bool> off; public Rect at; public bool Dead { get { return off != null && off(); } } }
 
         public static MainMenu Create(Game g)
         {
@@ -178,7 +178,7 @@ namespace CaveTest
             // testy z menu Szyb 09 zaczynaja od razu w lobby
             if (title && !net && (Inp.test || Time.unscaledTime - shown < 5 && FindAnyObjectByType<AutoTest>())) { Leave(false); return; }
             if (leave >= 0) { if (Time.unscaledTime - leave > FadeOut) Leave(true); return; }
-            if (game && game.busy) return; if (!On) return; if (page == Page.Join || Naming) Edit(); if (page == Page.Room) Tell(); if (catching != Key.None) Catch(); else { Keys(); if (On) Mouse_(); }
+            if (game && game.busy) return; if (!On) return; Updates(); if (!On || leave >= 0) return; if (page == Page.Join || Naming) Edit(); if (page == Page.Room) Tell(); if (catching != Key.None) Catch(); else { Keys(); if (On) Mouse_(); }
         }
         void LateUpdate() { if (net) MineYourBusiness.Core.Hud.Hidden = On || Playing && game.cut; if (title && scene) scene.View(net ? net.Stage.cam : game.player.cam); }
         void Catch()
@@ -224,7 +224,7 @@ namespace CaveTest
             float y = page == Page.Settings ? 230 : 326; int keys = 0, down = KeysDown; float high = down > 0 ? Mathf.Min(39, 370f / down) : 39, half = (Wide - 16) / 2;
             for (int i = 0; i < rows.Count; i++)
             {
-                var r = rows[i]; if (r.foot) r.at = FootAt(i - rows.Count + 3); else if (IsKey(r)) { r.at = new Rect(Left + (keys < down ? 0 : half + 16), y + 12 + keys % down * high, half, high - 1); keys++; }
+                var r = rows[i]; if (r.side) r.at = new Rect(W - 432, H - 122, 360, 56); else if (r.foot) r.at = FootAt(i - rows.Count + 3); else if (IsKey(r)) { r.at = new Rect(Left + (keys < down ? 0 : half + 16), y + 12 + keys % down * high, half, high - 1); keys++; }
                 else if (page == Page.Settings) { r.at = new Rect(Left, y, Wide, 46); y += 46; }
                 else { float h = i == 0 ? page == Page.Host ? 72 : 80 : r.name == "BACK" ? 50 : 60; r.at = new Rect(71, y, r.name == "BACK" ? 330 : PlateW, h); y += h + 12; }
             }
@@ -245,12 +245,12 @@ namespace CaveTest
             // szyld z tytulem
             Txt(new Rect(71, 78, 900, 84), "MINE YOUR", big, Cream); Txt(new Rect(71, 154, 900, 84), "BUSINESS", big, Amber); Stone.Picture("rail_short", new Rect(71, 250, PlateW, 14)); Txt(new Rect(71, 275, 600, 34), page == Page.Join ? "WHERE IS YOUR CREW?" : page == Page.Host ? "HOW FAR AWAY IS YOUR CREW?" : page == Page.Room ? "NOBODY GOES DOWN ALONE. USUALLY." : title ? "DEBT HOLE IS HIRING. NOBODY ASKS WHY." : "PAUSED. THE MINE IS NOT.", text, Dim);
             foreach (var r in rows) Plate(r); if (page == Page.Room) Roster(w);
-            var now = rows[pick]; float foot = rows[rows.Count - 1].at.yMax + 22;
+            var now = rows[pick]; float foot = rows.FindLast(r => !r.side).at.yMax + 22;
             if (net) Below(now, foot); else if (now.soon) { Crew(new Rect(74, foot, 46, 46), 1); Txt(new Rect(300, foot - 2, 700, 26), now.help, text, Cream); Txt(new Rect(300, foot + 24, 700, 26), "Co-op is not ready yet.", text, Time.unscaledTime - now.deny < 1.2f ? Amber : Dim); }
             Txt(new Rect(72, H - 50, 800, 30), page == Page.Join ? "Type the code     Ctrl+V paste     Enter join     Esc back" : page == Page.Host ? "W/S choose     Enter select     Esc back" : page == Page.Room ? Naming ? "Type your name     Arrows choose     Esc leave" : "W/S choose     Enter select     Esc leave" : title ? "W/S choose     Enter select" : "W/S choose     Enter select     Esc back to the game", text, Dim);
             Shatter();
             // the number of the release, set in Project Settings > Player > Version. The crew compares it: everyone needs the same one
-            Txt(new Rect(w - 372, H - 50, 300, 30), "VERSION " + Application.version, right, Cream);
+            Txt(new Rect(w - 372, H - 50, 300, 30), (Updater.Fresh ? "UPDATED TO VERSION " : "VERSION ") + Application.version, right, Updater.Fresh ? Amber : Cream);
         }
         void Styles()
         {

@@ -620,6 +620,14 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - `ConnectMenu`, `ConnectPage` i `PausePage` zostają w repo, ale scena `Main` ich nie używa.
 - **Test.** `-netsmoke host|client -menu` to menu, ustawienia, poczekalnia (`NetSmokeRoom.cs`: imię, wyjście i powrót, start, wyjście hosta), intro u obu, pauza, wyjście i błędy połączenia. Z `-whole` jest PLAY bez poczekalni i dołączenie w trakcie intra i po nim.
 
+## Aktualizacja gry z menu
+
+- **Przycisk UPDATE** (złoty, prawy dolny róg menu głównego, `MainMenuUpdate.cs`) pojawia się tylko wtedy, gdy na GitHubie jest nowsza wersja. Jedno kliknięcie pobiera, sprawdza, podmienia pliki i włącza grę od nowa. Bez kliknięcia nic się nie pobiera. Kto w trakcie pobierania zacznie grać, gra dalej, a po powrocie do menu widzi RESTART TO UPDATE.
+- **Wydanie** musi mieć: tag `v` i numer (`v0.11`), oznaczenie Latest (nie pre-release) i plik `MineYourBusiness-win64.zip` z grą w środku (`MineYourBusiness.exe`, obok `MineYourBusiness_Data`). Numer w `bundleVersion` musi być ten sam co w tagu, inaczej gra będzie w kółko proponować tę samą wersję. Suma sha256 przychodzi z GitHuba (pole `digest`), osobnego pliku nie trzeba.
+- **`Updater`** (`Core/Update`) pyta tylko repo `KubaCh7/Mine_Your_Business`. Działa wyłącznie w zbudowanej grze na Windows, nie w edytorze, nie w testach bez `-update` i nie w folderze Steam (`steamapps`).
+- **`UpdateFiles`** robi wszystko w folderze `_update` obok gry. Podmianę robi `swap.cmd`, gdy gra się zamknie: stare pliki idą do `old`, nowe na ich miejsce. Gdy coś się nie da ruszyć przez pół minuty, wszystko wraca i włącza się stara gra. `_update` znika przy następnym starcie. Podmieniane jest tylko to, co jest na górze zipa. Zapisy i ustawienia leżą gdzie indziej i zostają.
+- **Test** (jedno okno, bez internetu, na kopii builda): `-netsmoke host -update -updatezip <zip z tego samego kodu> -out <folder>`. Wynik w `host.txt`, a po podmianie nowa gra dopisuje `client.txt`. Z `-updatebad` suma się nie zgadza i gra ma zostać nietknięta.
+
 ## Tutorial z lektorem
 
 - **`Tutorial`** (World, na obiekcie `Game`, tylko gra sieciowa) mówi głosem z intro. Kwestie, napisy i czasy są w `TutorialPlan.cs`, nagrania w `Resources/CaveTest/Tutorial/*.mp3`. Bez nagrania zostaje sam napis.

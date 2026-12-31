@@ -36,7 +36,7 @@ namespace CaveTest
         /// Kod dziala tylko, dopoki trwa gra, wiec stary znika z pola. Adres w sieci domowej zostaje
         void Dial() { if (Error == null && ConnectionManager.LooksLikeCode(Address.Text)) Address.Clear(); Show(Page.Join); }
         /// Scenka znika, bo zaraz powstanie lobby
-        public void Strike() { title = false; if (scene) DestroyImmediate(scene.gameObject); scene = null; }
+        public void Strike() { title = false; Updater.Eager = false; if (scene) DestroyImmediate(scene.gameObject); scene = null; }
         /// room = HOST GAME: ekipa zbiera sie w poczekalni (MainMenuRoom). PLAY zaczyna od razu
         void Host(bool room) { wait = room; Play(); }
         void NetStart() { leave = -1; intro = !wait; used = true; if (!net.Host(wait)) NetTitle(); }
@@ -49,7 +49,7 @@ namespace CaveTest
             if (page == Page.Title)
             {
                 Button("PLAY", () => Host(false)); rows.Add(new Row { name = "HOST GAME", help = "Open your own shaft. Up to 3 friends can join.", act = () => { if (net.Connection.DirectOnly) { Host(true); return; } net.Forget(); Show(Page.Host); } }); rows.Add(new Row { name = "JOIN GAME", help = "Go down with a crew that is already in the lobby.", act = () => { net.Forget(); Dial(); } });
-                Button("SETTINGS", () => Open(0)); Button("EXIT", Quit);
+                Button("SETTINGS", () => Open(0)); Button("EXIT", Quit); UpdateRow();
             }
             if (page == Page.Host)
             {
@@ -106,7 +106,7 @@ namespace CaveTest
         void Below(Row now, float foot)
         {
             if (page == Page.Room) { RoomHelp(now, foot); return; } if (!title) { if (Playing) Line(foot); return; }
-            string e = Error; if (e != null) { Txt(new Rect(74, foot - 2, 900, 28), e, text, Red); Txt(new Rect(74, foot + 24, 900, 28), Advice(net.Connection.Message), text, Cream); return; }
+            if (now.side) { UpdateHelp(foot); return; } string e = Error; if (e != null) { Txt(new Rect(74, foot - 2, 900, 28), e, text, Red); Txt(new Rect(74, foot + 24, 900, 28), Advice(net.Connection.Message), text, Cream); return; }
             if (page == Page.Join) { Txt(new Rect(74, foot - 2, 900, 28), "Type the code or the address your friend sees after HOST GAME.", text, Cream); Txt(new Rect(74, foot + 24, 900, 28), "They also find it in the pause menu, under Esc.", text, Dim); return; }
             if (now.help == null) return; if (page == Page.Host) { Txt(new Rect(74, foot - 2, 900, 28), now.help, text, Cream); return; } Crew(new Rect(74, foot, 46, 46), now.name == "JOIN GAME" ? 4 : 1); Txt(new Rect(300, foot + 10, 700, 26), now.help, text, Cream);
         }
