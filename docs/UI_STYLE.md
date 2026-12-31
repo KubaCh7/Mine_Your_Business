@@ -192,10 +192,11 @@ A test does what a player does: it moves a simulated mouse and presses simulated
 - `Core/Day/ShiftPage.cs`: the shift box in the top right corner (clock, day of the quota, what the train does) and the one-line notice across the top. `Core/Day/ShiftPanel.cs` fills and shows them.
 - `World/CaveTest/Scripts/LiftPage.cs`, `WardrobePage.cs`, `Board.cs`: the pages this style comes from. They still use their own copy of the canvas.
 
-## Stone: menus
+## Stone: menus and the drawings over the game
 
-Since 0.8 the main menu, HOST, JOIN, pause and settings are made of stone. What is drawn over the game while one plays
-has the thin look below. Screens inside the world (terminals, lift, wardrobe, map, quota board) keep the pixel look above.
+Since 0.8 the main menu, HOST, JOIN, pause, settings and everything drawn over the game (health, stamina, tool slots,
+shift clock, notices, hints, microphone) are made of stone. For the drawings over the game there is a second look, the
+thin one below, which the player picks in the settings: GAME, GAME HUD. Stone is the default. Screens inside the world (terminals, lift, wardrobe, map, quota board) keep the pixel look above.
 
 - Code: `Core/UI/Stone.cs` (pictures, fonts, slab, meter, text) and `World/CaveTest/Scripts/MainMenuStone.cs` (menu).
 - Pictures: `Core/UI/Resources/Stone/*.bytes`. They are PNG files with another ending, so that no import setting changes
@@ -209,24 +210,30 @@ has the thin look below. Screens inside the world (terminals, lift, wardrobe, ma
 Buttons act at once, nothing waits for the animation. The stone breaks on top of the page that opened (0.67 s, in the
 settings 0.4 s), and several can break at the same time. All pictures are read once, when the menu is made (`Stone.Ready`).
 
-## Sketch: the drawings over the game
+## Sketch: the thin look of the drawings over the game
 
-Health, stamina, tool slots, clock, notices, hints, tutorial, microphone and the frame counter are thin drawn strokes and
+With `Hud.Thin` on, health, stamina, tool slots, clock, notices, hints, tutorial, microphone and frame counter are thin drawn strokes and
 letters with a dark edge, without any panel behind them (`Core/UI/Sketch.cs`). All of it is on one sheet,
 `Core/UI/Resources/Stone/hud.bytes`. White is normal, orange is what is in use or a key, red is danger. Sizes of letters
 are the height of a capital letter in units of a window 900 high: 13 for hints, 10 to 11 for small things.
 
-A panel over the game is a `TermPage` with a size in `Slab` that draws itself in `Carve()`:
+A panel over the game is a `TermPage` with a size in `Slab` that draws itself in `Carve()`. It has to know both looks:
 
     internal sealed class DepthPage : TermPage
     {
         internal string Depth = "";
         internal DepthPage() : base("Depth", TermTheme.Ice, 8, 8) { }
-        public override Vector2 Slab => new(200, 40);
+        public override Vector2 Slab => Hud.Thin ? new(200, 40) : new(200, 50);
         protected override void Draw() { }
         public override void Carve()
         {
-            Sketch.Text(new Rect(0, 0, 200, 20), Depth, 13, Sketch.White);
-            Sketch.Meter("line", 0, 30, 200, 11, .5f);
+            if (Hud.Thin)
+            {
+                Sketch.Text(new Rect(0, 0, 200, 20), Depth, 13, Sketch.White);
+                Sketch.Meter("line", 0, 30, 200, 11, .5f);
+                return;
+            }
+            Stone.Slab(new Rect(0, 0, 200, 50));
+            Stone.Text(new Rect(24, 0, 152, 50), Depth, 20, Stone.Cream);
         }
     }

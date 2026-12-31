@@ -78,13 +78,28 @@ namespace MineYourBusiness.Player
             GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),shade);
         }
 
-        // The bandages in the pocket, right above the health bar. The cross of that bar says if one is needed.
+        // The bandages in the pocket, right above the health. In the thin look the cross of the health says if one is needed.
         private static void Pocket(PlayerHealth miner, float left, float below)
         {
-            float k = Stone.Unit;
-            Stone.Begin(left, below - 34 * k, k);
-            Sketch.Picture("bandage", new Rect(1, 0, 32, 32));
-            Sketch.Text(new Rect(44, 0, 100, 32), miner.Bandages + "/3", 12, miner.Injured && miner.Bandages == 0 ? Sketch.Red : Sketch.White);
+            if (Hud.Thin)
+            {
+                float k = Stone.Unit;
+                Stone.Begin(left, below - 34 * k, k);
+                Sketch.Picture("bandage", new Rect(1, 0, 32, 32));
+                Sketch.Text(new Rect(44, 0, 100, 32), miner.Bandages + "/3", 12, miner.Injured && miner.Bandages == 0 ? Sketch.Red : Sketch.White);
+                Stone.End();
+                return;
+            }
+            const float tall = 44f, gap = 7f;
+            float unit = Stone.Unit;
+            Stone.Begin(left, below - (tall + gap) * unit, unit);
+            Stone.Slab(new Rect(0, 0, StatPage.Wide, tall));
+            var cross = miner.Injured ? Stone.Red : Mint;
+            Stone.Fill(new Rect(24, 19, 16, 6), cross);
+            Stone.Fill(new Rect(29, 14, 6, 16), cross);
+            var line = new Rect(24, 0, StatPage.Wide - 48, tall);
+            Stone.Text(new Rect(49, 0, 150, tall), "BANDAGES", 19, Stone.Cream);
+            Stone.Text(line, miner.Bandages + " / 3", 19, Stone.Cream, anchor: TextAnchor.MiddleRight);
             Stone.End();
         }
 
@@ -105,11 +120,20 @@ namespace MineYourBusiness.Player
                 if (below > 0f && (miner.Injured || miner.Bandages != 0)) Pocket(miner, left, below);
                 if (miner.Wrapping)
                 {
-                    const float wide = 250f;
+                    const float wide = 250f, tall = 50f;
                     float k = Stone.Unit;
                     Stone.Begin((Screen.width - wide * k) / 2f, Screen.height * .69f, k);
-                    Sketch.Text(new Rect(0, 0, wide, 28), Names[(int)miner.Dressing], 13, Sketch.White, TextAnchor.MiddleCenter);
-                    Sketch.Meter("line_amber", 15, 34, wide - 30, 11, miner.WrapAmount);
+                    if (Hud.Thin)
+                    {
+                        Sketch.Text(new Rect(0, 0, wide, 28), Names[(int)miner.Dressing], 13, Sketch.White, TextAnchor.MiddleCenter);
+                        Sketch.Meter("line_amber", 15, 34, wide - 30, 11, miner.WrapAmount);
+                    }
+                    else
+                    {
+                        Stone.Slab(new Rect(0, 0, wide, tall));
+                        Stone.Text(new Rect(24, 6, wide - 48, 26), Names[(int)miner.Dressing], 19, Stone.Cream);
+                        Stone.Meter(new Rect(24, 34, wide - 48, 6), miner.WrapAmount, Stone.Amber);
+                    }
                     Stone.End();
                 }
             }

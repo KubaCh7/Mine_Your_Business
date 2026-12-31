@@ -565,8 +565,9 @@ namespace MineYourBusiness.Player
             {
                 if (!show) return;
                 bar = new SlotBar();
-                barScreen = new TermScreen(bar, TextAnchor.LowerCenter, 0, 9);
+                barScreen = new TermScreen(bar, TextAnchor.LowerCenter);
             }
+            barScreen.Move(TextAnchor.LowerCenter, 0, Core.Hud.Thin ? 9 : 10);
             if (show)
             {
                 for (int i = 0; i < PlayerCarry.SlotCount; i++)
@@ -576,7 +577,7 @@ namespace MineYourBusiness.Player
                     bar.Keys[i] = button.Length == 1 ? button : (i + 1).ToString();
                 }
                 string left = carry.Left?.ShortName;
-                bar.Left = left;
+                bar.Left = !Core.Hud.Thin && left is { Length: > SlotBar.Longest } ? left[..SlotBar.Longest] : left;
                 string f = Chosen("F");
                 bar.LeftKey = f.Length == 1 ? f : "L";
             }

@@ -38,10 +38,13 @@ namespace MineYourBusiness.Core
             {
                 if (!playing) return;
                 page = new ShiftPage();
-                box = new TermScreen(page, TextAnchor.UpperRight, 12, 26);
+                box = new TermScreen(page, TextAnchor.UpperRight);
                 notice = new NoticePage();
-                strip = new TermScreen(notice, TextAnchor.UpperCenter, 0, 34);
+                strip = new TermScreen(notice, TextAnchor.UpperCenter);
             }
+            // Below the frame counter, which is at the top in stone and on the right in the thin look.
+            box.Move(TextAnchor.UpperRight, Hud.Thin ? 12 : 6, Hud.Thin ? 26 : 6);
+            strip.Move(TextAnchor.UpperCenter, 0, 28);
             bool show = playing && !body.InputLocked && Cursor.lockState == CursorLockMode.Locked;
             if (playing) Fill();
             box.Open = show;

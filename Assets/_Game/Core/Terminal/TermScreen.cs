@@ -30,8 +30,8 @@ namespace MineYourBusiness.Core
         public Rect Area { get; private set; }
 
         private readonly bool panel;
-        private readonly TextAnchor corner;
-        private readonly int marginX, marginY;
+        private TextAnchor corner;
+        private int marginX, marginY;
         private Texture2D lines;
         private byte linesScan;
         private RenderTexture fitted;
@@ -54,6 +54,14 @@ namespace MineYourBusiness.Core
             this.corner = corner;
             marginX = margin;
             this.marginY = marginY < 0 ? margin : marginY;
+        }
+
+        // Another place for a panel, in the same numbers as above.
+        public void Move(TextAnchor corner, int marginX, int marginY)
+        {
+            this.corner = corner;
+            this.marginX = marginX;
+            this.marginY = marginY;
         }
 
         // Once per frame: animation, input, and a new picture 25 times a second.

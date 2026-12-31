@@ -466,7 +466,7 @@ namespace MineYourBusiness.Player
             controller.enabled = IsAlive;
         }
 
-        // The health box: a cross, a red bar and the number in the bottom left corner. Only the owner has one.
+        // The health box: the bar and the number in the bottom left corner. Only the owner has one.
         // It is away while the world has locked the input, so it does not hang over a screen of the world.
         private void ShowHealth()
         {
@@ -475,9 +475,10 @@ namespace MineYourBusiness.Player
             {
                 if (!show) return;
                 healthPage = new StatPage("Health box", true) { BarTone = TermTone.Bad };
-                healthBox = new TermScreen(healthPage, TextAnchor.LowerLeft, StatPage.Left, StatPage.Below);
+                healthBox = new TermScreen(healthPage, TextAnchor.LowerLeft);
             }
-            healthPage.Text = Health + "/" + MaxHealth;
+            healthPage.Settle(healthBox);
+            healthPage.Text = (Core.Hud.Thin ? "" : "HEALTH ") + Health + "/" + MaxHealth;
             healthPage.Level = Health / (float)Mathf.Max(1, MaxHealth);
             healthPage.Hurt = Injured;
             healthBox.Open = show;

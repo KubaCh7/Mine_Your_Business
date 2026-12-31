@@ -191,7 +191,7 @@ namespace CaveTest
         }
 
         // ---------- ekran ----------
-        GUIStyle title, mid, small, tiny; string caveName; int nameFor; object nameOf;
+        GUIStyle title, mid, small, tiny; string caveName; int nameFor; object nameOf; static bool Thin { get { return MineYourBusiness.Core.Hud.Thin; } }
         void OnGUI()
         {
             if (cut || front && front.On && !busy) return;
@@ -202,21 +202,21 @@ namespace CaveTest
             if (sleep.Draw(W, H)) { if (losing && Loss == null) { Txt(new Rect(0, H / 2 - 60, W, 60), "GAME OVER", title, new Color(1, .42f, .30f)); Txt(new Rect(0, H / 2, W, 40), "The quota was not paid.", mid, cream); } return; }
             if (lobby.body && lobby.body.lids.Draw(W, H)) return;
             if (map && view != null) { view.Draw(W, H, font, big); return; } if (net != null && !Alive) return;
-            Box(new Rect(W / 2 - 1.5f, H / 2 - 1.5f, 3, 3), new Color(1, 1, 1, .6f)); if (hint != null && !menu) { hint = Binds.Fix(hint); MineYourBusiness.Core.Sketch.Text(new Rect(0, H - 232, W, 30), hint, MineYourBusiness.Core.Sketch.Fit(hint, 13, W - 40), Color.white, TextAnchor.MiddleCenter); } if (Time.time < noteT) MineYourBusiness.Core.Sketch.Text(new Rect(0, H - 290, W, 30), note, MineYourBusiness.Core.Sketch.Fit(note, 13, W - 40), Color.white, TextAnchor.MiddleCenter);
-            float hints = Mathf.Min(620, W / 2 - 60); var faint = new Color(1, 1, 1, .72f);
-            string st = net == null ? train.Status : null; if (st != null && !menu) MineYourBusiness.Core.Sketch.Text(new Rect(0, 58, W, 30), st, 13, MineYourBusiness.Core.Sketch.Amber, TextAnchor.MiddleCenter); if (!world) { if (Options.Hints) { Keys(); MineYourBusiness.Core.Sketch.Block(new Rect(32, 34, hints, 120), keysHome, 9.5f, faint, Color.white); } return; }
-            var ev = world.events; if (nameFor != seed || !ReferenceEquals(nameOf, world)) { nameFor = seed; nameOf = world; caveName = "<b>" + world.cave.spec.title + "</b>  #" + seed; } MineYourBusiness.Core.Sketch.Block(new Rect(32, 34, 640, 30), caveName, 13, faint, Color.white);
+            Box(new Rect(W / 2 - 1.5f, H / 2 - 1.5f, 3, 3), new Color(1, 1, 1, .6f)); if (hint != null && !menu) { hint = Binds.Fix(hint); if (Thin) Line(H - 232, hint, 13, Color.white); else { float w = Wide(hint) + 44; MineYourBusiness.Core.Stone.Slab(new Rect(W / 2 - w / 2 - 12, H - 216, w + 24, 48)); Txt(new Rect(W / 2 - w / 2, H - 214, w, 44), hint, mid, cream); } } if (Time.time < noteT) if (Thin) Line(H - 290, note, 13, Color.white); else Txt(new Rect(0, H - 290, W, 50), note, mid, cream);
+            float hints = Thin ? Mathf.Min(620, W / 2 - 60) : Gfx.Counter ? Mathf.Min(900, W / 2 - 150) : 900; // podpowiedzi zawijaja sie przed licznikiem FPS
+            string st = net == null ? train.Status : null; if (st != null && !menu) if (Thin) Line(58, st, 13, MineYourBusiness.Core.Sketch.Amber); else Txt(new Rect(0, 58, W, 40), st, mid, new Color(1, .80f, .46f)); if (!world) { if (Options.Hints) { Keys(); if (Thin) Few(34, hints, keysHome, 9.5f); else Txt(new Rect(26, 22, hints, 120), keysHome, small, dim); } return; }
+            var ev = world.events; if (Thin) { if (nameFor != seed || !ReferenceEquals(nameOf, world)) { nameFor = seed; nameOf = world; caveName = "<b>" + world.cave.spec.title + "</b>  #" + seed; } Few(34, 640, caveName, 13); } else Txt(new Rect(26, 20, 640, 30), "<b>" + world.cave.spec.title + "</b>   #" + seed, small, cream);
             // network mode: health, dynamite and cash belong to other systems there, so the solo bars and counters stay away
-            if (net != null) { if (Options.Hints) { Keys(); MineYourBusiness.Core.Sketch.Block(new Rect(32, 60, hints, 40), keysCave, 9.5f, faint, Color.white); } }
+            if (net != null) { if (Options.Hints) { Keys(); if (Thin) Few(60, hints, keysCave, 9.5f); else Txt(new Rect(26, 46, hints, 40), keysCave, tiny, dim); } }
             else
             {
-                if (Options.Hints) { Keys(); Txt(new Rect(26, 56, hints, 170), keysCave + "\nTest events:   <b>1</b> " + ev.names[0] + "   <b>2</b> " + ev.names[1] + "   <b>3</b> " + ev.names[2], tiny, dim); }
+                if (Options.Hints) { Keys(); Txt(new Rect(26, Thin ? 56 : 46, hints, 170), keysCave + "\nTest events:   <b>1</b> " + ev.names[0] + "   <b>2</b> " + ev.names[1] + "   <b>3</b> " + ev.names[2], tiny, dim); }
                 Box(new Rect(26, H - 46, 224, 14), new Color(0, 0, 0, .55f)); Box(new Rect(28, H - 44, 220 * Mathf.Clamp01(player.health / 100), 10), new Color(.72f, .24f, .17f)); if (player.air < .99f) { Box(new Rect(26, H - 66, 224, 12), new Color(0, 0, 0, .55f)); Box(new Rect(28, H - 64, 220 * player.air, 8), new Color(.4f, .75f, .95f)); }
-                MapView.Icon("tnt", new Rect(W - 86, H - 104, 48, 48)); Txt(new Rect(W - 132, H - 98, 44, 40), sticks.ToString(), mid, sticks > 0 ? cream : dim); if (cash > 0) Txt(new Rect(W - 330, 62, 304, 30), "$" + cash, new GUIStyle(small) { alignment = TextAnchor.UpperRight }, new Color(1, .82f, .45f));
+                MapView.Icon("tnt", new Rect(W - 86, H - 104, 48, 48)); Txt(new Rect(W - 132, H - 98, 44, 40), sticks.ToString(), mid, sticks > 0 ? cream : dim); if (cash > 0) Txt(new Rect(W - 330, Thin ? 62 : 20, 304, 30), "$" + cash, new GUIStyle(small) { alignment = TextAnchor.UpperRight }, new Color(1, .82f, .45f));
             }
             if (world.duckTotal > 0) Txt(new Rect(W - 330, H - 44, 304, 26), "Ducks " + world.ducks + "/" + world.duckTotal, new GUIStyle(tiny) { alignment = TextAnchor.UpperRight }, dim);
-            if (WaterY > -900 && !player.underwater) Txt(new Rect(W - 330, cash > 0 ? 86 : net != null ? 112 : 62, 304, 30), "Water " + Mathf.Max(0, player.transform.position.y - WaterY).ToString("0") + " m below you", new GUIStyle(tiny) { alignment = TextAnchor.UpperRight }, new Color(.62f, .85f, .95f));
-            if (ev.banner != "") { MineYourBusiness.Core.Sketch.Text(new Rect(0, 160, W, 40), ev.banner, MineYourBusiness.Core.Sketch.Fit(ev.banner, 26, W - 40), MineYourBusiness.Core.Sketch.Amber, TextAnchor.MiddleCenter); MineYourBusiness.Core.Sketch.Text(new Rect(0, 206, W, 30), ev.sub, MineYourBusiness.Core.Sketch.Fit(ev.sub, 13, W - 40), Color.white, TextAnchor.MiddleCenter); }
+            if (WaterY > -900 && !player.underwater) Txt(new Rect(W - 330, (cash > 0 ? 46 : 20) + (!Thin ? 0 : net != null ? 92 : 42), 304, 30), "Water " + Mathf.Max(0, player.transform.position.y - WaterY).ToString("0") + " m below you", new GUIStyle(tiny) { alignment = TextAnchor.UpperRight }, new Color(.62f, .85f, .95f));
+            if (ev.banner != "" && Thin) { Line(166, ev.banner, 26, MineYourBusiness.Core.Sketch.Amber); Line(206, ev.sub, 13, Color.white); } else if (ev.banner != "") { Txt(new Rect(0, 150, W, 58), ev.banner, title, new Color(1, .74f, .32f)); Txt(new Rect(0, 206, W, 38), ev.sub, mid, cream); }
         }
         /// Ekran wczytywania: pociag jedzie po torze przez ciemny tunel, nad nim nazwa miejsca
         float loadT;
@@ -254,6 +254,11 @@ namespace CaveTest
             keysCave = "<b>" + Binds.Name(Key.M) + "</b> map   <b>" + Binds.Name(Key.G) + "</b> dynamite   <b>" + Binds.Name(Key.T) + "</b> lamp   <b>" + Binds.Name(Key.R) + "</b> new cave   <b>" + Binds.Name(Key.H) + "</b> leave   <b>" + Binds.Name(Key.V) + "</b> fly   <b>ESC</b> menu";
         }
         void Txt(Rect r, string s, GUIStyle st, Color c) { GUI.color = new Color(0, 0, 0, .75f * c.a); GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), s, st); GUI.color = c; GUI.Label(r, s, st); GUI.color = Color.white; }
+        /// Cienki wyglad: jedna linijka na srodku i pare slow w lewym gornym rogu
+        static void Line(float y, string s, float size, Color c) { float W = Screen.width * 900f / Screen.height; MineYourBusiness.Core.Sketch.Text(new Rect(0, y, W, 30), s, MineYourBusiness.Core.Sketch.Fit(s, size, W - 40), c, TextAnchor.MiddleCenter); }
+        static void Few(float y, float wide, string s, float size) { MineYourBusiness.Core.Sketch.Block(new Rect(32, y, wide, 120), s, size, new Color(1, 1, 1, .72f), Color.white); }
+        readonly GUIContent said = new GUIContent(); float saidW;
+        float Wide(string s) { if (said.text != s) { said.text = s; saidW = mid.CalcSize(said).x; } return saidW; }
         void Box(Rect r, Color c) { GUI.color = c; GUI.DrawTexture(r, Texture2D.whiteTexture); GUI.color = Color.white; }
     }
 }

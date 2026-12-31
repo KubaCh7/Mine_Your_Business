@@ -4,6 +4,7 @@ using UnityEngine;
 namespace MineYourBusiness.Core
 {
     // The thin drawn look of everything that lies over the game while one plays: health, stamina, slots, clock, hints.
+    // The player chooses it in the settings (Hud.Thin); without that the same things are made of stone.
     // Letters, strokes and small pictures are all on one sheet, Core/UI/Resources/Stone/hud.bytes, with their dark edge,
     // so nothing needs a panel behind it. The menus stay stone (Stone.cs). Use it like Stone: between Stone.Begin() and
     // Stone.End(), on Repaint. Sizes of letters are the height of a capital letter; every letter is equally wide.
