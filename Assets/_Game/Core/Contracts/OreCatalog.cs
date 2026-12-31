@@ -31,8 +31,8 @@ namespace MineYourBusiness.Core
         public float worstMultiplier = 1.5f;
         public float bestMultiplier = 2.2f;
         // All ores of one cave together, and so the most a crew can earn in one day. A cave never holds more.
-        // 1650 / 1800 / 2000 $ in the three caves: the calm one pays least. Never above 2000.
-        public float worstPool = 1650f, bestPool = 2000f;
+        // 1800 / 1890 / 2000 $ in the three caves: the calm one pays least. Never above 2000.
+        public float worstPool = 1800f, bestPool = 2000f;
         public float[] worstChances = { 50, 28, 14, 6, 2 };          // by rarity
         public float[] bestChances = { 32, 30, 21, 12, 5 };
         public float worstSizeBias = 2.2f, bestSizeBias = 1.6f;      // higher = small ores more often
@@ -152,7 +152,7 @@ namespace MineYourBusiness.Core
                 Ore("Meteorite", l, 5, 30, 26, .1f, OreShape.Lump, 0x3A3436, 0xFF6A1E, .6f, .5f),
                 Ore("Diamond", l, 1, 6, 124, .75f, OreShape.Cut, 0xE8FAFF, 0xA8E4FF, .1f, .97f),
                 Ore("Black Diamond", l, 1, 6, 140, .75f, OreShape.Cut, 0x15151C, 0x4A3A6A, .3f, .97f),
-                Ore("Heart of the Mountain", l, 20, 35, 24, .6f, OreShape.Cluster, 0xFF3A5A, 0xFFB0A0, 0, .9f),
+                Ore("Heart of the Mountain", l, 20, 35, 14, .6f, OreShape.Cluster, 0xFF3A5A, 0xFFB0A0, 0, .9f),
 
                 // New ones only after this line: the number of an ore is its place in this list.
                 Ore("Galena", c, 4, 24, 1.4f, .2f, OreShape.Cubes, 0x7D8794, 0xA9B4C2, .8f, .7f),

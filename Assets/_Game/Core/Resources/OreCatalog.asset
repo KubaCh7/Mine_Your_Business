@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Core.OreCatalog
   worstMultiplier: 1.5
   bestMultiplier: 2.2
-  worstPool: 1650
+  worstPool: 1800
   bestPool: 2000
   worstChances:
   - 50
@@ -299,7 +299,7 @@ MonoBehaviour:
     rarity: 4
     minKg: 20
     maxKg: 35
-    pricePerKg: 24
+    pricePerKg: 14
     fragility: 0.6
     shape: 3
     main: {r: 1, g: 0.22745098, b: 0.3529412, a: 1}
