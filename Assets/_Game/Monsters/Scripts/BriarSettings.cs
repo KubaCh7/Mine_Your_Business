@@ -6,6 +6,9 @@ namespace MineYourBusiness.Monsters
     {
         [Range(1,4)] public int perPlayer = 2;
         public float stationRadius = 14;
+        [Range(.35f,.7f)] public float stompRadius = .52f;
+        [Min(.05f)] public float repeatWait = .35f;
+        [Min(1)] public float revisitSeconds = 25;
         [Min(.2f)] public float minWait = 3, maxWait = 9;
         [Min(.1f)] public float unseenSeconds = .45f;
         [Min(.5f)] public float riseSeconds = 3.1f, shrinkSeconds = 1.65f;

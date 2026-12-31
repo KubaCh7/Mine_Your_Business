@@ -27,6 +27,8 @@ namespace MineYourBusiness.Monsters
             float beast = Ease(.22f,.81f,growth);
             float surge = Ease(.5f,.77f,growth)-Ease(.78f,1,growth);
             float shock = g.phase==Phase.Grudge ? 1-Ease(.04f,.5f,t) : 0;
+            if(g.flinch>0 && g.phase<=Phase.Stalk)
+                shock=Max(shock,1-Ease(.08f,.52f,(float)(now-g.flinch)));
             float swing = g.phase==Phase.Slash ? Clamp01(t/rules.Duration(g.attack)) : 0;
             float wind = Ease(0,rules.contact-.14f,swing)-Ease(rules.contact-.14f,rules.contact+.02f,swing);
             float hit = Ease(rules.contact-.14f,rules.contact+.03f,swing)-Ease(rules.contact+.12f,1,swing);
@@ -75,7 +77,7 @@ namespace MineYourBusiness.Monsters
             ribs.localScale = new Vector3(1+.19f*beast+.018f*breath,1+.12f*surge,1+.026f*breath);
             skull.localPosition = new Vector3(0,1.34f,.09f+beast*.23f);
             skull.localScale = Vector3.one*Lerp(1.19f,1,beast);
-            Bend(skull,-16+3*beast-7*pace+41*twist+4*surge+7*shake-8*hit,
+            Bend(skull,-16+5*beast-7*pace+41*twist+18*surge+7*shake-8*hit,
                 -9*pace*Cos(cycle)+21*wind-23*rake+10*peek,stare?18*Sin(clock*1.7f):bias*7+9*shake);
             float split = Ease(.36f,.57f,growth);
             bool tearing=g.phase==Phase.Rise;
@@ -94,7 +96,7 @@ namespace MineYourBusiness.Monsters
             mask.localScale = Vector3.one*Max(.001f,1-split);
             muzzle.localScale = new Vector3(split,split,split*split);
             jaw.localScale = Vector3.one*split;
-            Bend(jaw,8+38*surge+27*hit+19*wind+4*breath+6*shake+30*bite);
+            Bend(jaw,12+31*surge+23*hit+19*wind+4*breath+6*shake+30*bite);
             whiskers.localPosition = new Vector3(0,-.24f*split,-.18f*split);
             Bend(whiskers,-4+6*Sin(clock*5)*pace-14*twist,0,5*peek);
             coat.localScale = Vector3.one*(tearing?1:Max(.001f,1-Ease(.24f,.56f,growth)));
@@ -108,7 +110,7 @@ namespace MineYourBusiness.Monsters
                 int s=i*2-1;
                 float plait = Ease(.41f,.79f,growth);
                 braids[i].localScale = new Vector3(plait,plait*(.96f+.15f*bias),plait);
-                Bend(braids[i],-36-14*surge-16*pace*Sin(cycle+.72f*s)-24*hit+4*breath,
+                Bend(braids[i],-19-9*surge-11*pace*Sin(cycle+.72f*s)-24*hit+4*breath,
                     12*s+22*rake, s*(12+6*surge)+23*wind-34*rake+6*shake);
                 float step = Cos(cycle)*s*pace;
                 float lift = Max(0,Sin(cycle)*s)*pace;
@@ -131,6 +133,13 @@ namespace MineYourBusiness.Monsters
                 Bend(claws[i],9+21*wind-21*hit+4*breath);
             }
             SpecialPose(g,t,clock,swing,wind,hit);
+            if(shock>0)
+            {
+                hips.localPosition-=Vector3.up*(.26f*shock);
+                skull.localRotation*=Quaternion.Euler(-28*shock,0,20*shock);
+                for(int i=0;i<2;i++)
+                    arms[i].localRotation*=Quaternion.Euler(-68*shock,0,(i*2-1)*52*shock);
+            }
             if(held) pebble.position=Vector3.Lerp(wrists[1].TransformPoint(0,-.59f,.04f),g.rockFrom,
                 Ease(.34f,.45f,t/rules.throwSeconds));
             for(int j=0;j<shell.Length;j++)
@@ -196,7 +205,7 @@ namespace MineYourBusiness.Monsters
             {
                 hips.localPosition+=Vector3.forward*(.33f*hit-.12f*wind);
                 Bend(ribs,38-19*wind+(g.feeding?52:29)*hit);
-                Bend(skull,-13-19*wind+18*hit);
+                Bend(skull,-26-12*wind+17*hit);
                 Bend(jaw,12+56*wind-5*hit);
                 for(int i=0;i<2;i++) { Bend(arms[i],-58*hit+22*wind,0,(i*2-1)*24); Bend(wrists[i],-62); }
             }

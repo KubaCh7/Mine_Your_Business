@@ -47,6 +47,47 @@ namespace MineYourBusiness.Monsters
             }
         }
 
+        // Canine skull and jaw sections run along the muzzle, with independent
+        // width, height and centre line (z, y, half-width, half-height).
+        internal void Snout(Color top,Color underside,params Vector4[] rings)
+        {
+            const int n=24;
+            int start=vertices.Count;
+            for(int i=0;i<rings.Length;i++)
+            {
+                var r=rings[i];
+                for(int j=0;j<n;j++)
+                {
+                    float a=2*PI*j/n, y=-Sin(a);
+                    vertices.Add(new Vector3(Cos(a)*r.z,r.y+y*r.w,r.x));
+                    colors.Add(Color.Lerp(underside,top,SmoothStep(0,1,.50f+.86f*y)));
+                    if(i==0) continue;
+                    int b=start+i*n+j, c=start+i*n+(j+1)%n;
+                    indices.Add(b-n); indices.Add(b); indices.Add(c);
+                    indices.Add(b-n); indices.Add(c); indices.Add(c-n);
+                }
+            }
+        }
+
+        // A folded, tapered lock with a dark root and sun-bleached tip.
+        internal void Lock(Vector3 root,Vector3 tip,Vector3 outward,float width,Color color)
+        {
+            var side=Vector3.Cross(tip-root,outward).normalized*width;
+            var middle=Vector3.Lerp(root,tip,.45f)+outward*width*.55f;
+            int b=vertices.Count;
+            vertices.Add(root-side);
+            vertices.Add(root+side);
+            vertices.Add(middle-side*.74f);
+            vertices.Add(middle+outward*width*.39f);
+            vertices.Add(middle+side*.74f);
+            vertices.Add(tip);
+            colors.Add(color*.46f); colors.Add(color*.46f);
+            colors.Add(color*.81f); colors.Add(color);
+            colors.Add(color*.81f); colors.Add(color*1.28f);
+            void Tri(int i,int j,int k) { indices.Add(b+i); indices.Add(b+j); indices.Add(b+k); }
+            Tri(0,2,3); Tri(0,3,1); Tri(1,3,4); Tri(2,5,3); Tri(3,5,4);
+        }
+
         internal void Spike(Vector3 root,Vector3 tip,float width,Color color,float curl=0)
         {
             var d = tip-root;

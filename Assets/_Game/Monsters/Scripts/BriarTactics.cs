@@ -32,33 +32,103 @@ namespace MineYourBusiness.Monsters
             return best;
         }
 
+        // Shared by the pack on the host. Mark walked ground, never projected destinations.
+        private struct Mark { public Vector3 point; public double time; }
+        private readonly Mark[] marks=new Mark[512];
+        private int markCount, markNext;
+
+        private void Remember(Vector3 point,double now)
+        {
+            marks[markNext]=new Mark { point=point,time=now };
+            markNext=(markNext+1)%marks.Length;
+            markCount=Mathf.Min(markCount+1,marks.Length);
+        }
+
+        internal float Recent(Vector3 point,double now)
+        {
+            for(int j=0;j<markCount;j++)
+            {
+                var mark=marks[(markNext-1-j+marks.Length)%marks.Length];
+                double age=now-mark.time;
+                if(age>=rules.revisitSeconds) break;
+                if((point-mark.point).sqrMagnitude<1.6f)
+                    return 1f-.6f*(float)(age/rules.revisitSeconds);
+            }
+            return 0;
+        }
+
+        private void PickRoute(Gnome wolf,Intent brain,double now)
+        {
+            var forward=Quaternion.Euler(0,wolf.yaw,0)*Vector3.forward;
+            var clue=Flat(brain.seen-wolf.feet);
+            if(clue.sqrMagnitude<1 || clue.sqrMagnitude>rules.sightRange*rules.sightRange)
+                brain.hasClue=false;
+            var heading=brain.hasClue?clue.normalized:forward;
+            float best=float.NegativeInfinity;
+            brain.patrol=Vector3.zero;
+            // Rate the exits, including the way back out of a blind alley.
+            for(int j=0;j<12;j++)
+            {
+                var dir=Quaternion.Euler(0,j*30,0)*heading;
+                var floor=wolf.feet;
+                float score=Vector3.Dot(dir,forward)*1.6f;
+                int steps=0;
+                for(int k=1;k<=4;k++)
+                {
+                    var next=floor+dir*.85f;
+                    if(!Ground(next,.62f,true,out var ground) ||
+                       Physics.Linecast(floor+Vector3.up*.6f,ground+Vector3.up*.6f,Layers,Ignore)) break;
+                    floor=ground;
+                    steps++;
+                    score+=1;
+                    if(k>1 && !brain.hasClue) score-=Recent(floor,now)*4;
+                }
+                if(steps==0) continue;
+                if(brain.hasClue) score+=20*Vector3.Dot(dir,heading);
+                else
+                    foreach(var other in minds)
+                        if(other!=brain && other.wander>now && (other.destination-floor).sqrMagnitude<5)
+                            score-=6;
+                if(score<=best) continue;
+                best=score;
+                brain.patrol=dir;
+                brain.destination=floor;
+            }
+            if(brain.patrol==Vector3.zero) brain.patrol=forward;
+            brain.wander=now+Mathf.Clamp(Vector3.Distance(wolf.feet,brain.destination)/rules.searchSpeed,.35f,1.1f);
+            // Follow a real sighting or sound only while we can make progress.
+            if(Vector3.Dot(brain.patrol,heading)<.25f) brain.hasClue=false;
+        }
+
         private void Patrol(ref Gnome wolf,Intent brain,float dt,double now)
         {
             wolf.feeding=false;
-            if(now>=brain.wander)
+            if(!brain.hasMark || (brain.lastMark-wolf.feet).sqrMagnitude>1)
             {
-                brain.wander=now+Random.Range(rules.minWhim,rules.maxWhim);
-                var heading=Quaternion.Euler(0,wolf.yaw+Random.Range(-70f,70f),0)*Vector3.forward;
-                brain.patrol=heading;
-                if(Flat(brain.seen-wolf.feet).sqrMagnitude>1 && (brain.seen-wolf.feet).sqrMagnitude<100)
-                    brain.patrol=Flat(brain.seen-wolf.feet).normalized;
-                brain.seen=wolf.feet;
+                Remember(wolf.feet,now);
+                brain.lastMark=wolf.feet;
+                brain.hasMark=true;
             }
-            for(int j=0;j<9;j++)
+            if(now>=brain.wander) PickRoute(wolf,brain,now);
+            for(int j=0;j<12;j++)
             {
-                float angle=((j+1)/2)*35*(j%2==0?1:-1);
+                float angle=((j+1)/2)*30*(j%2==0?1:-1);
                 var direction=Quaternion.Euler(0,angle,0)*brain.patrol;
                 var next=wolf.feet+direction*dt*rules.searchSpeed;
                 if(!Ground(next,.5f,true,out var floor) ||
                    Physics.Linecast(wolf.feet+Vector3.up*.45f,floor+Vector3.up*.45f,Layers,Ignore)) continue;
                 wolf.feet=floor;
-                wolf.yaw=Mathf.MoveTowardsAngle(wolf.yaw,Quaternion.LookRotation(direction).eulerAngles.y,dt*180);
+                wolf.yaw=Mathf.MoveTowardsAngle(wolf.yaw,Quaternion.LookRotation(direction).eulerAngles.y,dt*240);
                 brain.patrol=direction;
+                if(j>0) brain.wander=System.Math.Min(brain.wander,now+.22f);
+                if(brain.hasClue && Flat(brain.seen-floor).sqrMagnitude<1)
+                {
+                    brain.hasClue=false;
+                    brain.wander=0;
+                }
                 return;
             }
-            brain.seen=wolf.feet;
-            brain.patrol=Quaternion.Euler(0,120,0)*brain.patrol;
-            brain.wander=now+rules.minWhim;
+            brain.hasClue=false;
         }
 
         private void Leap(ref Gnome wolf,float dt,float age)
@@ -110,7 +180,7 @@ namespace MineYourBusiness.Monsters
             wolf.feeding=false;
             pack[best]=wolf;
             minds[best].seenAt=double.NegativeInfinity;
-            minds[best].seen=wolf.feet;
+            minds[best].hasClue=false;
             nextSwing=System.Math.Max(nextSwing,Now+rules.attackPause);
             return true;
         }

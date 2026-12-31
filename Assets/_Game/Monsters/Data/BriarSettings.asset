@@ -14,6 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MineYourBusiness.Monsters.BriarSettings
   perPlayer: 2
   stationRadius: 14
+  stompRadius: 0.52
+  repeatWait: 0.35
+  revisitSeconds: 25
   minWait: 3
   maxWait: 9
   unseenSeconds: 0.45

@@ -15,7 +15,7 @@ namespace MineYourBusiness.Monsters
         public struct Gnome : INetworkSerializeByMemcpy, System.IEquatable<Gnome>
         {
             public Vector3 feet, aim, rockFrom, rockTo;
-            public double thrown;
+            public double thrown, flinch;
             public Attack attack;
             public float yaw;
             public int seed;
@@ -24,7 +24,7 @@ namespace MineYourBusiness.Monsters
             public ulong target;
             public Phase phase;
             public bool Equals(Gnome g) => feet.Equals(g.feet) && yaw == g.yaw && seed == g.seed && leader == g.leader &&
-                start == g.start && phase == g.phase && target == g.target && feeding==g.feeding && aim.Equals(g.aim) && rockFrom.Equals(g.rockFrom) && rockTo.Equals(g.rockTo) && thrown==g.thrown && attack==g.attack;
+                start == g.start && phase == g.phase && target == g.target && feeding==g.feeding && aim.Equals(g.aim) && rockFrom.Equals(g.rockFrom) && rockTo.Equals(g.rockTo) && thrown==g.thrown && attack==g.attack && flinch==g.flinch;
         }
 
         private sealed class Intent
@@ -33,7 +33,8 @@ namespace MineYourBusiness.Monsters
             internal Vector3 offset;
             internal float wait;
             internal bool struck;
-            internal Vector3 seen, patrol;
+            internal Vector3 seen, patrol, lastMark, destination;
+            internal bool hasMark, hasClue;
             internal double seenAt = double.NegativeInfinity, wander;
             internal int attacks;
         }
@@ -126,7 +127,8 @@ namespace MineYourBusiness.Monsters
                         pack.Add(new Gnome { feet = feet, seed = seed+Count, start = now });
                     }
                 }
-                if (angry>=0 && pack[angry].phase>=Phase.Rise) Coordinate(now,dt);
+                if (angry<0 || pack[angry].phase<Phase.Rise) CheckBoots(now);
+                else Coordinate(now,dt);
                 for (int i=0;i<Count;i++) Think(i,pack[i],now,dt);
             }
             if (!IsClient) return;
@@ -182,7 +184,7 @@ namespace MineYourBusiness.Monsters
                         for(int i=0;i<Count;i++)
                             if(pack[i].phase==Phase.Search && Vector3.Distance(pack[i].feet,hit.Position)<hit.Radius &&
                                PitSites.Clear(pack[i].feet+Vector3.up,hit.Position+Vector3.up,p.Body))
-                            { minds[i].seen=hit.Position; minds[i].wander=0; }
+                            { minds[i].seen=hit.Position; minds[i].hasClue=true; minds[i].wander=0; }
                 return;
             }
             if (hit.Kind != NoiseKind.ItemDrop) return;
@@ -210,6 +212,63 @@ namespace MineYourBusiness.Monsters
             }
             point = eye + ray*reach;
             return best >= 0 && Offend(best,owner);
+        }
+
+        private struct Boot
+        {
+            public Vector3 feet;
+            public int contacts;
+        }
+        private readonly Dictionary<ulong,Boot> boots = new();
+
+        // Sweep between authoritative player samples. A teleport only tests its landing.
+        internal static bool Crossed(Vector3 from,Vector3 to,Vector3 feet,float radius)
+        {
+            var delta=to-from;
+            var flat=Flat(delta);
+            float t=delta.sqrMagnitude>2.25f || flat.sqrMagnitude<.00001f ? 1 :
+                Mathf.Clamp01(Vector3.Dot(feet-from,flat)/flat.sqrMagnitude);
+            var gap=from+t*delta-feet;
+            return Mathf.Abs(gap.y)<=.32f && Flat(gap).sqrMagnitude<=radius*radius;
+        }
+
+        private void CheckBoots(double now)
+        {
+            foreach(var p in PlayerRegistry.All)
+            {
+                if(!Eligible(p)) { boots.Remove(p.ClientId); continue; }
+                var to=p.Body.position;
+                bool known=boots.TryGetValue(p.ClientId,out var last);
+                var from=known?last.feet:to;
+                int contacts=0;
+                bool triggered=false;
+                for(int i=0;i<Count;i++)
+                {
+                    var g=pack[i];
+                    if(g.phase>Phase.Stalk) continue;
+                    int bit=1<<i;
+                    bool held=(last.contacts&bit)!=0;
+                    if(Crossed(to,to,g.feet,rules.stompRadius+(held?.1f:0))) contacts|=bit;
+                    if(held || triggered || (known && (to-from).sqrMagnitude<.000001f) ||
+                       !Crossed(from,to,g.feet,rules.stompRadius) ||
+                       !PitSites.Clear(g.feet+Vector3.up*.23f,to+Vector3.up*.23f,p.Body)) continue;
+                    if(angry<0)
+                    {
+                        if(!Offend(i,p.ClientId)) continue;
+                        g=pack[i];
+                    }
+                    else
+                    {
+                        var lead=pack[angry];
+                        if(lead.phase==Phase.Grudge)
+                            minds[angry].wait=Mathf.Min(minds[angry].wait,(float)(now-lead.start)+rules.repeatWait);
+                    }
+                    g.flinch=now;
+                    pack[i]=g;
+                    triggered=true;
+                }
+                boots[p.ClientId]=new Boot { feet=to, contacts=contacts };
+            }
         }
 
         private bool Offend(int i, ulong culprit)
@@ -240,6 +299,8 @@ namespace MineYourBusiness.Monsters
         {
             if (phase==Phase.Rise)
             {
+                boots.Clear();
+                markCount=markNext=0;
                 if (!rolled)
                 {
                     rolled = true;
@@ -274,6 +335,8 @@ namespace MineYourBusiness.Monsters
                     member.target = victim.ClientId;
                     minds[j].seen=victim.Body.position;
                     minds[j].seenAt=now;
+                    minds[j].hasMark=false;
+                    minds[j].hasClue=true;
                     var direction = Flat(victim.Body.position-member.feet);
                     if (direction.sqrMagnitude>.001f) member.yaw = Quaternion.LookRotation(direction).eulerAngles.y;
                     if (j==helper) next = Phase.Guard;
@@ -452,7 +515,7 @@ namespace MineYourBusiness.Monsters
                 var found=VisiblePlayer(g);
                 if(found!=null) { p=found; g.target=p.ClientId; visible=true; }
                 else visible=false;
-                if(visible) { brain.seen=p.Body.position; brain.seenAt=now; }
+                if(visible) { brain.seen=p.Body.position; brain.seenAt=now; brain.hasClue=true; brain.wander=0; }
                 else if(now-brain.seenAt>rules.memorySeconds)
                 {
                     if(g.phase!=Phase.Search) { Set(ref g,Phase.Search,now); brain.wander=0; }
@@ -484,11 +547,6 @@ namespace MineYourBusiness.Monsters
                 pack[i] = g;
                 return;
             }
-
-            if (g.phase == Phase.Tease && angry < 0)
-                foreach (var walker in PlayerRegistry.All)
-                    if (Eligible(walker) && Vector3.Distance(walker.Body.position,g.feet)<.41f &&
-                        Offend(i,walker.ClientId)) return;
 
             if (g.phase == Phase.Grudge && age >= brain.wait) Set(ref g,Phase.Stalk,now);
             if (!large && distance > 14 && now >= brain.next)
@@ -590,8 +648,9 @@ namespace MineYourBusiness.Monsters
                 {
                     float turn = (j+1)/2 * 43 * (j%2 == 0 ? 1 : -1) * (i%2 == 0 ? 1 : -1);
                     var candidate = g.feet + Quaternion.Euler(0,turn,0)*step;
-                    // They cut across a miner's path, but standing still cannot cause a stomp.
-                    if (g.phase==Phase.Tease && UnderBoot(candidate)) continue;
+                    // Stop just short of the boot. Steering around it every tick
+                    // lets a gnome dodge even a miner walking directly over it.
+                    if (g.phase==Phase.Tease && UnderBoot(candidate)) break;
                     if (!Ground(candidate,large?.5f:.32f,large,out var floor) ||
                         !PitSites.Clear(g.feet+Vector3.up*.32f,floor+Vector3.up*.32f,p.Body)) continue;
                     g.feet = floor;
@@ -604,7 +663,7 @@ namespace MineYourBusiness.Monsters
         private bool UnderBoot(Vector3 point)
         {
             foreach (var miner in PlayerRegistry.All)
-                if (Eligible(miner) && Flat(miner.Body.position-point).sqrMagnitude<.23f) return true;
+                if (Eligible(miner) && Flat(miner.Body.position-point).sqrMagnitude<Mathf.Pow(rules.stompRadius+.06f,2)) return true;
             return false;
         }
     }

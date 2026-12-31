@@ -9,7 +9,7 @@ namespace MineYourBusiness.Monsters
     {
         private static readonly int[] hats = { 0xc13e26,0xcd7827,0x467c79,0x9c294b,0x746299,0x77873e,0xaa4b2d };
         private static readonly int[] manes = { 0xa99982,0x59372a,0xc17b37,0x817772,0xd4c4a4 };
-        private readonly Color ink = Dye(0x171218), gum = Dye(0x8e303a), bone = Dye(0xeee0bc);
+        private readonly Color ink = Dye(0x171218), bone = Dye(0xeee0bc);
         private readonly Color hide = Dye(0x493537), fur = Dye(0x30262b), skin = Dye(0xe49d73);
         private readonly Color glow = Dye(0xff9a35,1), spots = Dye(0xffdf9a,.12f);
         private readonly Color hat, beard;
@@ -113,6 +113,18 @@ namespace MineYourBusiness.Monsters
                 for (int i=0;i<7;i++)
                     Cap(new(s*Rand(.36f,.65f),Rand(.93f,1.24f),Rand(-.36f,.16f)),Rand(.065f,.16f),-s*Rand(8,68));
             }
+            // The heavy collar blends neck, shoulders and chest along the direction of growth.
+            var pelt=new System.Random(g.seed^731);
+            float Hair(float a,float b) => Lerp(a,b,(float)pelt.NextDouble());
+            for(int j=0;j<460;j++)
+            {
+                float a=j*2.39996f, y=Hair(.58f,1.228f);
+                var normal=new Vector3(Cos(a),0,Sin(a));
+                var p=new Vector3(.555f*normal.x,y,.438f*normal.z-.02f);
+                var tip=p+normal*Hair(.054f,.176f)+new Vector3(.078f*Cos(a),Hair(-.37f,-.145f),-.083f);
+                var tint=Color.Lerp(fur,Dye(0x847465),Hair(.04f,.78f)*Max(.25f,normal.z));
+                m.Lock(p,tip,normal,Hair(.026f,.082f),tint);
+            }
             Bake(mantle);
             skull = Joint("Neck",ribs);
             mask = Joint("Garden face",skull);
@@ -150,47 +162,106 @@ namespace MineYourBusiness.Monsters
             Bake(cap);
 
             muzzle = Joint("Split skull",skull);
-            m.Oval(new(0,.015f,0),new(.4f,.42f,.44f),fur,0,18);
-            m.Oval(new(0,-.044f,.37f),new(.228f,.19f,.367f),hide,0,16);
-            m.Oval(new(0,-.018f,.67f),new(.154f,.103f,.113f),ink);
-            m.Oval(new(0,-.17f,.426f),new(.224f,.069f,.29f),gum);
-            m.Oval(new(0,-.232f,.276f),new(.204f,.214f,.119f),Dye(0x390e19));
+// The wolf uses its own colour variation, independent of the garden face.
+            var sable=Color.Lerp(Dye(0x30292b),Dye(0x594e45),bias*.5f+.5f);
+            var silver=Color.Lerp(Dye(0x74675b),Dye(0xa19783),bias*.5f+.5f);
+            var soot=Dye(0x1a1618);
+            var lip=Dye(0x211218);
+            var mouth=Dye(0x390e19);
+            var ivory=Dye(0xdfc79c);
+            var nose=Dye(0x17151a);
+            m.Snout(sable,soot,new(-.39f,0,.01f,.01f),new(-.26f,.03f,.32f,.3f),
+                new(-.07f,.04f,.415f,.384f),new(.12f,.048f,.387f,.36f),
+                new(.255f,.047f,.336f,.293f),new(.34f,.03f,.255f,.234f),
+                new(.419f,.008f,.19f,.17f),new(.56f,-.027f,.156f,.139f),
+                new(.74f,-.064f,.15f,.107f),new(.855f,-.06f,.084f,.064f));
+            m.Snout(lip,mouth,new(.18f,-.15f,.12f,.03f),new(.35f,-.157f,.217f,.07f),
+                new(.53f,-.165f,.182f,.049f),new(.7f,-.168f,.163f,.055f),
+                new(.808f,-.163f,.111f,.04f),new(.839f,-.15f,.01f,.01f));
+            m.Oval(new(0,-.238f,.264f),new(.195f,.194f,.112f),mouth);
+            // Flatten the nose bridge. Raised outer wings frame the inset nostrils.
+            m.Snout(nose,ink,new(.736f,-.042f,.096f,.055f),new(.795f,-.034f,.133f,.074f),
+                new(.869f,-.041f,.12f,.075f),new(.896f,-.047f,.088f,.061f),
+                new(.903f,-.047f,.004f,.003f));
+            m.Oval(new(0,-.124f,.837f),new(.009f,.052f,.015f),ink);
             for (int s=-1;s<=1;s+=2)
             {
-                m.Oval(new(.074f*s,-.023f,.765f),new(.038f,.024f,.018f),Dye(0x070507),18*s);
-                m.Oval(new(.135f*s,-.099f,.526f),new(.116f,.102f,.16f),fur,-15*s);
-                m.Spike(new(.189f*s,-.126f,.369f),new(.144f*s,-.436f,.24f),.048f,gum);
-            }
-            for (int s=-1;s<=1;s+=2)
-            {
-                m.Spike(new(.29f*s,.17f,-.07f),new(.55f*s,.68f,-.24f),.158f,fur);
-                m.Spike(new(.32f*s,.24f,.025f),new(.51f*s,.59f,-.14f),.09f,gum);
-                m.Oval(new(.19f*s,.076f,.36f),new(.145f,.115f,.069f),ink,22*s);
-                m.Oval(new(.198f*s,.066f,.416f),new(.077f,.036f,.032f),glow,22*s);
-                m.Oval(new(.19f*s,.069f,.445f),new(.009f,.034f,.009f),ink);
-                m.Oval(new(.206f*s,.154f,.39f),new(.198f,.075f,.088f),hide,24*s);
-                for (int i=0;i<13;i++)
+                m.Oval(new(.067f*s,-.038f,.891f),new(.037f,.021f,.012f),Dye(0x050405),22*s);
+                m.Oval(new(.077f*s,-.009f,.882f),new(.036f,.009f,.009f),Dye(0x51474a),17*s);
+                m.Oval(new(.1f*s,-.111f,.673f),new(.091f,.081f,.163f),silver,-17*s,16);
+                for(int j=0;j<12;j++)
                 {
-                    var p = new Vector3(.3f*s,Rand(-.19f,.22f),Rand(.01f,.26f));
-                    m.Spike(p,p+new Vector3(Rand(.105f,.31f)*s,Rand(-.32f,.03f),-.15f),.082f,i%3==0?beard:fur);
+                    float z=.589f+.05f*(j%4), y=-.119f-.018f*(j/4);
+                    var p=new Vector3(s*(.19f-.004f*(j/4)-.6f*(z-.67f)*(z-.67f)),y,z);
+                    m.Oval(p,Vector3.one*.008f,ink,0,6);
+                    if(j%3==0) m.Spike(p,p+new Vector3(.21f*s,-.068f,-.115f),.003f,silver);
                 }
-                for (int j=0;j<8;j++)
+                m.Spike(new(.19f*s,-.126f,.347f),new(.141f*s,-.424f,.227f),.044f,mouth);
+                // Folded ear rim, dark concha, guard hairs and a swept cheek ruff.
+                m.Profile(new(.304f*s,.122f,-.082f),Quaternion.Euler(-14,0,-18*s),sable,.55f,14,
+                    new(0,0,.167f),new(.032f*s,.2f,.15f),new(.013f*s,.431f,.077f),new(0,.594f,.004f));
+                m.Profile(new(.315f*s,.21f,.01f),Quaternion.Euler(-17,0,-18*s),Dye(0x47262a),.32f,12,
+                    new(0,0,.081f),new(.014f*s,.116f,.102f),new(0,.32f,.04f),new(0,.394f,.002f));
+                for(int j=0;j<16;j++)
                 {
-                    var p = new Vector3(s*(.19f-j*j*.00345f),-.185f,.29f+.054f*j);
-                    m.Spike(p,p+new Vector3(-s*.018f,j==5?-.235f:Rand(-.135f,-.08f),-.028f),j==5?.051f:.03f,bone,.014f);
+                    var p=new Vector3(s*Rand(.278f,.468f),Rand(.14f,.29f),Rand(.018f,.068f));
+                    m.Lock(p,p+new Vector3(s*.056f,Rand(.07f,.18f),-.07f),Vector3.forward,.018f,silver);
+                }
+                for(int j=0;j<94;j++)
+                {
+                    float y=Rand(-.198f,.214f), z=Rand(-.08f,.3f);
+                    float x=.37f-.62f*z*z-.7f*y*y;
+                    var p=new Vector3(s*x,y,z);
+                    var outwards=new Vector3(.63f*s,0,.75f);
+                    m.Lock(p,p+new Vector3(s*Rand(.083f,.213f),Rand(-.237f,-.063f)+y*.38f,-.141f),
+                        outwards,Rand(.021f,.065f),Color.Lerp(sable,y<.06f?silver:soot,Rand(.1f,.9f)));
+                }
+                // The orbit sits behind the brow and the bridge. Only the iris reflects the lamp.
+                m.Oval(new(.206f*s,.069f,.322f),new(.139f,.096f,.064f),soot,19*s);
+                m.Oval(new(.203f*s,.075f,.374f),new(.079f,.036f,.025f),ink,19*s);
+                m.Oval(new(.194f*s,.075f,.394f),new(.033f,.027f,.014f),Dye(0xf19a2e,.63f),13*s);
+                m.Oval(new(.193f*s,.076f,.408f),new(.016f,.019f,.007f),ink,0,10);
+                m.Oval(new(.185f*s,.085f,.415f),Vector3.one*.006f,Dye(0xffedbb,.85f),0,8);
+                m.Oval(new(.207f*s,.157f,.325f),new(.169f,.058f,.086f),sable,19*s);
+                for(int j=0;j<28;j++)
+                {
+                    float t=Rand(0,1);
+                    var p=new Vector3(s*(.077f+.17f*t),.105f+.062f*t+Rand(0,.04f),.406f-.041f*t);
+                    m.Lock(p,p+new Vector3(s*Rand(.06f,.124f),.052f,-.068f),
+                        Vector3.forward,.019f,Color.Lerp(silver,sable,Rand(.34f,1)));
+                }
+                // Premolars sit behind the curved canines. Short incisors follow the arch.
+                for(int j=0;j<5;j++)
+                {
+                    var p=new Vector3(s*(.19f-.008f*j),-.186f,.372f+.054f*j);
+                    m.Spike(p,p+new Vector3(-s*.012f,-.076f-.017f*(j%2),-.014f),.027f,ivory);
+                }
+                m.Profile(new(.137f*s,-.183f,.679f),Quaternion.Euler(180,90,0),ivory,.82f,12,
+                    new(0,0,.043f),new(.003f,.075f,.036f),new(.022f,.147f,.019f),new(.055f,.205f,.001f));
+                for(int j=0;j<3;j++)
+                {
+                    var p=new Vector3(s*(.021f+.039f*j),-.187f,.793f-.012f*j);
+                    m.Spike(p,p+new Vector3(-s*.003f,-.061f-.009f*j,.004f),.022f,ivory);
                 }
             }
             Bake(muzzle);
             jaw = Joint("Mandible",skull,new(0,-.144f,.137f));
-            m.Oval(new(0,-.125f,.23f),new(.199f,.087f,.32f),fur);
-            m.Oval(new(0,-.07f,.26f),new(.18f,.049f,.27f),gum);
-            m.Oval(new(0,-.036f,.268f),new(.1f,.038f,.21f),Dye(0xbc5250));
+            m.Snout(soot,sable,new(0,-.087f,.142f,.072f),new(.146f,-.106f,.183f,.114f),
+                new(.39f,-.132f,.144f,.079f),new(.554f,-.123f,.13f,.073f),new(.645f,-.119f,.071f,.054f),
+                new(.66f,-.118f,.004f,.003f));
+            m.Oval(new(0,-.077f,.33f),new(.167f,.038f,.308f),Dye(0x632730));
+            m.Oval(new(0,-.045f,.32f),new(.107f,.035f,.255f),Dye(0x9a4040));
             for (int s=-1;s<=1;s+=2)
-                for (int j=0;j<7;j++)
+            {
+                for (int j=0;j<6;j++)
                 {
-                    var p = new Vector3(s*(.164f-j*j*.0036f),-.064f,.17f+.055f*j);
-                    m.Spike(p,p+new Vector3(.01f*s,j==4?.145f:.071f,.015f),.029f,bone);
+                    var p=new Vector3(s*(.155f-j*.008f),-.084f,.198f+.054f*j);
+                    m.Spike(p,p+new Vector3(.009f*s,.071f,.014f),.024f,ivory);
                 }
+                m.Spike(new(.116f*s,-.102f,.554f),new(.124f*s,.059f,.567f),.035f,ivory,.009f*s);
+                for(int j=0;j<3;j++)
+                    m.Spike(new(s*(.017f+.033f*j),-.098f,.609f),new(s*(.017f+.034f*j),-.027f,.616f),.017f,ivory);
+            }
             Bake(jaw);
 
             for (int i=0;i<2;i++)

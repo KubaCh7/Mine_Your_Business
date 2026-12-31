@@ -7,6 +7,54 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 
+namespace MineYourBusiness.Monsters
+{
+    public sealed partial class BriarRing
+    {
+        internal bool CheckRoutes()
+        {
+            double now=Now;
+            var scout=new Gnome { feet=new Vector3(-6,0,-7) };
+            var first=new Intent();
+            PickRoute(scout,first,now);
+            var exit=first.patrol;
+            var rival=new Intent();
+            minds.Add(first);
+            PickRoute(scout,rival,now);
+            minds.RemoveAt(minds.Count-1);
+            for(int j=1;j<=3;j++) Remember(scout.feet+exit*j,now);
+            var next=new Intent();
+            PickRoute(scout,next,now);
+            var alarm=new Intent { seen=scout.feet+exit*3,hasClue=true };
+            PickRoute(scout,alarm,now);
+            var later=new Intent();
+            PickRoute(scout,later,now+rules.revisitSeconds);
+            markCount=markNext=0;
+            bool divert=Vector3.Dot(next.patrol,exit)<.9f;
+            bool split=Vector3.Dot(rival.patrol,exit)<.9f;
+            bool noise=Vector3.Dot(alarm.patrol,exit)>.99f;
+            bool revisit=Vector3.Dot(later.patrol,exit)>.99f;
+            float radius=rules.stompRadius;
+            var a=new Vector3(-.6f,0,.35f);
+            var b=new Vector3(.6f,0,.35f);
+            bool sweep=Crossed(a,b,Vector3.zero,radius) && !Crossed(a,b,Vector3.up,radius) &&
+                !Crossed(a*4,b*4,Vector3.zero,radius) && !Crossed(a,b,Vector3.back,radius);
+            Debug.Log($"BRIAR ROUTES divert={divert} split={split} noise={noise} revisit={revisit} sweep={sweep}");
+            return divert && split && noise && revisit && sweep;
+        }
+
+        internal void StageStep(int index,Vector3 start)
+        {
+            var g=pack[index];
+            g.feet=new Vector3(start.x,0,start.z+.75f);
+            Debug.Log($"BRIAR setup index={index} walker={start} gnome={g.feet} phase={g.phase}");
+            pack[index]=g;
+            minds[index].next=Now+1;
+            minds[index].offset=Vector3.zero;
+        }
+    }
+}
+
 namespace MineYourBusiness.Player.Fakes
 {
     // Included only in the two-process localhost test build.
@@ -318,6 +366,51 @@ namespace MineYourBusiness.Player.Fakes
             return false;
         }
 
+        // Drive the normal owner movement with a keyboard. Only the starting
+        // positions are staged. Both peers must observe the same two contacts.
+        private IEnumerator CheckBoots(BriarRing ring,PlayerHealth walker,PlayerHealth other)
+        {
+            bool pass=!host || ring.CheckRoutes();
+            if(host)
+            {
+                ring.rules=Instantiate(ring.rules);
+                ring.rules.helperChance=0;
+                ring.rules.minWait=ring.rules.maxWait=9;
+                walker.ServerTeleport(new Vector3(-6,.04f,-7),Quaternion.identity);
+                other.ServerTeleport(new Vector3(6,.04f,-7),Quaternion.identity);
+                keyboard=InputSystem.AddDevice<Keyboard>();
+                InputSystem.EnableDevice(keyboard);
+                yield return new WaitForSeconds(.45f);
+                ring.StageStep(0,walker.Body.position);
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.W));
+            }
+            for(int index=0;index<2;index++)
+            {
+                float until=Time.time+4;
+                while(ring.At(index).flinch==0 && Time.time<until) yield return null;
+                if(host) InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+                var contact=ring.At(index);
+                pass &= contact.flinch>0 && ring.At(0).phase==BriarRing.Phase.Grudge;
+                Debug.Log($"BRIAR STEP host={host} index={index} at={contact.flinch} walker={walker.Body.position} gnome={contact.feet} phase={ring.At(0).phase} pass={pass}");
+                if(host && index==0)
+                {
+                    yield return new WaitForSeconds(.55f);
+                    pass &= ring.At(0).flinch==contact.flinch;
+                    ring.StageStep(1,walker.Body.position);
+                    InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.W,Key.LeftShift));
+                }
+            }
+            double second=ring.At(1).flinch;
+            float deadlineRise=Time.time+7;
+            while(ring.At(0).phase!=BriarRing.Phase.Rise && Time.time<deadlineRise) yield return null;
+            for(int i=0;i<ring.Count;i++)
+                pass &= ring.At(i).phase==BriarRing.Phase.Rise && ring.At(i).start==ring.At(0).start;
+            pass &= second>ring.At(0).flinch && ring.At(0).start-ring.At(0).flinch<9;
+            Debug.Log($"BRIAR BOOTS host={host} riseAfterSecond={ring.At(0).start-second} pass={pass}");
+            yield return new WaitForSeconds(host?1:.2f);
+            Application.Quit(pass?0:1);
+        }
+
         private IEnumerator CheckBriars(FakeNetworkManager fake)
         {
             GetComponent<Unity.Netcode.Transports.UTP.UnityTransport>().SetConnectionData("127.0.0.1",17839,"127.0.0.1");
@@ -330,6 +423,11 @@ namespace MineYourBusiness.Player.Fakes
             foreach (var p in PlayerRegistry.All)
                 if (p.ClientId==0) witness=(PlayerHealth)p;
                 else victim=(PlayerHealth)p;
+            if(System.Array.Exists(System.Environment.GetCommandLineArgs(),a=>a=="-briarBoot"))
+            {
+                yield return CheckBoots(ring,witness,victim);
+                yield break;
+            }
             int hp=victim.Health, safe=witness.Health;
             bool rescue=System.Array.Exists(System.Environment.GetCommandLineArgs(),a=>a=="-briarHelper");
             if (host)
@@ -440,6 +538,14 @@ namespace MineYourBusiness.Player.Fakes
                 var before=ring.At(0).feet;
                 yield return new WaitForSeconds(1.3f);
                 ok &= searching && Vector3.Distance(before,ring.At(0).feet)>.1f;
+                if(host)
+                {
+                    double now=ring.NetworkManager.ServerTime.Time;
+                    bool remembered=ring.Recent(before,now)>0;
+                    bool expired=ring.Recent(before,now+ring.rules.revisitSeconds+.1f)==0;
+                    ok &= remembered && expired;
+                    Debug.Log($"BRIAR MEMORY remembered={remembered} expired={expired}");
+                }
                 Debug.Log($"BRIAR SEARCH host={host} searching={searching} moved={Vector3.Distance(before,ring.At(0).feet)} pass={ok}");
                 if(host)
                 {
