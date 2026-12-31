@@ -116,7 +116,14 @@ namespace MineYourBusiness.Core
         public float BoardSeconds => settings.boardingSeconds;
         public double FreightStart => freight.Value.Start;
         public int FreightWay => freight.Value.Way;
-        public bool CanOrder(int caveType) => Array.IndexOf(settings.openCaves, caveType) >= 0;
+        public bool CanOrder(int caveType) => OpensOn(caveType) > 0 && day.Value.Number >= OpensOn(caveType);
+
+        // The caves open one after the other and stay open until a new game starts from day 1.
+        public int OpensOn(int caveType)
+        {
+            int place = Array.IndexOf(settings.openCaves, caveType);
+            return place < 0 ? 0 : AllCavesOpen ? 1 : 1 + place * settings.daysPerCave;
+        }
 
         // ---------- ILift ----------
         public float From => shaft.Value.From;
@@ -251,11 +258,12 @@ namespace MineYourBusiness.Core
         [Rpc(SendTo.Server)]
         private void OrderRpc(int caveType) => ServerOrder(caveType);
 
-        private void ServerOrder(int caveType)
+        // early: the team menu may also go to a cave that opens on a later day.
+        private void ServerOrder(int caveType, bool early = false)
         {
             var r = rail.Value;
             bool standing = r.Stage == TrainStage.Waiting && !r.ToCave;
-            if (r.Stage != TrainStage.Away && !standing || !CanOrder(caveType)) return;
+            if (r.Stage != TrainStage.Away && !standing || !(early ? OpensOn(caveType) > 0 : CanOrder(caveType))) return;
 
             // One trip a day: the crew has to sleep first.
             if (night.Value.Part != NightPart.None || day.Value.Phase != DayPhase.Lobby)

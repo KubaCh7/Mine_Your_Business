@@ -102,6 +102,9 @@ namespace CaveTest
         }
         /// Network mode: only some caves sell tickets
         public bool CanOrder(CaveType t) { if (!game.Net) return true; var l = Line; return l != null && l.CanOrder((int)t); }
+        /// The day from which on the train goes there, 0 = never
+        public int OpensOn(CaveType t) { if (!game.Net) return 1; var l = Line; return l != null ? l.OpensOn((int)t) : 0; }
+        public static string Opens(int day) { return day > 0 ? "OPENS ON DAY " + day : "NO TRAINS YET"; }
         /// Klakson: prosba do odtwarzacza dzwiekow. Bez niego (sama scena CaveTest) jest cicho.
         public void Horn() { MineYourBusiness.Core.LocalSounds.Play(MineYourBusiness.Core.SoundId.TrainHorn, transform.position); }
         /// Sekundy od startu z tunelu do zatrzymania na peronie
