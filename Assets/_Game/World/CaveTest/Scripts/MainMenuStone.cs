@@ -54,12 +54,6 @@ namespace CaveTest
             if (crack == null) return false; if (Time.unscaledTime - crack.since < Frames / Rate) return crack.then != null;
             var k = crack; crack = null; if (k.name != null) { grown = k.name; grownAt = Time.unscaledTime; } if (k.then == null) return false; k.then(); return true;
         }
-        /// Arkusze sa duze, wiec czytaja sie po jednym na klatke, zaraz po otwarciu strony
-        void Warm()
-        {
-            foreach (var r in rows) { if (page == Page.Settings && !r.foot) continue; string s = Art(r).sheet; if (s != null && !Stone.Has(s)) { Stone.Get(s); return; } }
-            if (page == Page.Settings) foreach (var t in Tabs) { string s = "tab_" + t.ToLowerInvariant() + "_sheet"; if (!Stone.Has(s)) { Stone.Get(s); return; } }
-        }
         void Shatter()
         {
             if (crack == null) return; int n = Mathf.FloorToInt((Time.unscaledTime - crack.since) * Rate); if (n >= Frames) return; var at = crack.at;
@@ -96,7 +90,7 @@ namespace CaveTest
             Stone.Text(new Rect(x, 50, wide, 60), "SETTINGS", 50, Cream, true); Stone.Picture("rail_long", new Rect(x, 118, wide, 14));
             for (int i = 0; i < Tabs.Length; i++) { var t = Grow(TabAt(i), Edge); string art = "tab_" + Tabs[i].ToLowerInvariant(); if (i == tab) Stone.Picture(art + "_gold", t); else { Stone.Picture(art, t); if (TabAt(i).Contains(mouse)) Stone.Picture(art + "_lit", t); } }
             for (int i = 0; i < rows.Count; i++) { var r = rows[i]; if (r.foot) Plate(r); else Line(r, i == pick); }
-            if (!string.IsNullOrEmpty(rows[pick].help)) Stone.Text(new Rect(x + 22, 802, wide, 30), rows[pick].help, 21, Cream); Stone.Text(new Rect(x + 22, 840, wide, 30), "W/S choose     A/D change     Q/E page     Esc back", 20, Dim); Shatter();
+            if (!string.IsNullOrEmpty(rows[pick].help)) Stone.Text(new Rect(x + 22, 802, wide, 30), rows[pick].help, 21, Cream); Stone.Text(new Rect(x + 22, 840, wide, 30), "W/S choose     A/D change     Q/E page     Esc back", 20, Dim); Stone.Text(new Rect(x + wide - 322, 840, 300, 30), "VERSION " + Application.version, 20, Cream, anchor: TextAnchor.MiddleRight); Shatter();
         }
         /// Jeden wiersz ustawien: nazwa, a po prawej strzalki, wozek na torze albo klawisz
         void Line(Row r, bool on)

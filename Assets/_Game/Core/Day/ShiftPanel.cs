@@ -40,7 +40,8 @@ namespace MineYourBusiness.Core
                 page = new ShiftPage();
                 box = new TermScreen(page, TextAnchor.UpperRight);
                 notice = new NoticePage();
-                strip = new TermScreen(notice, TextAnchor.UpperCenter);
+                // Below the frame counter.
+                strip = new TermScreen(notice, TextAnchor.UpperCenter, 0, 28);
             }
             bool show = playing && !body.InputLocked && Cursor.lockState == CursorLockMode.Locked;
             if (playing) Fill();
