@@ -1,3 +1,4 @@
+using MineYourBusiness.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Zone = MineYourBusiness.Player.PlayerHealth.Zone;
@@ -77,7 +78,24 @@ namespace MineYourBusiness.Player
             GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),shade);
         }
 
-        internal void Draw(PlayerHealth miner)
+        // The bandages in the pocket, on a stone of the same width right above the health stone.
+        private static void Pocket(PlayerHealth miner, float left, float below)
+        {
+            const float tall = 44f, gap = 7f;
+            float k = Stone.Unit;
+            Stone.Begin(left, below - (tall + gap) * k, k);
+            Stone.Slab(new Rect(0, 0, StatPage.Wide, tall));
+            var cross = miner.Injured ? Stone.Red : Mint;
+            Stone.Fill(new Rect(24, 19, 16, 6), cross);
+            Stone.Fill(new Rect(29, 14, 6, 16), cross);
+            var line = new Rect(24, 0, StatPage.Wide - 48, tall);
+            Stone.Text(new Rect(49, 0, 150, tall), "BANDAGES", 19, Stone.Cream);
+            Stone.Text(line, miner.Bandages + " / 3", 19, Stone.Cream, anchor: TextAnchor.MiddleRight);
+            Stone.End();
+        }
+
+        // left and below: the left and the top edge of the health stone in pixels. 0: it has no place yet.
+        internal void Draw(PlayerHealth miner, float left, float below)
         {
             var color = GUI.color;
             var matrix = GUI.matrix;
@@ -90,14 +108,7 @@ namespace MineYourBusiness.Player
             }
             else
             {
-                if (miner.Injured || miner.Bandages != 0)
-                {
-                    float y = Screen.height - 123;
-                    Fill(new Rect(22,y,192,26),Ink);
-                    Fill(new Rect(31,y+11,12,4),miner.Injured ? Red : Mint);
-                    Fill(new Rect(35,y+7,4,12),miner.Injured ? Red : Mint);
-                    Text(new Rect(52,y,143,26),"BANDAGES    " + miner.Bandages + " / 3",12,Paper);
-                }
+                if (below > 0f && (miner.Injured || miner.Bandages != 0)) Pocket(miner, left, below);
                 if (miner.Wrapping)
                 {
                     float x = Screen.width * .5f - 115, y = Screen.height * .69f;
