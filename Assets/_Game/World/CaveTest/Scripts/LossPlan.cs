@@ -20,8 +20,8 @@ namespace CaveTest
         public static float Length(LossShot s) { return time[(int)s]; }
         /// Dlugosc calosci. Tyle trzyma ekipe host (DaySettings.lossSeconds)
         public const float Seconds = 39;
-        /// Ktore ujecie trwa w tej sekundzie filmu i ile juz trwa. false = koniec
-        public static bool At(float age, out LossShot s, out float t) { t = age - Lead; s = LossShot.Walk; if (t < 0) { t = 0; return true; } for (int i = 0; i < time.Length; i++) { s = (LossShot)i; if (t < time[i]) return true; t -= time[i]; } t = time[time.Length - 1]; return false; }
+        /// Ktore ujecie trwa w tej sekundzie filmu i ile juz trwa. more = o ile dluzsze jest ostatnie (film wygranej). false = koniec
+        public static bool At(float age, out LossShot s, out float t, float more = 0) { t = age - Lead; s = LossShot.Walk; if (t < 0) { t = 0; return true; } for (int i = 0; i < time.Length; i++) { s = (LossShot)i; float l = time[i] + (i == time.Length - 1 ? more : 0); if (t < l) return true; t -= l; } t = time[time.Length - 1] + more; return false; }
         /// Sekunda filmu, w ktorej zaczyna sie ujecie
         public static float Start(LossShot s) { float t = Lead; for (int i = 0; i < (int)s; i++) t += time[i]; return t; }
 
