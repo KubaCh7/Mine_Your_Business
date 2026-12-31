@@ -10,14 +10,13 @@ namespace CaveTest
     /// Miejsce dla scenki i polaczenie daje NetMenu. Bez NetMenu (solo) nic z tego pliku nie dziala.
     public partial class MainMenu
     {
-        const float Shout = 20;
-        NetMenu net; bool intro, loud, used; float callAt = -1, shoutTo = -1, eraseAt; Keyboard typing;
+        NetMenu net; bool intro, wait, used; float callAt = -1, eraseAt; Keyboard typing;
         /// Pole adresu na stronie JOIN GAME
         public readonly TermField Address = new TermField { Text = "127.0.0.1" };
 
         public static MainMenu Create(NetMenu n)
         {
-            var m = n.gameObject.AddComponent<MainMenu>(); m.net = n; m.Setup(n.transform); m.Address.Allowed = "0123456789.ABCDEFGHIJKLMNOPQRSTUVWXYZ"; m.Address.Text = PlayerPrefs.GetString("CaveTest.join", ""); return m;
+            var m = n.gameObject.AddComponent<MainMenu>(); m.net = n; m.Setup(n.transform); m.Address.Allowed = "0123456789.ABCDEFGHIJKLMNOPQRSTUVWXYZ"; m.Address.Text = PlayerPrefs.GetString("CaveTest.join", ""); m.Nick.Text = PlayerPrefs.GetString(NickKey, ""); return m;
         }
 
         bool Playing { get { return game && game.gameObject.activeInHierarchy; } }
@@ -30,7 +29,7 @@ namespace CaveTest
         // ---------- przebieg ----------
         void NetTitle()
         {
-            game = null; title = true; leave = shoutTo = -1; intro = used = false; shown = Time.unscaledTime; if (!scene) scene = MenuScene.Create(net.Stage.look); scene.View(net.Stage.cam);
+            game = null; title = true; leave = -1; intro = used = entering = false; shown = Time.unscaledTime; if (!scene) scene = MenuScene.Create(net.Stage.look); scene.View(net.Stage.cam);
             // kto stracil polaczenie albo sie nie dodzwonil, wraca na strone z adresem i widzi dlaczego
             Show(Page.Title); if (Error != null && net.Joined != "") Dial();
         }
@@ -38,19 +37,11 @@ namespace CaveTest
         void Dial() { if (Error == null && ConnectionManager.LooksLikeCode(Address.Text)) Address.Clear(); Show(Page.Join); }
         /// Scenka znika, bo zaraz powstanie lobby
         public void Strike() { title = false; if (scene) DestroyImmediate(scene.gameObject); scene = null; }
-        void Host(bool tell) { loud = tell; Play(); }
-        void NetStart() { leave = -1; intro = used = true; if (!net.Host()) NetTitle(); }
+        /// room = HOST GAME: ekipa zbiera sie w poczekalni (MainMenuRoom). PLAY zaczyna od razu
+        void Host(bool room) { wait = room; Play(); }
+        void NetStart() { leave = -1; intro = !wait; used = true; if (!net.Host(wait)) NetTitle(); }
         void Join() { if (Calling || Address.Text == "") return; used = true; PlayerPrefs.SetString("CaveTest.join", Address.Text); callAt = Time.unscaledTime; net.Join(Address.Text); }
-        void NetLeave() { Options.Save(); Show(Page.None); net.Leave(); }
-
-        /// Lobby stoi i gracz w nim jest. Gospodarz, ktory kliknal PLAY albo HOST GAME, najpierw oglada intro
-        public void Enter(Game g)
-        {
-            game = g; g.front = this; title = false; leave = -1; Show(Page.None); Inp.shut = false; Game.Lock(true); bool film = intro && Game.Intro != null; if (used && !film) g.fade = 1; if (loud) shoutTo = Time.unscaledTime + Shout; bool tell = loud; intro = used = loud = false; if (!film) return;
-            g.cut = true; g.player.locked = true; if (tell) shoutTo = float.MaxValue; bool once = false;
-            Action done = () => { if (once) return; once = true; if (tell) shoutTo = Time.unscaledTime + Shout; if (!g) return; g.cut = false; if (g.player) g.player.locked = false; Game.Lock(true); };
-            try { Game.Intro(g, done); } catch (Exception e) { Debug.LogException(e); done(); }
-        }
+        void NetLeave() { entering = false; Options.Save(); Show(Page.None); net.Leave(); }
 
         // ---------- strona z adresem ----------
         void NetRows()
@@ -66,7 +57,7 @@ namespace CaveTest
                 rows.Add(new Row { name = "LOCAL", text = () => "LOCAL NETWORK", help = "Friends in the same house join with your address. Works without internet.", act = () => { if (!Opening) Host(true); } });
                 rows.Add(new Row { name = "BACK", text = () => Opening ? "CANCEL" : "BACK", act = Back });
             }
-            if (page != Page.Join) return;
+            if (page == Page.Room) RoomRows(); if (page != Page.Join) return;
             rows.Add(new Row { name = "ADDRESS", text = () => Address.Text + (!Calling && Mathf.Repeat(Time.unscaledTime, 1) < .55f ? "_" : ""), act = Join });
             rows.Add(new Row { name = "JOIN", text = () => Calling ? "CALLING..." : "JOIN", full = () => Calling ? (Time.unscaledTime - callAt) / net.CallTime() : 0, act = Join }); rows.Add(new Row { name = "BACK", text = () => Calling ? "CANCEL" : "BACK", act = Back });
         }
@@ -84,7 +75,7 @@ namespace CaveTest
         /// W menu pod Esc: kod gry do schowka
         void CodeRow()
         {
-            if (!net.Connection || !net.Connection.Online) return; float at = -9; rows.Add(new Row { name = "COPY CODE", text = () => Time.unscaledTime - at < 1.5f ? "COPIED" : "COPY CODE", act = () => { GUIUtility.systemCopyBuffer = net.Address; at = Time.unscaledTime; } });
+            if (!net.Connection || !net.Connection.Online && page != Page.Room) return; float at = -9; rows.Add(new Row { name = "COPY CODE", text = () => Time.unscaledTime - at < 1.5f ? "COPIED" : "COPY CODE", act = () => { GUIUtility.systemCopyBuffer = net.Address; at = Time.unscaledTime; } });
         }
 
         // ---------- rozmowa glosowa w ustawieniach dzwieku ----------
@@ -103,18 +94,18 @@ namespace CaveTest
         {
             var k = on ? Keyboard.current : null; if (k == typing) return; if (typing != null) typing.onTextInput -= Typed; typing = k; if (k != null) k.onTextInput += Typed;
         }
-        void Typed(char c) { if (page == Page.Join && !Calling) Address.Type(c); }
+        void Typed(char c) { if (page == Page.Join && !Calling) Address.Type(c); else if (Naming) Nick.Type(c); }
         void Edit()
         {
-            var k = Keyboard.current; if (k == null || Calling) return; float t = Time.unscaledTime; if (k.backspaceKey.wasPressedThisFrame) { Address.Erase(); eraseAt = t + .4f; } else if (k.backspaceKey.isPressed && t >= eraseAt) { Address.Erase(); eraseAt = t + .05f; }
-            if (k.deleteKey.wasPressedThisFrame) Address.Clear(); if ((k.leftCtrlKey.isPressed || k.rightCtrlKey.isPressed || k.leftMetaKey.isPressed || k.rightMetaKey.isPressed) && k.vKey.wasPressedThisFrame) Address.Paste(GUIUtility.systemCopyBuffer);
+            var k = Keyboard.current; if (k == null || Calling) return; float t = Time.unscaledTime; var f = Naming ? Nick : Address; if (k.backspaceKey.wasPressedThisFrame) { f.Erase(); eraseAt = t + .4f; } else if (k.backspaceKey.isPressed && t >= eraseAt) { f.Erase(); eraseAt = t + .05f; }
+            if (k.deleteKey.wasPressedThisFrame) f.Clear(); if ((k.leftCtrlKey.isPressed || k.rightCtrlKey.isPressed || k.leftMetaKey.isPressed || k.rightMetaKey.isPressed) && k.vKey.wasPressedThisFrame) f.Paste(GUIUtility.systemCopyBuffer);
         }
 
         // ---------- dopiski ----------
         /// Pod tabliczkami: blad, pomoc do wybranej tabliczki, a w trakcie gry adres i ekipa
         void Below(Row now, float foot)
         {
-            if (!title) { if (Playing) Line(foot); return; }
+            if (page == Page.Room) { RoomHelp(now, foot); return; } if (!title) { if (Playing) Line(foot); return; }
             string e = Error; if (e != null) { Txt(new Rect(74, foot - 2, 900, 28), e, text, Red); Txt(new Rect(74, foot + 24, 900, 28), Advice(net.Connection.Message), text, Cream); return; }
             if (page == Page.Join) { Txt(new Rect(74, foot - 2, 900, 28), "Type the code or the address your friend sees after HOST GAME.", text, Cream); Txt(new Rect(74, foot + 24, 900, 28), "They also find it in the pause menu, under Esc.", text, Dim); return; }
             if (now.help == null) return; if (page == Page.Host) { Txt(new Rect(74, foot - 2, 900, 28), now.help, text, Cream); return; } Crew(new Rect(74, foot, 46, 46), now.name == "JOIN GAME" ? 4 : 1); Txt(new Rect(300, foot + 10, 700, 26), now.help, text, Cream);
@@ -130,12 +121,6 @@ namespace CaveTest
         {
             var c = net.Connection; int n = PlayerRegistry.All.Count; Crew(new Rect(74, foot, 46, 46), n); Txt(new Rect(300, foot - 2, 700, 26), (c.Hosting ? c.Online ? "YOUR CODE   " : "YOUR ADDRESS   " : "CONNECTED TO   ") + net.Address, text, Amber);
             Txt(new Rect(300, foot + 24, 700, 26), n + " of " + ConnectionManager.MaxPlayers + " miners here." + (c.Hosting && n < ConnectionManager.MaxPlayers ? " Friends choose JOIN GAME and type it in." : ""), text, Dim);
-        }
-        /// Po HOST GAME adres stoi u gory ekranu: przez cale intro (na czarnym pasku) i jeszcze chwile w lobby
-        void Announce(float w)
-        {
-            if (!net || !Playing || On || game.busy || Time.unscaledTime > shoutTo) return; string s = (net.Connection.Online ? "YOUR CODE   " : "YOUR ADDRESS   ") + net.Address + "     FRIENDS CHOOSE JOIN GAME"; float a = shoutTo == float.MaxValue ? 1 : Mathf.Clamp01(shoutTo - Time.unscaledTime); GUI.depth = -5;
-            float wide = mid.CalcSize(new GUIContent(s)).x + 48; var r = game.cut ? new Rect(24, 12, wide, 38) : new Rect((w - wide) / 2, 96, wide, 38); if (!game.cut) Stone.Slab(Grow(r, 5), alpha: a); Txt(r, s, mid, new Color(Amber.r, Amber.g, Amber.b, a));
         }
 
         // ---------- testy ----------

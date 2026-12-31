@@ -55,6 +55,10 @@ namespace MineYourBusiness.Core
         // Tests and tools: no online service and no voice, so nothing leaves this computer.
         public bool DirectOnly { get; set; }
 
+        // Set just before HostAsync, for that one game: the players gather in the waiting room (ICrewRoom) until the
+        // host starts. Without it the game begins at once.
+        public bool WaitForCrew { get; set; }
+
         // Spawned by the host right after it starts. Mine Your Business > Build Main scene sets it.
         [SerializeField] private NetworkObject dayManager;
 
@@ -177,11 +181,13 @@ namespace MineYourBusiness.Core
                 Message = "Could not start the host";
                 State = Phase.Menu;
                 Online = false;
+                WaitForCrew = false;
                 return Task.FromResult(false);
             }
             JoinCode = relay.HasValue ? lineCode : LanAddress();
             State = Phase.Playing;
             if (dayManager) Instantiate(dayManager).Spawn();
+            WaitForCrew = false;
             return Task.FromResult(true);
         }
 

@@ -41,8 +41,8 @@ namespace CaveTest
             if (old) return; stage = MenuStage.Create(menuCamera); Front.Title();
         }
 
-        /// Starts a game on this computer. False: it did not work, the connection says why
-        public bool Host() { Joined = ""; connection.HostAsync(); return connection.Hosting; }
+        /// Starts a game on this computer. wait = the crew gathers in the waiting room first. False: it did not work, the connection says why
+        public bool Host(bool wait) { Joined = ""; connection.WaitForCrew = wait; connection.HostAsync(); return connection.Hosting; }
         public void Join(string address) { Joined = address; connection.JoinAsync(address); }
         public void Leave() { if (Connection) connection.Leave(); }
         /// The player read the red line and went on
