@@ -43,6 +43,7 @@ namespace CaveTest
             var mesh = s.Build("Pickaxe rack"); made.Add(mesh); var mat = Props.New("Boss", null); mat.SetFloat("_FloorY", BossRoom.Floor); made.Add(mat);
             var body = new GameObject("Frame", typeof(MeshFilter), typeof(MeshRenderer)); body.transform.SetParent(transform, false); body.GetComponent<MeshFilter>().sharedMesh = mesh; body.GetComponent<MeshRenderer>().sharedMaterial = mat;
             // behind the pickaxes only, so nothing is between them and the player
+            gameObject.layer = 29; // props: voices pass, VoiceWalls only counts the Default layer
             var box = gameObject.AddComponent<BoxCollider>(); box.center = new Vector3(0, High / 2, .085f); box.size = new Vector3(Wide, High, .11f);
             var lamp = new GameObject("Swiatlo").AddComponent<Light>(); lamp.transform.SetParent(transform, false); lamp.transform.localPosition = new Vector3(0, High - .15f, -.75f); lamp.type = LightType.Point; lamp.color = new Color(1, .76f, .48f); lamp.intensity = 3; lamp.range = 6; lamp.shadows = LightShadows.None; lamp.enabled = false;
             l.look.lamps.Add(new Lamp { l = lamp, i = 3, p = lamp.transform.position, f = Flick.Steady, glow = 0 });
