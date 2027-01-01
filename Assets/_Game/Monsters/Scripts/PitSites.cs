@@ -109,7 +109,10 @@ namespace MineYourBusiness.Monsters
             return false;
         }
 
-        private bool TrySite(Vector3 sample, List<Vector3> occupied, out Vector3 point)
+        // The admin wants one before their eyes: only the rules about seeing players fall away, and it stays out of the reach of its hand.
+        internal bool Called(Vector3 sample, out Vector3 point) => TrySite(sample, new List<Vector3>(), out point, true);
+
+        private bool TrySite(Vector3 sample, List<Vector3> occupied, out Vector3 point, bool called = false)
         {
             point = default;
             if (world && !world.cave.Ground(sample + Vector3.up * 2, out sample)) return false;
@@ -123,9 +126,9 @@ namespace MineYourBusiness.Monsters
             {
                 if (!player.Body || !player.IsAlive) continue;
                 float apart = Vector3.Distance(player.Body.position, point);
-                if (apart < (world ? Away : 4f)) return false;
+                if (apart < (world && !called ? Away : 4f)) return false;
                 // it opens while players walk about, so never before their eyes
-                if (world && apart < Sight && !Physics.Linecast(player.Body.position + Vector3.up * 1.6f, point + Vector3.up * .3f, Layers, Ignore)) return false;
+                if (world && !called && apart < Sight && !Physics.Linecast(player.Body.position + Vector3.up * 1.6f, point + Vector3.up * .3f, Layers, Ignore)) return false;
             }
             foreach (var pit in occupied)
                 if (Vector3.Distance(pit, point) < (world ? 8 : 3.8f)) return false;

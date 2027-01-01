@@ -29,6 +29,7 @@ namespace MineYourBusiness.Core
         private const int CaveTypes = 3;
         private const float EyeHeight = 1.6f;        // metres above the feet of a player or the floor of the train
         private const float Patience = 20f;          // seconds it waits for a place out of sight
+        private static readonly float[] AheadMetres = { 7f, 6f, 5f, 8f, 9f, 4f }, AheadTurns = { 0f, 12f, -12f, 25f, -25f, 40f, -40f };
         private const int Ways = 8;                  // directions tried for the way it faces
 
         public enum Encounter { Random, Vesper, Spiders, Briars, Petrified }
@@ -224,6 +225,79 @@ namespace MineYourBusiness.Core
             if (visit == null) visits.Add(visit = new Visit { drawn = drawn });
             visit.due = false;
             return Put(visit, true);
+        }
+
+        // For the admin page, host only: that one comes now, in front of this player. What is already there goes only when
+        // the new one has found room.
+        internal bool ServerSummonBefore(Encounter wanted, IPlayer player, out string line)
+        {
+            line = "IT DOES NOT LIVE IN THIS CAVE";
+            if (!pool || !settings || !Lives(wanted)) return false;
+            line = "THE CAVE IS NOT READY YET";
+            var world = GameServices.World;
+            if (world == null || !world.CaveReady || TryGetComponent<CaveOres>(out var ores) && ores.Placing) return false;
+            line = "NO ROOM FOR IT HERE. TAKE A FEW STEPS AND TRY AGAIN";
+            Physics.SyncTransforms();
+            var ahead = Ahead(world, player.Body);
+            var drawn = Draw(wanted);
+            NetworkObject made = null;
+            if (drawn.TryGetComponent<ICaveColony>(out _))
+            {
+                if (ahead.Count == 0) return false;
+                made = Instantiate(drawn);
+                if (!made.GetComponent<ICaveColony>().ServerEnter(world, settings.colonyStep * day.ShiftSeconds, ahead))
+                {
+                    Destroy(made.gameObject);
+                    return false;
+                }
+            }
+            else
+            {
+                foreach (var floor in ahead)
+                {
+                    if (!Fits(floor)) continue;
+                    var place = new Place
+                    {
+                        Position = floor + Vector3.up * settings.floorClearance, Room = lastRoom,
+                        Rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(player.Body.position - floor, Vector3.up)),
+                        Straight = Vector3.Distance(player.Body.position, floor)
+                    };
+                    Lair = place;
+                    made = Instantiate(drawn, place.Position, place.Rotation);
+                    break;
+                }
+                if (!made) return false;
+            }
+            var visit = visits.Find(v => v.drawn == drawn);
+            if (visit == null) visits.Add(visit = new Visit { drawn = drawn });
+            visit.due = false;
+            Remove(visit);
+            visit.monster = made;
+            made.Spawn();
+            if (TryGetComponent<CargoKeeper>(out var keeper)) keeper.Ignore(made);
+            Debug.Log("CaveMonster: " + wanted + " was put in front of player " + player.ClientId);
+            line = "IT IS IN FRONT OF YOU";
+            return true;
+        }
+
+        // Floor in front of somebody, in their sight and outside the train. The best first: about 7 m away, straight ahead.
+        private List<Vector3> Ahead(IWorldService world, Transform body)
+        {
+            var found = new List<Vector3>();
+            var eye = body.position + Vector3.up * EyeHeight;
+            var forward = Vector3.ProjectOnPlane(body.forward, Vector3.up).normalized;
+            foreach (float away in AheadMetres)
+                foreach (float turn in AheadTurns)
+                    for (int up = 0; up < 2; up++)     // straight, then up a slope
+                    {
+                        var point = eye + Quaternion.AngleAxis(turn, Vector3.up) * forward * away + Vector3.up * (up * away * .35f);
+                        if (Blocked(eye, point) || !Physics.Raycast(point, Vector3.down, out var floor, EyeHeight + 3.5f, Layers, QueryTriggerInteraction.Ignore) ||
+                            floor.normal.y < .7f || floor.rigidbody || floor.collider is CharacterController ||
+                            world.InTrain(floor.point) || floor.point.y < world.WaterAt(floor.point) + .05f) continue;
+                        found.Add(floor.point);
+                        break;
+                    }
+            return found;
         }
 
         private bool Lives(Encounter wanted)
