@@ -331,6 +331,9 @@ namespace MineYourBusiness.Player
                 reflection = MinerReflection.Create(miner, transform, GameServices.World != null);
                 if (reflection == null) return;
                 reflection.Miner.Apply(miner.Code);
+                // Before the mirror draws it for the first time: a face given later changes the mesh of eyes already drawn,
+                // and Unity leaves them out of that picture with an error.
+                mirrored = new MinerFace(reflection.Miner);
             }
             float dt = Mathf.Min(Time.deltaTime, .06f);
             var thing = carry.Occupied && !carry.Heavy ? carry.Right.Visual : null;
