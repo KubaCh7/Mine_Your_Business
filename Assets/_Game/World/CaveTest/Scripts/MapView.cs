@@ -126,16 +126,69 @@ namespace CaveTest
             Fill(new Rect(0, 0, W, H), new Color(.05f, .035f, .025f, .82f)); float mw = nx * Cell, mh = ny * Cell, s = Mathf.Min((W - 120) / mw, (H - 190) / mh), pw = mw * s, ph = mh * s; var box = new Rect((W - pw) * .5f, 84 + (H - 190 - ph) * .5f, pw, ph); float pl0 = Mathf.Min(box.x, W * .5f - 480), pr0 = Mathf.Max(box.xMax, W * .5f + 480); Fill(new Rect(pl0 - 24, box.y - 58, pr0 - pl0 + 48, box.height + 140), Back); GUI.DrawTexture(box, tex);
             System.Func<Vector2, Vector2> M = q => new Vector2(box.x + (q.x - org.x) * s, box.y + ph - (q.y - org.y) * s);
             Text(new Rect(pl0, box.y - 50, 700, 40), c.spec.title, title, World.Hex("FFD9A0"), Back); note.alignment = TextAnchor.MiddleRight; Text(new Rect(pr0 - 400, box.y - 50, 400, 40), "layout #" + c.seed, note, new Color(1, 1, 1, .6f), Back); note.alignment = TextAnchor.MiddleLeft;
-            // czerwona przerywana trasa, kreski plyna w strone celu
-            var keep = GUI.matrix; float gap = 15, dash = 9, run = -(Time.time * 14 % gap); for (int i = 1; i < path.Count; i++) { if (low[i] != (floor == 1) && low[i - 1] != (floor == 1)) continue; Vector2 a = M(path[i - 1]), b = M(path[i]), v = b - a; float L = v.magnitude; if (L < .01f) continue; v = v / L; float ang = Mathf.Atan2(v.y, v.x) * Mathf.Rad2Deg; while (run < L) { float x0 = Mathf.Max(run, 0), x1 = Mathf.Min(run + dash, L); if (x1 > x0 + .5f) { var m = a + v * (x0 + x1) * .5f; Spin(ang, m); Fill(new Rect(m.x - (x1 - x0) * .5f - .4f, m.y - 2, x1 - x0 + .8f, 4), Route); GUI.matrix = keep; } if (run + dash > L) break; run += gap; } run -= L; }
+            // czerwona przerywana trasa, kreski plyna w strone celu. W pociagu jej nie ma: kto w nim stoi, nie potrzebuje drogi
+            var keep = GUI.matrix; float gap = 15, dash = 9, run = -(Time.time * 14 % gap); for (int i = 1; i < path.Count && !Riding; i++) { if (low[i] != (floor == 1) && low[i - 1] != (floor == 1)) continue; Vector2 a = M(path[i - 1]), b = M(path[i]), v = b - a; float L = v.magnitude; if (L < .01f) continue; v = v / L; float ang = Mathf.Atan2(v.y, v.x) * Mathf.Rad2Deg; while (run < L) { float x0 = Mathf.Max(run, 0), x1 = Mathf.Min(run + dash, L); if (x1 > x0 + .5f) { var m = a + v * (x0 + x1) * .5f; Spin(ang, m); Fill(new Rect(m.x - (x1 - x0) * .5f - .4f, m.y - 2, x1 - x0 + .8f, 4), Route); GUI.matrix = keep; } if (run + dash > L) break; run += gap; } run -= L; }
             // ikony i nazwy
             var rects = new List<Rect>(); bool top = floor == 0; if (!top) Bottoms(M); if (top) foreach (var r in c.rooms) Place(r, M, rects); if (top) foreach (var k in c.secrets) if (k.open) Place(k.room, M, rects); else if (k.seen) { var q = M(new Vector2(k.wall.x, k.wall.z)); Icon("crack", new Rect(q.x - 11, q.y - 11, 22, 22)); }
             if (top) foreach (var t in c.tunnels) { string ic = t.blocked ? "caved" : t.shut ? "hazard" : t.bar == Bar.Gap || t.bar == Bar.Raft ? "swing" : t.bar == Bar.Caps || t.bar == Bar.Spring ? "bounce" : t.bar == Bar.Climb ? "ladder" : t.bar == Bar.Sump ? "drop" : null; if (ic == null) continue; var q = t.blocked ? t.pts[t.pts.Count / 2] : t.mid; var m = M(new Vector2(q.x, q.z)); Icon(ic, new Rect(m.x - 12, m.y - 12, 24, 24)); }
+            Crew(M, box, pl);
             { bool here = Deep(pl.position) != top; var m = M(new Vector2(pl.position.x, pl.position.z)); if (!here) GUI.color = new Color(1, 1, 1, .4f); Spin(pl.rotation.eulerAngles.y, m); Icon("you", new Rect(m.x - 14, m.y - 14, 28, 28)); GUI.matrix = keep; GUI.color = Color.white; Tabs(box, top == here ? 0 : 1); }
             // legenda i skala
             float lx = pl0, ly = box.yMax + 18; var seen = new List<string> { "you" }; foreach (var u in w.uses) if (!u.gone && !u.hidden && u.icon != "caved" && !seen.Contains(u.icon) && (u.room == null || c.rooms.Contains(u.room))) seen.Add(u.icon); if (w.bouncers.Count > 0) seen.Add("bounce"); foreach (var k in c.secrets) if (!k.open && k.seen) { seen.Add("crack"); break; } foreach (var t in c.tunnels) if (t.blocked) { seen.Add("caved"); break; } if (w.water > -900) seen.Add("drop");
             foreach (var n in seen) { string q = n == "valve" && c.spec.type == CaveType.FungalHollow ? "glowing bulb" : Name(n); float tw = note.CalcSize(new GUIContent(q)).x; if (lx + tw + 36 > pr0) { lx = pl0; ly += 28; } Icon(n, new Rect(lx, ly, 24, 24)); Text(new Rect(lx + 29, ly - 2, tw + 12, 28), q, note, new Color(.96f, .92f, .84f), Back); lx += tw + 46; }
             ly = box.y - 26; float bar = 50 * s; Fill(new Rect(pr0 - bar, ly + 12, bar, 2), World.Hex("FFD9A0")); Fill(new Rect(pr0 - bar, ly + 7, 2, 12), World.Hex("FFD9A0")); Fill(new Rect(pr0 - 2, ly + 7, 2, 12), World.Hex("FFD9A0")); note.alignment = TextAnchor.MiddleRight; Text(new Rect(pr0 - bar - 70, ly - 2, 62, 28), "50 m", note, World.Hex("FFD9A0"), Back); note.alignment = TextAnchor.MiddleLeft;
+        }
+        bool Riding { get { return w.game.train && w.game.train.Aboard; } }
+
+        // ---------- the crew ----------
+        // None of them is red: red is the local player and the route
+        static readonly Color[] CrewInks = { World.Hex("4DA3FF"), World.Hex("FFC928"), World.Hex("F06BD0"), World.Hex("7BE04A") };
+        static readonly Color CrewBack = new Color(.07f, .055f, .045f, .9f);
+        static Texture2D arrow, cross; readonly List<Rect> tags = new List<Rect>();
+
+        /// Every other player: an arrow in their own colour with the name below. Somebody on the other level is faint and says which level
+        void Crew(System.Func<Vector2, Vector2> M, Rect box, Transform self)
+        {
+            var all = MineYourBusiness.Core.PlayerRegistry.All; if (all.Count < 2) return;
+            if (!arrow) arrow = Sign(false); if (!cross) cross = Sign(true);
+            var keep = GUI.matrix; tags.Clear();
+            for (int i = 0; i < all.Count; i++)
+            {
+                var p = all[i]; if (!p.Body || p.Body == self) continue;
+                // the colour goes by the order of ids, so it is the same on every computer and never used twice
+                int rank = 0; for (int k = 0; k < all.Count; k++) if (all[k].ClientId < p.ClientId) rank++;
+                var at = p.Body.position; bool deep = Deep(at), here = deep == (floor == 1); var ink = CrewInks[rank % CrewInks.Length]; float a = here ? 1 : .65f;
+                var m = M(new Vector2(at.x, at.z)); m = new Vector2(Mathf.Clamp(m.x, box.x, box.xMax), Mathf.Clamp(m.y, box.y, box.yMax));
+                if (p.IsAlive) Spin(p.Body.eulerAngles.y, m); GUI.color = new Color(ink.r, ink.g, ink.b, a); GUI.DrawTexture(new Rect(m.x - 14, m.y - 14, 28, 28), p.IsAlive ? arrow : cross); GUI.matrix = keep; GUI.color = Color.white;
+                string s = NameOf(p.ClientId) + (p.IsAlive ? "" : "  DEAD") + (here ? "" : deep ? "  BOTTOM" : "  UPPER LEVEL"); float tw = label.CalcSize(new GUIContent(s)).x + 12; var q = new Rect(m.x - tw * .5f, m.y + 15, tw, 21);
+                // a crew that stands together: the names go one under another
+                for (int k = 0; k < tags.Count; k++) if (tags[k].Overlaps(q)) { q.y = tags[k].yMax + 1; k = -1; } tags.Add(q);
+                Fill(q, CrewBack); label.normal.textColor = new Color(ink.r, ink.g, ink.b, here ? 1 : .85f); GUI.Label(new Rect(q.x, q.y, q.width, q.height), s, label);
+            }
+        }
+        /// The name from the waiting room
+        static string NameOf(ulong id)
+        {
+            var room = MineYourBusiness.Core.GameServices.Room; ulong seated; string name;
+            for (int i = 0; room != null && i < CrewInks.Length; i++) if (room.Seat(i, out seated, out name) && seated == id && !string.IsNullOrEmpty(name)) return name;
+            return "MINER " + (id + 1);
+        }
+        /// White arrow (or the cross of a dead player) with a dark edge, the colour comes from GUI.color
+        static Texture2D Sign(bool dead)
+        {
+            const int N = 64; var px = new Color32[N * N]; Vector2[] side = { new Vector2(0, .80f), new Vector2(.58f, -.66f), new Vector2(0, -.36f) };
+            for (int j = 0; j < N; j++) for (int i = 0; i < N; i++)
+                {
+                    float x = Mathf.Abs((i + .5f) / N * 2 - 1), y = (j + .5f) / N * 2 - 1, d;
+                    if (dead) { float u = (x + Mathf.Abs(y)) * .7071f, v = Mathf.Abs(x - Mathf.Abs(y)) * .7071f; d = Mathf.Max(v - .13f, u - .74f); }
+                    else
+                    {
+                        // the right half is enough, x is mirrored: below the edge tip-wing and above the edge wing-notch
+                        Vector2 e = (side[1] - side[0]).normalized, g = (side[2] - side[1]).normalized; d = Mathf.Max(-(x - side[0].x) * e.y + (y - side[0].y) * e.x, -(x - side[1].x) * g.y + (y - side[1].y) * g.x);
+                    }
+                    float white = Mathf.Clamp01(.5f - (d + .02f) * N * .5f), body = Mathf.Clamp01(.5f - (d - .13f) * N * .5f), c = Mathf.Lerp(.06f, 1, white); px[i + j * N] = new Color(c, c, c, body);
+                }
+            var t = new Texture2D(N, N, TextureFormat.RGBA32, false) { name = "crew sign", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave }; t.SetPixels32(px); t.Apply(false); return t;
         }
         /// Zakladki pieter u gory mapy; ikona gracza stoi przy pietrze, na ktorym jestes
         void Tabs(Rect box, int here)
