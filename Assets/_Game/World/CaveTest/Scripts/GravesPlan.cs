@@ -37,7 +37,7 @@ namespace CaveTest
         }
         bool Lies(Vector3 p, Room r, out Vector3 g)
         {
-            p.y = r.pos.y + 2.4f; if (!c.Ground(p, out g) || Mathf.Abs(g.y - r.pos.y) > 1.6f || g.y < c.waterline + .25f || !Vacant(g, .6f) || c.PathDist(g) < 1.15f) return false;
+            p.y = r.pos.y + 2.4f; if (!c.Ground(p, out g) || Mathf.Abs(g.y - r.pos.y) > 1.6f || g.y < c.waterline + .25f || !Vacant(g, .9f) || c.PathDist(g) < 1.15f) return false;
             if (c.Normal(g + Vector3.up * .15f).y < .9f || c.Sample(g + Vector3.up * 1.7f) <= .1f) return false;
             for (int i = 0; i < 4; i++) { Vector3 e; if (!c.Ground(g + Dir(i * 1.571f) * .5f + Vector3.up * 1.2f, out e) || Mathf.Abs(e.y - g.y) > .3f) return false; } return true;
         }
