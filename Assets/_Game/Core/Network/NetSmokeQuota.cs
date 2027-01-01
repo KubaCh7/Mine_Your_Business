@@ -250,7 +250,7 @@ namespace MineYourBusiness.Core
             Check(missed == 1 && Stage(TrainStage.Waiting, false), "game over: raised once, and no train left:" + DayText);
             yield return Until(() => Day.Phase == DayPhase.Lobby && GameServices.Night.Part == NightPart.None, 8f, "new game: it started by itself");
             yield return Wait(1f);
-            Check(runsNow == before + 1 && Day.Phase == DayPhase.Lobby && Day.DayNumber == 1 && Spawned<ICargo>().Count == 1 && Cash.Count == 1 && Cash[0].Amount == 200, "new game: day 1, only the first $200 are there (" + Spawned<ICargo>().Count + " things)");
+            Check(runsNow == before + 1 && Day.Phase == DayPhase.Lobby && Day.DayNumber == 1 && Spawned<ICargo>().Count(c => c is not Cart) == 1 && Cash.Count == 1 && Cash[0].Amount == 200, "new game: day 1, only the first $200 are there (" + Spawned<ICargo>().Count(c => c is not Cart) + " things)");
             yield return SameBill("in the new game", "target 1000 earned 0 stash 0 days 3 open False paid False change 0");
             Step("the host quits now");
         }

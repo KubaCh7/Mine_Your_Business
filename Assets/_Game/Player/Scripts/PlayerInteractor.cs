@@ -86,7 +86,7 @@ namespace MineYourBusiness.Player
             {
                 windStart = -1f;
                 key = "RMB";
-                prompt = "Hold to push  " + carry.Cart.Load;
+                prompt = "Hold to push  " + carry.Cart.Load + (carry.Cart.Old && carry.Cart.Count > 0 ? "  /  LMB: Tip it out" : "");
                 return;
             }
             if (input.Other && carry.CanPass) PassRpc(CarriedId);
@@ -97,7 +97,7 @@ namespace MineYourBusiness.Player
             if (carry.Holding && !carry.Heavy && target && target.TryGetComponent<Cart>(out var cart))
             {
                 key = "RMB";
-                prompt = cart.Count < Cart.Room ? "Let go to load  " + cart.Load : "Cart is full";
+                prompt = cart.Count < cart.Room ? "Let go to load  " + cart.Load : cart.Old ? "Trolley is full" : "Cart is full";
                 return;
             }
             if (carry.Holding && !carry.Heavy && carry.Held.Amount == 0 && target && target.TryGetComponent<Backpack>(out var bag))
@@ -203,7 +203,7 @@ namespace MineYourBusiness.Player
         private bool TickPack(HandInput input)
         {
             var pack = carry.HeldPack;
-            bool pour = pack && input.Pour && pack.Count > 0;
+            bool pour = input.Pour && (pack ? pack.Count > 0 : carry.Cart && carry.Cart.Old && (input.Grip || GripLocked));
             if (pour != pours) PourRpc(pours = pour);
             if (!pack) return false;
             hadPack = true;
@@ -242,6 +242,7 @@ namespace MineYourBusiness.Player
         private void PourRpc(bool on)
         {
             if (carry.HeldPack) carry.HeldPack.ServerPour(on && HandsFree);
+            else if (carry.Cart) carry.Cart.ServerTip(on && HandsFree);
         }
 
         // What the thing under the crosshair offers to a hand that holds nothing. A tool from a slot may stay out.
@@ -264,7 +265,7 @@ namespace MineYourBusiness.Player
                     return true;
                 }
                 key = "RMB";
-                prompt = (takesOut ? "Take out  " : "Push cart  ") + cart.Load;
+                prompt = (takesOut ? "Take out  " : "Push " + cart.Called + "  ") + cart.Load;
                 if (input.Grab) InteractRpc(target.NetworkObjectId, eyes.forward);
                 return true;
             }

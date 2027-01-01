@@ -80,6 +80,7 @@ namespace MineYourBusiness.Core
             Saver.TryGetComponent<CaveOres>(out var caveOres);
             Lay(quota.CashPrefab.GetComponent<Unity.Netcode.NetworkObject>(), new CartLoad { Kind = 3, Seed = 77, Kg = 5f, Condition = .8f }, Place(1) + Vector3.up * .4f);
             Lay(caveOres.CrystalPrefab, new CartLoad { Kind = 5, Seed = 78, Kg = 40f, Condition = 1f }, Place(2) + Vector3.up * .8f);
+            Check(Trolley && Trolley.ServerLoad(PutOre(GoldType, 2f, Trolley.transform.position + Vector3.up * 1.4f).GetComponent<OreItem>()), "an ore lies in the old trolley");
             yield return Wait(3f);
 
             // ---------- a trip, then home ----------
@@ -98,6 +99,7 @@ namespace MineYourBusiness.Core
             foreach (var thing in before.things.Where(t => !t.moved)) far = Mathf.Max(far, after.things.Where(t => t.kind == thing.kind).Min(t => Vector3.Distance(t.at, thing.at)));
             Check(far < .5f, "everything lies where it lay, at most " + far.ToString("0.00", Plain) + " m away");
             Check(Night.Tired, "the crew still has to sleep");
+            Check(Trolley && TrolleyCount == 1 && Trolley.Count == 1, "there is one old trolley, with its ore in it (" + TrolleyCount + ")");
             yield return Snap("saves_loaded");
 
             // ---------- the night, then away in the middle of a trip ----------

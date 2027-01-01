@@ -609,7 +609,7 @@ namespace MineYourBusiness.Core
             yield return Until(() => TheShop.PaidIn == 1000, 3f, "cart: $1000 are paid in");
             Fund(500);
             yield return Until(() => CashText == "400 130 60", 3f, "cart: three stacks pay for it and $130 come back (" + CashText + ")");
-            var carts = Spawned<Cart>();
+            var carts = Spawned<Cart>().Where(c => !c.Old).ToList();
             Check(carts.Count == 1 && TheShop.transform.InverseTransformPoint(carts[0].transform.position).z < -1f, "cart: it stands in front of the shop");
             yield return View("cart paid", "Total $0 / Paid in $0", CartLine);
         }
@@ -689,10 +689,10 @@ namespace MineYourBusiness.Core
             yield return View("too little", "Total $100 / Paid in $60", MoreLine);
             yield return View("host paid", "Total $0 / Paid in $0", ThanksLine);
             yield return View("cart paid", "Total $0 / Paid in $0", CartLine);
-            Check(Spawned<Cart>().Count == 1, "cart: the client sees it in front of the shop");
+            Check(TheCart, "cart: the client sees it in front of the shop");
             GameServices.LocalBody.Teleport(TheShop.transform.TransformPoint(new Vector3(-3.6f, .05f, -4.4f)), 0f);
             yield return Wait(.3f);
-            LookTo(Spawned<Cart>()[0].transform.position + Vector3.up * .8f);
+            LookTo(TheCart.transform.position + Vector3.up * .8f);
             yield return Wait(.5f);
             yield return Snap("shop_client_cart");
             yield return View("pickaxe paid", "Total $0 / Paid in $0", ThanksLine);

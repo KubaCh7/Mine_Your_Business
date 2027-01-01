@@ -97,7 +97,7 @@ namespace MineYourBusiness.Player
             }
             if (target is Cart cart)
             {
-                text.text = "CART " + cart.Count + "/" + Cart.Room + "\n" + shownKg.ToString("0.0", CultureInfo.InvariantCulture) + " KG  $" + value +
+                text.text = (cart.Old ? "TROLLEY " : "CART ") + cart.Load + "\n" + shownKg.ToString("0.0", CultureInfo.InvariantCulture) + " KG  $" + value +
                     (cart.Dollars > 0 ? "\n<size=70%>CASH $" + cart.Dollars + "</size>" : "");
                 return;
             }

@@ -18,6 +18,7 @@ namespace CaveTest
             { MineYourBusiness.Core.LobbyPlaces.Upgrades, new[] { 4.8f, .05f, 29.24f, 0f, 4.5f, 1.08f, 2.45f, 1.1f } },
             { MineYourBusiness.Core.LobbyPlaces.OreBay, new[] { -24.75f, .02f, 4.7f, 0f, 6f, 3f, 2.7f, 1.6f } },
             { MineYourBusiness.Core.LobbyPlaces.PickaxeRack, new[] { -11f, .06f, 3.2f, 0f, 3.1f, .45f, 2.1f, 1.4f } },
+            { MineYourBusiness.Core.LobbyPlaces.Trolley, new[] { -20.3f, .02f, 4.5f, 12f, .8f, 1.45f, 1.35f, 1.6f } },
             { MineYourBusiness.Core.LobbyPlaces.QuotaBoard, new[] { 19.1f, 8.45f, 0f, 90f, 13.8f, .3f, 5.8f, 2f } },
             { MineYourBusiness.Core.LobbyPlaces.StorageRack, new[] { -22.4f, .05f, 22.4f, 315f, 3.46f, .45f, 2.29f, 1f } },
             { MineYourBusiness.Core.LobbyPlaces.Bar, new[] { 19.87f, .05f, -19.87f, 135f, 17f, 7.6f, 2.9f, 1f } },

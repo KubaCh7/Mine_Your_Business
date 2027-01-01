@@ -14,7 +14,7 @@ namespace MineYourBusiness.Core
         public float kg, condition;
     }
 
-    public enum SavedKind { Ore, Crystal, Cart, Backpack }
+    public enum SavedKind { Ore, Crystal, Cart, Backpack, Trolley }
 
     // A thing that lay in the lobby, with what is in it.
     [Serializable]

@@ -502,7 +502,7 @@ namespace MineYourBusiness.Player
             if (!accept || carry.Dragging || carry.Cart || low.Value) pendingJump = 0;
             Vector3 start = transform.position;
             bool driven = Fly(input, accept, dt) || Drive(input, accept, dt);
-            bool running = !driven && accept && sprint.IsPressed() && !low.Value && !exhausted && !carry.Cart && input.sqrMagnitude > .01f;
+            bool running = !driven && accept && sprint.IsPressed() && !low.Value && !exhausted && (!carry.Cart || carry.Cart.Old && !carry.Cart.Tipping) && input.sqrMagnitude > .01f;
             // Bound displacement on slow frames, especially on stairs.
             int steps = Mathf.CeilToInt(dt * 90f);
             for (int i = 0; i < steps && !driven; i++)

@@ -249,6 +249,7 @@ namespace MineYourBusiness.Core
             // train is not wiped by the start of the game. The next one starts after the night of a GameOver.
             if (!running) StartRun();
             TickSave();
+            TickTrolley();
             TickRoom();
             Awaken();
             TickNight();

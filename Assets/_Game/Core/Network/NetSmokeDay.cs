@@ -782,7 +782,7 @@ namespace MineYourBusiness.Core
             foreach (var thing in NetworkManager.Singleton.SpawnManager.SpawnedObjectsList)
                 if (thing.GetComponent<ILoose>() == null && (thing.GetComponent<IGoods>() != null ||
                     thing.GetComponentInChildren<IGoodsReceiver>(true) != null || thing.GetComponent<ICashReceiver>() != null ||
-                    thing.GetComponent<IOreBay>() != null ||
+                    thing.GetComponent<IOreBay>() != null || thing.GetComponent<Player.Cart>() is { Old: true } ||
                     thing.GetComponent<ICash>() is { Amount: > 0 })) count++;
             return count + Tools();
         }
