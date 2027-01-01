@@ -847,3 +847,12 @@ Kod: `Core/Team/AdminKey.cs` (kto jest adminem), `Core/Day/DayManager.Admin.cs` 
 - **`AppId`** w `DiscordStatus.cs` to Application ID z discord.com/developers. Jest jawny, to nie klucz. Pusty = status wyłączony. Nazwa i obrazek na Discordzie pochodzą z tamtej aplikacji, nie z gry.
 - Tylko zbudowana gra na Windows, nie edytor. W testach wyłączony, chyba że jest `-discord`. W logu szukaj `Discord: status is on`.
 - **Ikona:** `Core/Icon/GameIcon.png` (1024 x 1024), wpisana jako domyślna ikona w `ProjectSettings`. Unity wkłada ją do pliku exe. Ten sam plik wgraj do aplikacji na Discordzie.
+
+## Znak „ALL ORE GOES ON THE TRAIN" w jaskini
+
+Kuba, 1.01.2027: pudełko z napisem ORE przy torach w Rusty Vein znika, a znak mówi, że rudy niesie się do pociągu.
+
+- **Jeden znak w każdej jaskini**, przy drodze z groty stacji w głąb, ze strzałką w stronę pociągu, czytelny z obu stron, z latarnią przy słupku. Liczy się tylko jako ozdoba: nic się z nim nie robi, kolizję ma sam słupek (warstwa 29).
+- **Miejsce** liczy `OreSignPlan.cs` (`CavePlan.signs`) po całym planie i bez losowania. W Rusty Vein znak bierze dokładnie miejsce dawnego pudełka (`rv_bin`), więc ten sam seed daje te same rzeczy i te same rudy. Nie usuwaj modelu `rv_bin` z `cave.bytes`: plan używa jego rozmiaru.
+- **Wygląd** rysuje kod w `OreSign.cs`, bez nowych plików modeli.
+- **Podgląd:** `-tour` robi zdjęcie znaku jako drugie w każdej jaskini.
