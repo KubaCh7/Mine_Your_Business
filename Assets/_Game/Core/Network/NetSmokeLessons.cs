@@ -53,6 +53,8 @@ namespace MineYourBusiness.Core
             Check(CaveTest.Options.Tutorial && Tut.At < 0 && Tut.Heard == 0, "the first eight steps do not come back in the lobby, on the screen is step " + (Tut.At + 1));
 
             // ---------- 9: the ore goes into the backpack ----------
+            // Noise may come as soon as the cave is open. Here it waits until the ore is in the backpack.
+            CaveTest.Options.Lessons |= 1 << (int)CaveTest.Lesson.Noise;
             yield return LessonCave(1);
             if (failed) yield break;
             yield return Wait(1f);
@@ -88,6 +90,7 @@ namespace MineYourBusiness.Core
             Check(Tut.At == (int)CaveTest.Lesson.Load && !pack.IsCarried, "step 9 stays while the empty backpack stands on the floor, on the screen is step " + (Tut.At + 1));
             Check(pack.ServerLoad(ore.GetComponent<OreItem>()), "the ore is in the backpack");
             yield return Goes(CaveTest.Lesson.Load, 4f);
+            CaveTest.Options.Lessons &= ~(1 << (int)CaveTest.Lesson.Noise);
             Hands(Self).ServerSwapPack(pack);
             Hands(Self).ServerSwapPack(null);
 
