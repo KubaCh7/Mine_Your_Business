@@ -55,7 +55,7 @@ namespace CaveTest
             Light_(0, 6, 27, new Color(1, .62f, .34f), 90, 26, .5f); Light_(-3, -5, 30, new Color(.40f, .90f, .80f), 75, 26, .5f); Light_(-1.5f, 1.5f, 9, new Color(1, .68f, .40f), 14, 7, .3f); Light_(2.5f, -3, 12, new Color(.40f, .90f, .80f), 14, 7, .3f);
         }
         /// Powietrze mieszkania. Wolane co klatke, bo lobby ma wlasne
-        public void Air(Camera cam) { float k = lit ? 1 : .55f; Look.Air(Fog, Top * k, Low * k, .019f, new Color(.2f, .2f, .2f)); Shader.SetGlobalVector("_CaveAmbSide", new Vector4(.012f, .004f, -.006f, 0)); cam.backgroundColor = Fog; }
+        public void Air(Camera cam) { float k = lit ? 1 : .55f; Look.Air(Fog, Top * k, Low * k, .019f, new Color(.2f, .2f, .2f)); Shader.SetGlobalVector("_CaveAmbSide", new Vector4(.012f, .004f, -.006f, 0)); cam.backgroundColor = Look.Back(Fog); }
         /// Prad w mieszkaniu. Bez niego zostaje poswiata miasta
         public void Power(bool on) { if (on == lit) return; lit = on; bulb.on = tv.on = warm.on = hall.on = on; cold.on = !on; part["zarowka"].gameObject.SetActive(on); }
         /// Para znad garnkow na targu, kilkanascie czastek

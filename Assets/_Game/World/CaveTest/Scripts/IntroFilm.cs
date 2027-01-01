@@ -152,7 +152,7 @@ namespace CaveTest
         void Finish(bool cut)
         {
             if (ended) return; ended = true; bool shared = stand; Rejoin(); /* pracodawca zostaje w grze, wiec dostaje z powrotem spokojna twarz */ if (bossFace != null && lift && lift.room && lift.room.boss) bossFace.Tick(FaceMood.Calm, 0, 10); if (front) Destroy(front.gameObject); var c = pl.cam.transform; if (actor) actor.gameObject.SetActive(false); if (set) set.gameObject.SetActive(false); if (!shared && lift && (cut || lift.Moving != 0)) { cut = true; lift.Put(false); } pl.cam.fieldOfView = fov; pl.lamp.enabled = lamp; pl.spill.enabled = spill;
-            if (shared) { if (!g.world && !g.busy) g.fade = 1; } else { if (cut) { pl.Teleport(Lobby.Spawn, -90); g.fade = 1; } c.localPosition = new Vector3(0, 1.62f, 0); c.localRotation = Quaternion.identity; } if (!g.world) { lobby.look.Apply(lobby.spec); pl.cam.backgroundColor = lobby.spec.fog; lobby.look.Tick(c.position, true); } var f = done; done = null; Destroy(gameObject); if (f != null) f();
+            if (shared) { if (!g.world && !g.busy) g.fade = 1; } else { if (cut) { pl.Teleport(Lobby.Spawn, -90); g.fade = 1; } c.localPosition = new Vector3(0, 1.62f, 0); c.localRotation = Quaternion.identity; } if (!g.world) { lobby.look.Apply(lobby.spec); pl.cam.backgroundColor = Look.Back(lobby.spec.fog); lobby.look.Tick(c.position, true); } var f = done; done = null; Destroy(gameObject); if (f != null) f();
         }
 
         // ---------- ekran ----------

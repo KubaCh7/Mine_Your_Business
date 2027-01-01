@@ -867,3 +867,12 @@ Kuba, 1.01.2027: pudełko z napisem ORE przy torach w Rusty Vein znika, a znak m
 - **Miejsce** liczy `OreSignPlan.cs` (`CavePlan.signs`) po całym planie i bez losowania. W Rusty Vein znak bierze dokładnie miejsce dawnego pudełka (`rv_bin`), więc ten sam seed daje te same rzeczy i te same rudy. Nie usuwaj modelu `rv_bin` z `cave.bytes`: plan używa jego rozmiaru.
 - **Wygląd** rysuje kod w `OreSign.cs`, bez nowych plików modeli.
 - **Podgląd:** `-tour` robi zdjęcie znaku jako drugie w każdej jaskini.
+
+## Nowy wygląd (stylized low poly)
+
+- Cała gra ma jeden styl: jeden odcień na ściankę, jaśniejsze krawędzie, fioletowe cienie, mocne kolory, bez ziarna i brudu. Złoto = firma i dług, zielony = ekrany, czerwień = zagrożenie, fiolet = głębia.
+- Kod stylu: `CaveStyle.hlsl` i `CaveCommon.hlsl` (`CaveShadeNew`). Własny shader w tym świecie woła `CaveShade`, wtedy dostaje styl sam. Nie ma dodatkowego przejścia po całym ekranie: krawędzie liczą same obiekty z głębi i normalnych, które robi SSAO (bez SSAO, czyli na Low, krawędzi nie ma).
+- Argument startowy `-oldlook` włącza stary wygląd (światło, shadery, kolory). Służy do porównań obrazu i FPS na jednym buildzie.
+- `Look.MineLight` (0 do 1) mówi, o ile jaśniejsze są kopalnie niż w starym wyglądzie.
+- Obrazki (bilbord, plakaty, numery grobów) to jeden plik `posters.bytes`, własny rysunek. Stawia je `StoryProps.cs`.
+- Cmentarz górników 4801 do 4812 jest w każdej jaskini: miejsce liczy `GravesPlan.cs` z typu i seeda, z własnym losowaniem. Nie ma kolizji, rudy i złoża go omijają. Ile krzyży się zmieści, zależy od jaskini (w próbach od 7 do 12).

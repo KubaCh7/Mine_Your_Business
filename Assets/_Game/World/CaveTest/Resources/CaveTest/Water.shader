@@ -30,7 +30,6 @@ Shader "CaveTest/Water"
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #define _ENVIRONMENTREFLECTIONS_OFF 1
             #include "CaveCommon.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             CBUFFER_START(UnityPerMaterial) half4 _Deep, _Shallow; float _Murk; CBUFFER_END
             #define RINGS 16
             float _CaveWaveT; float4 _CaveRingP[RINGS], _CaveRingF[RINGS]; // P: miejsce i czas, F.x: sila
