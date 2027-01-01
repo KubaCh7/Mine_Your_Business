@@ -418,9 +418,28 @@ namespace MineYourBusiness.Core
         }
 
         // The crew rides: they stand in the first car and are thrown about a little.
+        // "-caveseed 52416" films in exactly this cave, so that a shot can be taken again in the same place. The day manager
+        // draws the seed from the generator of Unity when the train is ordered: look for a start of it that draws this one.
+        private static void DrawCave(string number)
+        {
+            if (!int.TryParse(number, out int wanted) || wanted < 1 || wanted >= 99999) return;
+            for (int start = 1; start < 5000000; start++)
+            {
+                UnityEngine.Random.InitState(start);
+                if (UnityEngine.Random.Range(1, 99999) != wanted) continue;
+                UnityEngine.Random.InitState(start);
+                return;
+            }
+        }
+
         private IEnumerator SceneRide()
         {
-            if (!Stage(TrainStage.Coming, true) && !Stage(TrainStage.Boarding, true)) Line.Order(CaveWanted);
+            if (!Stage(TrainStage.Coming, true) && !Stage(TrainStage.Boarding, true))
+            {
+                DrawCave(Arg(Environment.GetCommandLineArgs(), "-caveseed"));
+                Line.Order(CaveWanted);
+                Step("trailer: cave " + CaveWanted + " seed " + Line.Seed);
+            }
             yield return Await(() => Stage(TrainStage.Boarding, true), 60f, "trailer: the train stands at the platform");
             yield return Beat(1f);
             while (crew.Count < 4) Enter(3, Self.position, 0f);
