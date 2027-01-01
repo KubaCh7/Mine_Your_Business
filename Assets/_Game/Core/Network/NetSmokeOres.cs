@@ -144,6 +144,8 @@ namespace MineYourBusiness.Core
         // dropped at the same spot of the third car while the train moves.
         private const int Spills = 4;
         private static readonly Vector3 DoorStep = new Vector3(-15f, 1.45f, -2.2f), SpillSpot = new Vector3(-27.1f, 2.2f, 0f);
+        // The host stands beside that spot while it drops them: an ore may be pinned at the hands that held it, and a player's hands are never a train's length away.
+        private static readonly Vector3 SpillStand = new Vector3(-26.2f, 1.13f, 0f);
         private NetworkObject onStep;
         private readonly List<NetworkObject> spilled = new();
 
@@ -163,6 +165,9 @@ namespace MineYourBusiness.Core
             onStep = TestOre(DoorStep, 71);
             while (!failed && !Stage(TrainStage.Leaving, true)) yield return null;
             yield return Wait(.8f);
+            Seat(SpillStand);
+            yield return null;
+            yield return null;
             var hands = Self ? Self.GetComponent<Player.PlayerCarry>() : null;
             for (int i = 0; i < Spills && !failed && hands; i++)
             {
@@ -172,11 +177,24 @@ namespace MineYourBusiness.Core
                 yield return null;
                 yield return null;
                 ore.ServerRelease(TrainFloor.TransformPoint(SpillSpot), Quaternion.identity, false);
+                StartCoroutine(Released(thing, i));
                 spilled.Add(thing);
                 yield return null;
             }
+            Seat(HostSeat);
             Step("day 2: " + spilled.Count + " ores were dropped in the moving train");
         }
+
+        // Where the train has a dropped ore at once and two frames later, when the cargo keeper has pinned it.
+        private IEnumerator Released(NetworkObject thing, int number)
+        {
+            string at = InCar(thing), host = Self ? Text(TrainFloor.InverseTransformPoint(Self.transform.position)) : "nowhere";
+            yield return null;
+            yield return null;
+            Step("day 2: ore " + number + " was let go at " + at + ", two frames later it is at " + InCar(thing) + ", the host stands at " + host);
+        }
+
+        private static string InCar(NetworkObject thing) => thing ? Text(TrainFloor.InverseTransformPoint(thing.transform.position)) : "nowhere";
 
         private void CheckSpilled(string where, bool near)
         {
@@ -185,6 +203,7 @@ namespace MineYourBusiness.Core
                 "day 2 " + where + ": the ore from the door step is in the train" + (onStep ? ", in the car at " + Text(TrainFloor.InverseTransformPoint(onStep.transform.position)) : ", it is gone"));
             int inside = 0;
             float far = 0f;
+            for (int i = 0; i < spilled.Count; i++) Step("day 2 " + where + ": ore " + i + " lies in the train at " + InCar(spilled[i]));
             foreach (var thing in spilled)
             {
                 if (!thing || !thing.IsSpawned || !Shown(thing) || !world.InTrain(thing.transform.position)) continue;
