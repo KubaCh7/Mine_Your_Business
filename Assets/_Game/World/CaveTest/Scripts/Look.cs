@@ -26,9 +26,31 @@ namespace CaveTest
         public static void Dry(Vector3 at, Vector3 d, float a, float b) { Shader.SetGlobalVector("_CaveCarP", at); Shader.SetGlobalVector("_CaveCarD", new Vector4(d.x, d.z, a, b)); }
         /// Lampa pociagu przebijajaca sie przez mgle; czarny = brak
         public static void Beam(Vector3 p, Color c) { Shader.SetGlobalVector("_CaveTunB", p); Shader.SetGlobalVector("_CaveTunC", c); }
-        public void Apply(CaveSpec s) { PushTunnel(); Shader.SetGlobalFloat("_CaveDim", 1 - dim); fog = s.fog; top = s.ambTop; low = s.ambLow; density = s.fogDensity; Shader.SetGlobalVector("_CaveAmbSide", s.ambSide); Air(fog, top, low, density, World.Hex(s.rock[3])); }
+        public void Apply(CaveSpec s) { PushTunnel(); Shader.SetGlobalFloat("_CaveDim", 1 - dim); cave = Mathf.Clamp01((1 - dim) / .45f); fog = s.fog; top = s.ambTop; low = s.ambLow; density = s.fogDensity; Shader.SetGlobalVector("_CaveAmbSide", s.ambSide); Air(fog, top, low, density, World.Hex(s.rock[3])); }
+        /// The stylized look (CaveStyle.hlsl): clean facets, light in steps, violet shadows, glowing ore. The game started with -oldlook shows the painted look from before, for comparing pictures and frame rate in one build.
+        public static readonly bool Stylized = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-oldlook") < 0;
+        /// How far the mines leave the almost black look from before. 0 = as dark as it was, 1 = as light as the lobby
+        public const float MineLight = .5f;
+        static float cave, ground; static bool grounded;
+        static float Lum(Color c) { return c.r * .30f + c.g * .59f + c.b * .11f; }
+        /// Brightness l in the violet, blue or plum tone of the style, mixed with the own tone of the place
+        static Color Tone(float l, float r, float g, float b, Color own, float keep) { float k = Lum(own) > 1e-5f ? l / Lum(own) : 0; return new Color(Mathf.Lerp(r * l, own.r * k, keep), Mathf.Lerp(g * l, own.g * k, keep), Mathf.Lerp(b * l, own.b * k, keep)); }
+        static void Style(ref Color fog, ref Color top, ref Color low, ref float density)
+        {
+            // under water and in a spore cloud the air is thick and has to keep its own colour
+            float thick = Mathf.Clamp01((density - .03f) / .04f), m = cave * MineLight, f = Lum(fog), keep = Mathf.Lerp(.35f, 1, thick);
+            top = Tone(Mathf.Lerp(Lum(top) * .92f, .096f, m), .86f, .91f, 1.92f, top, .35f); low = Tone(Mathf.Lerp(Lum(low) * .96f, .048f, m), 1.23f, .82f, 2.06f, low, .35f);
+            float a = Mathf.Lerp(cave > 0 ? f : Mathf.Min(.036f, f * 3.5f), .036f, m), b = a * .68f; var sky = Tone(Mathf.Lerp(b, f, thick), .78f, .85f, 2.9f, fog, keep); fog = Tone(Mathf.Lerp(a, f, thick), 1.18f, .79f, 2.36f, fog, keep); density = Mathf.Max(density * .92f, .012f);
+            Shader.SetGlobalVector("_CaveSky", new Vector4(sky.r, sky.g, sky.b, Mathf.Lerp(.56f, 1.35f, cave)));
+        }
+        /// The height where colours turn from violet to warm follows the ground under the player, slowly, so that nothing is seen to change
+        void Ground(Vector3 eye, bool now) { float y = eye.y - 1.7f; ground = now || !grounded || Mathf.Abs(y - ground) > 30 ? y : Mathf.Lerp(ground, y, 1 - Mathf.Exp(-Time.deltaTime * .5f)); grounded = true; Shader.SetGlobalFloat("_CaveBase", ground); }
+        /// Background of a camera in the colour of the air
+        public static Color Back(Color fog) { if (!Stylized) return fog; var c = back; c.a = 1; return c.gamma; }
+        static Color back;
         public static void Air(Color fog, Color top, Color low, float density, Color dust)
         {
+            Shader.SetGlobalFloat("_CaveStyle", Stylized ? 1 : 0); if (Stylized) { Style(ref fog, ref top, ref low, ref density); back = fog; }
             Shader.SetGlobalVector("_CaveFog", new Vector4(fog.r, fog.g, fog.b, density)); Shader.SetGlobalVector("_CaveAmbTop", top); Shader.SetGlobalVector("_CaveAmbLow", low); Shader.SetGlobalVector("_CaveDust", dust.linear);
             // dla materialow spoza jaskini (np. modeli innych osob)
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.ExponentialSquared; RenderSettings.fogColor = fog; RenderSettings.fogDensity = density * .8f; RenderSettings.ambientLight = (top + low) * .5f;
@@ -54,6 +76,7 @@ namespace CaveTest
         }
         public void Tick(Vector3 eye, bool now = false)
         {
+            Ground(eye, now);
             if (now || Time.time > sort) { sort = Time.time + .25f; lamps.RemoveAll(a => !a.l); foreach (var a in lamps) a.order = (a.p - eye).magnitude + (indoor ? 0 : a.room) - (a.shade > 0 ? 1.5f : 0); lamps.Sort((a, b) => a.order.CompareTo(b.order)); }
             // cien ma najwyzej tyle lamp, ile jest miejsc: nowa czeka, az stara zgasnie. Inaczej mapy cieni nie mieszcza sie w atlasie, Unity zmniejsza je w biegu i przycina
             int held = 0; foreach (var a in lamps) { if (now) a.shade = 0; if (a.shade > 0) held++; }

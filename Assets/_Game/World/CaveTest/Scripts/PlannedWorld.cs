@@ -53,6 +53,7 @@ namespace CaveTest
             }
             foreach (var w in plan.cables) { bool down = Flat2(w[0], w[1]) < .1f; if (down) wires.Line(w[0], w[1], .018f, "black"); else wires.Sag(w[0], w[1], Mathf.Min(.45f, (w[1] - w[0]).magnitude * .05f), .022f, "black"); }
             Warren(made);
+            StoryProps.Graveyard(plan, deco);
         }
         readonly List<Mesh> merged = new List<Mesh>(); GameObject[] stood;
 

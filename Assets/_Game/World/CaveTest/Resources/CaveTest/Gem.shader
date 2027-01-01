@@ -58,6 +58,13 @@ Shader "CaveTest/Gem"
                 if (_CaveDim > 0) e += _BaseColor.rgb / max(.05, max(_BaseColor.r, max(_BaseColor.g, _BaseColor.b))) * (_Glow * (.55 + .9 * k));
                 // scenes without a cave have no light of the cave: take the light of the scene
                 if (_CaveFog.a <= 0) e += c * SampleSH(n);
+                if (_CaveStyle > .5)
+                {
+                    // a crystal glows from the inside in its own colour. In a dark mine less and only from nearby, so that ore still has to be looked for
+                    half3 pure = _BaseColor.rgb, q = lerp(CavePaint(pure, k, .6, 1, 1), CaveSatur(pure, 1.5) * (.5 + .9 * k), gem); q = lerp(q, half3(.105, .115, .140), black * smoothstep(.45, .75, k) * .8);
+                    e += CaveSatur(pure, 1.5) * (gem * CaveGemLight(on, normalize(TransformWorldToObjectDir(v)), k) * (_CaveDim > 0 ? .75 * smoothstep(24, 4, d) : 1.5));
+                    return CaveShadeNew(i.ws, i.cs, n, q, _Metallic * (1 - gem), lerp(max(_Smoothness, metal * .6), .95, gem), 1, e);
+                }
                 return CaveShadeOn(i.ws, i.cs, n, c, _Metallic, lerp(_Smoothness * lerp(lerp(.5, .8, metal), .95, gem) * lerp(.6 + .8 * b.a, 1, gem), .72, black), 1, e, lerp(lerp(lerp(.3, 1, metal), 1, gem), 1.6, black), CaveTooth(g, b) * .8, .3 * (1 - gem), 1 - gem); // a gem keeps its full colour even right under the lamp
             }
             ENDHLSL

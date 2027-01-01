@@ -25,4 +25,11 @@ void CaveDustOn(float3 P, float3 sn, float dry, float tone, float ao, inout half
     half3 k = _DustCol.rgb * lerp(1, clamp(tone / _DustCol.a, .6, 1.4), .45) * lerp(.72, 1.28, g.a) * lerp(.80, 1.20, h); k *= 1 - .42 * saturate(p) + .30 * saturate(-p * 2);
     c = lerp(c, k * lerp(.30, 1.06, ao), d); N = normalize(lerp(N, normalize(lerp(sn, float3(0, 1, 0), .35) + float3(-s.x, 0, -s.y)), d)); sm = lerp(sm, .04, d);
 }
+// The stylized floor is clean, so only the footprints are left: darker where the boot went in, lighter on the rim
+void CavePrints(float3 P, float3 sn, float dry, inout half3 c, inout float3 N)
+{
+    float d = _DustCol.a > 0 ? smoothstep(.70, .86, sn.y) * dry : 0; if (d < .004) return; float p = DustPress(P.xz, P.y); if (p == 0) return;
+    float e = max(_DustArea.w, .012); float2 s = float2(DustPress(P.xz + float2(e, 0), P.y) - p, DustPress(P.xz + float2(0, e), P.y) - p) * (.022 / e);
+    c *= 1 + d * (.30 * saturate(-p * 2) - .42 * saturate(p)); N = normalize(N + float3(s.x, 0, s.y) * d);
+}
 #endif

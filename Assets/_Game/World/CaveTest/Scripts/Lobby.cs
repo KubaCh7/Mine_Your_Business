@@ -53,6 +53,7 @@ namespace CaveTest
             }
             l.mirrors = Mirrors.Create(l); foreach (var q in Props.lights) if (!LobbyNew.Skip(q)) l.Lamp(q); life.Air(); l.lift = Lift.Create(l); if (g.Net) { QuotaBoard.Create(l); PickaxeRack.Create(l); } l.look.lit = 72;
             LobbyNew.Build(l);
+            StoryProps.Lobby(l);
             // tunele dalej niz w modelu lobby, zeby pociag mial dokad jechac
             for (int d = -1; d <= 1; d += 2) for (int k = 0; k < 9; k++) Tube(t, Track + Dir * d * (Deep + 8 * k), Dir * d, k, l.look);
             l.look.Tunnel(Track, Dir, Mouth, true); // koniec tunelu zaslania mgla

@@ -275,7 +275,7 @@ namespace CaveTest
         void Shoot()
         {
             var v = Won ? WinPlan.Camera(shot, t, crew) : LossPlan.Camera(shot, t); cam.fieldOfView = v.fov; cam.transform.localPosition = v.p; cam.transform.localRotation = Quaternion.LookRotation(v.at - v.p) * Quaternion.Euler(0, 0, Won ? 0 : LossPlan.Roll(shot, t)); bool dark = Won ? WinPlan.Night(shot, t) : LossPlan.Night(shot), party = Won && WinPlan.Party(shot);
-            Look.Air(Fog, dark ? Top : DayTop, dark ? Low : DayLow, .012f, new Color(.2f, .2f, .2f)); Shader.SetGlobalVector("_CaveAmbSide", Vector4.zero); cam.backgroundColor = Fog;
+            Look.Air(Fog, dark ? Top : DayTop, dark ? Low : DayLow, .012f, new Color(.2f, .2f, .2f)); Shader.SetGlobalVector("_CaveAmbSide", Vector4.zero); cam.backgroundColor = Look.Back(Fog);
             for (int i = 0; i < mine.Count; i++) { mine[i].on = bulbs[i].shot == shot; mine[i].i = bulbs[i].i * (Won ? WinPlan.Shade(shot, t, i) : LossPlan.Shade(shot, t, i)); }
             // spiacy: w ujeciu Gun kamera jest w jego glowie, a rano go juz nie ma
             bool lies = shot != LossShot.Walk && shot < LossShot.Gun; Show(sleeper, lies || party); if (lies) lying.Pose(shot, t); bool shut = LossPlan.Shut(shot, t); foreach (var l in lids) Show(l, lies && shut);
@@ -317,7 +317,7 @@ namespace CaveTest
         {
             if (ended) return; ended = true; RenderPipelineManager.beginCameraRendering -= Veil; RenderPipelineManager.endCameraRendering -= Unveil; Unveil(default, null); if (lobby && lobby.look != null) { foreach (var a in mine) lobby.look.lamps.Remove(a); foreach (var a in out_) a.on = true; }
             if (pl) { pl.lamp.enabled = lamp; pl.spill.enabled = spill; if (pl.cam == cam && real) { real.enabled = true; pl.cam = real; Gfx.Watch(real); } } if (cam) cam.enabled = false; if (Now == this) Now = null;
-            if (lobby && g && !g.world) { lobby.look.Apply(lobby.spec); if (real) { real.backgroundColor = lobby.spec.fog; lobby.look.Tick(real.transform.position, true); } }
+            if (lobby && g && !g.world) { lobby.look.Apply(lobby.spec); if (real) { real.backgroundColor = Look.Back(lobby.spec.fog); lobby.look.Tick(real.transform.position, true); } }
         }
         void OnDisable() { Restore(); }
         void OnDestroy() { Restore(); foreach (var x in made) if (x) Destroy(x); }

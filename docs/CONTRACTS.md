@@ -830,3 +830,12 @@ Kod: `Core/Team/TeamKey.cs` (kto jest w ekipie), `Core/Team/TeamMenu.cs` (ekran)
 - **`AppId`** w `DiscordStatus.cs` to Application ID z discord.com/developers. Jest jawny, to nie klucz. Pusty = status wyłączony. Nazwa i obrazek na Discordzie pochodzą z tamtej aplikacji, nie z gry.
 - Tylko zbudowana gra na Windows, nie edytor. W testach wyłączony, chyba że jest `-discord`. W logu szukaj `Discord: status is on`.
 - **Ikona:** `Core/Icon/GameIcon.png` (1024 x 1024), wpisana jako domyślna ikona w `ProjectSettings`. Unity wkłada ją do pliku exe. Ten sam plik wgraj do aplikacji na Discordzie.
+
+## Nowy wygląd (stylized low poly)
+
+- Cała gra ma jeden styl: jeden odcień na ściankę, jaśniejsze krawędzie, fioletowe cienie, mocne kolory, bez ziarna i brudu. Złoto = firma i dług, zielony = ekrany, czerwień = zagrożenie, fiolet = głębia.
+- Kod stylu: `CaveStyle.hlsl` i `CaveCommon.hlsl` (`CaveShadeNew`). Własny shader w tym świecie woła `CaveShade`, wtedy dostaje styl sam. Nie ma dodatkowego przejścia po całym ekranie: krawędzie liczą same obiekty z głębi i normalnych, które robi SSAO (bez SSAO, czyli na Low, krawędzi nie ma).
+- Argument startowy `-oldlook` włącza stary wygląd (światło, shadery, kolory). Służy do porównań obrazu i FPS na jednym buildzie.
+- `Look.MineLight` (0 do 1) mówi, o ile jaśniejsze są kopalnie niż w starym wyglądzie.
+- Obrazki (bilbord, plakaty, numery grobów) to jeden plik `posters.bytes`, własny rysunek. Stawia je `StoryProps.cs`.
+- Cmentarz górników 4801 do 4812 jest w każdej jaskini: miejsce liczy `GravesPlan.cs` z typu i seeda, z własnym losowaniem. Nie ma kolizji, rudy i złoża go omijają. Ile krzyży się zmieści, zależy od jaskini (w próbach od 7 do 12).
