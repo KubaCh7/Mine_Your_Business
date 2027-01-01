@@ -22,6 +22,26 @@ namespace CaveTest
             for (int i = 0; i < 5; i++) { var q = p + (i == 0 ? Vector3.zero : i < 3 ? side * (i == 1 ? .4f : -.4f) : up * (i == 3 ? .4f : -.4f)); if (Sample(q - n * (i == 0 ? 1.1f : .85f)) > -.02f) return false; }
             return true;
         }
+
+        /// How far behind the rock its backing lies: deeper than the deepest dent
+        const float Back = .5f;
+        /// Where the backing of a point of the rock lies. It depends on the point alone, so triangles that share a corner stay together. In thin rock it stops in the middle
+        Vector3 Behind(Vector3 p)
+        {
+            var n = Normal(p); float low = Sample(p); var o = p; for (int i = 1; i <= 5; i++) { var q = p - n * (Back * i / 5); float x = Sample(q); if (x > low - .01f) break; low = x; o = q; } return o;
+        }
+        /// A second skin of rock behind these triangles, seen from both sides. Dented rock can tear or turn its back to the eye, and without this one would look out of the cave there, into plain black
+        public DentMesh Backing(DentMesh rock, List<int> tris)
+        {
+            var o = new DentMesh(); var at = new Dictionary<int, Vector3>(); var c = new Vector3[3];
+            for (int k = 0; k < tris.Count; k += 3)
+            {
+                for (int i = 0; i < 3; i++) { int x = tris[k + i]; if (!at.TryGetValue(x, out c[i])) at[x] = c[i] = Behind(rock.v[x]); }
+                var n = Vector3.Cross(c[1] - c[0], c[2] - c[0]); if (n.sqrMagnitude < 1e-10f) continue; n = n.normalized;
+                for (int side = 0; side < 2; side++) for (int i = 0; i < 3; i++) { int j = side == 0 ? i : 2 - i, x = tris[k + j]; var u = rock.uv[x]; o.t.Add(o.v.Count); o.v.Add(c[j]); o.n.Add(side == 0 ? n : -n); o.uv.Add(new Vector4(u.x * .6f, u.y, .3f, 0)); o.look.Add(rock.look[x]); }
+            }
+            return o;
+        }
     }
 
     /// How far a set of dents presses the surface in

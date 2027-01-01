@@ -11,8 +11,8 @@ namespace CaveTest
         readonly List<Dent> dents = new List<Dent>(); readonly Dictionary<MeshFilter, DentMesh> dented = new Dictionary<MeshFilter, DentMesh>(); 
         readonly List<Scar> scars = new List<Scar>(); readonly List<MeshFilter> faces = new List<MeshFilter>(), near = new List<MeshFilter>(); readonly List<DentMesh> rock = new List<DentMesh>();
         /// Every blow changes a mesh as a whole, and a piece of the cave is far too big for that. So what is hit moves out of the piece into small meshes, cell by cell
-        class Broken { public DentMesh all; public Mesh first, rest; public readonly List<Part> parts = new List<Part>(); public readonly List<MeshFilter> cells = new List<MeshFilter>(); }
-        class Part { public List<int> t = new List<int>(); public Bounds box; public bool hit; }
+        class Broken { public DentMesh all; public Mesh first, rest; public readonly List<Part> parts = new List<Part>(); public readonly List<MeshFilter> cells = new List<MeshFilter>(), backs = new List<MeshFilter>(); }
+        class Part { public List<int> t = new List<int>(); public Bounds box; public bool hit, backed; }
         readonly Dictionary<MeshFilter, Broken> broken = new Dictionary<MeshFilter, Broken>(); readonly List<MeshFilter> whole = new List<MeshFilter>(); const float Cell = 2.5f;
         public int Dented { get { return dents.Count; } }
 
@@ -25,7 +25,7 @@ namespace CaveTest
         {
             patchFrame = -1; var d = new Dent { at = w.Point, n = w.Normal, r = w.Radius, deep = w.Depth }; dents.Add(d);
             float reach = d.r * 1.5f + .4f; // as far as the face of a hollow looks for rock (Scar.Add)
-            whole.Clear(); foreach (var f in Around(d.at, reach)) if (!dented.ContainsKey(f)) whole.Add(f); foreach (var f in whole) Break(f, d.at, reach);
+            whole.Clear(); foreach (var f in Around(d.at, reach)) if (!dented.ContainsKey(f)) whole.Add(f); foreach (var f in whole) Break(f, d.at, reach); Support(d.at, reach + Margin);
             near.Clear(); rock.Clear(); foreach (var f in Around(d.at, reach)) { DentMesh m; if (dented.TryGetValue(f, out m)) { near.Add(f); rock.Add(m); } }
             int at = scars.FindIndex(x => x.Takes(d)); if (at < 0) { at = scars.Count; scars.Add(new Scar(d)); faces.Add(null); } scars[at].Add(d, dents, rock); Show(at); foreach (var f in near) if (dented[f].Add(d, scars)) { Show(f, dented[f]); foreach (var s in skins) if (s.f == f) { s.box = f.sharedMesh.bounds; break; } }
         }
@@ -59,7 +59,7 @@ namespace CaveTest
                 skins = new List<Skin>(); foreach (var g in pieces.Values)
                 {
                     if (!g) continue; var f = g.GetComponent<MeshFilter>(); if (f.sharedMesh) skins.Add(new Skin { f = f, piece = g, box = f.sharedMesh.bounds });
-                    foreach (Transform c in g.transform) { var k = c.GetComponent<MeshFilter>(); if (k && k.sharedMesh) skins.Add(new Skin { f = k, piece = g, box = k.sharedMesh.bounds }); }
+                    foreach (Transform c in g.transform) { var k = c.GetComponent<MeshFilter>(); if (k && k.sharedMesh && c.name != Backs) skins.Add(new Skin { f = k, piece = g, box = k.sharedMesh.bounds }); }
                 }
             }
             foreach (var s in skins) if (s.box.SqrDistance(p) < r * r && s.piece.activeSelf) yield return s.f;
@@ -67,8 +67,7 @@ namespace CaveTest
         /// Everything of the rock that is drawn, with the space it takes up: asking thousands of meshes for it at every blow is slow
         class Skin { public MeshFilter f; public GameObject piece; public Bounds box; }
         List<Skin> skins;
-        /// The cells of this piece within r of p get meshes of their own. The first mesh still stops the players
-        void Break(MeshFilter f, Vector3 p, float r)
+        Broken Cells(MeshFilter f)
         {
             Broken b; if (!broken.TryGetValue(f, out b))
             {
@@ -80,6 +79,27 @@ namespace CaveTest
                 }
                 broken[f] = b;
             }
+            return b;
+        }
+        /// Farther than a dent reaches, so a slanting look through a slit still ends at rock
+        const float Margin = 1.2f; const string Backs = "Backing";
+        /// The backing of the rock within r of p (see Cave.Backing). Every cell gets it once, and it never moves
+        void Support(Vector3 p, float r)
+        {
+            whole.Clear(); foreach (var f in Around(p, r)) if (pieces.ContainsValue(f.gameObject)) whole.Add(f);
+            foreach (var f in whole)
+            {
+                var b = Cells(f); foreach (var c in b.parts)
+                {
+                    if (c.backed || c.box.SqrDistance(p) >= r * r) continue; c.backed = true; var d = cave.Backing(b.all, c.t); if (d.t.Count == 0) continue; var g = new GameObject(Backs); g.transform.SetParent(f.transform, false); var k = g.AddComponent<MeshFilter>(); var draw = g.AddComponent<MeshRenderer>();
+                    draw.sharedMaterial = skin; draw.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; var m = new Mesh { name = "backing", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 }; merged.Add(m); k.sharedMesh = m; Show(k, d); b.backs.Add(k);
+                }
+            }
+        }
+        /// The cells of this piece within r of p get meshes of their own. The first mesh still stops the players
+        void Break(MeshFilter f, Vector3 p, float r)
+        {
+            var b = Cells(f);
             bool any = false; var old = f.GetComponent<MeshRenderer>(); var home = f.transform.parent == shell ? f.transform : f.transform.parent;
             foreach (var c in b.parts)
             {
@@ -94,7 +114,7 @@ namespace CaveTest
         /// The piece has a new mesh, after a blast: the dents in the old one are gone
         void Mend(MeshFilter f)
         {
-            patchFrame = -1; skins = null; Broken b; if (!broken.TryGetValue(f, out b)) return; broken.Remove(f); foreach (var k in b.cells) { dented.Remove(k); merged.Remove(k.sharedMesh); Destroy(k.sharedMesh); k.gameObject.SetActive(false); k.transform.SetParent(null, false); Destroy(k.gameObject); }
+            patchFrame = -1; skins = null; Broken b; if (!broken.TryGetValue(f, out b)) return; broken.Remove(f); b.cells.AddRange(b.backs); foreach (var k in b.cells) { dented.Remove(k); merged.Remove(k.sharedMesh); Destroy(k.sharedMesh); k.gameObject.SetActive(false); k.transform.SetParent(null, false); Destroy(k.gameObject); }
             if (b.rest) { merged.Remove(b.rest); merged.Remove(b.first); Destroy(b.rest); Destroy(b.first); }
         }
         static DentMesh Read(Mesh m) { var o = new DentMesh(); m.GetVertices(o.v); m.GetNormals(o.n); m.GetUVs(0, o.uv); m.GetColors(o.look); m.GetTriangles(o.t, 0); return o; }
