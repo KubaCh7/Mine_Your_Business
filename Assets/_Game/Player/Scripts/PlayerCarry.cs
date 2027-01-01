@@ -200,7 +200,7 @@ namespace MineYourBusiness.Player
             if (!IsServer || !IsSpawned || Cart || !thing || !thing.IsSpawned) return false;
             if (hold == SavedHold.Pocket)
             {
-                if (!GetComponent<PlayerHealth>().StoreBandage()) return false;
+                if (!GetComponent<PlayerHealth>().StoreBandage(true)) return false;
                 thing.Despawn();
                 return true;
             }
