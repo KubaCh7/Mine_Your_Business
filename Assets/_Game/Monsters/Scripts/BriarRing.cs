@@ -361,7 +361,8 @@ namespace MineYourBusiness.Monsters
                 if (!brain.struck && age >= rules.swingSeconds*rules.contact)
                 {
                     brain.struck = true;
-                    if (!diverted && Vector3.Distance(feet,g.feet) <= rules.reach &&
+                    // Nobody is torn while another monster holds him.
+                    if (!diverted && p is not PlayerHealth { Grabbed: true } && Vector3.Distance(feet,g.feet) <= rules.reach &&
                         Vector3.Dot(Quaternion.Euler(0,g.yaw,0)*Vector3.forward,toward.normalized) > .4f &&
                         PitSites.Clear(g.feet+Vector3.up*1.6f,feet+Vector3.up,p.Body))
                         p.ServerTakeDamage(rules.damage,DeathCause.Monster);

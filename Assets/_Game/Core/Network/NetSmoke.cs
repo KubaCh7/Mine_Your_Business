@@ -68,7 +68,9 @@ namespace MineYourBusiness.Core
     //         The host quits while both stand in the cave: see NetSmokeLeave.cs.
     //     -netsmoke host|client -day -spiders [-shift <seconds>]
     //         Two working days in a cave with a spider colony: see NetSmokeSpiders.cs. The runs above meet the monster.
-    //     -netsmoke host|client -day -gnomes -cave 1 [-shift <seconds>]
+    //     -netsmoke host|client -day -allmonsters -shift 240 [-cave <0 to 2>]
+    //         Everything that lives in the cave comes in one shift: see NetSmokeAllMonsters.cs.
+    //     -netsmoke host|client -day -gnomes [-cave <0 to 2>] [-shift <seconds>]
     //     -netsmoke host|client -day -petrified -shift 600
     //         A trip to Fungal Hollow with the ring of mushroom gnomes: see NetSmokeGnomes.cs.
     //     -netsmoke frames -seed <n> [-cave <0 to 2>] [-encounter vesper|spiders] [-nomonster]
@@ -223,6 +225,8 @@ namespace MineYourBusiness.Core
             if (!smoke.oreRun && !smoke.crystalRun && !smoke.wallsRun && !smoke.spiderRun && !smoke.teamRun && role != "frames" && role != "manual") CaveOres.Off = true;
             smoke.gnomeRun = Array.IndexOf(args, "-gnomes") >= 0;
             if (smoke.gnomeRun) CaveMonster.Wanted = CaveMonster.Encounter.Briars;
+            smoke.allMonstersRun = Array.IndexOf(args, "-allmonsters") >= 0;
+            if (smoke.allMonstersRun) CaveMonster.Wanted = CaveMonster.Encounter.Random;
             smoke.petrifiedRun = Array.IndexOf(args, "-petrified") >= 0;
             if (smoke.petrifiedRun)
             {
@@ -379,6 +383,7 @@ namespace MineYourBusiness.Core
                     yield return Host ? GnomeHost() : GnomeClient();
                     recording = false;
                 }
+                else if (allMonstersRun) yield return Host ? AllMonstersHost() : AllMonstersClient();
                 else if (petrifiedRun)
                 {
                     Devices();

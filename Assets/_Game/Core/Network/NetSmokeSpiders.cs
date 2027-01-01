@@ -160,7 +160,7 @@ namespace MineYourBusiness.Core
             yield return Wait(.4f);
             Check(!Colony && !victim.Grabbed && Other().IsAlive, "gone: the colony was taken away and let the client go, alive");
             yield return Until(() => Marked("client", "freed"), 15f, "gone: the client looked at itself");
-            typeof(CaveMonster).GetMethod("Put", Inside).Invoke(lairs, new[] { typeof(CaveMonster).GetField("first", Inside).GetValue(lairs), true });
+            typeof(CaveMonster).GetMethod("Put", Inside).Invoke(lairs, new[] { ((IList)typeof(CaveMonster).GetField("visits", Inside).GetValue(lairs))[0], true });
             yield return NewColony(3);
             if (failed) yield break;
 
