@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using MineYourBusiness.Economy;
 using MineYourBusiness.Player;
+using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -14,9 +15,10 @@ namespace MineYourBusiness.Core
     // trip or in the night: who quits there goes on from the lobby before it. A lost game is written down as lost at
     // once, so quitting during the cutscene does not bring the crew back.
     //
-    // What comes back: the day, the quota, the upgrades, every ore, crystal, cart, the old trolley, backpack and stack of cash where it lay,
-    // money left at the desks, paid goods (all on the storage rack) and pickaxes (on their rack, more of them in the
-    // storage). Not: who stood where, mugs and stools that were moved, a train that was only ordered.
+    // What comes back: the day, the quota, the upgrades, money left at the desks, and every ore, crystal, cart, backpack,
+    // stack of cash, pickaxe and paid thing where it was: on the floor, on the lift, on its rack, or with whoever had it in
+    // a hand, a slot, a pocket or on the back (HandOver). What lay in the train comes back at the ore bay, because the train
+    // is away. Not: who stood where, mugs and stools that were moved, a train that was only ordered.
     public sealed partial class DayManager
     {
         private SaveGame save;
@@ -25,6 +27,27 @@ namespace MineYourBusiness.Core
         // A new game gets its first cash and pickaxes a moment after it begins. Before that there is nothing to write down.
         private float saveAt, readyAt;
         private int savedDay;
+
+        // A thing somebody had when the game was saved. It lies on the floor until its owner is here and gets it back, or
+        // until somebody else takes it.
+        private sealed class Owned
+        {
+            public NetworkObject Thing;
+            public string Owner;
+            public SavedHold Hold;
+            public bool Drawn;
+            public Vector3 At;
+            public float Since;
+            public int Tries;
+        }
+
+        private const float HandEvery = .5f, LiesStill = 2f, AwayFromThere = 2.5f;
+        private const int HandTries = 20;
+        private const string KeySetting = "MineYourBusiness.SaveKey";
+        private readonly List<Owned> waiting = new();
+        private readonly Dictionary<ulong, string> keys = new();   // who the friends are, by client id
+        private float handAt;
+        private bool tellBay;
 
         // This game is kept on this computer, and when that was done last ("" = not yet).
         public bool Saves => save != null;
@@ -40,6 +63,10 @@ namespace MineYourBusiness.Core
             written = "";
             SavedAt = "";
             saveAt = 0f;
+            waiting.Clear();
+            keys.Clear();
+            handAt = 0f;
+            tellBay = false;
             if (save != null) Application.wantsToQuit += Quitting;
         }
 
@@ -47,6 +74,7 @@ namespace MineYourBusiness.Core
         {
             Application.wantsToQuit -= Quitting;
             save = null;
+            waiting.Clear();
         }
 
         private bool Quitting()
@@ -70,6 +98,12 @@ namespace MineYourBusiness.Core
                 if (!save.fresh) ServerRestore(save);
                 savedDay = day.Value.Number;
                 saveAt = Time.unscaledTime + settings.autosaveSeconds;
+            }
+            HandOver();
+            if (tellBay && !room.Value.Open)
+            {
+                tellBay = false;
+                Say("THINGS FROM THE TRAIN ARE AT THE ORE BAY", false);
             }
             if (!CanSave)
             {
@@ -137,25 +171,75 @@ namespace MineYourBusiness.Core
                 }
                 else game.chips = desk.Holds;
             }
+            // What everybody has on them, and the floor beside them for it.
+            var had = new Dictionary<NetworkObject, SavedThing>();
+            var holds = new Dictionary<NetworkObject, SavedHold>();
+            foreach (var player in PlayerRegistry.All)
+            {
+                if (player is not PlayerHealth health || !health.TryGetComponent<PlayerCarry>(out var carry)) continue;
+                string owner = OwnerOf(player.ClientId);
+                int nth = 0;
+                SavedThing Beside(SavedHold hold) => new()
+                {
+                    owner = owner, hold = hold, drawn = hold == SavedHold.Slot1 + carry.ActiveSlot, at = carry.FloorBeside(nth++), turn = Quaternion.Euler(0f, carry.transform.eulerAngles.y, 0f)
+                };
+                holds.Clear();
+                carry.ServerHolds(holds);
+                foreach (var pair in holds) had[pair.Key] = Beside(pair.Value);
+                for (int i = health.Bandages; i > 0; i--)
+                {
+                    var bandage = Beside(SavedHold.Pocket);
+                    bandage.kind = SavedKind.Goods;
+                    bandage.item = NoiseLure.IdOf(NoiseLure.Kind.Bandage);
+                    bandage.at += Vector3.up * .1f;
+                    Measure(bandage);
+                    game.things.Add(bandage);
+                }
+            }
             foreach (var thing in spawned)
             {
-                if (thing.TryGetComponent<IGoods>(out var goods))
+                thing.TryGetComponent<ICargo>(out var cargo);
+                thing.TryGetComponent<IGoods>(out var goods);
+                if (goods != null)
                 {
-                    if (!goods.IsPaid || goods.IsUsedUp) continue;
-                    if (goods.ItemId == Goods.Pickaxe) game.pickaxes++;
                     // A glass of the bar never leaves it. Its price is part of the tab.
-                    else if (!bar || !bar.Serves(goods)) game.goods.Add(goods.ItemId);
+                    if (!goods.IsPaid || goods.IsUsedUp || bar && goods.ItemId != Goods.Pickaxe && bar.Serves(goods)) continue;
+                    if (goods.IsStored && !goods.IsCarried)
+                    {
+                        if (goods.ItemId == Goods.Pickaxe) game.pickaxes++;
+                        else game.goods.Add(goods.ItemId);
+                        continue;
+                    }
+                }
+                else if (cargo == null) continue;
+                if (had.TryGetValue(thing, out var kept)) kept.at += Vector3.up * (thing.TryGetComponent<OreItem>(out var inHand) ? OreCatalog.RadiusOf(inHand.WeightKg) + .03f : goods != null ? .1f : .02f);
+                else
+                {
+                    kept = new SavedThing { at = thing.transform.position, turn = thing.transform.rotation };
+                    foreach (var other in waiting)
+                    {
+                        if (other.Thing != thing || !Lies(other)) continue;
+                        kept.owner = other.Owner;
+                        kept.hold = other.Hold;
+                        kept.drawn = other.Drawn;
+                    }
+                }
+                Measure(kept);
+                if (goods != null)
+                {
+                    kept.kind = SavedKind.Goods;
+                    kept.item = goods.ItemId;
+                    game.things.Add(kept);
                     continue;
                 }
-                if (!thing.TryGetComponent<ICargo>(out var cargo)) continue;
-                var kept = new SavedThing { at = thing.transform.position, turn = thing.transform.rotation };
-                kept.moved = cargo.IsCarried || world.InTrain(kept.at) || world.OnLift(kept.at) || world.UnderLift(kept.at);
                 switch (cargo)
                 {
                     case OreItem { Broken: true }: continue;
                     case OreItem ore:
                         kept.kind = ore.Heavy ? SavedKind.Crystal : SavedKind.Ore;
                         kept.loads.Add(ore.Pack().Saved);
+                        // Nobody carries it alone: it stays beside them.
+                        if (ore.Heavy) kept.hold = SavedHold.Floor;
                         break;
                     case Cart cart:
                         kept.kind = cart.Old ? SavedKind.Trolley : SavedKind.Cart;
@@ -171,15 +255,101 @@ namespace MineYourBusiness.Core
                 game.ore += cargo.Value;
                 foreach (var load in kept.loads) game.cash += load.dollars;
             }
-            foreach (var player in PlayerRegistry.All)
-                if (player is PlayerHealth health)
-                    for (int i = health.Bandages; i > 0; i--) game.goods.Add(NoiseLure.IdOf(NoiseLure.Kind.Bandage));
             game.goods.Sort();
             game.cash += game.tab + game.chips + game.workshop + game.till + game.change;
             return game;
         }
 
+        // The lift stands at the top and the train is away when the game goes on.
+        private static void Measure(SavedThing kept)
+        {
+            var world = GameServices.World;
+            kept.moved = world.InTrain(kept.at);
+            if (kept.moved) return;
+            kept.lift = world.OnLift(kept.at);
+            if (kept.lift) kept.at.y -= world.LiftLevel;
+            else if (world.UnderLift(kept.at))
+            {
+                // Nobody reaches it down there, so it is put on the platform, the same as CargoKeeper does.
+                kept.lift = true;
+                var flat = Vector3.ClampMagnitude(new Vector3(kept.at.x, 0f, kept.at.z), 3f);
+                kept.at = flat + Vector3.up * .6f;
+            }
+        }
+
+        // ---------- who is who ----------
+
+        // A random name for this computer, the same in every game. It says nothing about the player.
+        private static string MyKey
+        {
+            get
+            {
+                string key = PlayerPrefs.GetString(KeySetting, "");
+                if (key.Length == 16) return key;
+                key = Guid.NewGuid().ToString("N").Substring(0, 16);
+                PlayerPrefs.SetString(KeySetting, key);
+                PlayerPrefs.Save();
+                return key;
+            }
+        }
+
+        // Every machine but the host's, as soon as it is in the game.
+        private void SendKey() => KeyRpc(new FixedString32Bytes(MyKey));
+
+        [Rpc(SendTo.Server)]
+        private void KeyRpc(FixedString32Bytes key, RpcParams rpc = default)
+        {
+            string name = key.ToString();
+            if (name.Length == 0) return;
+            foreach (ulong id in new List<ulong>(keys.Keys))
+                if (!NetworkManager.ConnectedClients.ContainsKey(id)) keys.Remove(id);
+            // Two windows on one computer: the second one is somebody else.
+            string mine = name;
+            for (int i = 2; keys.ContainsValue(mine); i++) mine = name + "#" + i;
+            keys[rpc.Receive.SenderClientId] = mine;
+        }
+
+        private string OwnerOf(ulong clientId) => clientId == NetworkManager.ServerClientId ? SaveGame.Host : keys.TryGetValue(clientId, out string key) ? key : "";
+
         // ---------- and back ----------
+
+        // Still where the game put it, and nobody has taken it.
+        private static bool Lies(Owned one)
+        {
+            if (!one.Thing || !one.Thing.IsSpawned) return false;
+            if (one.Thing.TryGetComponent<ICargo>(out var cargo) && cargo.IsCarried || one.Thing.TryGetComponent<IGoods>(out var goods) && goods.IsCarried) return false;
+            return Time.unscaledTime < one.Since + LiesStill || Vector3.Distance(one.Thing.transform.position, one.At) < AwayFromThere;
+        }
+
+        // Everybody gets back what they had, the host at once and a friend as soon as they are in the game.
+        private void HandOver()
+        {
+            if (waiting.Count == 0 || Time.unscaledTime < handAt || !LobbyStands || night.Value.Part != NightPart.None) return;
+            handAt = Time.unscaledTime + HandEvery;
+            for (int i = 0; i < waiting.Count; i++)
+            {
+                var one = waiting[i];
+                bool done = !Lies(one);
+                if (!done)
+                {
+                    if (Time.unscaledTime < one.Since + LiesStill) one.At = one.Thing.transform.position;
+                    foreach (var player in PlayerRegistry.All)
+                    {
+                        if (!player.IsAlive || OwnerOf(player.ClientId) != one.Owner || player is not PlayerHealth health || !health.TryGetComponent<PlayerCarry>(out var carry)) continue;
+                        done = carry.ServerTakeBack(one.Thing, one.Hold, one.Drawn) || ++one.Tries >= HandTries;
+                        break;
+                    }
+                }
+                if (done) waiting.RemoveAt(i--);
+            }
+        }
+
+        // From here on it waits for the one who had it.
+        private void Await(SavedThing kept, NetworkObject thing)
+        {
+            if (kept.hold == SavedHold.Floor || string.IsNullOrEmpty(kept.owner)) return;
+            waiting.Add(new Owned { Thing = thing, Owner = kept.owner, Hold = kept.hold, Drawn = kept.drawn, At = thing.transform.position, Since = Time.unscaledTime });
+        }
 
         private void ServerRestore(SaveGame game)
         {
@@ -201,18 +371,21 @@ namespace MineYourBusiness.Core
                     if (rack) rack.ServerHandover(0, pickaxe);
             int missing = 0;
             foreach (var kept in game.things)
-                if (!PutBack(kept, quota)) missing++;
+            {
+                if (!PutBack(kept, quota, rack)) missing++;
+                else if (kept.moved && (string.IsNullOrEmpty(kept.owner) || kept.hold == SavedHold.Floor)) tellBay = true;
+            }
             Debug.Log("DayManager: the saved game goes on, day " + game.day + ", quota " + (game.round + 1) + ", " + game.things.Count + " things, " +
-                      game.goods.Count + " goods, " + game.pickaxes + " pickaxes, $" + game.cash + " in cash, ore worth $" + game.ore);
+                      game.goods.Count + " goods, " + game.pickaxes + " pickaxes on the rack, " + waiting.Count + " of the things were with somebody, $" + game.cash + " in cash, ore worth $" + game.ore);
             if (missing > 0) Debug.LogWarning("DayManager: " + missing + " saved things could not be put back");
         }
 
-        private bool PutBack(SavedThing kept, QuotaManager quota)
+        private bool PutBack(SavedThing kept, QuotaManager quota, StorageRack rack)
         {
             var catalog = OreCatalog.Main;
             // An ore this version does not know any more.
             kept.loads.RemoveAll(load => load.dollars <= 0 && (load.kind < 1 || load.kind > catalog.types.Length));
-            var at = kept.moved ? BeforeTheBay() : kept.at;
+            var at = kept.moved ? BeforeTheBay() : kept.lift ? kept.at + Vector3.up * GameServices.World.LiftLevel : kept.at;
             var turn = kept.moved ? Quaternion.identity : kept.turn;
             switch (kept.kind)
             {
@@ -228,6 +401,7 @@ namespace MineYourBusiness.Core
                     ore.NetworkObject.Spawn(true);
                     ore.ServerSettle();
                     if (kept.moved) GameServices.OreBay?.ServerRescue(ore);
+                    Await(kept, ore.NetworkObject);
                     return true;
                 }
                 case SavedKind.Cart:
@@ -254,6 +428,25 @@ namespace MineYourBusiness.Core
                     var pack = Instantiate(prefab, at, turn);
                     pack.NetworkObject.Spawn(true);
                     pack.ServerFill(kept.loads);
+                    Await(kept, pack.NetworkObject);
+                    return true;
+                }
+                case SavedKind.Goods:
+                {
+                    float yaw = turn.eulerAngles.y;
+                    if (kept.item == Goods.Pickaxe)
+                    {
+                        if (!TryGetComponent<LooseKeeper>(out var keeper)) return false;
+                        // One out of a hand or out of the train has no pose of its own: it lies flat.
+                        bool flat = kept.moved || kept.hold != SavedHold.Floor;
+                        Await(kept, keeper.ServerSpawnPickaxe(at + Vector3.up * (flat ? .1f : 0f), flat ? Quaternion.Euler(0f, yaw, 90f) : turn).NetworkObject);
+                        return true;
+                    }
+                    if (!rack || kept.item < 1) return false;
+                    var surface = Physics.Raycast(at + Vector3.up * .15f, Vector3.down, out var ground, 4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? ground.point : at;
+                    if (rack.ServerSpawn(kept.item, surface, Quaternion.identity) is not NoiseLure lure) return false;
+                    lure.ServerStand(surface, yaw);
+                    Await(kept, lure.NetworkObject);
                     return true;
                 }
             }

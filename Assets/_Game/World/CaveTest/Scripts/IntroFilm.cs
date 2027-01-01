@@ -16,7 +16,7 @@ namespace CaveTest
         const float Hold = .7f, Bars = 62;
         /// Trwajace intro albo null. Stan dla testu
         public static IntroFilm Now { get; private set; } public Shot shot { get; private set; } public float t { get; private set; } public bool Ready { get; private set; }
-        Game g; Action done; Player pl; Lobby lobby; Lift lift; IntroSet set; Miner actor; public Miner Actor { get { return actor; } } float fov, dark = 1, held, leaveAt = -1, topAt = -1, clock; bool lamp, spill, ended, fresh; Light front; readonly System.Collections.Generic.List<Lamp> haze = new System.Collections.Generic.List<Lamp>(); readonly System.Collections.Generic.List<float> was = new System.Collections.Generic.List<float>(); AudioSource voice; IntroSounds fx; AudioClip[] says; MinerFace face, bossFace; int cue, talk = -1; float said;
+        Game g; Action done; Player pl; Lobby lobby; Lift lift; IntroSet set; Miner actor; public Miner Actor { get { return actor; } } float fov, dark = 1, held, leaveAt = -1, topAt = -1, clock; bool lamp, spill, ended, fresh; Light front; AudioSource voice; IntroSounds fx; AudioClip[] says; MinerFace face, bossFace; int cue, talk = -1; float said;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Hook() { Now = null; Game.Intro = Play; }
@@ -85,11 +85,10 @@ namespace CaveTest
             // na platformie odwraca sie w strone, w ktora bedzie patrzyl gracz
             else if (shot == Shot.Ride) { if (!stand) pl.Face(Vector3.left); Body.rotation = Quaternion.Euler(0, -90, 0); front.intensity = 2; }
         }
-        /// Jazda winda: lampka z przodu, zeby Janusza bylo widac, i bez poswiaty lamp na osi szybu, bo kamera przejezdza prosto przez nie
+        /// Jazda winda: lampka z przodu, zeby Janusza bylo widac
         void Shaft()
         {
             front = new GameObject("Swiatlo filmowe").AddComponent<Light>(); front.transform.SetParent(Body, false); front.transform.localPosition = new Vector3(-1.1f, 2.5f, 2.6f); front.type = LightType.Point; front.color = new Color(1, .90f, .76f); front.intensity = 5; front.range = 6; front.shadows = LightShadows.None;
-            foreach (var a in lobby.look.lamps) if (a.p.x * a.p.x + a.p.z * a.p.z < 1 && a.p.y < 0 && a.p.y > BossRoom.Floor + 6) { haze.Add(a); was.Add(a.glow); a.glow = 0; }
         }
         void LateUpdate()
         {
@@ -152,7 +151,7 @@ namespace CaveTest
         /// cut = film przerwany: gracz staje na zwyklym miejscu startu. Inaczej stoi na windzie i gra plynnie przejmuje jego oczy
         void Finish(bool cut)
         {
-            if (ended) return; ended = true; bool shared = stand; Rejoin(); /* pracodawca zostaje w grze, wiec dostaje z powrotem spokojna twarz */ if (bossFace != null && lift && lift.room && lift.room.boss) bossFace.Tick(FaceMood.Calm, 0, 10); if (front) Destroy(front.gameObject); for (int i = 0; i < haze.Count; i++) haze[i].glow = was[i]; var c = pl.cam.transform; if (actor) actor.gameObject.SetActive(false); if (set) set.gameObject.SetActive(false); if (!shared && lift && (cut || lift.Moving != 0)) { cut = true; lift.Put(false); } pl.cam.fieldOfView = fov; pl.lamp.enabled = lamp; pl.spill.enabled = spill;
+            if (ended) return; ended = true; bool shared = stand; Rejoin(); /* pracodawca zostaje w grze, wiec dostaje z powrotem spokojna twarz */ if (bossFace != null && lift && lift.room && lift.room.boss) bossFace.Tick(FaceMood.Calm, 0, 10); if (front) Destroy(front.gameObject); var c = pl.cam.transform; if (actor) actor.gameObject.SetActive(false); if (set) set.gameObject.SetActive(false); if (!shared && lift && (cut || lift.Moving != 0)) { cut = true; lift.Put(false); } pl.cam.fieldOfView = fov; pl.lamp.enabled = lamp; pl.spill.enabled = spill;
             if (shared) { if (!g.world && !g.busy) g.fade = 1; } else { if (cut) { pl.Teleport(Lobby.Spawn, -90); g.fade = 1; } c.localPosition = new Vector3(0, 1.62f, 0); c.localRotation = Quaternion.identity; } if (!g.world) { lobby.look.Apply(lobby.spec); pl.cam.backgroundColor = Look.Back(lobby.spec.fog); lobby.look.Tick(c.position, true); } var f = done; done = null; Destroy(gameObject); if (f != null) f();
         }
 

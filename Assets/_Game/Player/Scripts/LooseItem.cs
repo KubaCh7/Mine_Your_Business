@@ -292,11 +292,18 @@ namespace MineYourBusiness.Player
                 !NetworkManager.ConnectedClients.TryGetValue(clientId, out var client) ||
                 !client.PlayerObject || !client.PlayerObject.TryGetComponent<PlayerCarry>(out var player) ||
                 player.Loose || !player.GetComponent<PlayerHealth>().IsAlive) return;
+            ServerGive(player);
+            PickupRpc(transform.position);
+        }
+
+        // Host: to that player, without asking whether it is in reach.
+        internal void ServerGive(PlayerCarry player)
+        {
+            if (!IsServer || !IsSpawned || IsCarried || smashed) return;
             if (!body.isKinematic) body.linearVelocity = body.angularVelocity = Vector3.zero;
-            lastCarrier = clientId;
+            lastCarrier = player.OwnerClientId;
             stored.Value = false;
             carrierId.Value = player.NetworkObjectId;
-            PickupRpc(transform.position);
         }
 
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]

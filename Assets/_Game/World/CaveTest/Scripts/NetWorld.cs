@@ -36,6 +36,13 @@ namespace CaveTest
         public void GetQuarters(int room, out Vector3 position, out float yaw) { Quarters.Middle(room, out position, out yaw); }
         public void GetBed(int room, out Vector3 position, out float yaw) { Quarters.Bed(room, out position, out yaw); }
 
+        /// Between the lift and the first stands of the boss's room, looking at the lift
+        public void GetRoomSpawn(int slot, out Vector3 position, out float yaw)
+        {
+            position = new Vector3(Side[Mathf.Clamp(slot, 0, Side.Length - 1)], BossRoom.Floor + .1f, 9.6f);
+            yaw = 180;
+        }
+
         // ---------- stage 2: the train, the lift and places for other systems ----------
 
         /// The cave that stands right now, null in the lobby. For monsters that need its map (SpiderColony)
