@@ -39,7 +39,7 @@ namespace CaveTest
         /// Lampa po zabranym wyposazeniu. W pustych budynkach swieca tylko te, ktore wisza pod sufitem na kablach.
         public static bool Skip(Props.Bulb b)
         {
-            if (Quarters.At(b.p) == Quarters.Never) return true; if (!Hall(b.p)) return false;
+            if (Lift.Bare(b.p) || Quarters.At(b.p) == Quarters.Never) return true; if (!Hall(b.p)) return false;
             if (Chandelier(b)) return false; foreach (var i in Props.scene) if (i.mesh == N9 + "P_pend" && new Vector2(i.p.x - b.p.x, i.p.z - b.p.z).sqrMagnitude < .1f) return false; return true;
         }
 
