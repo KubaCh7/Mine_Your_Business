@@ -109,6 +109,8 @@ namespace MineYourBusiness.Core
     //         payment and the departure (NetSmokeCrew.cs).
     //     -netsmoke host -tutorial -lessons -nomonster -shift 310 [-out <folder>] [-shots <folder>]
     //         One window: steps 9 to 16 of the tutorial, over three days (NetSmokeLessons.cs).
+    //     -netsmoke host -skins -shots <folder> [-out <folder>]
+    //         One window: the kitchen of the intro in seven outfits, ten frames in a row each (NetSmokeSkins.cs).
     //     -fps <n>   with any of the runs above
     //         Never draws faster than that. A window that nobody sees is not slowed down by the monitor.
     // Each run writes <folder>/<role>.txt. The last line is "END errors <n>".
@@ -193,6 +195,7 @@ namespace MineYourBusiness.Core
             smoke.crewRun = int.TryParse(Arg(args, "-crew"), out int crew);
             if (smoke.crewRun) smoke.crewSize = Mathf.Clamp(crew, 2, ConnectionManager.MaxPlayers);
             smoke.lessonsRun = Array.IndexOf(args, "-lessons") >= 0;
+            smoke.skinsRun = Array.IndexOf(args, "-skins") >= 0;
             smoke.realLoss = Array.IndexOf(args, "-cutscene") >= 0;
             smoke.winRun = Array.IndexOf(args, "-win") >= 0;
             smoke.lossRun = smoke.winRun || Array.IndexOf(args, "-loss") >= 0;
@@ -332,6 +335,7 @@ namespace MineYourBusiness.Core
                 else if (lossRun) yield return LossRun();
                 else if (savesRun) yield return SavesHost();
                 else if (crewRun) yield return Host ? CrewHost() : CrewClient();
+                else if (skinsRun) yield return SkinsHost();
                 else if (lessonsRun) yield return LessonsHost();
                 else if (sleepRun) yield return Host ? SleepHost() : SleepClient();
                 else if (leverRun) yield return Host ? LeverHost() : LeverClient();
