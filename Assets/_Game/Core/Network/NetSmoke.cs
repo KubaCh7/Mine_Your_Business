@@ -181,6 +181,7 @@ namespace MineYourBusiness.Core
             smoke.menuShow = Array.IndexOf(args, "-menu") >= 0;
             smoke.wholeIntro = Array.IndexOf(args, "-whole") >= 0;
             smoke.updateRun = Array.IndexOf(args, "-update") >= 0;
+            smoke.reportRun = Array.IndexOf(args, "-report") >= 0 || Array.IndexOf(args, "-reportdead") >= 0;
             smoke.dayRun = Array.IndexOf(args, "-day") >= 0;
             smoke.shopRun = Array.IndexOf(args, "-shop") >= 0;
             smoke.runtimePrefab = Array.IndexOf(args, "-runtimeprefab") >= 0;
@@ -297,6 +298,7 @@ namespace MineYourBusiness.Core
                     Application.quitting += () => Write("END errors " + errors);
                     yield return new WaitUntil(() => false);
                 }
+                else if (reportRun) yield return ReportPage();
                 else if (updateRun) yield return Host ? UpdateBefore() : UpdateAfter();
                 else if (onlineRun) yield return Host ? OnlineHost() : OnlineClient();
                 else if (mode == "photo") yield return PhotoScript();

@@ -59,7 +59,7 @@ namespace CaveTest
             if (page == Page.Title)
             {
                 Button("PLAY", () => Choose(false)); rows.Add(new Row { name = "HOST GAME", help = "Open your own shaft. Up to 3 friends can join.", act = () => Choose(true) }); rows.Add(new Row { name = "JOIN GAME", help = "Go down with a crew that is already in the lobby.", act = () => { net.Forget(); Dial(); } });
-                Button("SETTINGS", () => Open(0)); Button("EXIT", Quit); UpdateRow();
+                Button("SETTINGS", () => Open(0)); Button("EXIT", Quit); ReportButton(); UpdateRow();
             }
             if (page == Page.Host)
             {
@@ -68,7 +68,7 @@ namespace CaveTest
                 if (!crew) rows.Add(new Row { name = "ALONE", help = "Only you. No code and no waiting room.", act = () => { if (!Opening) Host(false); } });
                 rows.Add(new Row { name = "BACK", text = () => Opening ? "CANCEL" : "BACK", act = Back });
             }
-            if (page == Page.Room) RoomRows(); if (page == Page.Saves) SaveRows(); if (page != Page.Join) return;
+            if (page == Page.Room) RoomRows(); if (page == Page.Report) ReportRows(); if (page == Page.Saves) SaveRows(); if (page != Page.Join) return;
             rows.Add(new Row { name = "ADDRESS", text = () => Address.Text + (!Calling && Mathf.Repeat(Time.unscaledTime, 1) < .55f ? "_" : ""), act = Join });
             rows.Add(new Row { name = "JOIN", text = () => Calling ? "CALLING..." : "JOIN", full = () => Calling ? (Time.unscaledTime - callAt) / net.CallTime() : 0, act = Join }); rows.Add(new Row { name = "BACK", text = () => Calling ? "CANCEL" : "BACK", act = Back });
         }
@@ -105,7 +105,7 @@ namespace CaveTest
         {
             var k = on ? Keyboard.current : null; if (k == typing) return; if (typing != null) typing.onTextInput -= Typed; typing = k; if (k != null) k.onTextInput += Typed;
         }
-        void Typed(char c) { if (page == Page.Join && !Calling) { if (c > ' ' && c < 127) Renew(); Address.Type(c); } else if (Naming) Nick.Type(c); }
+        void Typed(char c) { if (page == Page.Join && !Calling) { if (c > ' ' && c < 127) Renew(); Address.Type(c); } else if (Naming) Nick.Type(c); else if (Writing) BugReport.Put(c.ToString()); }
         void Edit()
         {
             var k = Keyboard.current; if (k == null || Calling) return; float t = Time.unscaledTime; var f = Naming ? Nick : Address; if (k.backspaceKey.wasPressedThisFrame) { f.Erase(); eraseAt = t + .4f; } else if (k.backspaceKey.isPressed && t >= eraseAt) { f.Erase(); eraseAt = t + .05f; }
@@ -116,7 +116,7 @@ namespace CaveTest
         /// Pod tabliczkami: blad, pomoc do wybranej tabliczki, a w trakcie gry adres i ekipa
         void Below(Row now, float foot)
         {
-            if (page == Page.Room) { RoomHelp(now, foot); return; } if (page == Page.Saves) { SaveHelp(now, foot); return; } if (!title) { if (Playing) Line(foot); return; }
+            if (page == Page.Room) { RoomHelp(now, foot); return; } if (page == Page.Saves) { SaveHelp(now, foot); return; } if (page == Page.Report) { ReportHelp(now, foot); return; } if (!title) { if (Playing) Line(foot); return; }
             if (now.side) { UpdateHelp(foot); return; } string e = Error; if (e != null) { Txt(new Rect(74, foot - 2, 900, 28), e, text, Red); Txt(new Rect(74, foot + 24, 900, 28), Advice(net.Connection.Message), text, Cream); return; }
             if (page == Page.Join) { Txt(new Rect(74, foot - 2, 900, 28), "Type the code or the address your friend sees after HOST GAME.", text, Cream); Txt(new Rect(74, foot + 24, 900, 28), "They also find it in the pause menu, under Esc.", text, Dim); return; }
             if (now.help == null) return; if (page == Page.Host) { Txt(new Rect(74, foot - 2, 900, 28), now.help, text, Cream); return; } Crew(new Rect(74, foot, 46, 46), now.name == "JOIN GAME" ? 4 : 1); Txt(new Rect(300, foot + 10, 700, 26), now.help, text, Cream);
