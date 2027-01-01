@@ -105,7 +105,7 @@ namespace CaveTest
         {
             var k = on ? Keyboard.current : null; if (k == typing) return; if (typing != null) typing.onTextInput -= Typed; typing = k; if (k != null) k.onTextInput += Typed;
         }
-        void Typed(char c) { if (page == Page.Join && !Calling) { Renew(); Address.Type(c); } else if (Naming) Nick.Type(c); }
+        void Typed(char c) { if (page == Page.Join && !Calling) { if (c > ' ' && c < 127) Renew(); Address.Type(c); } else if (Naming) Nick.Type(c); }
         void Edit()
         {
             var k = Keyboard.current; if (k == null || Calling) return; float t = Time.unscaledTime; var f = Naming ? Nick : Address; if (k.backspaceKey.wasPressedThisFrame) { f.Erase(); eraseAt = t + .4f; } else if (k.backspaceKey.isPressed && t >= eraseAt) { f.Erase(); eraseAt = t + .05f; }
