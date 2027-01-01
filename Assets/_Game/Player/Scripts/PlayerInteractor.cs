@@ -94,6 +94,11 @@ namespace MineYourBusiness.Player
             if (carry.Lure && carry.Lure.Recalling) return;
 
             var target = Target(eyes.forward, out var spot, out var thing);
+            if (!target && !thing && !carry.Loose && OreItem.Flying(eyes.position, eyes.forward, settings.reach, CatchBeside) is { } flying && Free(flying))
+            {
+                target = flying.NetworkObject;
+                spot = flying;
+            }
             if (carry.Holding && !carry.Heavy && target && target.TryGetComponent<Cart>(out var cart))
             {
                 key = "RMB";
@@ -278,7 +283,7 @@ namespace MineYourBusiness.Player
             }
             bool isOre = target.TryGetComponent<OreItem>(out var ore);
             bool join = isOre && ore.Heavy && ore.IsCarried && !ore.Heavy.Paired;
-            if (isOre && !ore.CanPickUp && !join) return false;
+            if (isOre && !ore.CanGrab && !join) return false;
             if (isOre && ore.Heavy && carry.Left != null)
             {
                 key = "F + Q";
@@ -432,7 +437,28 @@ namespace MineYourBusiness.Player
             if (carry.Loose || !Mathf.Approximately(direction.sqrMagnitude, 1f)
                 || Vector3.Dot(direction, transform.forward) < 0f) return;
             var target = Target(direction, out var spot);
-            if (target && target.NetworkObjectId == expectedId) spot.ServerInteract(OwnerClientId);
+            if (target && target.NetworkObjectId == expectedId)
+            {
+                spot.ServerInteract(OwnerClientId);
+                return;
+            }
+            // An ore in the air is already somewhere else here than on the machine of the player who reached for it.
+            if (NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(expectedId, out var moving) && moving.TryGetComponent<OreItem>(out var ore) &&
+                ore.CaughtLate(eyes.position, direction, settings.reach, CatchLate) && Free(ore)) ore.ServerInteract(OwnerClientId);
+        }
+
+        private const float CatchBeside = .35f, CatchLate = 1.5f;   // metres beside the aim: for the player, and for the host
+
+        // No wall between the eyes and this ore.
+        private bool Free(OreItem ore)
+        {
+            var way = ore.GetComponent<Collider>().bounds.center - eyes.position;
+            int count = Physics.RaycastNonAlloc(eyes.position, way.normalized, hits, way.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (count == hits.Length) return false;
+            for (int i = 0; i < count; i++)
+                if (hits[i].collider is not CharacterController && !hits[i].collider.transform.IsChildOf(transform) &&
+                    !hits[i].collider.GetComponentInParent<OreItem>()) return false;
+            return true;
         }
 
         // A thing of the world that is not on the network yet. Every machine knows it by its number.
