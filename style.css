@@ -3,14 +3,14 @@
 @font-face{font-family:Barlow;src:url(f/BarlowSemiCondensed-SemiBold.ttf);font-weight:600;font-display:swap}
 :root{--bg:#0d0906;--cream:#f6e9cd;--amber:#ffa53a;--dim:#b3a58c;--cut:polygon(0 14px,18px 0,38% 5px,62% 0,calc(100% - 22px) 3px,100% 20px,calc(100% - 4px) 55%,100% calc(100% - 16px),calc(100% - 20px) 100%,55% calc(100% - 5px),20px 100%,0 calc(100% - 22px),4px 45%)}
 *{box-sizing:border-box;margin:0}
-html{scroll-behavior:smooth;background:var(--bg)}
+html{scrollbar-color:#c9791f #1b1512;scroll-behavior:smooth;background:var(--bg)}
 body{font:500 1.2rem/1.5 Barlow,sans-serif;color:var(--cream);overflow-x:hidden}
 h1,h2,h3{font-family:Bungee,sans-serif;font-weight:400;line-height:1;text-wrap:balance}
 a{color:var(--amber)}
 :focus-visible{outline:3px solid var(--amber);outline-offset:4px}
 .rail{height:14px;background:url(a/rail.webp) 0 0/auto 14px repeat-x}
 
-.hero{position:relative;min-height:min(100svh,1000px);display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:clamp(28px,4.5vw,84px);align-items:center;padding:clamp(40px,7vh,90px) clamp(20px,4.5vw,88px);overflow:hidden;isolation:isolate}
+.hero{position:relative;min-height:min(calc(100svh - 170px),900px);display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:clamp(28px,4.5vw,84px);align-items:center;padding:clamp(36px,5vh,70px) clamp(20px,4.5vw,88px) 96px;overflow:hidden;isolation:isolate}
 .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
 .hero:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,var(--bg),#0d090600 24%),linear-gradient(90deg,#0d0906b3,#0d090600 55%)}
 h1{font-size:clamp(2.9rem,5.1vw,6rem);white-space:nowrap;text-shadow:0 .06em 0 #0009}
@@ -20,6 +20,11 @@ h1 b{display:block;font-weight:400;color:var(--amber)}
 .crew{display:flex;align-items:center;gap:10px;margin-top:26px}
 .crew img{width:38px}.crew em{font-style:normal;white-space:nowrap;font-weight:600;margin-left:8px}
 .note{margin-top:14px;color:var(--amber);font-weight:600;max-width:440px}
+
+.deeper{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 20px;font-family:Bungee;font-size:1.15rem;line-height:1;color:var(--cream);text-decoration:none;white-space:nowrap}
+.deeper svg{width:34px;height:34px;fill:var(--amber);animation:down 1.5s ease-in-out infinite}
+.deeper:hover{color:var(--amber)}
+@keyframes down{0%,to{transform:none}50%{transform:translateY(9px)}}
 
 .nugget{position:relative;display:block;width:min(520px,100%);aspect-ratio:520/116;container-type:inline-size;color:#2b1a08;text-decoration:none;font-family:Bungee;filter:drop-shadow(0 7px 0 #7a410a) drop-shadow(0 14px 34px #ff9a2e59);transition:transform .16s ease-out,filter .2s;-webkit-tap-highlight-color:transparent}
 .nugget>svg,.go>svg:first-child{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
@@ -43,7 +48,7 @@ h1 b{display:block;font-weight:400;color:var(--amber)}
 .screen.on .cord,.screen.on .go,.screen.on .lan,.screen.on:after{opacity:0;visibility:hidden}
 
 main>section{width:min(1160px,94vw);margin:0 auto}
-.shift{padding-top:clamp(56px,8vw,110px);display:grid;grid-template-columns:repeat(12,1fr);gap:clamp(36px,5vw,64px) clamp(20px,3vw,36px)}
+.shift{padding-top:36px;scroll-margin-top:20px;display:grid;grid-template-columns:repeat(12,1fr);gap:clamp(36px,5vw,64px) clamp(20px,3vw,36px)}
 .shift h2,.get h2{font-size:clamp(2rem,5vw,3.6rem)}
 .shift h2{grid-column:1/-1}.lead{grid-column:1/9;font-size:1.4rem;line-height:1.4;margin-top:-24px;color:var(--dim)}
 figure{grid-column:1/-1;position:relative}
@@ -68,7 +73,7 @@ footer .rail{margin:0 calc(-1*max(3vw,calc(50vw - 580px))) 28px}
 footer p{margin-bottom:10px}summary{cursor:pointer;padding:6px 0}details p{max-width:70ch;overflow-wrap:anywhere}
 
 @media(max-width:800px){
-  .hero{grid-template-columns:1fr;min-height:0;gap:36px;padding:40px 20px 20px}
+  .hero{grid-template-columns:1fr;min-height:0;gap:36px;padding:40px 20px 104px}
   .hero:before{background:linear-gradient(0deg,var(--bg),#0d090600 40%)}
   h1{font-size:clamp(2.6rem,12.6vw,5rem)}.tag{margin:14px 0 24px;font-size:1.15rem}
   .screen .lan,.cord{display:none}
