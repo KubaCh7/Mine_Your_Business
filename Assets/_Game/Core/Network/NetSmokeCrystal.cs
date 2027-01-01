@@ -17,6 +17,7 @@ namespace MineYourBusiness.Core
         private bool crystalRun;
         private float crystalOff;
         private int crystalFrames;
+        private string crystalWhen = "";
 
         private static ICrystal BigOne => Spawned<ICrystal>().FirstOrDefault();
         private static Vector3 BigAt => ((Component)BigOne).transform.position;
@@ -33,7 +34,12 @@ namespace MineYourBusiness.Core
                 else yield return frame;
                 if (!(Stage(TrainStage.Leaving, false) || Stage(TrainStage.Arriving, false)) || BigOne is not { Paired: true } || Other() == null) continue;
                 crystalFrames++;
-                crystalOff = Mathf.Max(crystalOff, Vector3.Distance(BigAt, (Self.position + Other().Body.position) * .5f + Vector3.up * 1.05f));
+                float off = Vector3.Distance(BigAt, (Self.position + Other().Body.position) * .5f + Vector3.up * 1.05f);
+                if (off <= crystalOff) continue;
+                crystalOff = off;
+                var rider = Other().Body.GetComponent<PlatformRider>();
+                crystalWhen = Line.Stage + " " + (Line.Now - Line.StageStart).ToString("0.00", Plain) + " s, cave " + GameServices.World.CaveReady + ", floors " + Platforms.Riding +
+                              " and " + (rider ? rider.Platform : -1) + ", crystal " + Text(BigAt) + ", players " + Text(Self.position) + " and " + Text(Other().Body.position);
             }
         }
 
@@ -133,7 +139,7 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             yield return Wait(1f);
             Check(BigOne != null && BigOne.Paired && cargo.IsCarried, "after the ride both still hold it");
-            Check(crystalFrames > 60 && crystalOff < 1.2f, "on the ride it stays in the hands on the host, at most " + crystalOff.ToString("0.00", Plain) + " m off in " + crystalFrames + " frames");
+            Check(crystalFrames > 60 && crystalOff < 1.2f, "on the ride it stays in the hands on the host, at most " + crystalOff.ToString("0.00", Plain) + " m off in " + crystalFrames + " frames (" + crystalWhen + ")");
             if (BigOne == null) yield break;
 
             // ---------- over the square ----------
@@ -202,7 +208,7 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             yield return Wait(1f);
             Check(BigOne != null && BigOne.Paired && body.HeavyLoad, "after the ride the client still holds it");
-            Check(crystalFrames > 60 && crystalOff < 1.2f, "on the ride it stays in the hands on the client, at most " + crystalOff.ToString("0.00", Plain) + " m off in " + crystalFrames + " frames");
+            Check(crystalFrames > 60 && crystalOff < 1.2f, "on the ride it stays in the hands on the client, at most " + crystalOff.ToString("0.00", Plain) + " m off in " + crystalFrames + " frames (" + crystalWhen + ")");
             yield return Until(() => Marked("host", "square"), 20f, "over the square");
             if (failed) yield break;
             FindRange();

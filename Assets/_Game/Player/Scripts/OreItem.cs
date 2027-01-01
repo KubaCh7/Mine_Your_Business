@@ -25,10 +25,11 @@ namespace MineYourBusiness.Player
         private double fallAt;
         private double nextImpact;
         private bool heavySetDown;
-        private bool resting;                // host: it lies still in an ore cart, which holds it
+        private bool resting;                // host: it lies still in an ore cart or on the moving train or lift, which holds it
         private float releaseBlend;
         private Vector3 gripPosition, gripScale;
         private Quaternion gripRotation;
+        private Transform gripFloor;         // the train or the lift the hand was on, null = solid ground
 
         public bool IsCarried => carrierId.Value != Free;
         bool IResting.Resting { set => resting = value; }
@@ -85,8 +86,10 @@ namespace MineYourBusiness.Player
                 if (!IsCarried && carrier.IsOwner)
                 {
                     formerOwner = carrier.GetComponent<CharacterController>();
-                    gripPosition = Visual.position;
-                    gripRotation = Visual.rotation;
+                    // On a moving floor the place in the world would be left behind, and the ore would fly after it.
+                    gripFloor = Platforms.Get(Platforms.Riding);
+                    gripPosition = gripFloor ? gripFloor.InverseTransformPoint(Visual.position) : Visual.position;
+                    gripRotation = gripFloor ? Quaternion.Inverse(gripFloor.rotation) * Visual.rotation : Visual.rotation;
                     gripScale = Visual.localScale;
                     releaseBlend = Heavy ? 0f : 1f;
                 }
@@ -134,8 +137,8 @@ namespace MineYourBusiness.Player
                 releaseBlend = Mathf.MoveTowards(releaseBlend, 0f, Time.deltaTime / .12f);
                 float t = Mathf.SmoothStep(0f, 1f, releaseBlend);
                 Visual.SetPositionAndRotation(
-                    Vector3.Lerp(transform.position, gripPosition, t),
-                    Quaternion.Slerp(transform.rotation, gripRotation, t));
+                    Vector3.Lerp(transform.position, gripFloor ? gripFloor.TransformPoint(gripPosition) : gripPosition, t),
+                    Quaternion.Slerp(transform.rotation, gripFloor ? gripFloor.rotation * gripRotation : gripRotation, t));
                 Visual.localScale = Vector3.Lerp(Vector3.one, gripScale, t);
             }
             if (releaseBlend == 0f && (!formerOwner.enabled || !shape.bounds.Intersects(formerOwner.bounds)))
