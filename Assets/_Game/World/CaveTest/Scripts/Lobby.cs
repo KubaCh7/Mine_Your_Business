@@ -50,7 +50,7 @@ namespace CaveTest
                 // szklana czesc jezdzi razem z reszta przedmiotu
                 if (tag.StartsWith("+")) { if (last) p.transform.SetParent(last, true); continue; } last = p.transform; if (tag.Length > 0) life.Tag(p, tag); int room = Quarters.Holds(i.mesh, LobbyNew.Middle(i)); if (room >= 0) rooms.Add(new KeyValuePair<int, GameObject>(room, p)); else if (!gl && (i.flags & 4) == 0 && (tag.Length == 0 || tag.StartsWith("loose:"))) same.Add(p);
             }
-            l.mirrors = Mirrors.Create(l); foreach (var q in Props.lights) if (!LobbyNew.Skip(q)) l.Lamp(q); life.Air(); l.lift = Lift.Create(l); if (g.Net) { QuotaBoard.Create(l); PickaxeRack.Create(l); } l.look.lit = 72;
+            l.mirrors = Mirrors.Create(l); foreach (var q in Props.lights) if (!LobbyNew.Skip(q)) l.Lamp(q); life.Air(); l.lift = Lift.Create(l); if (g.Net) { QuotaBoard.Create(l); PickaxeRack.Create(l); } l.look.lit = 85; /* 72 and the 13 lamps the shaft has more than the model, so that none goes out on the square */
             LobbyNew.Build(l);
             // tunele dalej niz w modelu lobby, zeby pociag mial dokad jechac
             for (int d = -1; d <= 1; d += 2) for (int k = 0; k < 9; k++) Tube(t, Track + Dir * d * (Deep + 8 * k), Dir * d, k, l.look);

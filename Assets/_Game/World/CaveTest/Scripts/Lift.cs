@@ -25,7 +25,7 @@ namespace CaveTest
             // platforma i jej szklo jezdza razem, przeciwwagi w druga strone
             Transform body = null, shaft = null, pane = null; foreach (Transform c in lobby.transform) { if (c.name == N + "Platforma") body = c; else if (c.name == N + "Szyb") shaft = c; else if (c.name == N + "Szyb~g") pane = c; else if (c.name == N + "Przeciwwaga") { weights.Add(c); home.Add(c.localPosition); } } if (!body || !shaft) return false;
             deck = new GameObject("Platforma windy").transform; deck.SetParent(transform, false); if (lobby.game.Net) Platforms.Set(Platforms.Lift, deck); deck.gameObject.AddComponent<Rigidbody>().isKinematic = true; body.SetParent(deck, true); foreach (Transform c in lobby.transform) if (c.name == N + "Platforma~g") { c.SetParent(deck, true); break; }
-            Open(shaft); if (pane) Open(pane);
+            Open(shaft); if (pane) Open(pane); Lamps();
             // ekran: szyba wklejona w istniejacy monitor na pulpicie
             var d = new Vector3(1, 0, 1).normalized; var side = new Vector3(1, 0, -1).normalized; glass = new GameObject("Ekran windy", typeof(MeshFilter), typeof(MeshRenderer)).transform; glass.SetParent(deck, false); glass.localPosition = d * 4.447f + side * -.22f + Vector3.up * 1.315f; glass.localRotation = Quaternion.LookRotation(d); crt = new Crt("lift", null); crt.Glass(glass.gameObject, .405f, .285f, .012f); LiftPage.Monitor(crt, 0, 0, 0, 0); crt.Send();
             Grate(); page = new LiftPage(new Canvas("Winda", LiftPage.W, LiftPage.H, FilterMode.Point)) { go = k => wait = .95f, exit = () => open = false }; made.Add(page.c.tex); lines = new Texture2D(1, 4, TextureFormat.RGBA32, false) { name = "linie", wrapMode = TextureWrapMode.Repeat }; lines.SetPixels32(new[] { new Color32(0, 0, 0, 55), new Color32(0, 0, 0, 55), new Color32(0, 0, 0, 0), new Color32(0, 0, 0, 0) }); lines.Apply(false); made.Add(lines); Cage(); return true;
@@ -36,6 +36,24 @@ namespace CaveTest
             var f = s.GetComponent<MeshFilter>(); var m = Instantiate(f.sharedMesh); m.name = f.sharedMesh.name + " (otwarty)"; made.Add(m); var p = m.vertices; var t = m.triangles; var k = new List<int>(t.Length);
             for (int i = 0; i < t.Length; i += 3) { bool low = true, mid = true; for (int j = 0; j < 3; j++) { var q = p[t[i + j]]; if (q.y > -33.7f) low = false; if (q.y > -31.4f || q.x * q.x + q.z * q.z > 5.62f * 5.62f) mid = false; } if (low || mid) continue; k.Add(t[i]); k.Add(t[i + 1]); k.Add(t[i + 2]); }
             m.triangles = k.ToArray(); f.sharedMesh = m; var c = s.GetComponent<MeshCollider>(); if (c) c.sharedMesh = m;
+        }
+        /// Lights of lobby.bytes that hang on the axis of the shaft with no lamp around them: balls of light in mid air. Lamps() stands in for them
+        public static bool Bare(Vector3 p) { return p.x * p.x + p.z * p.z < 1 && p.y < 0; }
+        /// Lamps on the wall of the shaft: a housing around each of the 32 bulbs of the model (4 on every ring), and the light comes from them. Two bulbs opposite each other really shine on every ring, the next ring has the other two.
+        /// The light itself stands a metre in front of its bulb, or it would burn a white patch into the wall. No glow in the dust: it would read as a ball again
+        void Lamps()
+        {
+            const float Wall = 5.9f, Out = 4.9f, Top = -3.48f, Step = 4, Power = 5, Range = 14; var cream = new Color(1, .81f, .64f); var iron = new Mt(0x2C2E31, .5f, .3f); var s = new Slab();
+            for (int j = 0; j < 8; j++) for (int k = 0; k < 4; k++)
+                {
+                    float a = 20 + 90 * k, y = Top - Step * j; var d = new Vector3(Mathf.Cos(a * Mathf.Deg2Rad), 0, Mathf.Sin(a * Mathf.Deg2Rad)); s.At(Vector3.up * y, 90 - a); // +Z = towards the wall
+                    s.Box(new Vector3(0, -.01f, 5.93f), new Vector3(.32f, .44f, .10f), iron, .012f); s.Box(new Vector3(0, .15f, 5.865f), new Vector3(.26f, .05f, .25f), iron, .01f); s.Box(new Vector3(0, -.155f, 5.865f), new Vector3(.22f, .035f, .23f), iron, .008f);
+                    s.Box(new Vector3(0, 0, 5.755f), new Vector3(.018f, .30f, .018f), iron); for (int e = -1; e <= 1; e += 2) { s.Box(new Vector3(e * .095f, 0, 5.765f), new Vector3(.018f, .30f, .018f), iron); s.Box(new Vector3(e * .11f, 0, 5.86f), new Vector3(.018f, .30f, .018f), iron); }
+                    if ((j + k) % 2 != 0) continue;
+                    var l = new GameObject("Swiatlo").AddComponent<Light>(); l.transform.SetParent(transform, false); l.transform.localPosition = d * Out + Vector3.up * y; l.type = LightType.Point; l.color = cream; l.intensity = Power; l.range = Range; l.shadows = LightShadows.None; l.shadowBias = .06f; l.shadowNormalBias = .5f; l.enabled = false;
+                    lobby.look.lamps.Add(new Lamp { l = l, i = Power, p = d * Wall + Vector3.up * y, glow = 0 });
+                }
+            var me = s.Build("Oprawy lamp w szybie"); made.Add(me); var mat = Props.New("Boss", null); mat.SetFloat("_FloorY", BossRoom.Floor); made.Add(mat); var o = new GameObject("Oprawy lamp w szybie", typeof(MeshFilter), typeof(MeshRenderer)); o.transform.SetParent(transform, false); o.GetComponent<MeshFilter>().sharedMesh = me; var r = o.GetComponent<MeshRenderer>(); r.sharedMaterial = mat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
         /// Krata dookola platformy ma w siatce prawdziwe dziury (do 28 cm), przez ktore spadaly male rudy. Pod jej wierzchem lezy wiec niewidzialne, pelne dno
         void Grate()
