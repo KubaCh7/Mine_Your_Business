@@ -86,6 +86,8 @@ namespace MineYourBusiness.Player
         private readonly MinerClimb climb = new();
         // Its own hands are drawn closer to the eyes' place than the rest of the time, or they would not reach the rope.
         private const float ClimbShift = .14f;
+        // And the whole body hangs that much higher there: the eyes are so close to the rope that they would look over the fists.
+        private const float ClimbLift = .24f;
         internal bool Climbs => climb.On;
 
         private void Climb(float dt) => climb.Tick(movement.Holding, Holds == HoldKind.Descent && !health.OnBack && !health.Grabbed,
@@ -112,7 +114,7 @@ namespace MineYourBusiness.Player
                 var foot = transform.position + Vector3.up * sole;
                 body.SetPositionAndRotation(pivot + lean * (foot - pivot), lean * transform.rotation);
             }
-            climb.Apply(target.pose, body, own);
+            climb.Apply(target.pose, body, own, own ? ClimbLift * climb.Weight : 0f);
             GripMiss = climb.Miss;
             var tip = movement.Holding.Lean;
             tilt = Vector2.Lerp(tilt, tip, 1f - Mathf.Exp(-14f * dt));

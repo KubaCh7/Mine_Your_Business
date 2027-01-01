@@ -134,8 +134,8 @@ namespace MineYourBusiness.Player
             else if (at > high && way <= 0) Go(limb, way < 0 ? low : (low + high) * .5f, seconds);
         }
 
-        // After the clip and its corrections. root: the miner, upright. own: seen from its own eyes.
-        internal void Apply(MinerPose pose, Transform root, bool own)
+        // After the clip and its corrections. root: the miner, upright. own: seen from its own eyes, lift: how much higher it is drawn then.
+        internal void Apply(MinerPose pose, Transform root, bool own, float lift = 0f)
         {
             float w = Weight;
             Miss = 0f;
@@ -165,7 +165,7 @@ namespace MineYourBusiness.Player
             for (int side = 0; side < 2; side++)
             {
                 float e = side == 0 ? 1f : -1f;
-                if (!CaveRig.Line(rope, feet.At, out var at, out _)) break;
+                if (!CaveRig.Line(rope, feet.At + lift, out var at, out _)) break;
                 // The boots press the rope from both sides, the right one a little higher.
                 var ankle = at + right * (e * (.105f + .04f * free)) - ahead * (.03f + .06f * free) + up * (.02f * e);
                 Leg(pose, side, ankle, ahead * .85f + right * (.75f * e) + up * .2f, w);
@@ -178,7 +178,7 @@ namespace MineYourBusiness.Player
                 if (side == 0 && single) continue;
                 float e = side == 0 ? 1f : -1f;
                 var hand = hands[side];
-                if (!CaveRig.Line(rope, hand.At, out var at, out var axis)) continue;
+                if (!CaveRig.Line(rope, hand.At + lift, out var at, out var axis)) continue;
                 // A hand on its way goes around the other one.
                 float off = hand.Holds ? 0f : Mathf.Sin(Mathf.PI * hand.T);
                 var palm = at + (right * (.085f * e) - ahead * .05f) * off;
