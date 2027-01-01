@@ -9,7 +9,7 @@ namespace CaveTest
     /// Before zero the mountain shakes harder and harder and small stones fall, which hurt nobody. At zero the roof goes: big
     /// boulders rain down, one of them on everybody who is not in the train when its doors are shut, and the lights die.
     /// It is a picture only: the host decides who dies (DayManager.LeaveBehind). Stones have no colliders, and none falls
-    /// near the rails. They are a fixed number of objects used again and again, and the dust comes out of two emitters.
+    /// near the rails: the one on a player who stands close to the train lands just beside it. They are a fixed number of objects used again and again, and the dust comes out of two emitters.
     public partial class EventRunner
     {
         /// Doors shut and everybody outside dead: the seconds of TrainStage.Closing
@@ -18,7 +18,7 @@ namespace CaveTest
         /// When the mountain shakes as a whole, in shares of the warning that are left
         static readonly float[] Quakes = { 1, .6f, .3f, .12f };
 
-        class Boulder { public Transform t; public Transform over; public Vector3 from, to, spin; public Quaternion rest; public float at, size; public bool falling; }
+        class Boulder { public Transform t; public Transform over; public Vector3 from, to, spin; public Quaternion rest; public float at, size, wide; public bool falling; }
         readonly List<Boulder> stones = new List<Boulder>(); ParticleSystem doomDust, doomGrit, doomCloud; HazardVoice moan;
         bool caving, crashed, doomed, unlit; int quake; float nextStone, nextBang, lastAge;
 
@@ -54,7 +54,7 @@ namespace CaveTest
         /// The stones are made a few at a time during the first second
         IEnumerator Quarry()
         {
-            for (int i = 0; i < Stones; i++) { var g = Props.Put("boulder" + i % 4, Vector3.zero, Quaternion.identity, Vector3.one, fx, false); Darken(g); g.SetActive(false); stones.Add(new Boulder { t = g.transform }); if (i % 2 == 1) yield return null; }
+            for (int i = 0; i < Stones; i++) { var g = Props.Put("boulder" + i % 4, Vector3.zero, Quaternion.identity, Vector3.one, fx, false); Darken(g); g.SetActive(false); var e = g.GetComponentInChildren<MeshFilter>(true).sharedMesh.bounds.extents; stones.Add(new Boulder { t = g.transform, wide = Mathf.Max(e.x, e.y, e.z) }); if (i % 2 == 1) yield return null; }
         }
         void Calm() { caving = false; if (moan) moan.End(2); foreach (var s in stones) { s.falling = false; s.over = null; s.t.gameObject.SetActive(false); } if (doomCloud) Stop(doomCloud, 4); }
 
@@ -109,7 +109,7 @@ namespace CaveTest
             foreach (var s in stones)
             {
                 if (!s.falling) continue; float q = age - s.at; if (q < 0) { if (q < -3) { s.falling = false; s.t.gameObject.SetActive(false); } continue; }
-                if (s.over) { var b = s.over.position; if (w.game.train.Inside(b)) { s.falling = false; s.t.gameObject.SetActive(false); continue; } s.from = new Vector3(b.x, b.y + s.from.y - s.to.y, b.z); s.to = b; }
+                if (s.over) { var b = s.over.position; if (w.game.train.Inside(b)) { s.falling = false; s.t.gameObject.SetActive(false); continue; } b = w.game.train.Beside(b, s.wide * s.size); s.from = new Vector3(b.x, b.y + s.from.y - s.to.y, b.z); s.to = b; }
                 if (!s.t.gameObject.activeSelf) s.t.gameObject.SetActive(true); float y = s.from.y - 1.2f * q - 9 * q * q;
                 if (y > s.to.y) { s.t.position = new Vector3(s.to.x, y, s.to.z); s.t.rotation = Quaternion.Euler(s.spin * q) * s.rest; continue; }
                 s.falling = false; s.over = null; s.t.position = s.to; Land(s);
