@@ -79,6 +79,13 @@ namespace CaveTest
         /// Czy gracz stoi przed komputerem windy i na niego patrzy
         public bool Near() { if (go || open || full > 0 || zoom > 0 || wait >= 0) return false; var f = glass.forward; var d = pl.transform.position - (glass.position - f * 1.15f); float up = d.y; d.y = 0; return d.sqrMagnitude < 1.5f && up < 0 && up > -2.6f && Vector3.Dot(pl.cam.transform.forward, f) > .55f; }
         public string Hint(out Action act) { act = null; if (!Near()) return null; act = Use; return "[E] Lift controls"; }
+        /// Network mode: whoever stands at the edge without the platform calls it, upstairs and in the boss's room. So nobody waits for the mercy of those on the other side
+        public string Call(out Action act)
+        {
+            act = null; if (!lobby.game.Net) return null; var p = pl.transform.position; bool up = p.y > -2 && p.y < 3, low = BossRoom.Inside(p) && p.y < BossRoom.Floor + 3; if (!up && !low || On(p)) return null;
+            float to = up ? 0 : BossRoom.Floor, r = new Vector2(p.x, p.z).magnitude; if (r > 8.8f || !go && Mathf.Abs(y - to) < .01f) return null; var f = pl.cam.transform.forward; if (new Vector2(f.x, f.z).sqrMagnitude > .01f && -(f.x * p.x + f.z * p.z) < .3f * r * new Vector2(f.x, f.z).magnitude) return null;
+            if (go) return goal == to ? "The lift is coming" : "The lift is moving"; act = () => Send(!up); return "[E] Call the lift";
+        }
         public void Use() { page.Reset(y < -1 ? 1 : 0); open = true; last = Inp.Point; }
         /// Rusza platforme: true = na dol
         public void Send(bool down)
@@ -109,7 +116,9 @@ namespace CaveTest
             else Free();
         }
         // ---------- network mode ----------
-        float ruleT;
+        float ruleT, still;
+        /// So long an empty platform waits for those who called it before it goes to fetch somebody on the other side
+        const float Patience = 15;
         /// One lift for everybody: the host keeps where the platform is going and since when (ILift), and every machine works out its level from the time that has passed.
         void Shared(bool on)
         {
@@ -119,7 +128,7 @@ namespace CaveTest
             // whoever stands on the platform counts as riding it, also while it stands: the other machines then keep drawing the body on their own platform when it stops, instead of on a position that is still on its way
             if (on && !pl.fly) { if (pl.Mount != deck) pl.Ride(deck); } else Free();
             if (was && !go) { pl.shake = Mathf.Max(pl.shake, .22f); if (on) lobby.game.Note(goal < 0 ? "Management floor. Wipe your boots." : "Main square.", 3.5f); }
-            if (Time.time > ruleT) { ruleT = Time.time + .5f; Rules(l); }
+            if (go) still = Time.time; if (Time.time > ruleT) { ruleT = Time.time + .5f; Rules(l); }
         }
         /// Metres travelled after t seconds of a ride of D metres: speeding up, full speed, slowing down to a stop
         static float Travel(float D, float t, out float speed)
@@ -135,7 +144,7 @@ namespace CaveTest
             for (int i = 0; i < all.Count; i++) { var o = all[i]; if (!o.IsAlive || !o.Body) continue; var q = o.Body.position; if (On(q)) aboard = true; else if (BossRoom.Inside(q) && q.y < BossRoom.Floor + 6) below = true; else if (q.y > -9) above = true; }
             if (aboard) return;
             // the platform waits below (or is on its way down) and everybody is upstairs: it comes back. Somebody is in the room without it: it goes down.
-            if (!below && above && (go ? goal < 0 : y < -1)) l.Force(0); else if (below && !go && y > -1) l.Force(BossRoom.Floor);
+            if (!below && above && (go ? goal < 0 : y < -1)) l.Force(0); else if (below && !go && y > -1 && (!above || Time.time - still > Patience)) l.Force(BossRoom.Floor);
         }
 
         /// Network mode: the platform of the intro. It exists only on the machine that plays the film and only as a picture; the real one, which the host moves for everybody, is hidden there meanwhile.

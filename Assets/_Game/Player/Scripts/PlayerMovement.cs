@@ -28,6 +28,7 @@ namespace MineYourBusiness.Player
         }
         private readonly Collider[] overhead = new Collider[12];
         private float height, drop, recoverAt, peak, ungrounded;
+        private float carried;   // host: how far the moving floor lifts the height that falls are measured in
         private bool exhausted, onFloor;
         public float Stamina { get; private set; } = 1;
         private float MaxStamina => health.LegWound ? .5f : 1f;
@@ -163,6 +164,8 @@ namespace MineYourBusiness.Player
             lastStepPosition = transform.position;
             walked = stepSpeed = ungrounded = 0;
             peak = transform.position.y;
+            carried = 0;
+            rode = false;
             onFloor = false;
             Stamina = 1;
             exhausted = false;
@@ -190,17 +193,23 @@ namespace MineYourBusiness.Player
             if (riding != rode)
             {
                 rode = riding;
+                // From one way of measuring to the other, so a fall onto the platform still counts in full.
+                peak += carried - (point.y - measured.y);
                 lastStepPosition = measured;
             }
             var delta = measured - lastStepPosition;
             lastStepPosition = measured;
+            // Falls are measured against the floor too. Who stands on a heap of ore counts as being in the air, and the
+            // 52 m of the lift's ride down were then a deadly fall at the first step off the heap.
+            float level = measured.y;
+            carried = point.y - level;
             // A teleport. A long fall covers more than that in one slow frame.
             float drops = Mathf.Max(1.5f, 2f * settings.terminalSpeed * Time.deltaTime);
             if (new Vector2(delta.x, delta.z).sqrMagnitude > 1.5f * 1.5f || delta.y > 1.5f || delta.y < -drops)
             {
                 walked = stepSpeed = ungrounded = 0;
                 ServerVelocity = Vector3.zero;
-                peak = point.y;
+                peak = level;
                 onFloor = false;
                 return;
             }
@@ -212,23 +221,23 @@ namespace MineYourBusiness.Player
                 // Thrown on its feet it only lies there. Limp in the air, or thrown over an edge, it still has to come down.
                 if (onFloor && !health.Down && !Physics.Raycast(point + Vector3.up * .15f, Vector3.down, 1.2f,
                     CaveTest.MinerBody.Solid, QueryTriggerInteraction.Ignore)) onFloor = false;
-                if (onFloor || health.Down) { peak = point.y; onFloor = true; return; }
-                if (InWater(point)) peak = point.y;
-                peak = Mathf.Max(peak, point.y);
+                if (onFloor || health.Down) { peak = level; onFloor = true; return; }
+                if (InWater(point)) peak = level;
+                peak = Mathf.Max(peak, level);
                 if (!Physics.Raycast(point + Vector3.up * .15f, Vector3.down, out var bottom, .29f, CaveTest.MinerBody.Solid,
                     QueryTriggerInteraction.Ignore) || bottom.normal.y < .5f) return;
-                float fell = peak - point.y;
-                peak = point.y;
+                float fell = peak - level;
+                peak = level;
                 onFloor = true;
                 health.ServerImpact(fell);
                 return;
             }
             if (Holding.Kind == HoldKind.Fly) leaned = Time.time;
-            if (InWater(point)) peak = point.y;
+            if (InWater(point)) peak = level;
             if (OffFeet)
             {
                 walked = stepSpeed = ungrounded = 0;
-                peak = point.y;
+                peak = level;
                 onFloor = false;
                 return;
             }
@@ -238,14 +247,14 @@ namespace MineYourBusiness.Player
                 out var hit, .29f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
                 hit.normal.y < .5f)
             {
-                peak = Mathf.Max(peak, point.y);
+                peak = Mathf.Max(peak, level);
                 ungrounded += Time.deltaTime;
                 onFloor = false;
                 return;
             }
-            bool landed = !onFloor && ungrounded > .12f && peak - point.y > .31f;
-            float fall = peak - point.y;
-            peak = point.y;
+            bool landed = !onFloor && ungrounded > .12f && peak - level > .31f;
+            float fall = peak - level;
+            peak = level;
             onFloor = true;
             ungrounded = 0;
             var surface = hit.collider.TryGetComponent<Footing>(out var ground)
@@ -339,6 +348,7 @@ namespace MineYourBusiness.Player
             lastStepPosition = position;
             rode = false;
             peak = top = position.y;
+            carried = 0;
             if (!IsOwner) return;
             standBlend = 0;
             low.Value = false;

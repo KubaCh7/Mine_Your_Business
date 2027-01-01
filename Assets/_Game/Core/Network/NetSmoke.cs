@@ -86,6 +86,8 @@ namespace MineYourBusiness.Core
     //         others (NetSmokeQuarters.cs).
     //     -netsmoke host|client -home [-seat <1 or 2>] [-shift <seconds>] [-port <n>] [-out <folder>]
     //         Three windows: who died on a trip wakes up in the quarters when somebody came home (NetSmokeHome.cs).
+    //     -netsmoke host|client -shaft -nomonster [-port <n>] [-out <folder>]
+    //         Nobody is stuck on the wrong side of the lift, and a ride down on a heap does not kill (NetSmokeShaft.cs).
     //     -netsmoke host|client -lever -nomonster [-port <n>] [-out <folder>]
     //         The lever in the train takes the whole living crew home early and nobody is left behind (NetSmokeLever.cs).
     //         Leave -shift out: the test needs a long shift.
@@ -189,6 +191,7 @@ namespace MineYourBusiness.Core
             smoke.crystalRun = Array.IndexOf(args, "-crystal") >= 0;
             smoke.handsRun = Array.IndexOf(args, "-hands") >= 0;
             smoke.liftRun = Array.IndexOf(args, "-lift") >= 0;
+            smoke.shaftRun = Array.IndexOf(args, "-shaft") >= 0;
             smoke.leverRun = Array.IndexOf(args, "-lever") >= 0;
             smoke.quartersRun = Array.IndexOf(args, "-quarters") >= 0;
             smoke.homeRun = Array.IndexOf(args, "-home") >= 0;
@@ -344,6 +347,7 @@ namespace MineYourBusiness.Core
                 else if (skinsRun) yield return SkinsHost();
                 else if (lessonsRun) yield return LessonsHost();
                 else if (sleepRun) yield return Host ? SleepHost() : SleepClient();
+                else if (shaftRun) yield return Host ? ShaftHost() : ShaftClient();
                 else if (leverRun) yield return Host ? LeverHost() : LeverClient();
                 else if (wallsRun) yield return Host ? WallsHost() : WallsClient();
                 else if (casinoRun) yield return Host ? CasinoHost() : CasinoClient();
