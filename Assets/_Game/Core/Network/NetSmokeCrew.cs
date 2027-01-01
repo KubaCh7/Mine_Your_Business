@@ -87,6 +87,9 @@ namespace MineYourBusiness.Core
                 menu.Join(Address);
                 yield return Until(() => InLobby() && Crew is { Waiting: true } && menu.Front.page == CaveTest.MainMenu.Page.Room, 60f, what + ": in the waiting room");
                 if (failed) yield break;
+                // At once: the host starts the game soon after the last friend is in.
+                yield return null;
+                Check(!CaveTest.IntroFilm.Now && GameServices.LocalBody.InputLocked, "room: nobody walks in the waiting room");
             }
             else
             {
@@ -96,8 +99,6 @@ namespace MineYourBusiness.Core
                 if (failed) yield break;
             }
             yield return Wait(1f);
-            // Before the mark: with the last friend in, the host starts the game at once.
-            if (room) Check(!CaveTest.IntroFilm.Now && GameServices.LocalBody.InputLocked, "room: nobody walks in the waiting room");
             Write("ME " + what + " " + OwnId);
             Mark("in " + what);
         }
