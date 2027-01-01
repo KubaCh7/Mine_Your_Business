@@ -169,7 +169,7 @@ namespace CaveTest
         }
         void OnGUI()
         {
-            if (Event.current.type != EventType.Repaint) return; if (MineYourBusiness.Core.Hud.Thin) { Thin(); return; } if (big == null) { big = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, fontStyle = FontStyle.Bold }; small = new GUIStyle(big) { fontStyle = FontStyle.Normal }; }
+            if (Event.current.type != EventType.Repaint || Options.Film) return; if (MineYourBusiness.Core.Hud.Thin) { Thin(); return; } if (big == null) { big = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperCenter, fontStyle = FontStyle.Bold }; small = new GUIStyle(big) { fontStyle = FontStyle.Normal }; }
             float k = Screen.height / 900f; GUI.depth = -50; big.fontSize = Mathf.RoundToInt(24 * k); small.fontSize = Mathf.RoundToInt(13 * k); Put(new Rect(0, 4 * k, Screen.width, 34 * k), main, big, k); Put(new Rect(0, 33 * k, Screen.width, 22 * k), more, small, k);
         }
         void Thin()

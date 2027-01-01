@@ -69,13 +69,21 @@ namespace MineYourBusiness.Core
             yield return Until(() => Mathf.Abs(world.LiftLevel - LiftBottom) < .02f, 40f, "film: the lift is at the bottom");
             gem.GetComponent<ICargo>().ServerTeleport(Room + new Vector3(-.6f, .5f, 22.2f));
             yield return Wait(1f);
+            Step("film: the diamond is at " + Text(gem.transform.position) + ", it can be picked up " + gem.GetComponent<OreItem>().CanPickUp);
             Write("FILM gem " + gem.NetworkObjectId);
             Mark("film_gem");
             yield return Until(() => Marked("client", "film_ready"), 15f, "film: the client holds the diamond");
             yield return Say("After the third trip the boss takes the ore");
             Mark("film_drop");
             Roll();
-            yield return Gaze(() => Mate(world.Intake), () => Bill.Earned == 2130, 9f);
+            yield return Gaze(() => Mate(world.Intake), () => Bill.Earned == 2130, 5f);
+            // The client did not get hold of the diamond: it goes in without the hand, so that the rest of the film can be played.
+            if (Bill.Earned != 2130)
+            {
+                Step("film: the diamond is put in by the host, it was at " + Text(gem.transform.position));
+                gem.GetComponent<ICargo>().ServerTeleport(world.Intake + Vector3.up);
+                yield return Gaze(() => Mate(world.Intake), () => Bill.Earned == 2130, 4f);
+            }
             Check(Bill.Earned == 2130, "film: the diamond fell into the intake (" + BillText + ")");
             yield return Gaze(() => world.Intake, () => false, 1.6f);
             yield return Snap("film_02_intake");
@@ -174,7 +182,8 @@ namespace MineYourBusiness.Core
             if (!gem) yield break;
             Below(gem.transform.position - Room + new Vector3(0f, -(gem.transform.position.y - Room.y), -1.2f), new Vector3(0f, 1f, 28f));
             yield return Wait(.5f);
-            yield return TakeUp(gem, "the diamond");
+            Step("film: the client sees the diamond at " + Text(gem.transform.position) + ", it can be picked up " + gem.GetComponent<OreItem>().CanPickUp + ", the client is at " + Text(Self.position));
+            for (int i = 0; i < 3 && !HasInHand(gem); i++) yield return TakeUp(gem, "the diamond");
             Mark("film_ready");
             yield return Until(() => Marked("host", "film_drop"), 15f, "film: the take with the intake");
             yield return WalkTo(Room + new Vector3(0f, 0f, 27.3f));

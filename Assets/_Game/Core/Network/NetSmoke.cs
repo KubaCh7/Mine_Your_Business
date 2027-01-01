@@ -115,6 +115,8 @@ namespace MineYourBusiness.Core
     //         One window: steps 9 to 16 of the tutorial, over three days (NetSmokeLessons.cs).
     //     -netsmoke host -skins -shots <folder> [-out <folder>]
     //         One window: the kitchen of the intro in seven outfits, ten frames in a row each (NetSmokeSkins.cs).
+    //     -clean [-unfilmed]   with any run that has -film
+    //         Clean pictures for a trailer: see NetSmokeClean.cs.
     //     -fps <n>   with any of the runs above
     //         Never draws faster than that. A window that nobody sees is not slowed down by the monitor.
     // Each run writes <folder>/<role>.txt. The last line is "END errors <n>".
@@ -178,6 +180,8 @@ namespace MineYourBusiness.Core
             smoke.mode = role;
             if (ushort.TryParse(Arg(args, "-port"), out ushort wanted)) smoke.port = wanted;
             smoke.film = Arg(args, "-film");
+            smoke.CleanOptions(args);
+            smoke.TrailerOptions(args);
             smoke.menuShow = Array.IndexOf(args, "-menu") >= 0;
             smoke.wholeIntro = Array.IndexOf(args, "-whole") >= 0;
             smoke.updateRun = Array.IndexOf(args, "-update") >= 0;
@@ -225,7 +229,7 @@ namespace MineYourBusiness.Core
                 CaveMonster.Wanted = CaveMonster.Encounter.Spiders;
                 Player.PlayerLook.Unattended = Application.isBatchMode;
             }
-            if (!smoke.oreRun && !smoke.crystalRun && !smoke.wallsRun && !smoke.spiderRun && !smoke.teamRun && role != "frames" && role != "manual") CaveOres.Off = true;
+            if (!smoke.trailerRun && !smoke.oreRun && !smoke.crystalRun && !smoke.wallsRun && !smoke.spiderRun && !smoke.teamRun && role != "frames" && role != "manual") CaveOres.Off = true;
             smoke.gnomeRun = Array.IndexOf(args, "-gnomes") >= 0;
             if (smoke.gnomeRun) CaveMonster.Wanted = CaveMonster.Encounter.Briars;
             smoke.allMonstersRun = Array.IndexOf(args, "-allmonsters") >= 0;
@@ -290,7 +294,8 @@ namespace MineYourBusiness.Core
                 StartCoroutine(Ticker());
                 if (Array.IndexOf(Environment.GetCommandLineArgs(), "-arrival") >= 0) StartCoroutine(ArrivalFrames());
                 if (runtimePrefab) yield return RuntimePrefab();
-                if (mode == "manual")
+                if (trailerRun) yield return TrailerRun();
+                else if (mode == "manual")
                 {
                     menu = FindFirstObjectByType<CaveTest.NetMenu>();
                     Application.quitting += () => Write("END errors " + errors);
@@ -350,7 +355,12 @@ namespace MineYourBusiness.Core
                 else if (shaftRun) yield return Host ? ShaftHost() : ShaftClient();
                 else if (leverRun) yield return Host ? LeverHost() : LeverClient();
                 else if (wallsRun) yield return Host ? WallsHost() : WallsClient();
-                else if (casinoRun) yield return Host ? CasinoHost() : CasinoClient();
+                else if (casinoRun)
+                {
+                    if (film != null) StartFilm();
+                    yield return Host ? CasinoHost() : CasinoClient();
+                    recording = false;
+                }
                 else if (facesRun) yield return Host ? FacesHost() : FacesClient();
                 else if (upgradesRun) yield return Host ? UpgradesHost() : UpgradesClient();
                 else if (rigRun) yield return Host ? RigHost() : RigClient();
@@ -395,7 +405,12 @@ namespace MineYourBusiness.Core
                     yield return Host ? PetrifiedHost() : PetrifiedClient();
                     recording = false;
                 }
-                else if (dayRun && crystalRun) yield return Host ? CrystalHost() : CrystalClient();
+                else if (dayRun && crystalRun)
+                {
+                    if (film != null) StartFilm();
+                    yield return Host ? CrystalHost() : CrystalClient();
+                    recording = false;
+                }
                 else if (dayRun && oreRun) yield return Host ? OreHost() : OreClient();
                 else if (dayRun && monsterRun && film == null) yield return Host ? MonsterHost() : MonsterClient();
                 else if (dayRun && film != null)
@@ -423,7 +438,7 @@ namespace MineYourBusiness.Core
                 }
                 else yield return Host ? HostScript() : ClientScript();
             }
-            yield return Wait(.5f);
+            yield return Wait(clean ? 3f : .5f);
             Write("END errors " + errors);
             yield return null;
             Application.Quit(errors == 0 ? 0 : 1);
@@ -625,8 +640,9 @@ namespace MineYourBusiness.Core
 
         private void StartFilm()
         {
+            if (unfilmed) return;
             recording = true;
-            StartCoroutine(Record());
+            StartCoroutine(clean ? RecordClean() : Record());
         }
 
         private IEnumerator HostShow()
@@ -817,7 +833,7 @@ namespace MineYourBusiness.Core
             while (recording)
             {
                 yield return endOfFrame;
-                long index = (long)((DateTime.UtcNow - Epoch).TotalSeconds * FilmFps);
+                long index = (long)((DateTime.UtcNow - Epoch).TotalSeconds * filmRate);
                 if (index == last) continue;
                 last = index;
                 var shot = ScreenCapture.CaptureScreenshotAsTexture();
@@ -832,7 +848,7 @@ namespace MineYourBusiness.Core
         // A film shows neither the pointer nor the keyboard, so both are drawn too.
         private void OnGUI()
         {
-            if (film == null) return;
+            if (film == null || clean) return;
             // Set for every event, not only when drawing: the order of the scripts is decided before the repaint.
             GUI.depth = -200;
             if (Event.current.type != EventType.Repaint) return;

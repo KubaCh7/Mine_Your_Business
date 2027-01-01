@@ -89,6 +89,12 @@ namespace MineYourBusiness.Player
             thrown.Value = new Throw { Start = NetworkManager.ServerTime.Time, Velocity = velocity, Kind = kind };
         }
 
+        // Trailer, host: the same for a miner nobody plays. It stays alive.
+        internal void StageThrow(Vector3 velocity)
+        {
+            if (IsServer && IsAlive && !Grabbed) ServerThrow(velocity, ThrowKind.Knockout);
+        }
+
         // Owner: something of the world hit this player and throws it away. It never kills.
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         internal void KnockoutRpc(Vector3 velocity)

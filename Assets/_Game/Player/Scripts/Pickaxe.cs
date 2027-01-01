@@ -193,10 +193,25 @@ namespace MineYourBusiness.Player
             if (elapsed < serverDuration * .18f || elapsed > serverDuration * (1f + Tear - Contact) ||
                 !Mathf.Approximately(direction.sqrMagnitude, 1f) ||
                 Vector3.Dot(transform.forward, direction) < 0f) return;
+            Strike(direction, stuck ? StepBack : 0f);
+        }
+
+        // Trailer (Core/Network/TrailerCast.cs), host: one swing of a miner nobody plays, and its blow at a point.
+        internal void StageSwing(float duration)
+        {
+            swingDuration = duration;
+            figureStart = Time.time;
+        }
+
+        internal void StageStrike(Vector3 at) => Strike((at - eyes.position).normalized, StepBack);
+
+        // Host: what the blow does. slack: metres added to the reach.
+        private void Strike(Vector3 direction, float slack)
+        {
             // Remote eyes are inactive. Derive the ray origin from the server's copy of the player.
             // The gnomes have no colliders: the blow meets them before the wall or the ore behind them.
             // A pickaxe that is stuck stays in the rock, also when the player has stepped back since the stab.
-            bool solid = Trace(eyes.position, direction, out var hit, stuck ? StepBack : 0f);
+            bool solid = Trace(eyes.position, direction, out var hit, slack);
             var ring = FindAnyObjectByType<Monsters.BriarRing>();
             if (ring && ring.Strike(OwnerClientId, eyes.position, direction, solid ? Mathf.Min(hit.distance, settings.reach) : settings.reach, out var gnome))
             {

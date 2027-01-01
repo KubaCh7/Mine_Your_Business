@@ -25,7 +25,7 @@ namespace MineYourBusiness.Core
         private long takeFrom = -1;
 
         private float Age => Line != null ? (float)(Line.Now - Line.StageStart) : 0f;
-        private static long FrameNow => (long)((System.DateTime.UtcNow - Epoch).TotalSeconds * FilmFps);
+        private static long FrameNow => (long)((System.DateTime.UtcNow - Epoch).TotalSeconds * filmRate);
 
         // ---------- the director's tools, host only ----------
 

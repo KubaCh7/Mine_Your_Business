@@ -72,6 +72,8 @@ namespace MineYourBusiness.Audio
         private static readonly object gate = new object();
         private static MemoryStream wave;
         private static int channels = 2, rate = 48000;
+        private static readonly DateTime Epoch = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        private static DateTime began;
 
         private void Awake()
         {
@@ -88,6 +90,7 @@ namespace MineYourBusiness.Audio
             lock (gate)
             {
                 channels = count;
+                Fill(data.Length);
                 if (wave != null && wave.Length < (long)Longest * rate * count * 2)
                     foreach (float x in data)
                     {
@@ -97,6 +100,17 @@ namespace MineYourBusiness.Audio
                     }
             }
             Array.Clear(data, 0, data.Length);
+        }
+
+        // The listener changes between the menu and the game, and nothing is heard in between. Silence takes that place,
+        // so a sound stays at the moment it was played and the recording fits a film of the same run.
+        private static void Fill(int coming)
+        {
+            if (wave == null) return;
+            var now = DateTime.UtcNow;
+            if (wave.Length == 0) began = now.AddSeconds(-(double)coming / (rate * channels));
+            long due = (long)((now - began).TotalSeconds * rate) * channels * 2 - coming * 2;
+            if (due - wave.Length > rate / 10 * channels * 2 && due < (long)Longest * rate * channels * 2) wave.Write(new byte[due - wave.Length], 0, (int)(due - wave.Length));
         }
 
         internal static void Save(string file)
@@ -115,6 +129,8 @@ namespace MineYourBusiness.Audio
                     wave.WriteTo(w.BaseStream);
                 }
                 wave = null;
+                // Seconds since the start of 2026 (UTC) at the first sample, the clock of the pictures of NetSmoke.
+                File.WriteAllText(file + ".start", (began - Epoch).TotalSeconds.ToString("0.000", CultureInfo.InvariantCulture));
             }
         }
     }

@@ -59,6 +59,8 @@ namespace CaveTest
             if (!cam || !post) return; cam.fieldOfView = Fov;
             ColorAdjustments ca; if (post.TryGet(out ca)) ca.postExposure.Override(exposure + Bright); FilmGrain fg; if (post.TryGet(out fg)) fg.active = Grain; Hear();
         }
+        /// A film is being recorded: no FPS counter, list of keys or line about skipping. Never saved, the settings of the player stay
+        public static bool Film;
         /// Test runs make no sound at all
         public static bool Silent;
         /// Co klatke, bo zalezy tez od tego, czy okno gry jest na wierzchu

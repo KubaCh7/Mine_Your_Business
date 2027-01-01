@@ -22,6 +22,9 @@ namespace MineYourBusiness.Audio
 
         internal static int Missing { get; private set; }
 
+        // The trailer leaves these out: recordings that may not be used in something that is sold.
+        internal static readonly HashSet<string> Muted = new HashSet<string>();
+
         internal static void Begin()
         {
             if (sounds != null) return;
@@ -124,6 +127,7 @@ namespace MineYourBusiness.Audio
                 Debug.LogError("There is no sound called " + name);
                 return null;
             }
+            if (Muted.Contains(name)) return null;
             int count = sound.Clips.Length, take = count == 1 ? 0 : UnityEngine.Random.Range(0, count);
             if (take == sound.Last && count > 1) take = (take + 1) % count;
             sound.Last = take;
