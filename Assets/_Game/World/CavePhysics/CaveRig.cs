@@ -269,7 +269,9 @@ namespace CaveTest
         internal static void Tail(RopeSim sim, Transform b) { sim.Clear(b.position - b.forward * .1f, 1.5f, .34f); }
         protected bool drop;
         public abstract string Text { get; }
-        public string Hint(out Action act) { act = () => drop = true; return Text; }
+        // The press that caught a rope in the air comes here in the same frame. It does not let go of it.
+        readonly int since = Time.frameCount;
+        public string Hint(out Action act) { act = () => { if (Time.frameCount > since) drop = true; }; return Text; }
         // In small steps, so a slow frame does not carry the body through a wall
         protected static int Steps(float dt) { return Mathf.Clamp(Mathf.CeilToInt(dt * 90), 1, 12); }
         protected static void Flat(Quaternion look, out Vector3 ahead, out Vector3 right) { right = look * Vector3.right; right.y = 0; right = right.sqrMagnitude > 1e-4f ? right.normalized : Vector3.right; ahead = Vector3.Cross(right, Vector3.up); }
