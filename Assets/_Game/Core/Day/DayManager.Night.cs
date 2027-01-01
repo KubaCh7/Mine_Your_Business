@@ -23,7 +23,7 @@ namespace MineYourBusiness.Core
         // train comes when it is over. Never set in the game.
         public static bool SleepOnOrder { get; set; }
 
-        // For tests that ride to any cave on day 1. Set on every machine, because each one asks for itself.
+        // For tests that ride to any cave on day 1, and for free. Set on every machine, because each one asks for itself.
         public static bool AllCavesOpen { get; set; }
 
         private struct Rest : INetworkSerializeByMemcpy
@@ -166,7 +166,7 @@ namespace MineYourBusiness.Core
                     if (orderAfter < 0) break;
                     int cave = orderAfter;
                     orderAfter = -1;
-                    ServerOrder(cave);
+                    ServerOrder(cave, null);
                     break;
             }
         }

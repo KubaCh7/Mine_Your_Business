@@ -102,6 +102,8 @@ namespace MineYourBusiness.Core
     //     -netsmoke host|client -online [-out <folder>]
     //         The only run that uses the internet: a game through a join code, and voice (NetSmokeOnline.cs). The real
     //         microphone stays closed, the client plays a sound file instead. Works with -batchmode.
+    //     -netsmoke host -saves -nomonster -shift 60 [-out <folder>] [-shots <folder>]
+    //         One window: the saved game and the list under PLAY (NetSmokeSaves.cs).
     //     -fps <n>   with any of the runs above
     //         Never draws faster than that. A window that nobody sees is not slowed down by the monitor.
     // Each run writes <folder>/<role>.txt. The last line is "END errors <n>".
@@ -167,6 +169,7 @@ namespace MineYourBusiness.Core
             smoke.film = Arg(args, "-film");
             smoke.menuShow = Array.IndexOf(args, "-menu") >= 0;
             smoke.wholeIntro = Array.IndexOf(args, "-whole") >= 0;
+            smoke.updateRun = Array.IndexOf(args, "-update") >= 0;
             smoke.dayRun = Array.IndexOf(args, "-day") >= 0;
             smoke.shopRun = Array.IndexOf(args, "-shop") >= 0;
             smoke.runtimePrefab = Array.IndexOf(args, "-runtimeprefab") >= 0;
@@ -181,11 +184,12 @@ namespace MineYourBusiness.Core
             smoke.quartersRun = Array.IndexOf(args, "-quarters") >= 0;
             smoke.homeRun = Array.IndexOf(args, "-home") >= 0;
             smoke.sleepRun = Array.IndexOf(args, "-sleep") >= 0;
+            smoke.savesRun = Array.IndexOf(args, "-saves") >= 0;
             smoke.realLoss = Array.IndexOf(args, "-cutscene") >= 0;
             smoke.winRun = Array.IndexOf(args, "-win") >= 0;
             smoke.lossRun = smoke.winRun || Array.IndexOf(args, "-loss") >= 0;
             // Every other run is about something else: there an order after a trip brings a short night first.
-            DayManager.SleepOnOrder = !smoke.sleepRun && role != "manual";
+            DayManager.SleepOnOrder = !smoke.sleepRun && !smoke.savesRun && role != "manual";
             DayManager.AllCavesOpen = DayManager.SleepOnOrder;
             if (int.TryParse(Arg(args, "-seat"), out int seat)) smoke.seat = seat;
             smoke.wallsRun = Array.IndexOf(args, "-walls") >= 0;
@@ -196,7 +200,7 @@ namespace MineYourBusiness.Core
             smoke.contactRun = Array.IndexOf(args, "-contact") >= 0;
             // Every other run is about something else and digs from the first second, so there each player gets a
             // pickaxe of its own in slot 1. In the game itself, and in this run, they lie in the lobby.
-            MineYourBusiness.Player.PlayerCarry.BuiltInPickaxe = !smoke.liftRun && !smoke.shopRun && !smoke.casinoRun && !smoke.upgradesRun && role != "manual";
+            MineYourBusiness.Player.PlayerCarry.BuiltInPickaxe = !smoke.liftRun && !smoke.savesRun && !smoke.shopRun && !smoke.casinoRun && !smoke.upgradesRun && role != "manual";
             smoke.onlineRun = Array.IndexOf(args, "-online") >= 0;
             smoke.quotaRun = Array.IndexOf(args, "-quota") >= 0;
             smoke.spiderRun = Array.IndexOf(args, "-spiders") >= 0;
@@ -221,7 +225,7 @@ namespace MineYourBusiness.Core
             smoke.teamRun = Array.IndexOf(args, "-team") >= 0;
             smoke.leaveRun = Array.IndexOf(args, "-leave") >= 0;
             smoke.voyageRun = Array.IndexOf(args, "-voyage") >= 0;
-            if (!smoke.quotaRun && !smoke.billRun && !smoke.cartRun && !smoke.packRun && !smoke.sleepRun && !smoke.teamRun && role != "manual") QuotaManager.Off = true;
+            if (!smoke.quotaRun && !smoke.billRun && !smoke.cartRun && !smoke.packRun && !smoke.sleepRun && !smoke.savesRun && !smoke.teamRun && role != "manual") QuotaManager.Off = true;
             // The sums in these runs were made for ore at five times the price: a few pieces pay a whole quota.
             if (smoke.quotaRun || smoke.billRun)
                 for (int i = 0; i < OreCatalog.Main.types.Length; i++) OreCatalog.Main.types[i].pricePerKg *= 5f;
@@ -272,6 +276,7 @@ namespace MineYourBusiness.Core
                     Application.quitting += () => Write("END errors " + errors);
                     yield return new WaitUntil(() => false);
                 }
+                else if (updateRun) yield return Host ? UpdateBefore() : UpdateAfter();
                 else if (onlineRun) yield return Host ? OnlineHost() : OnlineClient();
                 else if (mode == "photo") yield return PhotoScript();
                 else if (mode == "probe") yield return ProbeScript();
@@ -316,6 +321,7 @@ namespace MineYourBusiness.Core
                 else if (quartersRun) yield return Host ? QuartersHost() : QuartersClient();
                 else if (homeRun) yield return Host ? HomeHost() : HomeClient();
                 else if (lossRun) yield return LossRun();
+                else if (savesRun) yield return SavesHost();
                 else if (sleepRun) yield return Host ? SleepHost() : SleepClient();
                 else if (leverRun) yield return Host ? LeverHost() : LeverClient();
                 else if (wallsRun) yield return Host ? WallsHost() : WallsClient();

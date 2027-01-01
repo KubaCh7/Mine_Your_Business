@@ -13,6 +13,9 @@ namespace MineYourBusiness.Core
         public float[] warningSeconds = { 60f, 10f };      // horn and a line on screen this long before the doors close
         [Min(0f)] public float leverSeconds = 10f;         // from the pull of the lever until the doors close; 0 = the lever only tells the time
 
+        [Header("Saved game")]
+        [Min(1f)] public float autosaveSeconds = 15f;      // between two saves while the crew is in the lobby
+
         [Header("Night")]
         [Min(1f)] public float sleepWaitSeconds = 90f;     // with half of the crew in bed, the others are put to bed after that
         [Min(1f)] public float lossSeconds = 39f;          // length of the cutscene when the quota was not paid (CaveTest.LossPlan.Seconds)
@@ -25,5 +28,6 @@ namespace MineYourBusiness.Core
         [Min(5f)] public float freightGapSeconds = 6f;     // from the start of one freight pass (about 4 s long) to the next
         public int[] openCaves = { 0 };                    // the world's numbers of the caves that sell tickets (0 = Rusty Vein), in the order they open
         [Min(0)] public int daysPerCave = 1;               // days between the openings of two caves in a new game; 0 = all are open from day 1
+        public int[] fares = { 0, 50, 150 };               // dollars in cash for one ride of the whole crew to each of openCaves; none = free
     }
 }

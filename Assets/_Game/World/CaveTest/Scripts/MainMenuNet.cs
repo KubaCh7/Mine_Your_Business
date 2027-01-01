@@ -36,10 +36,10 @@ namespace CaveTest
         /// Kod dziala tylko, dopoki trwa gra, wiec stary znika z pola. Adres w sieci domowej zostaje
         void Dial() { if (Error == null && ConnectionManager.LooksLikeCode(Address.Text)) Address.Clear(); Show(Page.Join); }
         /// Scenka znika, bo zaraz powstanie lobby
-        public void Strike() { title = false; if (scene) DestroyImmediate(scene.gameObject); scene = null; }
+        public void Strike() { title = false; Updater.Eager = false; if (scene) DestroyImmediate(scene.gameObject); scene = null; }
         /// room = HOST GAME: ekipa zbiera sie w poczekalni (MainMenuRoom). PLAY zaczyna od razu
         void Host(bool room) { wait = room; Play(); }
-        void NetStart() { leave = -1; intro = !wait; used = true; if (!net.Host(wait)) NetTitle(); }
+        void NetStart() { leave = -1; intro = !wait && chosen == null; used = true; if (!net.Host(wait, chosen ?? SaveFiles.New())) NetTitle(); }
         void Join() { if (Calling || Address.Text == "") return; used = true; PlayerPrefs.SetString("CaveTest.join", Address.Text); callAt = Time.unscaledTime; net.Join(Address.Text); }
         void NetLeave() { entering = false; Options.Save(); Show(Page.None); net.Leave(); }
 
@@ -48,8 +48,8 @@ namespace CaveTest
         {
             if (page == Page.Title)
             {
-                Button("PLAY", () => Host(false)); rows.Add(new Row { name = "HOST GAME", help = "Open your own shaft. Up to 3 friends can join.", act = () => { if (net.Connection.DirectOnly) { Host(true); return; } net.Forget(); Show(Page.Host); } }); rows.Add(new Row { name = "JOIN GAME", help = "Go down with a crew that is already in the lobby.", act = () => { net.Forget(); Dial(); } });
-                Button("SETTINGS", () => Open(0)); Button("EXIT", Quit);
+                Button("PLAY", () => Choose(false)); rows.Add(new Row { name = "HOST GAME", help = "Open your own shaft. Up to 3 friends can join.", act = () => Choose(true) }); rows.Add(new Row { name = "JOIN GAME", help = "Go down with a crew that is already in the lobby.", act = () => { net.Forget(); Dial(); } });
+                Button("SETTINGS", () => Open(0)); Button("EXIT", Quit); UpdateRow();
             }
             if (page == Page.Host)
             {
@@ -57,7 +57,7 @@ namespace CaveTest
                 rows.Add(new Row { name = "LOCAL", text = () => "LOCAL NETWORK", help = "Friends in the same house join with your address. Works without internet.", act = () => { if (!Opening) Host(true); } });
                 rows.Add(new Row { name = "BACK", text = () => Opening ? "CANCEL" : "BACK", act = Back });
             }
-            if (page == Page.Room) RoomRows(); if (page != Page.Join) return;
+            if (page == Page.Room) RoomRows(); if (page == Page.Saves) SaveRows(); if (page != Page.Join) return;
             rows.Add(new Row { name = "ADDRESS", text = () => Address.Text + (!Calling && Mathf.Repeat(Time.unscaledTime, 1) < .55f ? "_" : ""), act = Join });
             rows.Add(new Row { name = "JOIN", text = () => Calling ? "CALLING..." : "JOIN", full = () => Calling ? (Time.unscaledTime - callAt) / net.CallTime() : 0, act = Join }); rows.Add(new Row { name = "BACK", text = () => Calling ? "CANCEL" : "BACK", act = Back });
         }
@@ -71,7 +71,7 @@ namespace CaveTest
             if (Opening) return; net.Forget(); callAt = Time.unscaledTime; bool ok = await net.Connection.OpenLineAsync(); if (!this) return; if (ok && page == Page.Host && leave < 0) Host(true); else if (ok) net.Connection.CancelLine();
         }
         /// Esc albo BACK: najpierw przerywa otwieranie linii, potem wraca do tabliczek
-        void HostBack() { if (Opening) { net.Connection.CancelLine(); return; } net.Forget(); Show(Page.Title); Find("HOST GAME"); }
+        void HostBack() { if (Opening) { net.Connection.CancelLine(); return; } net.Forget(); if (saves.Count > 0) { Show(Page.Saves); if (chosen == null || !Find(chosen.id)) Find("NEW GAME"); } else SavesBack(); }
         /// W menu pod Esc: kod gry do schowka
         void CodeRow()
         {
@@ -105,8 +105,8 @@ namespace CaveTest
         /// Pod tabliczkami: blad, pomoc do wybranej tabliczki, a w trakcie gry adres i ekipa
         void Below(Row now, float foot)
         {
-            if (page == Page.Room) { RoomHelp(now, foot); return; } if (!title) { if (Playing) Line(foot); return; }
-            string e = Error; if (e != null) { Txt(new Rect(74, foot - 2, 900, 28), e, text, Red); Txt(new Rect(74, foot + 24, 900, 28), Advice(net.Connection.Message), text, Cream); return; }
+            if (page == Page.Room) { RoomHelp(now, foot); return; } if (page == Page.Saves) { SaveHelp(now, foot); return; } if (!title) { if (Playing) Line(foot); return; }
+            if (now.side) { UpdateHelp(foot); return; } string e = Error; if (e != null) { Txt(new Rect(74, foot - 2, 900, 28), e, text, Red); Txt(new Rect(74, foot + 24, 900, 28), Advice(net.Connection.Message), text, Cream); return; }
             if (page == Page.Join) { Txt(new Rect(74, foot - 2, 900, 28), "Type the code or the address your friend sees after HOST GAME.", text, Cream); Txt(new Rect(74, foot + 24, 900, 28), "They also find it in the pause menu, under Esc.", text, Dim); return; }
             if (now.help == null) return; if (page == Page.Host) { Txt(new Rect(74, foot - 2, 900, 28), now.help, text, Cream); return; } Crew(new Rect(74, foot, 46, 46), now.name == "JOIN GAME" ? 4 : 1); Txt(new Rect(300, foot + 10, 700, 26), now.help, text, Cream);
         }
@@ -120,7 +120,7 @@ namespace CaveTest
         void Line(float foot)
         {
             var c = net.Connection; int n = PlayerRegistry.All.Count; Crew(new Rect(74, foot, 46, 46), n); Txt(new Rect(300, foot - 2, 700, 26), (c.Hosting ? c.Online ? "YOUR CODE   " : "YOUR ADDRESS   " : "CONNECTED TO   ") + net.Address, text, Amber);
-            Txt(new Rect(300, foot + 24, 700, 26), n + " of " + ConnectionManager.MaxPlayers + " miners here." + (c.Hosting && n < ConnectionManager.MaxPlayers ? " Friends choose JOIN GAME and type it in." : ""), text, Dim);
+            Txt(new Rect(300, foot + 24, 700, 26), n + " of " + ConnectionManager.MaxPlayers + " miners here." + (c.Hosting && n < ConnectionManager.MaxPlayers ? " Friends choose JOIN GAME and type it in." : ""), text, Dim); SaveLine(foot + 58);
         }
 
         // ---------- testy ----------

@@ -77,6 +77,9 @@ namespace MineYourBusiness.Player
             ServerSetup(load.Kind, load.Kg, load.Seed);
         }
 
+        // Host, right after Spawn: it is put where it lay before, so nothing on the way to the floor damages it.
+        internal void ServerSettle() => fresh = true;
+
         private void SpawnGem()
         {
             if (IsServer)

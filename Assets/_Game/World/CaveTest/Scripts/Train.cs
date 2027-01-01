@@ -104,6 +104,11 @@ namespace CaveTest
         public bool CanOrder(CaveType t) { if (!game.Net) return true; var l = Line; return l != null && l.CanOrder((int)t); }
         /// The day from which on the train goes there, 0 = never
         public int OpensOn(CaveType t) { if (!game.Net) return 1; var l = Line; return l != null ? l.OpensOn((int)t) : 0; }
+        /// Network mode: dollars for one ride, and what this player can pay with right now
+        public int Fare(CaveType t) { var l = Line; return game.Net && l != null ? l.FareTo((int)t) : 0; }
+        public int Cash { get { var l = Line; return game.Net && l != null ? l.CashAtHand : 0; } }
+        public bool CanPay(CaveType t) { int f = Fare(t); return f == 0 || Cash >= f; }
+        public static string Price(int fare) { return fare > 0 ? "$" + fare : "FREE"; }
         public static string Opens(int day) { return day > 0 ? "OPENS ON DAY " + day : "NO TRAINS YET"; }
         /// Klakson: prosba do odtwarzacza dzwiekow. Bez niego (sama scena CaveTest) jest cicho.
         public void Horn() { MineYourBusiness.Core.LocalSounds.Play(MineYourBusiness.Core.SoundId.TrainHorn, transform.position); }

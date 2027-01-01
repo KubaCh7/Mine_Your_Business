@@ -13,7 +13,7 @@ namespace CaveTest
     [DefaultExecutionOrder(-200)]
     public partial class MainMenu : MonoBehaviour
     {
-        public enum Page { None, Title, Pause, Settings, Join, Host, Room }
+        public enum Page { None, Title, Pause, Settings, Join, Host, Room, Saves }
         public enum Cmd { Up, Down, Left, Right, Enter, Back, Next, Previous }
 
         const float FadeOut = .6f, FadeIn = 1.4f;
@@ -27,7 +27,7 @@ namespace CaveTest
         Vector2 mouse; int dragged = -1; float again; /* ostatnie klikniecie: strona, miejsce, czas */ Page clicked; Vector2 clickOn; float clickAt = -9;
 
         /// Jeden wiersz menu. bar = suwak 0-1, step = zmiana strzalkami, act = Enter albo klikniecie
-        class Row { public string name, help; /* napis zamiast nazwy i pasek postepu 0-1 na tabliczce */ public Func<string> text; public Func<float> full; public float lit, deny = -9; public bool soon; /* przycisk na dole ustawien */ public bool foot; public Func<string> value; public Func<float> bar; public Action<float> drag; public Action<int> step; public Action act; public Func<bool> off; public Rect at; public bool Dead { get { return off != null && off(); } } }
+        class Row { public string name, help; /* napis zamiast nazwy i pasek postepu 0-1 na tabliczce */ public Func<string> text; public Func<float> full; public float lit, deny = -9; public bool soon; /* przycisk na dole ustawien */ public bool foot; /* poza kolumna: UPDATE w prawym dolnym rogu */ public bool side; /* zapisana gra na liscie */ public SaveGame save; public Func<string> value; public Func<float> bar; public Action<float> drag; public Action<int> step; public Action act; public Func<bool> off; public Rect at; public bool Dead { get { return off != null && off(); } } }
 
         public static MainMenu Create(Game g)
         {
@@ -152,7 +152,7 @@ namespace CaveTest
         // ---------- sterowanie menu ----------
         void Back()
         {
-            if (page == Page.Settings) { Options.Save(); want = null; Show(back); Find("SETTINGS"); } else if (page == Page.Pause) Resume(); else if (page == Page.Join) Hang(); else if (page == Page.Host) HostBack(); else if (page == Page.Room) RoomBack();
+            if (page == Page.Settings) { Options.Save(); want = null; Show(back); Find("SETTINGS"); } else if (page == Page.Pause) Resume(); else if (page == Page.Join) Hang(); else if (page == Page.Host) HostBack(); else if (page == Page.Room) RoomBack(); else if (page == Page.Saves) SavesBack();
         }
         /// Jedno polecenie z klawiatury (albo z testu)
         public void Do(Cmd c)
@@ -162,6 +162,7 @@ namespace CaveTest
             else if (c == Cmd.Back) { Sound(press); Back(); }
             else if (c == Cmd.Next || c == Cmd.Previous) { if (page == Page.Settings) Turn((tab + (c == Cmd.Next ? 1 : Tabs.Length - 1)) % Tabs.Length); }
             else if (r.Dead) return; else if (c == Cmd.Enter) { if (r.act != null) { Sound(press); r.act(); } }
+            else if (page == Page.Saves) SaveSide(c == Cmd.Left);
             else if (r.foot) { int to = pick + (c == Cmd.Left ? -1 : 1); if (to < rows.Count && rows[to].foot) { pick = to; Sound(tick); } }
             else if (r.step != null) { r.step(c == Cmd.Left ? -1 : 1); Sound(tick); }
             // klawisze stoja w dwoch kolumnach: A i D przechodza miedzy nimi
@@ -178,7 +179,7 @@ namespace CaveTest
             // testy z menu Szyb 09 zaczynaja od razu w lobby
             if (title && !net && (Inp.test || Time.unscaledTime - shown < 5 && FindAnyObjectByType<AutoTest>())) { Leave(false); return; }
             if (leave >= 0) { if (Time.unscaledTime - leave > FadeOut) Leave(true); return; }
-            if (game && game.busy) return; if (!On) return; if (page == Page.Join || Naming) Edit(); if (page == Page.Room) Tell(); if (catching != Key.None) Catch(); else { Keys(); if (On) Mouse_(); }
+            if (game && game.busy) return; if (!On) return; Updates(); if (!On || leave >= 0) return; if (page == Page.Join || Naming) Edit(); if (page == Page.Room) Tell(); if (catching != Key.None) Catch(); else { Keys(); if (On) Mouse_(); }
         }
         void LateUpdate() { if (net) MineYourBusiness.Core.Hud.Hidden = On || Playing && game.cut; if (title && scene) scene.View(net ? net.Stage.cam : game.player.cam); }
         void Catch()
@@ -191,6 +192,7 @@ namespace CaveTest
             var k = Keyboard.current; if (k == null) return;
             if (k.escapeKey.wasPressedThisFrame) { Do(Cmd.Back); return; } if (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame || k.spaceKey.wasPressedThisFrame) { Hit(); return; }
             if (k.eKey.wasPressedThisFrame || k.tabKey.wasPressedThisFrame) { Do(Cmd.Next); return; } if (k.qKey.wasPressedThisFrame) { Do(Cmd.Previous); return; }
+            if (page == Page.Saves && k.deleteKey.wasPressedThisFrame) { Drop(pick); return; }
             bool words = page == Page.Join || Naming; /* litery sa tam czescia kodu */ if (!words && k.wKey.wasPressedThisFrame || k.upArrowKey.wasPressedThisFrame) Do(Cmd.Up); if (!words && k.sKey.wasPressedThisFrame || k.downArrowKey.wasPressedThisFrame) Do(Cmd.Down);
             // przytrzymana strzalka przesuwa suwak dalej
             bool l = k.aKey.isPressed || k.leftArrowKey.isPressed, r = k.dKey.isPressed || k.rightArrowKey.isPressed; if (l == r) { again = 0; return; }
@@ -203,6 +205,7 @@ namespace CaveTest
             // strona zmienia sie od razu, wiec drugie klikniecie z dwukliku trafiloby w to, co lezy w tym samym miejscu na nowej stronie
             if (click) { if (page != clicked && Time.unscaledTime - clickAt < .55f && (p - clickOn).sqrMagnitude < 200) return; clicked = page; clickAt = Time.unscaledTime; clickOn = p; }
             if (page == Page.Settings && click) for (int i = 0; i < Tabs.Length; i++) if (TabAt(i).Contains(p)) { if (i != tab) Turn(i); return; }
+            if (page == Page.Saves) { SaveWheel(m.scroll.ReadValue().y); int x_ = click ? rows.FindIndex(x => x.save != null && DropAt(x.at).Contains(p)) : -1; if (x_ >= 0) { Drop(x_); return; } }
             int hit = rows.FindIndex(x => x.at.Contains(p)); if (hit < 0 || rows[hit].Dead) return; if ((moved || click) && hit != pick) { pick = hit; if (!click) Sound(tick); } if (!click) return; var r = rows[hit];
             if (r.bar != null) { var b = Bar(r.at); if (p.x > b.x - 14 && p.x < b.xMax + 14) { dragged = hit; r.drag(Mathf.Clamp01((p.x - b.x) / b.width)); } } else if (r.step != null) Do(p.x > r.at.xMax - ValueW && p.x < r.at.xMax - ValueW / 2 ? Cmd.Left : Cmd.Right); else Hit();
         }
@@ -221,10 +224,11 @@ namespace CaveTest
         static Rect FootAt(int i) { float k = Wide / 1120; return i == 0 ? new Rect(Left, 739, 432 * k, 60) : new Rect(Left + (i == 1 ? 446 : 790) * k, 744, 330 * k, 50); }
         void Lay()
         {
+            if (page == Page.Saves) { SaveLay(); return; }
             float y = page == Page.Settings ? 230 : 326; int keys = 0, down = KeysDown; float high = down > 0 ? Mathf.Min(39, 370f / down) : 39, half = (Wide - 16) / 2;
             for (int i = 0; i < rows.Count; i++)
             {
-                var r = rows[i]; if (r.foot) r.at = FootAt(i - rows.Count + 3); else if (IsKey(r)) { r.at = new Rect(Left + (keys < down ? 0 : half + 16), y + 12 + keys % down * high, half, high - 1); keys++; }
+                var r = rows[i]; if (r.side) r.at = new Rect(W - 432, H - 122, 360, 56); else if (r.foot) r.at = FootAt(i - rows.Count + 3); else if (IsKey(r)) { r.at = new Rect(Left + (keys < down ? 0 : half + 16), y + 12 + keys % down * high, half, high - 1); keys++; }
                 else if (page == Page.Settings) { r.at = new Rect(Left, y, Wide, 46); y += 46; }
                 else { float h = i == 0 ? page == Page.Host ? 72 : 80 : r.name == "BACK" ? 50 : 60; r.at = new Rect(71, y, r.name == "BACK" ? 330 : PlateW, h); y += h + 12; }
             }
@@ -243,14 +247,14 @@ namespace CaveTest
         {
             if (!title) Box(new Rect(0, 0, w, H), new Color(0, 0, 0, .35f)); GUI.color = Ink; GUI.DrawTexture(new Rect(0, 0, Mathf.Min(w, 900), H), shade); GUI.color = Color.white;
             // szyld z tytulem
-            Txt(new Rect(71, 78, 900, 84), "MINE YOUR", big, Cream); Txt(new Rect(71, 154, 900, 84), "BUSINESS", big, Amber); Stone.Picture("rail_short", new Rect(71, 250, PlateW, 14)); Txt(new Rect(71, 275, 600, 34), page == Page.Join ? "WHERE IS YOUR CREW?" : page == Page.Host ? "HOW FAR AWAY IS YOUR CREW?" : page == Page.Room ? "NOBODY GOES DOWN ALONE. USUALLY." : title ? "DEBT HOLE IS HIRING. NOBODY ASKS WHY." : "PAUSED. THE MINE IS NOT.", text, Dim);
-            foreach (var r in rows) Plate(r); if (page == Page.Room) Roster(w);
-            var now = rows[pick]; float foot = rows[rows.Count - 1].at.yMax + 22;
+            Txt(new Rect(71, 78, 900, 84), "MINE YOUR", big, Cream); Txt(new Rect(71, 154, 900, 84), "BUSINESS", big, Amber); Stone.Picture("rail_short", new Rect(71, 250, PlateW, 14)); Txt(new Rect(71, 275, 600, 34), page == Page.Join ? "WHERE IS YOUR CREW?" : page == Page.Host ? "HOW FAR AWAY IS YOUR CREW?" : page == Page.Saves ? "THE DEBT REMEMBERS YOU." : page == Page.Room ? "NOBODY GOES DOWN ALONE. USUALLY." : title ? "DEBT HOLE IS HIRING. NOBODY ASKS WHY." : "PAUSED. THE MINE IS NOT.", text, Dim);
+            foreach (var r in rows) if (r.save == null) Plate(r); if (page == Page.Room) Roster(w); else if (page == Page.Saves) SavePage();
+            var now = rows[pick]; float foot = rows.FindLast(r => !r.side).at.yMax + 22;
             if (net) Below(now, foot); else if (now.soon) { Crew(new Rect(74, foot, 46, 46), 1); Txt(new Rect(300, foot - 2, 700, 26), now.help, text, Cream); Txt(new Rect(300, foot + 24, 700, 26), "Co-op is not ready yet.", text, Time.unscaledTime - now.deny < 1.2f ? Amber : Dim); }
-            Txt(new Rect(72, H - 50, 800, 30), page == Page.Join ? "Type the code     Ctrl+V paste     Enter join     Esc back" : page == Page.Host ? "W/S choose     Enter select     Esc back" : page == Page.Room ? Naming ? "Type your name     Arrows choose     Esc leave" : "W/S choose     Enter select     Esc leave" : title ? "W/S choose     Enter select" : "W/S choose     Enter select     Esc back to the game", text, Dim);
+            Txt(new Rect(72, H - 50, 800, 30), page == Page.Join ? "Type the code     Ctrl+V paste     Enter join     Esc back" : page == Page.Saves ? "W/S choose     Enter play     Delete remove     Esc back" : page == Page.Host ? "W/S choose     Enter select     Esc back" : page == Page.Room ? Naming ? "Type your name     Arrows choose     Esc leave" : "W/S choose     Enter select     Esc leave" : title ? "W/S choose     Enter select" : "W/S choose     Enter select     Esc back to the game", text, Dim);
             Shatter();
             // the number of the release, set in Project Settings > Player > Version. The crew compares it: everyone needs the same one
-            Txt(new Rect(w - 372, H - 50, 300, 30), "VERSION " + Application.version, right, Cream);
+            Txt(new Rect(w - 372, H - 50, 300, 30), (Updater.Fresh ? "UPDATED TO VERSION " : "VERSION ") + Application.version, right, Updater.Fresh ? Amber : Cream);
         }
         void Styles()
         {
