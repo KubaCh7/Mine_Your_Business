@@ -12,7 +12,8 @@ namespace MineYourBusiness.Core
     // leaves and goes on with the save, the friends join it, and all go to bed.
     // Day 2: the first friend orders the second cave: without cash, then with it. The host saves while the train is on
     // its way, leaves, and opens the same save with HOST GAME. The friends join in the waiting room, nobody sees the intro,
-    // and the fare comes out of the cash pipe. The friend pays again, the whole crew rides, and the host leaves in the cave:
+    // and the fare comes out of the cash pipe. What the first friend had in the hands, the slots and on the back is there
+    // again, on every machine. The friend pays again, the whole crew rides, and the host leaves in the cave:
     // the save knows the crew before it paid.
     public sealed partial class NetSmoke
     {
@@ -95,6 +96,7 @@ namespace MineYourBusiness.Core
                 if (failed) yield break;
             }
             yield return Wait(1f);
+            Write("ME " + what + " " + OwnId);
             Mark("in " + what);
         }
 
@@ -155,6 +157,18 @@ namespace MineYourBusiness.Core
             yield return Wait(1f);
             Check(before - CashNow == fare && Line.CashAtHand == had + Laid - fare, what + ": paid $" + (before - CashNow) + " once, $" + Line.CashAtHand + " left at hand");
             Mark("paid " + what);
+        }
+
+        // Host: everything the first friend has on them is gone, so the sums of the run are right again.
+        private IEnumerator TakeOff(PlayerCarry friend)
+        {
+            var holds = new System.Collections.Generic.Dictionary<Unity.Netcode.NetworkObject, SavedHold>();
+            friend.ServerHolds(holds);
+            friend.ServerReleaseCargo(true);
+            friend.GetComponent<PlayerHealth>().ServerEmptyPockets(new System.Collections.Generic.List<int>());
+            yield return Wait(.5f);
+            foreach (var thing in holds.Keys) if (thing && thing.IsSpawned) thing.Despawn();
+            yield return Wait(.5f);
         }
 
         // Host: leaves and opens the newest save with HOST GAME. The friends come into the waiting room.
@@ -253,6 +267,14 @@ namespace MineYourBusiness.Core
             Check(Line.Stage == TrainStage.Coming && Saver.ServerSave(), "ticket 1: the game saves itself while the train is on its way");
             var between = SaveFiles.All()[0];
             Check(between.day == 2 && !between.home && between.cash == before.cash && between.change == before.change + fare, "ticket 1: the save gives the fare back, cash $" + before.cash + " before and $" + between.cash + " in the save, of it $" + between.change + " in the pipe");
+            // What the friend has on them has to be there again, too.
+            var friend = Numbered(ulong.Parse(Read("client1", "ME evening"), Plain)).Body.GetComponent<PlayerCarry>();
+            yield return PutOnMe(friend);
+            yield return Wait(1f);
+            string theirs = OnMe(friend);
+            Check(Saver.ServerTake().things.Count(t => t.owner != "" && t.owner != SaveGame.Host && t.hold != SavedHold.Floor) >= 6, "ticket 1: the save knows what the friend has: " + theirs);
+            Write("FRIEND " + theirs);
+            yield return Until(() => Marked("client1", "friend"), 20f, "ticket 1: the friend sees it in its own hands");
             Check(Line.Stage == TrainStage.Coming, "ticket 1: the train was not here yet");
             yield return LeaveGame("ticket 1");
 
@@ -262,6 +284,12 @@ namespace MineYourBusiness.Core
             yield return InCrewLobby("room");
             if (failed) yield break;
             yield return CanWalk("room");
+            friend = Numbered(ulong.Parse(Read("client1", "ME room"), Plain)).Body.GetComponent<PlayerCarry>();
+            yield return Until(() => OnMe(friend) == theirs, 10f, "room: the friend has everything again: " + theirs);
+            if (OnMe(friend) != theirs) Step("  it has " + OnMe(friend));
+            yield return Until(() => Marked("client1", "friend again"), 20f, "room: the friend sees it in its own hands again");
+            yield return Snap("crew_friend_has");
+            yield return TakeOff(friend);
             yield return Together("walks");
             Check(Line.Stage == TrainStage.Away && Day.DayNumber == 2 && Day.Phase == DayPhase.Lobby, "room: day 2, no train is ordered:" + DayText);
             Check(Saver.ServerTake().cash == before.cash, "room: the crew owns as much cash as before the ticket, $" + before.cash);
@@ -296,6 +324,19 @@ namespace MineYourBusiness.Core
         }
 
         // ---------- the friends ----------
+
+        // The first friend: its own machine shows what the host says it has on it.
+        private IEnumerator SameOnMe(string step, string what)
+        {
+            yield return Until(() => Read("host", "FRIEND") != null, 60f, what + ": the host has given this player something");
+            if (failed) yield break;
+            string theirs = Read("host", "FRIEND").Trim();
+            var me = Numbered(OwnId).Body.GetComponent<PlayerCarry>();
+            yield return Until(() => OnMe(me) == theirs, 15f, what + ": this player has " + theirs);
+            if (OnMe(me) != theirs) Step("  it has " + OnMe(me));
+            yield return Snap("crew_friend_" + what.Replace(" ", ""));
+            Mark(step);
+        }
 
         private IEnumerator CrewClient()
         {
@@ -332,6 +373,7 @@ namespace MineYourBusiness.Core
             Settings.trainWaitSeconds = SlowTrain;
             yield return FriendPays("ticket 1", second);
             if (failed) yield break;
+            if (seat == 1) yield return SameOnMe("friend", "ticket 1");
             yield return Until(InMenu, 120f, "ticket 1: the host left, back in the menu");
             if (failed) yield break;
             yield return JoinCrew("room", true);
@@ -343,6 +385,7 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             yield return CanWalk("room");
             Check(!menu.Front.On, "room: the waiting room is closed");
+            if (seat == 1) yield return SameOnMe("friend again", "room");
             yield return Together("walks");
             yield return SameCrew("room");
             yield return Together("paid back");
