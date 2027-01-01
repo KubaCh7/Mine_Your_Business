@@ -127,6 +127,8 @@ namespace CaveTest
             // riders keep their place in the car; anybody else alive is put on the platform, the dead stay where they are
             bool live = Alive, ride = live && train.Aboard; train.Move(() => train.Station(world, true), ride); if (live && !ride) player.Teleport(world.spawn, world.spawnYaw); Physics.SyncTransforms(); yield return null; Resources.UnloadUnusedAssets(); yield return null; yield return Gfx.Warm(player.cam.transform.position);
             Debug.Log("CaveTest: " + t + " seed " + s + " skala " + gen + " ms + wystroj " + sw.ElapsedMilliseconds + " ms, komory " + world.cave.rooms.Count + ", tunele " + world.cave.tunnels.Count + ", trojkaty skaly " + world.cave.triangles + ", rzeczy " + world.props + ", lampy " + world.look.lamps.Count + ", " + world.Walk + ", miejsca " + world.Spots.Count + ", suma " + world.cave.Checksum() + ", wczytywanie " + (Time.unscaledTime - loadT).ToString("0.0") + " s");
+            // the host needs the places for ore in a moment. Searching the walls takes long, so it is done behind the loading screen
+            if (RigNet.Host) { var seams = world.WallSpots; Debug.Log("CaveTest: " + seams.Count + " places for ore in the walls"); }
             var line = GameServices.Train; if (line != null) line.WorldReady(world.cave.Checksum()); while (Held(true)) yield return null; player.locked = false; busy = false; Note(c.title + "   #" + s, 5);
         }
         IEnumerator NetBack()

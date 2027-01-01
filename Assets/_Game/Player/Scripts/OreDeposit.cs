@@ -28,7 +28,10 @@ namespace MineYourBusiness.Player
         private float setupKg;
         private OreBoulder boulder;
         private GameObject rock, core;
-        private readonly List<GameObject> crumbs = new();   // one for each of boulder.Crumbs, null = none there
+        private GameObject crumbs;            // all the small pieces round it, null = none
+        private OreShapes.Pieces pieces;
+        private readonly List<Vector4> crumbSpots = new();   // of boulder.Crumbs, one for each piece
+        private bool[] crumbThere;
         private Mesh mesh;
         private MeshCollider shell;
         private Collider coreHull;
@@ -143,9 +146,11 @@ namespace MineYourBusiness.Player
             inWalls.Remove(this);
             if (rock) Destroy(rock);
             if (core) Destroy(core);
-            foreach (var crumb in crumbs)
-                if (crumb) Destroy(crumb);
-            crumbs.Clear();
+            if (crumbs) Destroy(crumbs);
+            crumbs = null;
+            if (pieces != null && pieces.Mesh) Destroy(pieces.Mesh);
+            pieces = null;
+            crumbSpots.Clear();
             if (mesh) Destroy(mesh);
             if (inner) Destroy(inner);
             if (wallSkin) Destroy(wallSkin);
@@ -190,22 +195,25 @@ namespace MineYourBusiness.Player
             hull.sharedMesh = OreShapes.Hull(type.shape, seed.Value, radius);
             coreHull = hull;
 
+            var small = new List<(int, float, Vector3, Quaternion)>();
             for (int i = 0; i < boulder.Crumbs.Length; i++)
             {
                 var at = boulder.Crumbs[i];
-                if (at.w <= 0f)
-                {
-                    crumbs.Add(null);
-                    continue;
-                }
-                var crumb = Part("Ore crumb", OreShapes.Build(type.shape, seed.Value + i + 1, at.w, 0f));
-                crumb.GetComponent<MeshRenderer>().sharedMaterials = core.GetComponent<MeshRenderer>().sharedMaterials;
+                if (at.w <= 0f) continue;
                 // On the rock as it is there, which is never quite flat.
                 var foot = Place(at);
                 if (world != null && world.CaveReady) foot = world.WallFace(foot, transform.up);
-                crumb.transform.position = foot - transform.up * (at.w * .15f);
-                crumb.transform.localRotation = Quaternion.Euler(i * 23f % 40f - 20f, i * 131f, i * 17f % 40f - 20f);
-                crumbs.Add(crumb);
+                small.Add((seed.Value + i + 1, at.w, transform.InverseTransformPoint(foot - transform.up * (at.w * .15f)),
+                    Quaternion.Euler(i * 23f % 40f - 20f, i * 131f, i * 17f % 40f - 20f)));
+                crumbSpots.Add(at);
+            }
+            if (small.Count > 0)
+            {
+                pieces = new OreShapes.Pieces(type.shape, small);
+                crumbs = Part("Ore crumbs", pieces.Mesh);
+                crumbs.GetComponent<MeshRenderer>().sharedMaterials = core.GetComponent<MeshRenderer>().sharedMaterials;
+                crumbThere = new bool[small.Count];
+                System.Array.Fill(crumbThere, true);
             }
 
             if (wall) HideFarAway();
@@ -222,10 +230,9 @@ namespace MineYourBusiness.Player
         private void HideFarAway()
         {
             var seen = new List<Renderer> { core.GetComponent<MeshRenderer>() };
-            foreach (var crumb in crumbs)
+            if (crumbs)
             {
-                if (!crumb) continue;
-                var draw = crumb.GetComponent<MeshRenderer>();
+                var draw = crumbs.GetComponent<MeshRenderer>();
                 draw.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 seen.Add(draw);
             }
@@ -259,8 +266,15 @@ namespace MineYourBusiness.Player
             if (solid) shell.sharedMesh = mesh;
             rock.SetActive(solid);
             // A crumb goes with the stone it sits in.
-            for (int i = 0; i < crumbs.Count; i++)
-                if (crumbs[i]) crumbs[i].SetActive(boulder.At((Vector3)boulder.Crumbs[i] - Vector3.up * .04f) > 0f);
+            if (pieces == null) return;
+            bool changed = false;
+            for (int i = 0; i < crumbThere.Length; i++)
+            {
+                bool there = boulder.At((Vector3)crumbSpots[i] - Vector3.up * .04f) > 0f;
+                changed |= there != crumbThere[i];
+                crumbThere[i] = there;
+            }
+            if (changed) pieces.Show(crumbThere);
         }
 
         private void Bitten(NetworkListEvent<Vector4> change)

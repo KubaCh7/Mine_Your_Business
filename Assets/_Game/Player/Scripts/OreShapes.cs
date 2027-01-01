@@ -109,6 +109,7 @@ namespace MineYourBusiness.Player
             public Mesh Finish(string name, bool split)
             {
                 var mesh = new Mesh { name = name };
+                if (Points.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
                 mesh.SetVertices(Points);
                 mesh.subMeshCount = split ? 4 : 1;
                 for (int part = 0; part < mesh.subMeshCount; part++)
@@ -130,6 +131,43 @@ namespace MineYourBusiness.Player
             var draft = Sketch(shape, seed, radius, look);
             if (damage > .001f) draft.Chip(new System.Random(seed ^ 0x5bd1e995), damage, radius);
             return draft.Finish("Ore " + shape, true);
+        }
+
+        // The small pieces round an ore in a wall as one mesh: a mesh of its own for each made a cave of a hundred ores
+        // cost almost a thousand things to draw.
+        internal sealed class Pieces
+        {
+            internal readonly Mesh Mesh;
+            private readonly List<int> parts = new();   // submesh of each triangle
+            private readonly List<int> owners = new();  // piece of each triangle
+
+            internal Pieces(OreShape shape, List<(int seed, float radius, Vector3 at, Quaternion turn)> pieces)
+            {
+                var all = new Draft();
+                for (int i = 0; i < pieces.Count; i++)
+                {
+                    var (seed, radius, at, turn) = pieces[i];
+                    var one = Sketch(shape, seed, radius, Look);
+                    foreach (var point in one.Points) all.Points.Add(at + turn * point);
+                    all.Parts.AddRange(one.Parts);
+                    for (int t = 0; t < one.Parts.Count; t++) owners.Add(i);
+                }
+                parts.AddRange(all.Parts);
+                Mesh = all.Finish("Ore crumbs", true);
+            }
+
+            // Draws only the pieces that are still there.
+            internal void Show(bool[] there)
+            {
+                for (int part = 0; part < Mesh.subMeshCount; part++)
+                {
+                    var triangles = new List<int>();
+                    for (int t = 0; t < parts.Count; t++)
+                        if (parts[t] == part && there[owners[t]])
+                            for (int j = 0; j < 3; j++) triangles.Add(t * 3 + j);
+                    Mesh.SetTriangles(triangles, part, false);
+                }
+            }
         }
 
         private static readonly Dictionary<(OreShape, int, int), Mesh> Hulls = new();
