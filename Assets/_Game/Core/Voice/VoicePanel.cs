@@ -15,11 +15,16 @@ namespace MineYourBusiness.Core
 
             internal MicBox() : base("Voice panel", TermTheme.Ice, 8, 8) { }
 
-            public override Vector2 Slab => new(216, 46);
+            public override Vector2 Slab => Hud.Thin ? new(176, 36) : new(216, 46);
             protected override void Draw() { }
 
             public override void Carve()
             {
+                if (Hud.Thin)
+                {
+                    Strokes();
+                    return;
+                }
                 Stone.Slab(new Rect(0, 0, 216, 46));
                 var ink = Stone.Mood(Mood, Stone.Cream);
                 // The microphone: a head, a cradle and a foot.
@@ -32,6 +37,13 @@ namespace MineYourBusiness.Core
                 if (Crossed) for (int i = 0; i < 12; i++) Stone.Fill(new Rect(18 + i * 2, 34 - i * 2, 4, 3), Stone.Red);
                 if (Level >= 0f) Stone.Meter(new Rect(54, 18, 138, 10), Level, Level > .8f ? Stone.Red : Stone.Amber);
                 else Stone.Text(new Rect(54, 0, 140, 46), Line, 19, ink);
+            }
+
+            private void Strokes()
+            {
+                Sketch.Picture(Crossed ? "mic_off" : "mic", new Rect(140, 0, 36, 36));
+                if (Level >= 0f) Sketch.Meter(Level > .8f ? "line_red" : "line", 20, 18, 112, 11, Level);
+                else Sketch.Text(new Rect(0, 0, 132, 36), Line, Sketch.Fit(Line, 11, 132), ShiftPage.Tint(Mood), TextAnchor.MiddleRight);
             }
         }
 

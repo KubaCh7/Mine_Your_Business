@@ -10,6 +10,8 @@ namespace MineYourBusiness.Core
     //     -netsmoke frames -seed <n> [-cave <0 to 2>] [-encounter vesper|spiders] [-nomonster] [-fps 1000] [-out <folder>]
     // The host rides alone into the cave of that seed, stands at the same places every time, turns once round at each
     // and writes the frame times down. The last place is a few metres from the monster or from a pit.
+    // With "-arrival" any run, on the host and on a client, also writes down every frame from the moment the train rolls
+    // into the cave until 20 s after its doors have opened: the ride in, the first 3 s with open doors and the rest.
     // It uses nothing newer than the ores, so the same file measures an older version of the game too.
     public sealed partial class NetSmoke
     {
@@ -39,6 +41,13 @@ namespace MineYourBusiness.Core
             }
             Report("LOBBY", home);
             // The day manager draws the seed of the cave from this generator, right now.
+            // "-caveseed 52416" asks for exactly this cave: look for a start of the generator that draws it.
+            if (int.TryParse(Arg(args, "-caveseed"), out int wanted) && wanted > 0 && wanted < 99999)
+                for (seed = 1; seed < 5000000; seed++)
+                {
+                    UnityEngine.Random.InitState(seed);
+                    if (UnityEngine.Random.Range(1, 99999) == wanted) break;
+                }
             UnityEngine.Random.InitState(seed);
             Lairs.AtOnce = true;
             AllCaves();
@@ -54,6 +63,14 @@ namespace MineYourBusiness.Core
             yield return Wait(4f);
             var all = new List<float>();
             yield return Round("train", all, true);
+            // Just outside its doors, where everybody gets off.
+            var place = FindAnyObjectByType<CaveTest.Game>();
+            if (place && place.world)
+            {
+                GameServices.LocalBody.Teleport(place.world.spawn, place.world.spawnYaw);
+                yield return Wait(1f);
+                yield return Round("platform", all, true);
+            }
             if (film != null) StartFilm();
             var spots = GameServices.World.CaveSpots.OrderBy(p => p.Distance).ThenBy(p => p.Position.x).ToList();
             for (int i = 1; i <= Views && SelfAlive; i++)
@@ -102,6 +119,40 @@ namespace MineYourBusiness.Core
             }
             all?.AddRange(times);
             Report(name, times);
+        }
+
+        private IEnumerator ArrivalFrames()
+        {
+            const float Doors = 3f, After = 20f;
+            for (int trip = 1; ; trip++)
+            {
+                while (Line == null || !Stage(TrainStage.Arriving, true)) yield return null;
+                var all = new List<(float at, float ms, int rocks)>();
+                float began = Time.realtimeSinceStartup, open = -1f;
+                while (Line != null && Line.ToCave && (open < 0f || Time.realtimeSinceStartup - open < After))
+                {
+                    yield return null;
+                    if (open < 0f && Stage(TrainStage.Waiting, true)) open = Time.realtimeSinceStartup;
+                    all.Add((Time.realtimeSinceStartup, Time.unscaledDeltaTime * 1000f, Spawned<IOreDeposit>().Count));
+                }
+                // The time a frame took is known in the next one, so a slow frame is written down one frame late.
+                if (open < 0f) continue;
+                string name = "arrival " + trip + (Host ? " host" : " client");
+                Part(name + ", the train rolls in", all.Where(f => f.at < open).ToList());
+                Part(name + ", first 3 s with open doors", all.Where(f => f.at >= open && f.at < open + Doors).ToList());
+                Part(name + ", 3 to 20 s", all.Where(f => f.at >= open + Doors).ToList());
+                Step("measure " + name + " longest frames: " + string.Join(", ", all.OrderByDescending(f => f.ms).Take(12).Select(f =>
+                    f.ms.ToString("0", Plain) + " ms at " + (f.at - open).ToString("+0.00;-0.00", Plain) + " s with " + f.rocks + " rocks")));
+                Step("measure " + name + ": all rocks stood " + (all.First(f => f.rocks == all.Max(g => g.rocks)).at - open).ToString("+0.00;-0.00", Plain) +
+                     " s from the doors, " + (open - began).ToString("0.0", Plain) + " s of rolling in");
+            }
+        }
+
+        private void Part(string name, List<(float at, float ms, int rocks)> frames)
+        {
+            Report(name, frames.Select(f => f.ms).ToList());
+            Step("measure " + name + ": worst " + frames.Select(f => f.ms).DefaultIfEmpty(0f).Max().ToString("0", Plain) + " ms, over 25 ms: " +
+                 frames.Count(f => f.ms > 25f) + ", over 50 ms: " + frames.Count(f => f.ms > 50f));
         }
 
         private void Report(string name, List<float> times)

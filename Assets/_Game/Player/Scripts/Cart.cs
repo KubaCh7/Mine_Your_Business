@@ -14,6 +14,17 @@ namespace MineYourBusiness.Player
         public int Seed, Dollars;
         public float Kg, Condition;
 
+        internal CartLoad(SavedLoad load)
+        {
+            Kind = (byte)load.kind;
+            Seed = load.seed;
+            Dollars = load.dollars;
+            Kg = load.kg;
+            Condition = load.condition;
+        }
+
+        internal SavedLoad Saved => new() { kind = Kind, seed = Seed, dollars = Dollars, kg = Kg, condition = Condition };
+
         public bool Equals(CartLoad other) => Kind == other.Kind && Seed == other.Seed && Dollars == other.Dollars &&
                                               Kg == other.Kg && Condition == other.Condition;
     }
@@ -171,6 +182,17 @@ namespace MineYourBusiness.Player
             loads.Add(item.Pack());
             item.ServerConsume();
             return true;
+        }
+
+        // Host: for the saved game, and out of it.
+        internal void ServerTake(List<SavedLoad> into)
+        {
+            for (int i = 0; i < loads.Count; i++) into.Add(loads[i].Saved);
+        }
+
+        internal void ServerFill(List<SavedLoad> from)
+        {
+            foreach (var load in from) loads.Add(new CartLoad(load));
         }
 
         // Ore thrown or dropped into the basin stays in it.

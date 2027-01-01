@@ -107,7 +107,7 @@ namespace CaveTest
             {
                 string wait = (tr ? (int)tr.WaitTime : (int)Train.Wait) + " S WAIT"; c.Text(8, 22, "WHERE TO?", Pale); c.Text(Crt.W - 8 - Crt.Wide(wait), 22, wait, Dim);
                 // network mode: a cave that sells no tickets yet shows the day it opens
-                for (int i = 0; i < 3; i++) { int y = 32 + i * 32; bool s = i == pick, shut = tr && !tr.CanOrder((CaveType)i); if (s) c.Box(5, y, Crt.W - 10, 29, shut ? Deep : Pick); c.Frame(5, y, Crt.W - 10, 29, s ? Pale : Dim); var ink = shut ? Dim : s ? Pale : Amber; Icon(c, i, 20, y + 14, ink, t, s); c.Text(38, y + 5, (i + 1) + " " + CaveSpec.Get((CaveType)i).title, ink); c.Text(38, y + 17, shut ? Train.Opens(tr.OpensOn((CaveType)i)) : Info[i], shut ? Red : s ? Amber : Dim); }
+                for (int i = 0; i < 3; i++) { int y = 32 + i * 32; bool s = i == pick, shut = tr && !tr.CanOrder((CaveType)i); if (s) c.Box(5, y, Crt.W - 10, 29, shut ? Deep : Pick); c.Frame(5, y, Crt.W - 10, 29, s ? Pale : Dim); var ink = shut ? Dim : s ? Pale : Amber; Icon(c, i, 20, y + 14, ink, t, s); c.Text(38, y + 5, (i + 1) + " " + CaveSpec.Get((CaveType)i).title, ink); if (tr && game.Net) { int fare = tr.Fare((CaveType)i); string f = Train.Price(fare); c.Text(Crt.W - 12 - Crt.Wide(f), y + 5, f, !shut && s && !tr.CanPay((CaveType)i) ? Red : ink); } c.Text(38, y + 17, shut ? Train.Opens(tr.OpensOn((CaveType)i)) : Info[i], shut ? Red : s ? Amber : Dim); }
                 c.Mid(132, "W/S CHOOSE   E GO   ESC BACK", Dim); return;
             }
             if (st == Train.Stage.Ordered || st == Train.Stage.Coming)

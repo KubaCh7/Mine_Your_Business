@@ -372,7 +372,7 @@ Lobby i jaskinia powstają w tych samych współrzędnych i na jednym komputerze
 
 ### Przebieg dnia w kodzie
 
-1. **Lobby.** Ktoś zamawia pociąg na terminalu przy peronie (`ITrain.Order`, zamówienie idzie do hosta). Bilety są do jaskiń z listy `openCaves` w `DaySettings` (0 Rusty Vein, 1 Fungal Hollow, 2 Flooded Shaft), teraz są na niej wszystkie trzy. Otwierają się po kolei (decyzja Kuby z 31.12): pierwsza od dnia 1, druga od dnia 2, trzecia od dnia 3, i zostają otwarte do końca gry (`daysPerCave` w `DaySettings`, 0 = wszystkie od razu). Nowa gra po przegranej zaczyna znowu od pierwszej. Zamkniętą jaskinię terminal pokazuje z dniem otwarcia, a host odrzuca zamówienie. Menu ekipy może zamówić każdą z listy, a testy poza `-sleep` mają `DayManager.AllCavesOpen`. `RunStarted` host zgłasza od razu po starcie gry, zanim ktoś coś kupi (nie przy pierwszym zamówieniu).
+1. **Lobby.** Ktoś zamawia pociąg na terminalu przy peronie (`ITrain.Order`, zamówienie idzie do hosta). Bilety są do jaskiń z listy `openCaves` w `DaySettings` (0 Rusty Vein, 1 Fungal Hollow, 2 Flooded Shaft), teraz są na niej wszystkie trzy. Otwierają się po kolei (decyzja Kuby z 31.12): pierwsza od dnia 1, druga od dnia 2, trzecia od dnia 3, i zostają otwarte do końca gry (`daysPerCave` w `DaySettings`, 0 = wszystkie od razu). Nowa gra po przegranej zaczyna znowu od pierwszej. **Bilet** (decyzja Kuby z 31.12): każdy przejazd do drugiej jaskini kosztuje 50 $, do trzeciej 150 $, pierwsza jest za darmo (`fares` w `DaySettings`, w kolejności `openCaves`). Płaci raz za całą ekipę ten, kto zamawia: najpierw gotówką z rąk, potem stosami leżącymi do 3,5 m od niego, reszta zostaje w stosie (`OreItem.ServerSpend`). Host pobiera pieniądze jako ostatni krok zamówienia, więc odrzucone zamówienie nic nie kosztuje. Opłata nie przechodzi na następny dzień. Zamkniętą jaskinię terminal pokazuje z dniem otwarcia, a host odrzuca zamówienie. Menu ekipy może zamówić każdą z listy, a testy poza `-sleep` mają `DayManager.AllCavesOpen`. `RunStarted` host zgłasza od razu po starcie gry, zanim ktoś coś kupi (nie przy pierwszym zamówieniu).
 2. Pociąg przyjeżdża po 15 s, drzwi są otwarte 10 s. Kto nie wsiadł, tego jego własny komputer wciąga do wagonu (jak w grze solo). Od zamknięcia drzwi do powrotu nikt nie dołączy do gry: host odmawia z powodem „Shift in progress”, a menu to pokazuje.
 3. W tunelu każdy komputer buduje tę samą jaskinię (typ i seed od hosta) i zgłasza gotowość z sumą kontrolną układu. Host czeka na wszystkich najwyżej 30 s. Komputer, który nie zdążył albo ma inną sumę, jest opisany w logu hosta i dostaje napis na ekranie, a gra jedzie dalej.
 4. **Expedition.** Pociąg staje w jaskini, host zgłasza `DayStarted` i rusza zegar zmiany. Dźwignia w pociągu pokazuje czas do odjazdu i pozwala wrócić wcześniej (niżej). 60 s i 10 s przed odjazdem każdy dostaje napis i `LocalSounds.Play(TrainHorn)`, tak samo przy każdym zamknięciu drzwi.
@@ -402,6 +402,8 @@ public interface ITrain
     float BoardSeconds { get; }
     bool CanOrder(int caveType);      // czy jaskinia jest dziś otwarta
     int OpensOn(int caveType);        // od którego dnia gry jest otwarta, 0 = nigdy
+    int FareTo(int caveType);         // cena jednego przejazdu w gotówce, 0 = za darmo
+    int CashAtHand { get; }           // ile może zapłacić gracz tego komputera: gotówka w rękach i leżąca przy nim
     void Order(int caveType);         // z dowolnego komputera, decyduje host
     void WorldReady(int checksum);    // ten komputer zbudował miejsce, do którego jedzie pociąg
     double FreightStart { get; }  // czas serwera, w którym ruszył ostatni pociąg towarowy w lobby
@@ -614,7 +616,7 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 
 - **`NetMenu`** (World) siedzi na obiekcie `Menu` w scenie `Main` i ma podpięte `ConnectionManager` oraz kamerę menu. Wstawia go Mine Your Business > Build Main scene. To jest to samo `MainMenu` co w scenie solo, część sieciowa jest w `MainMenuNet.cs`.
 - **Przed połączeniem** nie ma gracza ani lobby, więc menu ma własną scenę (`MenuStage`): kamerę, światło, efekty obrazu i grafikę. Znika tuż przed budową lobby (`NetWorld.Opening`) i wraca po wyjściu.
-- **PLAY** woła `HostAsync` i od razu jest intro, potem gra. Bezpośrednie `HostAsync()` z testu pomija intro i poczekalnię.
+- **PLAY** bez zapisów (sekcja „Zapisy gry”) woła `HostAsync` i od razu jest intro, potem gra. Bezpośrednie `HostAsync()` z testu pomija intro i poczekalnię.
 - **HOST GAME otwiera poczekalnię** (`MainMenuRoom.cs`, stan w `DayManager.Room.cs`, dostęp przez `GameServices.Room`, `ICrewRoom`): kod gry, lista graczy z imionami, liczba graczy. O starcie decyduje host przyciskiem START GAME, wtedy intro rusza u wszystkich od początku. Menu ustawia przed `HostAsync` flagę `ConnectionManager.WaitForCrew`, która działa na jedną grę.
 - **Kto dołączy po starcie:** gdy intro jeszcze trwa u hosta (około 70 s), ogląda je u siebie od początku. Później wchodzi prosto do lobby. Podczas wyprawy i w nocy dalej nie da się dołączyć.
 - **Każdy ogląda intro u siebie.** Ma swoją kopię platformy windy (`Lift.Twin`), swoją kamerę i swoje miejsce aktora. Prawdziwa winda i ciało gracza stoją w tym czasie w lobby i film ich nie rusza. Gdy ekipa odjedzie pociągiem, film się kończy.
@@ -623,6 +625,14 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **Ustawienia** (`Options`, `Binds`) działają na gracza sieciowego: czułość, odwrócenie myszy, pole widzenia, wstrząsy kamery i klawisze. Nowy klawisz w kodzie gracza czytaj przez `CaveTest.Binds.Of(Key.X)`.
 - `ConnectMenu`, `ConnectPage` i `PausePage` zostają w repo, ale scena `Main` ich nie używa.
 - **Test.** `-netsmoke host|client -menu` to menu, ustawienia, poczekalnia (`NetSmokeRoom.cs`: imię, wyjście i powrót, start, wyjście hosta), intro u obu, pauza, wyjście i błędy połączenia. Z `-whole` jest PLAY bez poczekalni i dołączenie w trakcie intra i po nim.
+
+## Aktualizacja gry z menu
+
+- **Przycisk UPDATE** (złoty, prawy dolny róg menu głównego, `MainMenuUpdate.cs`) pojawia się tylko wtedy, gdy na GitHubie jest nowsza wersja. Jedno kliknięcie pobiera, sprawdza, podmienia pliki i włącza grę od nowa. Bez kliknięcia nic się nie pobiera. Kto w trakcie pobierania zacznie grać, gra dalej, a po powrocie do menu widzi RESTART TO UPDATE.
+- **Wydanie** musi mieć: tag `v` i numer (`v0.11`), oznaczenie Latest (nie pre-release) i plik `MineYourBusiness-win64.zip` z grą w środku (`MineYourBusiness.exe`, obok `MineYourBusiness_Data`). Numer w `bundleVersion` musi być ten sam co w tagu, inaczej gra będzie w kółko proponować tę samą wersję. Suma sha256 przychodzi z GitHuba (pole `digest`), osobnego pliku nie trzeba.
+- **`Updater`** (`Core/Update`) pyta tylko repo `KubaCh7/Mine_Your_Business`. Działa wyłącznie w zbudowanej grze na Windows, nie w edytorze, nie w testach bez `-update` i nie w folderze Steam (`steamapps`).
+- **`UpdateFiles`** robi wszystko w folderze `_update` obok gry. Podmianę robi `swap.cmd`, gdy gra się zamknie: stare pliki idą do `old`, nowe na ich miejsce. Gdy coś się nie da ruszyć przez pół minuty, wszystko wraca i włącza się stara gra. `_update` znika przy następnym starcie. Podmieniane jest tylko to, co jest na górze zipa. Zapisy i ustawienia leżą gdzie indziej i zostają.
+- **Test** (jedno okno, bez internetu, na kopii builda): `-netsmoke host -update -updatezip <zip z tego samego kodu> -out <folder>`. Wynik w `host.txt`, a po podmianie nowa gra dopisuje `client.txt`. Z `-updatebad` suma się nie zgadza i gra ma zostać nietknięta.
 
 ## Tutorial z lektorem
 
@@ -703,6 +713,19 @@ Decyzja Kuby z 30.12: jeden przejazd pociągiem dziennie, potem wszyscy śpią w
 - **Wygrana:** po spłacie kwoty numer `QuotaSettings.winAfter` (5, 0 = nigdy) QuotaManager w odpowiedzi na `DayEnded` zgłasza `RunWon`. Noc ma wtedy część `Win`: trwa `DaySettings.winSeconds` (równe `LossPlan.Seconds` + `WinPlan.More`), ta sama cutscenka z innym końcem (`WinPlan.cs`, `WinDancer.cs`, odtwarza ją `LossFilm` z `Won`), a potem `Rising` i ta sama gra trwa dalej. Test: `-netsmoke host -win -shots <folder>`.
 - W nocy nikt nie dołączy do gry („Crew is asleep”).
 - Test na dwa okna: `-netsmoke host|client -sleep`. Inne testy mają włączone `DayManager.SleepOnOrder`: zamówienie po wyprawie robi krótką noc i dopiero potem woła pociąg. W prawdziwej grze jest zawsze wyłączone.
+
+## Zapisy gry
+
+Prośba Kuby z 31.12: gra zapisuje się sama, a pod PLAY są wszystkie zapisy.
+
+- **Pliki:** `Core/Save/SaveGame.cs` (`SaveGame` = co zapisujemy, `SaveFiles` = pliki). Jeden zapis to jeden `.json` w `Application.persistentDataPath/Saves`, obok leży poprzednia wersja `.bak`. Zapis ma tylko host. Kto dołącza, gra w grze hosta.
+- **Kiedy** (`Core/Day/DayManager.Save.cs`): gdy ekipa jest w lobby i nie śpi. Rano, po powrocie z wyprawy, tuż przed odjazdem, co `DaySettings.autosaveSeconds` i przy wyjściu hosta. Na wyprawie i w nocy nic się nie zapisuje: kto wtedy wyjdzie, wraca do lobby sprzed odjazdu. Nowa gra dostaje plik przy pierwszym zamówieniu pociągu.
+- **Co wraca:** dzień, norma, ulepszenia, rudy, kryształ, wózek i plecak z ładunkiem, gotówka, pieniądze przy ladach, zapłacone towary (wszystkie w magazynie, także z kieszeni) i kilofy (na stojaku, nadmiar w magazynie). Rzecz z rąk, z pociągu albo z windy ląduje w zagrodzie na rudy lub przed nią. Bilet na pociąg, który jeszcze nie odjechał, wraca jako gotówka z rury.
+- **Przegrana:** `RunFailed` od razu zamienia zapis na nową grę od dnia 1. Wyjście w trakcie cutscenki nic nie cofa.
+- **Menu:** `MainMenuSaves.cs`, strona `Page.Saves`. PLAY i HOST GAME pokazują tę samą listę i NEW GAME. Bez zapisów strony nie ma i gra rusza od razu. Wczytana gra nie puszcza intra. Usuwanie: Delete albo X, dwa razy.
+- Menu ustawia `ConnectionManager.Save` tuż przed `HostAsync`. Bez tego gra się nie zapisuje, więc samo `HostAsync()` z testu niczego nie tworzy. `-netsmoke` ma `SaveFiles.Off` i nie widzi zapisów gracza.
+- **Nowa rzecz, którą ekipa posiada:** dopisz ją do `ServerTake` i `ServerRestore` w `DayManager.Save.cs`. Nowe pole w `SaveGame` ze starego pliku ma wartość domyślną. Zmiana znaczenia starego pola: podnieś `SaveGame.Newest`. Numerów rud i `ItemId` nie przestawiaj.
+- Test na jedno okno: `-netsmoke host -saves -nomonster -shift 60`.
 
 ## Liny, wózek i woda w jaskini
 

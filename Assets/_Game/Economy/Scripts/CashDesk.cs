@@ -40,6 +40,8 @@ namespace MineYourBusiness.Economy
             GameEvents.DayStarted -= ServerNewDay;
         }
 
+        internal void ServerRestore(int dollars) => Credit = Mathf.Max(0, dollars);
+
         private void CreditChanged(int before, int now) => Repaint();
         protected abstract void Repaint();
         protected abstract string Words(byte line, int number);

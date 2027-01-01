@@ -124,6 +124,19 @@ namespace MineYourBusiness.Economy
             levels.Value = 0;
         }
 
+        // Host: all levels as one number, for the saved game. None goes over its last level.
+        internal uint Levels
+        {
+            get => levels.Value;
+            set
+            {
+                uint all = 0;
+                for (int i = 0; i < CrewUpgrades.Count; i++)
+                    all |= (uint)Mathf.Min((int)(value >> i * Bits & 15u), Top((Upgrade)i)) << i * Bits;
+                levels.Value = all;
+            }
+        }
+
         // For the team menu, host only: every upgrade to its last level, for nothing.
         public void ServerFill()
         {

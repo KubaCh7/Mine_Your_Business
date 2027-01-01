@@ -21,6 +21,8 @@ namespace MineYourBusiness.Core
         float BoardSeconds { get; }   // how long the doors stay open in the lobby after that
         bool CanOrder(int caveType);  // is that cave open for trips today
         int OpensOn(int caveType);    // the day of the game from which on that cave is open, 0 = never
+        int FareTo(int caveType);     // dollars in cash for one ride there, paid with the order. 0 = free
+        int CashAtHand { get; }       // what this machine's player can pay with: cash in the hands or lying around the feet
         void Order(int caveType);     // from any machine; the host decides
         void WorldReady(int checksum);    // this machine has built the place the train is heading for (negative = it failed)
 

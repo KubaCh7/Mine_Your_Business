@@ -59,6 +59,9 @@ namespace MineYourBusiness.Core
         // host starts. Without it the game begins at once.
         public bool WaitForCrew { get; set; }
 
+        // Set just before HostAsync, for that one game: the save it goes on with and is written to. Null: nothing is saved.
+        public SaveGame Save { get; set; }
+
         // Spawned by the host right after it starts. Mine Your Business > Build Main scene sets it.
         [SerializeField] private NetworkObject dayManager;
 
@@ -182,12 +185,14 @@ namespace MineYourBusiness.Core
                 State = Phase.Menu;
                 Online = false;
                 WaitForCrew = false;
+                Save = null;
                 return Task.FromResult(false);
             }
             JoinCode = relay.HasValue ? lineCode : LanAddress();
             State = Phase.Playing;
             if (dayManager) Instantiate(dayManager).Spawn();
             WaitForCrew = false;
+            Save = null;
             return Task.FromResult(true);
         }
 
@@ -262,6 +267,7 @@ namespace MineYourBusiness.Core
 
         public void Leave()
         {
+            if (Hosting && GameServices.Day is DayManager day) day.ServerSave();
             leaving = true;
             if (manager && (manager.IsListening || State != Phase.Menu)) manager.Shutdown();
             Finish("");

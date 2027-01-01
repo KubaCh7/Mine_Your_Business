@@ -16,7 +16,7 @@ namespace CaveTest
         public const float Late = 240;
         const float Hold = .8f, Gap = 1.4f;
         /// The card, and the room it keeps on every side: the ends of the stone are slanted, and letters must not hang over them
-        const float Wide = 432, Side = 58, Top = 24, Foot = 26;
+        const float Wide = 432, Side = 58, Top = 24, Foot = 26, ThinSide = 6, ThinTop = 8;
 
         public Game game;
         /// The running one, for tests
@@ -211,31 +211,40 @@ namespace CaveTest
         void OnGUI()
         {
             if (At < 0 || shown <= .01f || Event.current.type != EventType.Repaint || Off || game.map) return; var body = GameServices.LocalBody; if (body == null || body.InputLocked) return;
-            var l = (Lesson)At; if (near && !done) Mark(); if (stamp != Binds.Stamp || goalSaid == null) { stamp = Binds.Stamp; goalSaid = Goal(l) ?? ""; Wrap(goalSaid, 18, Wide - 2 * Side, goal); }
+            var l = (Lesson)At; if (near && !done) Mark(); if (stamp != Binds.Stamp || goalSaid == null || goalThin != Hud.Thin) { goalThin = Hud.Thin; stamp = Binds.Stamp; goalSaid = Goal(l) ?? ""; Wrap(goalSaid, goalThin ? 11 : 18, Room, goal); }
             float unit = Stone.Unit; Stone.Begin(26 * unit, 176 * Screen.height / 900f, unit, shown); Card(At, TutorialPlan.Line(TutorialPlan.Steps[At], t), goal, Mathf.Clamp01(held / Hold)); Stone.End();
         }
-        static readonly List<string> said = new List<string>(); static string saidOf;
+        static readonly List<string> said = new List<string>(); static string saidOf; static bool saidThin; bool goalThin; static float Room { get { return Hud.Thin ? Wide - 2 * ThinSide : Wide - 2 * Side; } }
         /// Without the state of the game, so a picture of it can be made anywhere
         public static void Card(int step, string line, List<string> goal, float skip)
         {
-            if (saidOf != line) { saidOf = line; Wrap(line, 21, Wide - 2 * Side, said); }
+            if (saidOf != line || saidThin != Hud.Thin) { saidOf = line; saidThin = Hud.Thin; Wrap(line, saidThin ? 12.5f : 21, Room, said); }
+            if (saidThin) { Letters(step, goal, skip); return; }
             float high = Top + 32 + said.Count * 26 + (goal.Count > 0 ? 12 + goal.Count * 23 : 0) + Foot; Stone.Slab(new Rect(0, 0, Wide, high));
             Stone.Text(new Rect(Side, Top, 200, 24), "TUTORIAL " + (step + 1) + "/" + TutorialPlan.Count, 14, Stone.Amber, true); Stone.Text(new Rect(Side, Top, Wide - 2 * Side, 24), "Hold " + K(Key.N) + " to skip", 15, Stone.Soft, anchor: TextAnchor.MiddleRight);
             if (skip > 0) Stone.Fill(new Rect(Wide - Side - 110 * skip, Top + 24, 110 * skip, 3), Stone.Amber); float y = Top + 32; foreach (var s in said) { Stone.Text(new Rect(Side, y, Wide - 2 * Side, 26), s, 21, Stone.Cream); y += 26; }
             if (goal.Count == 0) return; y += 5; Stone.Fill(new Rect(Side, y, Wide - 2 * Side, 1.5f), new Color(1, 1, 1, .16f)); y += 7; foreach (var s in goal) { Stone.Text(new Rect(Side, y, Wide - 2 * Side, 23), s, 18, Stone.Amber); y += 23; }
+        }
+        static void Letters(int step, List<string> goal, float skip)
+        {
+            Sketch.Text(new Rect(ThinSide, ThinTop, 200, 24), "TUTORIAL " + (step + 1) + "/" + TutorialPlan.Count, 10, Sketch.Amber); Sketch.Text(new Rect(ThinSide, ThinTop, Wide - 2 * ThinSide, 24), "Hold " + K(Key.N) + " to skip", 9, Sketch.Soft, TextAnchor.MiddleRight);
+            if (skip > 0) Stone.Fill(new Rect(Wide - ThinSide - 110 * skip, ThinTop + 24, 110 * skip, 3), Stone.Amber); float y = ThinTop + 32; foreach (var s in said) { Sketch.Text(new Rect(ThinSide, y, Wide - 2 * ThinSide, 26), s, 12.5f, Sketch.White); y += 26; }
+            if (goal.Count == 0) return; y += 5; Sketch.Stroke("line", new Rect(ThinSide, y - 3, 180, 8)); y += 7; foreach (var s in goal) { Sketch.Text(new Rect(ThinSide, y, Wide - 2 * ThinSide, 23), s, 11, Sketch.Amber); y += 23; }
         }
         /// A diamond over the place with the metres to it. Beside or behind the player it waits at the edge of the picture.
         void Mark()
         {
             var cam = game.player.cam; if (!cam) return; float unit = Stone.Unit, W = Screen.width, H = Screen.height, edge = 60 * unit; var v = cam.WorldToViewportPoint(spot); float x = v.x * W, y = (1 - v.y) * H; bool behind = v.z < .1f;
             if (behind) { x = v.x < .5f ? W : 0; y = H * .5f; } x = Mathf.Clamp(x, edge, W - edge); y = Mathf.Clamp(y, edge * 1.6f, H - edge * 3); float far = (spot - cam.transform.position).magnitude; if (far < 1.6f) return;
-            float bob = Mathf.Sin(Time.unscaledTime * 3.2f) * 3; Stone.Begin(x, y, unit, shown * Mathf.Clamp01((far - 1.6f) / 1.2f)); var was = GUI.matrix; GUI.matrix = was * Matrix4x4.TRS(new Vector3(0, bob - 22, 0), Quaternion.Euler(0, 0, 45), Vector3.one); Stone.Fill(new Rect(-9, -9, 18, 18), Stone.Dark); Stone.Fill(new Rect(-6.5f, -6.5f, 13, 13), Stone.Amber); GUI.matrix = was;
+            float bob = Mathf.Sin(Time.unscaledTime * 3.2f) * 3; Stone.Begin(x, y, unit, shown * Mathf.Clamp01((far - 1.6f) / 1.2f));
+            if (Hud.Thin) { Sketch.Picture("mark", new Rect(-18, bob - 40, 36, 36)); Sketch.Text(new Rect(-50, -8, 100, 22), Mathf.RoundToInt(far) + " m", 10, Sketch.White, TextAnchor.MiddleCenter); Stone.End(); return; }
+            var was = GUI.matrix; GUI.matrix = was * Matrix4x4.TRS(new Vector3(0, bob - 22, 0), Quaternion.Euler(0, 0, 45), Vector3.one); Stone.Fill(new Rect(-9, -9, 18, 18), Stone.Dark); Stone.Fill(new Rect(-6.5f, -6.5f, 13, 13), Stone.Amber); GUI.matrix = was;
             Stone.Text(new Rect(-50, -8, 100, 22), Mathf.RoundToInt(far) + " m", 17, Stone.Cream, anchor: TextAnchor.MiddleCenter); Stone.End();
         }
         /// Breaks a text at its spaces
-        static void Wrap(string s, int size, float wide, List<string> rows)
+        static void Wrap(string s, float size, float wide, List<string> rows)
         {
-            rows.Clear(); if (string.IsNullOrEmpty(s)) return; string row = ""; foreach (var word in s.Split(' ')) { string more = row == "" ? word : row + " " + word; if (row != "" && Stone.Wide(more, size) > wide) { rows.Add(row); row = word; } else row = more; } rows.Add(row);
+            rows.Clear(); if (string.IsNullOrEmpty(s)) return; string row = ""; foreach (var word in s.Split(' ')) { string more = row == "" ? word : row + " " + word; if (row != "" && (Hud.Thin ? Sketch.Wide(more, size) : Stone.Wide(more, (int)size)) > wide) { rows.Add(row); row = word; } else row = more; } rows.Add(row);
         }
     }
 }

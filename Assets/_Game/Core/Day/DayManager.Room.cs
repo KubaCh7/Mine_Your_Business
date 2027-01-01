@@ -68,8 +68,8 @@ namespace MineYourBusiness.Core
             if (!IsSpawned || !IsServer || room.Value.Film > 0d) return;
             var now = room.Value;
             now.Open = false;
-            // Never 0, also in the first moment of a game: 0 means that there was no intro.
-            now.Film = System.Math.Max(Now, .001d);
+            // Never 0, also in the first moment of a game: 0 means that there was no intro. A saved game goes on without it.
+            if (!resumed) now.Film = System.Math.Max(Now, .001d);
             room.Value = now;
             Debug.Log("DayManager: the game starts with " + NetworkManager.ConnectedClientsIds.Count + " player(s)");
         }

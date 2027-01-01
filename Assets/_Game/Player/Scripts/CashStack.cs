@@ -117,12 +117,32 @@ namespace MineYourBusiness.Player
         public void ServerSetupCash(int dollars)
         {
             setupCash = Mathf.Max(1, dollars);
-            ServerSetup(CashKind, .4f + setupCash * .001f, 1);
+            ServerSetup(CashKind, KgOf(setupCash), 1);
         }
 
         public void ServerTake() => ServerConsume();
 
-        private void AmountChanged(int before, int now) => Dress(true);
+        // Host only: a part of the stack is paid, the rest stays where it is.
+        public void ServerSpend(int dollars)
+        {
+            if (!IsServer || !IsSpawned || dollars <= 0) return;
+            if (dollars >= amount.Value)
+            {
+                ServerTake();
+                return;
+            }
+            amount.Value -= dollars;
+            weight.Value = KgOf(amount.Value);
+            if (!IsCarried) body.WakeUp();
+        }
+
+        private static float KgOf(int dollars) => .4f + dollars * .001f;
+
+        private void AmountChanged(int before, int now)
+        {
+            Dress(true);
+            if (before > now && now > 0) OrePopup.Show(((IOreInfo)this).LabelPoint, "-$" + (before - now), new Color(1f, .36f, .26f), 1f);
+        }
 
         private void DressCash(bool withCollider)
         {

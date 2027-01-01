@@ -10,7 +10,8 @@ namespace MineYourBusiness.Core
     // -sleep: two windows, -netsmoke host -sleep and -netsmoke client -sleep. How a day ends.
     // Trip 1: the train takes no second order, both go to bed with E, one gets up again, then the night falls.
     // Trip 2: only the host goes to bed, the client is put there when the clock runs out.
-    // Every morning one more cave is open, and in the new game only the first one again.
+    // Every morning one more cave is open, and in the new game only the first one again. The ride to the second cave
+    // and the one to the third are paid out of one stack of cash that is just enough for both.
     // Trip 3: the quota is not paid. The crew sleeps, the cutscene runs, a new game starts and everybody lives.
     public sealed partial class NetSmoke
     {
@@ -63,11 +64,37 @@ namespace MineYourBusiness.Core
             Check(Line.Stage == TrainStage.Away || Stage(TrainStage.Waiting, false), "day " + day + ": the order for the closed cave " + caves[open] + " is ignored");
         }
 
+        private IEnumerator BuyTicket(int trip, int cave)
+        {
+            int fare = Line.FareTo(cave), both = Settings.fares.Sum();
+            Check(fare == Settings.fares[trip - 1], "ticket " + trip + ": the ride to cave " + cave + " costs $" + fare);
+            if (trip == 2)
+            {
+                Check(Line.CashAtHand == 0, "ticket 2: no cash at hand (" + Line.CashAtHand + ")");
+                Line.Order(cave);
+                yield return Wait(.7f);
+                Check(!Line.ToCave && Stage(TrainStage.Waiting, false), "ticket 2: without cash no train comes");
+                var stack = Instantiate(OrePrefab(), Self.position + Vector3.up * .5f + Self.forward * .7f, Quaternion.identity).GetComponent<OreItem>();
+                stack.ServerSetupCash(both);
+                stack.NetworkObject.Spawn(true);
+                yield return Wait(1f);
+            }
+            int before = Cash.Sum(c => c.Amount), hand = Line.CashAtHand;
+            Check(hand >= fare && (fare == 0 || trip == 2 || hand == fare), "ticket " + trip + ": $" + hand + " at hand");
+            Line.Order(cave);
+            Line.Order(cave);
+            yield return Wait(.7f);
+            Check(Line.ToCave && Line.Stage is TrainStage.Coming or TrainStage.Boarding, "ticket " + trip + ": the train is ordered");
+            int paid = before - Cash.Sum(c => c.Amount);
+            Check(paid == fare && Line.CashAtHand == hand - fare, "ticket " + trip + ": paid $" + paid + " once, $" + Line.CashAtHand + " left at hand");
+        }
+
         private IEnumerator SleepTrip(int trip)
         {
             // Each day to the cave that opened on it.
             int cave = Settings.openCaves[Mathf.Min(trip, Settings.openCaves.Length) - 1];
-            if (Host) Line.Order(cave);
+            if (Host) yield return BuyTicket(trip, cave);
+            if (failed) yield break;
             yield return Until(() => Stage(TrainStage.Waiting, true) && Day.Phase == DayPhase.Expedition && GameServices.World.CaveReady, 180f, "sleep " + trip + ": in the cave");
             if (failed) yield break;
             Check(Line.CaveType == cave, "sleep " + trip + ": the train went to cave " + cave + " (" + Line.CaveType + ")");

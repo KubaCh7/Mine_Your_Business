@@ -23,7 +23,7 @@ namespace MineYourBusiness.Core
         [Min(1f)] public float dearNear = 100f;
         [Min(0f)] public float nearestDear = 90f;
         [Range(0f, 1f)] public float mixing = .9f;          // 0 = strictly the deeper the better, 1 = depth hardly counts
-        [Min(1)] public int spawnsPerFrame = 2;             // building a rock costs time on every machine
+        [Min(1)] public int spawnsPerFrame = 2;             // at most, while the train rolls in: building a rock costs time on every machine
 
         // The big crystal for two people. What it is worth comes out of the cave's pool.
         [Range(0f, 1f)] public float crystalChance = .5f;   // how many caves have one

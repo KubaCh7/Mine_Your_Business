@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace MineYourBusiness.Core
 {
-    // The ores of every shift. When the shift starts (DayStarted) the host looks for places in the bare stone
+    // The ores of every shift. While the train rolls into the cave the host looks for places in the bare stone
     // of the cave walls, some in every room, and shares the pool of this cave (OreCatalog.PoolFor) out among them:
     // many cheap ores and a few dear ones, the better ones rather deeper and never close to the train. The same cave gets the same ores. When the train is gone, the rocks and every ore left in
     // the cave are removed. Ores in the lobby, in the train and in somebody's hands are never touched.
@@ -28,6 +28,7 @@ namespace MineYourBusiness.Core
         private const float AroundRock = 1.3f;      // metres from the middle of a rock where a player gets past it
         private const float HighestStep = .5f;     // metres up or down a player walks without a jump
         private const float MonsterRoom = 3f;       // metres kept free around the monster's lair
+        private const float RollingFor = 1f;        // seconds the train rolls in before the first rock, so every machine shows the cave
         private const float CrystalRadius = .5f, CrystalLift = .55f;   // of the big crystal, and its middle over the floor
 
         public struct Ore
@@ -58,6 +59,7 @@ namespace MineYourBusiness.Core
         private CargoKeeper keeper;
         private Coroutine placing;
         private bool sweep;
+        private bool prepared;      // this shift's ores were planned while the train rolled in
         private readonly List<Place> places = new();
         private readonly List<NetworkObject> rocks = new();
         private readonly List<NetworkObject> left = new();
@@ -99,14 +101,19 @@ namespace MineYourBusiness.Core
             GameEvents.DayStarted -= OnDayStarted;
             if (ReferenceEquals(GameServices.Digger, this)) GameServices.Digger = null;
             Remove();
-            sweep = false;
+            sweep = prepared = false;
         }
 
         private void Update()
         {
             if (!IsSpawned) return;
             ShowDents();
-            if (!IsServer || !sweep) return;
+            if (!IsServer) return;
+            if (!day.ToCave) prepared = false;
+            // Behind closed doors: building a hundred rocks when they open made the first steps in the cave stutter.
+            if (!prepared && day.ToCave && day.Stage == TrainStage.Arriving && day.Now - day.StageStart > RollingFor &&
+                GameServices.World is { CaveReady: true }) Prepare();
+            if (!sweep) return;
             // Everything stays while the shift runs and until the train is in the tunnel: the crew looks out of it.
             if (day.ToCave || day.Stage == TrainStage.Closing || day.Stage == TrainStage.Leaving) return;
             sweep = false;
@@ -120,6 +127,14 @@ namespace MineYourBusiness.Core
 
         private void OnDayStarted(DayInfo info)
         {
+            if (!prepared) Prepare();
+            prepared = false;
+            if (CrystalPlace.HasValue) PutCrystal(CrystalPlace.Value);
+        }
+
+        private void Prepare()
+        {
+            prepared = true;
             Remove();
             // What the crew loses in the cave goes, whatever it was given today.
             sweep = true;
@@ -139,11 +154,10 @@ namespace MineYourBusiness.Core
             int sum = CrystalPlace?.Ore.Value ?? 0;
             Plan(catalog, settings, spots, multiplier, random, monster, places, sum);
             foreach (var place in places) sum += place.Ore.Value;
-            string line = "CaveOres: day " + info.DayNumber + ", " + places.Count + " ores" + (CrystalPlace.HasValue ? " and a big crystal" : "") +
+            string line = "CaveOres: day " + day.DayNumber + ", " + places.Count + " ores" + (CrystalPlace.HasValue ? " and a big crystal" : "") +
                           " worth $" + sum + " (pool $" + Pool + ")";
             if (Mathf.Abs(sum - Pool) > Pool * settings.tolerance) Debug.LogWarning(line + ", this cave has too few free places.");
             else Debug.Log(line);
-            if (CrystalPlace.HasValue) PutCrystal(CrystalPlace.Value);
             if (places.Count > 0) placing = StartCoroutine(Put(random));
         }
 
@@ -155,12 +169,23 @@ namespace MineYourBusiness.Core
             Crystal.Spawn();
         }
 
-        // A few rocks a frame, the nearest first: every machine builds the shape of each one.
+        // The nearest first, spread over the ride in: every machine builds the shape of each one. When the doors are open
+        // already, never more than one a frame.
         private IEnumerator Put(System.Random random)
         {
+            float began = Time.time, ride = 0f;
+            if (day.Stage == TrainStage.Arriving && GameServices.World != null)
+                ride = Mathf.Max(0f, GameServices.World.TrainSeconds(TrainStage.Arriving) - (float)(day.Now - day.StageStart) - 1f);
+            int inFrame = 0;
             for (int i = 0; i < places.Count; i++)
             {
-                if (i > 0 && i % settings.spawnsPerFrame == 0) yield return null;
+                while (i > 0 && (inFrame >= (day.Stage == TrainStage.Arriving ? settings.spawnsPerFrame : 1) ||
+                                 day.Stage == TrainStage.Arriving && Time.time < began + ride * i / places.Count))
+                {
+                    yield return null;
+                    inFrame = 0;
+                }
+                inFrame++;
                 var place = places[i];
                 var rock = Instantiate(prefab, place.Spot.Position, place.Rotation);
                 rock.GetComponent<IOreDeposit>().ServerSetup(place.Ore.TypeId, place.Ore.Kg, random.Next(1, int.MaxValue));

@@ -251,7 +251,7 @@ namespace MineYourBusiness.Core
                     if (rail.Value.Stage != TrainStage.Away && !(rail.Value.Stage == TrainStage.Waiting && !rail.Value.ToCave)) return false;
                     line = "SLEEP FIRST: ONE TRIP A DAY";
                     if (day.Value.Phase != DayPhase.Lobby || OpensOn(number) == 0) return false;
-                    ServerOrder(number, true);
+                    ServerOrder(number, me, true);
                     line = "THE TRAIN IS ORDERED";
                     return true;
                 case TeamAct.SkipWait:

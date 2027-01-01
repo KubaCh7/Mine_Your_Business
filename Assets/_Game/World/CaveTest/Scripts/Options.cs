@@ -18,6 +18,8 @@ namespace CaveTest
 
         // ---------- gra ----------
         public static float Fov; public static bool Shake, Hints;
+        /// The look of what lies over the game: false = stone, true = thin strokes
+        public static bool Thin { get { return MineYourBusiness.Core.Hud.Thin; } set { MineYourBusiness.Core.Hud.Thin = value; } }
         /// The tutorial with the narrator (Tutorial): is it on, and one bit for every step this player has heard. Not part of RESET
         public static bool Tutorial = true; public static int Lessons;
         // ---------- grafika ----------
@@ -35,7 +37,7 @@ namespace CaveTest
         /// Przywraca jedna strone ustawien: 0 gra, 1 grafika, 2 dzwiek, 3 sterowanie
         public static void Reset(int page, bool use = true)
         {
-            if (page == 0) { Fov = 75; Shake = Hints = true; if (use) Gfx.Counter = true; }
+            if (page == 0) { Fov = 75; Shake = Hints = true; Thin = false; if (use) Gfx.Counter = true; }
             if (page == 1) { Grain = true; Bright = 0; if (use) { Gfx.VSync = true; Gfx.Cap = 0; } }
             if (page == 2) { Master = Effects = Music = 1; Quiet = true; if (use) MineYourBusiness.Core.VoiceOptions.Reset(); }
             if (page == 3) { Sense = 1; Invert = false; if (use) Binds.Reset(); }
@@ -47,7 +49,7 @@ namespace CaveTest
         {
             post = p; cam = c; Live = true; ColorAdjustments ca; exposure = p.TryGet(out ca) ? ca.postExposure.value : 0;
             Defaults(); Fov = Get("fov", Fov, 60, 100); Bright = Get("bright", Bright, -1, 1); Master = Get("master", Master, 0, 1); Effects = Get("effects", Effects, 0, 1); Music = Get("music", Music, 0, 1); Sense = Get("sense", Sense, .2f, 3);
-            Shake = Get("shake", Shake); Hints = Get("hints", Hints); Grain = Get("grain", Grain); Quiet = Get("quiet", Quiet); Invert = Get("invert", Invert); Tutorial = Get("tutorial", true); Lessons = PlayerPrefs.GetInt(Key + "lessons", 0);
+            Shake = Get("shake", Shake); Hints = Get("hints", Hints); Thin = Get("thinhud", Thin); Grain = Get("grain", Grain); Quiet = Get("quiet", Quiet); Invert = Get("invert", Invert); Tutorial = Get("tutorial", true); Lessons = PlayerPrefs.GetInt(Key + "lessons", 0);
             Binds.Load(); Apply();
         }
         public static void End() { Save(); AudioListener.volume = Silent ? 0 : 1; post = null; cam = null; Live = false; }
@@ -63,7 +65,7 @@ namespace CaveTest
         public static void Hear() { AudioListener.volume = Silent || Quiet && !Application.isFocused ? 0 : Master; }
         public static void Save()
         {
-            Put("fov", Fov); Put("bright", Bright); Put("master", Master); Put("effects", Effects); Put("music", Music); Put("sense", Sense); Put("shake", Shake); Put("hints", Hints); Put("grain", Grain); Put("quiet", Quiet); Put("invert", Invert); Put("tutorial", Tutorial); PlayerPrefs.SetInt(Key + "lessons", Lessons);
+            Put("fov", Fov); Put("bright", Bright); Put("master", Master); Put("effects", Effects); Put("music", Music); Put("sense", Sense); Put("shake", Shake); Put("hints", Hints); Put("thinhud", Thin); Put("grain", Grain); Put("quiet", Quiet); Put("invert", Invert); Put("tutorial", Tutorial); PlayerPrefs.SetInt(Key + "lessons", Lessons);
             Binds.Save(); PlayerPrefs.Save();
         }
         static float Get(string n, float d, float lo, float hi) { return Mathf.Clamp(PlayerPrefs.GetFloat(Key + n, d), lo, hi); }
