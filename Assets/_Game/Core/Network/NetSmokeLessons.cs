@@ -76,6 +76,7 @@ namespace MineYourBusiness.Core
             yield return Comes(CaveTest.Lesson.Load, 20f);
             if (failed) yield break;
             Self.GetComponent<PlayerInteractor>().GripLocked = false;
+            HandDoes(default);
             yield return Until(() => !Hands(Self).Holding, 3f, "the host let go of the ore");
             Hands(Self).ServerSwapPack(null);
             yield return Wait(.5f);
