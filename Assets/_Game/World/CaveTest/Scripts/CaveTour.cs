@@ -93,6 +93,7 @@ namespace CaveTest
         IEnumerator Pictures(string name)
         {
             var w = g.world; var c = w.cave; shots.Clear(); var turn = Quaternion.Euler(0, w.spawnYaw, 0); yield return Shot(w.spawn + Vector3.up * 1.7f, w.spawn + Vector3.up * 1.6f + turn * Vector3.forward * 5);
+            foreach (var s in w.plan.signs) { var q = Quaternion.Euler(0, s.yaw, 0); yield return Shot(s.p + q * new Vector3(.4f, 1.7f, -3.2f), s.p + Vector3.up * 1.3f); }
             if (c.track.Count > 60) foreach (int i in new[] { 12, c.track.Count / 2 }) yield return Shot(c.track[i] + Vector3.up * 1.7f, c.track[i + 9] + Vector3.up * 1.2f);
             yield return Into(c.landmark); foreach (RoomUse u in Enum.GetValues(typeof(RoomUse))) { if (u == RoomUse.None || u == RoomUse.Hall) continue; var r = c.rooms.FindLast(x => x.use == u && !x.pocket && !x.open); if (r != null) yield return Into(r); }
             foreach (var t in c.tunnels) if (t.way == Way.Bridge) { yield return Shot(t.p0 + (t.p0 - t.p1).normalized * .8f + Vector3.up * 1.8f, t.Deck(.6f)); break; }
