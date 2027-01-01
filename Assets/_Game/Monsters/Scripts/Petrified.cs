@@ -58,12 +58,25 @@ namespace MineYourBusiness.Monsters
         public Statue At(int i) => statues[i];
         string ICaveColony.Encounter => nameof(Petrified);
 
-        bool ICaveColony.ServerEnter(IWorldService cave, float seconds)
+        bool ICaveColony.ServerEnter(IWorldService cave, float seconds, IReadOnlyList<Vector3> ahead)
         {
             world = cave;
             every = seconds;
-            return cave != null && cave.CaveReady && cave.CaveSpots.Count > 0;
+            if (cave == null || !cave.CaveReady || cave.CaveSpots.Count == 0) return false;
+            if (ahead == null) return true;
+            var train = Platforms.Get(Platforms.Train);
+            foreach (var point in ahead)
+            {
+                if (train && Vector3.Distance(train.position, point) < rules.trainRadius || !FloorRoute.Floor(point, .6f, .8f, out var feet, near)) continue;
+                var victim = Victim(feet, out _);
+                if (victim == null) return false;
+                first = new Statue { feet = feet, yaw = Quaternion.LookRotation(Flat(victim.Body.position - feet)).eulerAngles.y, phase = Phase.Still, stance = Stance.Rest };
+                return true;
+            }
+            return false;
         }
+        // Called by the admin: the first one stands here from the start.
+        private Statue? first;
 
         private void Awake() => statues = new NetworkList<Statue>();
 
@@ -76,6 +89,12 @@ namespace MineYourBusiness.Monsters
                 if (player.IsAlive) crew++;
             wanted = Mathf.Clamp((crew + rules.playersEach - 1) / rules.playersEach, 1, rules.most);
             last = nextStatue = Now;
+            if (first is not { } statue) return;
+            statue.seed = Random.Range(1, 1000000);
+            statue.start = Now;
+            minds.Add(new Mind { retry = Now, seen = Now });
+            statues.Add(statue);
+            nextStatue = Now + every;
         }
 
         public override void OnNetworkDespawn()

@@ -13,10 +13,13 @@ namespace MineYourBusiness.Core
         Ore,        // OreTypeId, 0 = a random one, the player
         Monster,    // CaveMonster.Encounter
         CaveIn,     // 0 = with the usual warning, 1 = at once
-        Day         // number of the day
+        Day,        // number of the day
+        MonsterHere,   // CaveMonster.Encounter, in front of the one who asks
+        Rights      // 1 = that player becomes an admin too, 0 = no longer. Only the one with the key
     }
 
-    // The ADMIN page of the team menu (TeamMenu): one person, who has the private key (AdminKey).
+    // The ADMIN page of the team menu (TeamMenu): one person, who has the private key (AdminKey), and whoever that person
+    // lends the rights to. They are lent for this game only, and end when the one with the key takes them back or leaves.
     //
     // It works in every game, also when the host has neither the key nor the team code. The host does everything, and only
     // after that player has signed its question. Nobody else gets the page, and the host refuses their wishes.
@@ -30,12 +33,36 @@ namespace MineYourBusiness.Core
         {
             public ulong Question;
             public ulong Id;       // client id + 1, 0 = the admin is not here
+            public ulong A, B, C;  // client id + 1 of those the admin has lent the rights to, 0 = nobody
+
+            public readonly bool Lent(ulong id) => id != 0 && (A == id || B == id || C == id);
+            public readonly bool Has(ulong id) => id != 0 && (Id == id || Lent(id));
+
+            public bool Lend(ulong id)
+            {
+                if (Lent(id)) return true;
+                if (A == 0) A = id;
+                else if (B == 0) B = id;
+                else if (C == 0) C = id;
+                else return false;
+                return true;
+            }
+
+            public void Take(ulong id)
+            {
+                if (A == id) A = 0;
+                if (B == id) B = 0;
+                if (C == id) C = 0;
+            }
         }
 
         private readonly NetworkVariable<Admin> admin = new();
         private float adminAt;
 
-        public bool IsAdmin => IsSpawned && admin.Value.Id == NetworkManager.LocalClientId + 1;
+        public bool IsAdmin => IsSpawned && admin.Value.Has(NetworkManager.LocalClientId + 1);
+        // The one with the key. Only that one lends the rights.
+        public bool IsKeyAdmin => IsSpawned && admin.Value.Id == NetworkManager.LocalClientId + 1;
+        public bool AdminLent(ulong client) => IsSpawned && admin.Value.Lent(client + 1);
 
         // An internet game has its code, which the host and the guests know. In a local network there is none.
         private static string GameName => GameServices.Connection is ConnectionManager { Online: true } line ? line.JoinCode.ToUpperInvariant() : "LAN";
@@ -52,13 +79,19 @@ namespace MineYourBusiness.Core
                 if (now.Question == 0) now.Question = TeamKey.NewQuestion();
                 if (now.Id != 0 && !NetworkManager.ConnectedClients.ContainsKey(now.Id - 1)) now.Id = 0;
                 if (now.Id == 0 && AdminKey.Have) now.Id = NetworkManager.LocalClientId + 1;
-                if (now.Question != before.Question || now.Id != before.Id) admin.Value = now;
+                if (now.Id != before.Id) now.A = now.B = now.C = 0;
+                now.A = Here(now.A);
+                now.B = Here(now.B);
+                now.C = Here(now.C);
+                if (now.Question != before.Question || now.Id != before.Id || now.A != before.A || now.B != before.B || now.C != before.C) admin.Value = now;
                 return;
             }
             if (now.Question == 0 || now.Id != 0 || Time.unscaledTime < adminAt || !AdminKey.Have) return;
             adminAt = Time.unscaledTime + AskEvery;
             JoinAdminRpc(new FixedString512Bytes(AdminKey.Sign(now.Question, NetworkManager.LocalClientId, GameName)));
         }
+
+        private ulong Here(ulong id) => id != 0 && NetworkManager.ConnectedClients.ContainsKey(id - 1) ? id : 0;
 
         [Rpc(SendTo.Server)]
         private void JoinAdminRpc(FixedString512Bytes answer, RpcParams rpc = default)
@@ -88,7 +121,7 @@ namespace MineYourBusiness.Core
         private void AdminRpc(AdminAct act, int number, ulong player, RpcParams rpc = default)
         {
             ulong client = rpc.Receive.SenderClientId;
-            if (admin.Value.Id != client + 1) return;
+            if (!admin.Value.Has(client + 1) || act == AdminAct.Rights && admin.Value.Id != client + 1) return;
             bool good = AdminDo(act, number, player, client, out string line);
             Debug.Log("Admin: " + act + " " + number + ": " + line);
             TeamLineRpc(new FixedString64Bytes(line), !good, RpcTarget.Single(client, RpcTargetUse.Temp));
@@ -99,7 +132,7 @@ namespace MineYourBusiness.Core
         {
             ulong client = rpc.Receive.SenderClientId;
             string line = Plain(message.ToString());
-            if (admin.Value.Id != client + 1 || line.Length == 0) return;
+            if (!admin.Value.Has(client + 1) || line.Length == 0) return;
             MessageRpc(new FixedString128Bytes(line), RpcTarget.ClientsAndHost);
             TeamLineRpc(new FixedString64Bytes("EVERYBODY CAN READ IT"), false, RpcTarget.Single(client, RpcTargetUse.Temp));
         }
@@ -128,11 +161,43 @@ namespace MineYourBusiness.Core
                     return true;
                 }
                 case AdminAct.Monster: return TeamDo(TeamAct.Monster, number, 0, client, PlayerOf(client), out line);
+                case AdminAct.MonsterHere:
+                {
+                    line = "MONSTERS COME ONLY IN THE CAVE";
+                    if (!InShift || !TryGetComponent<CaveMonster>(out var cave)) return false;
+                    var player = PlayerOf(client);
+                    line = "YOU ARE DEAD";
+                    if (player == null || !player.Body || !player.IsAlive) return false;
+                    line = "STEP OUT OF THE TRAIN FIRST";
+                    if (GameServices.World == null || GameServices.World.InTrain(player.Body.position)) return false;
+                    return cave.ServerSummonBefore((CaveMonster.Encounter)number, player, out line);
+                }
+                case AdminAct.Rights: return SetRights(who, number != 0, out line);
                 case AdminAct.CaveIn: return BringDown(number != 0, out line);
                 case AdminAct.Day: return SetDay(number, out line);
             }
             line = "UNKNOWN WISH";
             return false;
+        }
+
+        private bool SetRights(ulong who, bool on, out string line)
+        {
+            line = "THAT PLAYER IS NOT THERE";
+            if (!NetworkManager.ConnectedClients.ContainsKey(who)) return false;
+            var now = admin.Value;
+            line = "YOU ARE THE ADMIN ALREADY";
+            if (now.Id == who + 1) return false;
+            line = on ? "THAT PLAYER IS AN ADMIN NOW" : "THAT PLAYER IS NO LONGER AN ADMIN";
+            if (now.Lent(who + 1) == on) return true;
+            if (!on) now.Take(who + 1);
+            else if (!now.Lend(who + 1))
+            {
+                line = "THERE ARE TOO MANY ADMINS";
+                return false;
+            }
+            admin.Value = now;
+            MessageRpc(new FixedString128Bytes(on ? "YOU ARE AN ADMIN NOW. PRESS F7" : "YOU ARE NO LONGER AN ADMIN"), RpcTarget.Single(who, RpcTargetUse.Temp));
+            return true;
         }
 
         // The shift ends now, or after the usual warning. Everything else is the normal end of a shift: the train goes, and

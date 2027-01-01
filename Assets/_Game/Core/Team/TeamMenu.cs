@@ -48,7 +48,7 @@ namespace MineYourBusiness.Core
         private float nextRepeat, savedAt = -99f;
         private string saved = "";
         private int target, date = -1;
-        private bool downNow;
+        private bool downNow, inMine;
         // The message to everybody. The keyboard belongs to it while it is written.
         private Keyboard board;
         private bool release;
@@ -90,6 +90,7 @@ namespace MineYourBusiness.Core
             }
             if (keys == null || !day.IsSpawned || !Free) return;
             if (keys.f7Key.wasPressedThisFrame) Toggle();
+            if (Open && !Allowed) Open = false;
             if (!Open) return;
             // The rows depend on the place, on who is here, and on the host having let this player in.
             if (member != day.TeamMember || admin != day.IsAdmin || inCave != InCave || crew != PlayerRegistry.All.Count) Show(Current);
@@ -149,10 +150,13 @@ namespace MineYourBusiness.Core
                 savedAt = Time.unscaledTime;
                 saved = "TEAM CODE SAVED ON THIS COMPUTER";
             }
-            if (!TeamKey.Have && !AdminKey.Have) return;
+            if (!Allowed) return;
             Open = true;
             Show(Page.Main);
         }
+
+        // A code, a key, or the rights lent by the admin.
+        private bool Allowed => TeamKey.Have || AdminKey.Have || day.IsAdmin;
 
         private bool InCave => day.Stage == TrainStage.Waiting && day.ToCave;
 
@@ -256,9 +260,16 @@ namespace MineYourBusiness.Core
                     var all = OreCatalog.Main.types;
                     Choice("GIVE ORE", all.Length + 1, () => ore, i => ore = i, () => ore == 0 ? "RANDOM" : all[ore - 1].name.ToUpperInvariant(), () => day.AdminAsk(AdminAct.Ore, ore, Target));
                     rows[rows.Count - 1].Paint = () => ore == 0 ? Stone.Cream : OreCatalog.ColorOf(all[ore - 1].rarity);
-                    Choice("CALL MONSTER", Kinds.Length, () => kind, i => kind = i, () => KindNames[kind], () => day.AdminAsk(AdminAct.Monster, (int)Kinds[kind]));
+                    Choice("CALL MONSTER", Kinds.Length, () => kind, i => kind = i, () => KindNames[kind], () => day.AdminAsk(inMine ? AdminAct.Monster : AdminAct.MonsterHere, (int)Kinds[kind]));
+                    Choice("MONSTER COMES", 2, () => inMine ? 1 : 0, i => inMine = i == 1, () => inMine ? "IN THE CAVE" : "IN FRONT OF ME", null);
                     Choice("CAVE THE MINE IN", 2, () => downNow ? 1 : 0, i => downNow = i == 1, () => downNow ? "AT ONCE" : "WITH WARNING", () => day.AdminAsk(AdminAct.CaveIn, downNow ? 1 : 0));
                     Choice("SET THE DAY", DayManager.MostDay, () => date, i => date = i, () => "DAY " + (date + 1), () => day.AdminAsk(AdminAct.Day, date + 1));
+                    if (day.IsKeyAdmin)
+                        rows.Add(new Row
+                        {
+                            Name = "ADMIN RIGHTS", Value = () => Target == me ? "YOU" : NameOf(Target) + ": " + OnOff(day.AdminLent(Target)),
+                            Go = () => day.AdminAsk(AdminAct.Rights, day.AdminLent(Target) ? 0 : 1, Target)
+                        });
                     rows.Add(new Row { Name = "MESSAGE TO ALL", Value = () => Writing ? "" : ">", Go = () => Write(true) });
                     break;
             }

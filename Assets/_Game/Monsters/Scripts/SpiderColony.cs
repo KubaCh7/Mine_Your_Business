@@ -56,12 +56,22 @@ namespace MineYourBusiness.Monsters
 
         public void SetCave(CaveTest.World cave) => world = cave;
 
-        bool ICaveColony.ServerEnter(IWorldService service, float step)
+        bool ICaveColony.ServerEnter(IWorldService service, float step, IReadOnlyList<Vector3> ahead)
         {
             every = step;
             SetCave(service is CaveTest.NetWorld net ? net.Cave : null);
-            return world;
+            if (!world || ahead == null) return world;
+            sites = new PitSites(world, Resources.Load<CaveEncounterSettings>("CaveEncounterSettings").grabRadius);
+            foreach (var place in ahead)
+                if (sites.Called(place, out var point))
+                {
+                    first = point;
+                    return true;
+                }
+            return false;
         }
+        // Called by the admin: the first pit opens here.
+        private Vector3? first;
 
         string ICaveColony.Encounter => "Spiders";
         public int Count => pits.Count;
@@ -72,9 +82,14 @@ namespace MineYourBusiness.Monsters
             rules = Resources.Load<CaveEncounterSettings>("CaveEncounterSettings");
             if (IsClient) art = new BroodArt(this);
             if (!IsServer) return;
-            sites = new PitSites(world, rules.grabRadius);
+            sites ??= new PitSites(world, rules.grabRadius);
             desired = Random.Range(rules.minPits, Mathf.Max(rules.minPits, rules.maxPits) + 1);
-            Fill();
+            if (first is { } point)
+            {
+                pits.Add(new Pit { Point = point });
+                retry = Now + every;
+            }
+            else Fill();
         }
 
         private void Fill()

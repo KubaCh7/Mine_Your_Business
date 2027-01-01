@@ -839,7 +839,7 @@ Kod: `Core/Team/TeamKey.cs` (kto jest w ekipie), `Core/Team/TeamMenu.cs` (ekran)
 - **Kod w testach** gra czyta tylko z pliku, nigdy z linii poleceń, i nie pisze go do logu.
 - **Test na dwa okna:** `-netsmoke host|client -team -teamcodefile <plik z kodem>`, drugi raz klient bez kodu. Działa z `-batchmode`, klawisze menu sprawdza tylko z oknem.
 
-### Strona ADMIN (tylko jedna osoba)
+### Strona ADMIN (jedna osoba z kluczem i kto dostanie od niej prawa)
 
 Kod: `Core/Team/AdminKey.cs` (kto jest adminem), `Core/Day/DayManager.Admin.cs` (robi to host), strona `Admin` w `TeamMenu`.
 
@@ -847,6 +847,8 @@ Kod: `Core/Team/AdminKey.cs` (kto jest adminem), `Core/Day/DayManager.Admin.cs` 
 - **Wejście:** gra czyta plik `admin.key` z folderu z zapisami gry (`Application.persistentDataPath`). Bez pliku: skopiuj treść klucza i wciśnij F7 w grze, zapisze się sama, a schowek zostanie wyczyszczony. Inni nie widzą tej strony.
 - **Sieć:** działa w każdej grze tej samej wersji, także gdy host nie ma ani klucza, ani kodu ekipy. Klient podpisuje losowe pytanie hosta razem ze swoim numerem i kodem gry. Host sprawdza przy każdym życzeniu, kto prosi. Kto przerobi swoją kopię gry, może admina zignorować.
 - **Co umie:** kasa i ruda pod nogi wybranego gracza, wybrany potwór, zawał (z ostrzeżeniem albo od razu), ustawienie dnia 1-30, napis dla wszystkich (60 znaków, 12 s).
+- **Gdzie potwór:** wiersz `MONSTER COMES`. `IN FRONT OF ME`: około 7 m przed adminem (4-9 m), `IN THE CAVE`: jak dotąd, daleko od ekipy. Przed adminem tylko w kopalni i poza pociągiem. Kolonia dostaje listę miejsc w `ICaveColony.ServerEnter(..., ahead)` i stawia tam pierwszego (skrzaty całą grupę, pająki pierwszą norę). Stary potwór tego rodzaju znika dopiero, gdy nowy ma miejsce.
+- **Nadawanie praw:** wiersz `ADMIN RIGHTS` widzi tylko osoba z kluczem. Wybrany gracz (`TO PLAYER`) dostaje całą stronę ADMIN pod F7 oprócz tego wiersza, bez żadnego klucza. Prawa są na tę jedną grę: znikają po odebraniu, po wyjściu tego gracza albo osoby z kluczem.
 - **Zawał** to zwykły koniec zmiany: pociąg odjeżdża, kto nie jest w środku, ginie. Skraca zmianę, więc potwory i zdarzenia, które miały dopiero przyjść, przychodzą od razu.
 - **Dzień** zmienia się tylko w lobby. To poranek tego dnia z normą, która do niego należy, i nic z niej nie jest wpłacone. Rzeczy, gotówka i ulepszenia zostają. Autozapis zapisuje nowy dzień.
 - **Pisanie:** `CaveTest.Inp.typing` blokuje klawisze gracza, gdy ktoś wpisuje tekst.

@@ -1,7 +1,9 @@
 using System.Collections;
 using System.Linq;
+using MineYourBusiness.Monsters;
 using MineYourBusiness.Economy;
 using MineYourBusiness.Player;
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -46,6 +48,23 @@ namespace MineYourBusiness.Core
             yield return Wait(1f);
             Check(Spawned<OreItem>().Count == before, "admin: a player who is not the admin gets nothing");
             Mark("refused");
+            // The rights, lent and taken back.
+            yield return Until(() => Boss.IsAdmin, 15f, "admin: the host has got the rights");
+            if (failed) yield break;
+            Check(!Boss.IsKeyAdmin && Boss.Notice == "YOU ARE AN ADMIN NOW. PRESS F7", "admin: the host reads it: " + Boss.Notice);
+            yield return Order("$500 from the new admin", AdminAct.Cash, 500, true, Other().ClientId);
+            Check(Spawned<OreItem>().Count == before + 1, "admin: the new admin can give things");
+            Boss.AdminAsk(AdminAct.Rights, 0, Other().ClientId);
+            Boss.AdminAsk(AdminAct.Rights, 0, NetworkManager.Singleton.LocalClientId);
+            yield return Wait(1f);
+            Check(Boss.IsAdmin && Boss.AdminLent(NetworkManager.Singleton.LocalClientId), "admin: only the one with the key changes the rights");
+            Mark("lent");
+            yield return Until(() => !Boss.IsAdmin, 15f, "admin: the rights are gone again");
+            if (failed) yield break;
+            Boss.AdminAsk(AdminAct.Cash, 500, Other().ClientId);
+            yield return Wait(1f);
+            Check(Spawned<OreItem>().Count == before + 1, "admin: without the rights nothing comes");
+            Mark("taken");
             yield return Until(() => Marked("client", "days"), 60f, "admin: the client is done with the days");
             if (failed) yield break;
             Check(Day.DayNumber == 2 && Day.DayInQuota == 2, "admin: it is day 2 for the host too");
@@ -87,6 +106,16 @@ namespace MineYourBusiness.Core
             Mark("gifts");
             yield return Until(() => Marked("host", "refused"), 30f, "admin: the host is done with the gifts");
             if (failed) yield break;
+            Check(Boss.IsKeyAdmin, "admin: the client is the one with the key");
+            yield return Order("rights for nobody", AdminAct.Rights, 1, false, 99);
+            yield return Order("rights for itself", AdminAct.Rights, 1, false, NetworkManager.Singleton.LocalClientId);
+            yield return Order("rights for the host", AdminAct.Rights, 1, true, host);
+            yield return Until(() => Marked("host", "lent"), 30f, "admin: the host has used the rights");
+            if (failed) yield break;
+            Check(Boss.AdminLent(host) && Boss.IsKeyAdmin, "admin: the client sees who has the rights");
+            yield return Order("no more rights for the host", AdminAct.Rights, 0, true, host);
+            yield return Until(() => Marked("host", "taken"), 30f, "admin: the host has lost the rights");
+            if (failed) yield break;
             yield return AdminPage();
 
             yield return Order("day 5", AdminAct.Day, 5);
@@ -102,6 +131,7 @@ namespace MineYourBusiness.Core
             yield return Wait(2f);
             yield return Order("a day in the cave", AdminAct.Day, 3, false);
             yield return Order("Vesper", AdminAct.Monster, (int)CaveMonster.Encounter.Vesper);
+            yield return InFrontOfMe();
             yield return Order("a cave-in with warning", AdminAct.CaveIn);
             Check(Day.SecondsLeft <= Boss.CaveInWarning + .5f && Boss.CaveInAge < 0f, "admin: the warning runs, " + Day.SecondsLeft.ToString("0") + " s left");
             yield return Order("the same again", AdminAct.CaveIn, 0, false);
@@ -114,6 +144,54 @@ namespace MineYourBusiness.Core
             yield return Until(() => Marked("host", "over"), 30f, "admin: the host is done");
         }
 
+        // Every kind, before the eyes of the client. The harmless ones first, Vesper last and only for a moment.
+        private IEnumerator InFrontOfMe()
+        {
+            yield return Order("a monster in front of somebody in the train", AdminAct.MonsterHere, (int)CaveMonster.Encounter.Petrified, false);
+            var place = Clearing();
+            if (!InFront(place, 7f, 0f, out var ahead) && !InFront(place, 5f, 0f, out ahead))
+            {
+                Fail("admin: the clearing has no room for the test");
+                yield break;
+            }
+            StandAt(place, ahead);
+            yield return Wait(1f);
+            foreach (var wanted in new[] { CaveMonster.Encounter.Petrified, CaveMonster.Encounter.Briars, CaveMonster.Encounter.Spiders, CaveMonster.Encounter.Vesper })
+            {
+                float asked = Time.unscaledTime;
+                Boss.AdminAsk(AdminAct.MonsterHere, (int)wanted);
+                yield return Until(() => Boss.TeamLineAt >= asked, 5f, "admin: the host answered to " + wanted + " in front of me");
+                if (failed) yield break;
+                // A pit needs more flat floor than a clearing may have.
+                if (wanted == CaveMonster.Encounter.Spiders && Boss.TeamLineBad)
+                {
+                    Check(Boss.TeamLine.StartsWith("NO ROOM"), "admin: the pit says why: " + Boss.TeamLine);
+                    continue;
+                }
+                Check(!Boss.TeamLineBad, "admin: " + wanted + " in front of me: " + Boss.TeamLine);
+                yield return Wait(.3f);
+                Check(KindsHere().Count(k => k == wanted.ToString()) == 1, "admin: there is one " + wanted);
+                Vector3? at = wanted switch
+                {
+                    CaveMonster.Encounter.Petrified => Spawned<Petrified>().Where(s => s.Count > 0).Select(s => (Vector3?)s.At(0).feet).FirstOrDefault(),
+                    CaveMonster.Encounter.Briars => Spawned<BriarRing>().Where(s => s.Count > 0).Select(s => (Vector3?)s.At(0).feet).FirstOrDefault(),
+                    CaveMonster.Encounter.Spiders => Spawned<SpiderColony>().Where(s => s.Count > 0).Select(s => (Vector3?)s.At(0).Point).FirstOrDefault(),
+                    _ => Spawned<MonsterAI>().Select(s => (Vector3?)s.transform.position).FirstOrDefault()
+                };
+                if (at is not { } there)
+                {
+                    Fail("admin: " + wanted + " has no place");
+                    continue;
+                }
+                var way = Vector3.ProjectOnPlane(there - Self.position, Vector3.up);
+                float angle = Vector3.Angle(way, Vector3.ProjectOnPlane(Self.forward, Vector3.up));
+                Check(way.magnitude < 11f && angle < 50f, "admin: " + wanted + " is " + way.magnitude.ToString("0.0") + " m ahead, " + angle.ToString("0") + " degrees aside");
+                yield return Snap("admin_ahead_" + wanted);
+            }
+            Seat(ClientSeat);
+            yield return Wait(1f);
+        }
+
         // Real key presses, so this part needs a window.
         private IEnumerator AdminPage()
         {
@@ -122,7 +200,7 @@ namespace MineYourBusiness.Core
             yield return Tap(Key.F7);
             Check(TheTeamMenu.Open && TheTeamMenu.Count == 1, "admin: F7 shows the admin page only, without the team code");
             yield return Tap(Key.Enter);
-            Check(TheTeamMenu.Current == TeamMenu.Page.Admin && TheTeamMenu.Count == 7, "admin: the page has 7 rows");
+            Check(TheTeamMenu.Current == TeamMenu.Page.Admin && TheTeamMenu.Count == 9, "admin: the page has 9 rows");
             yield return Snap("admin_page");
             yield return Tap(Key.UpArrow);
             yield return Tap(Key.Enter);
