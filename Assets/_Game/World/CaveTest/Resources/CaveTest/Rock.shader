@@ -66,7 +66,7 @@ Shader "CaveTest/Rock"
                     // layers of stone, a floor in the colour of dust, moss in clean patches, light outer edges
                     float up = smoothstep(.72, .80, sn.y), lum = dot(c, half3(.30, .59, .11)), ew = max(.055, px * 1.2);
                     if (_Loose < .5) { c *= 1 + CaveBands(P) * .30 * (1 - up); c = lerp(c, lerp(c, _C3.rgb * (.5 + .9 * lum), .62) * 1.15, up * .85); }
-                    if (_Loose < .5 && i.uv.y > 1.5) c = lerp(c, CaveSatur(_C4.rgb, 1.5) * (.55 + .5 * i.k), smoothstep(.50, .53, min(i.uv.y - 2, .73) + (b.a - .5) * .9 + (sn.y - .4) * .18) * .9);
+                    if (_Loose < .5 && i.uv.y > 1.5) c = lerp(c, CaveSatur(_C4.rgb, .78) * (.36 + .38 * i.k), smoothstep(.50, .53, min(i.uv.y - 2, .73) + (b.a - .5) * .9 + (sn.y - .4) * .18) * .9);
                     c = CavePaint(c, i.k, CaveUp(P.y), ao, 1); c *= 1 + hi * (1 - smoothstep(ew * .6, ew, edge)) * .55; c *= 1 - lo * (1 - smoothstep(0, .35, edge)) * .35;
                 }
                 else
@@ -94,7 +94,7 @@ Shader "CaveTest/Rock"
                 if (_CaveStyle > .5)
                 {
                     if (_Loose < .5) CavePrints(P, sn, (1 - pud) * (1 - line_), c, N);
-                    return CaveShadeNew(P, i.cs, N, c, 0, max(sm, .12), 1 - gap * .8, 0);
+                    CaveWet = lerp(.10, .35, pud); return CaveShadeNew(P, i.cs, N, c, 0, max(sm, .12), 1 - gap * .8, 0);
                 }
                 // pyl lezy na plaskiej ziemi; na luznych glazach tylko przyciemnia gore
                 if (_Loose < .5) CaveDustOn(P, sn, (1 - pud) * (1 - line_), dot(i.c.rgb, half3(.30, .59, .11)), ao, c, N, sm); else if (_DustCol.a > 0) c = lerp(c, _DustCol.rgb * lerp(.30, 1.06, ao), smoothstep(.70, .80, sn.y) * .6);
