@@ -53,7 +53,7 @@ namespace MineYourBusiness.Core
             pipe.Show(now);
         }
 
-        private static string Place()
+        internal static string Place()
         {
             if (GameServices.Room != null && GameServices.Room.Waiting) return "Waiting for the crew";
             var day = GameServices.Day;
