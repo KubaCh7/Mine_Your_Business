@@ -536,6 +536,7 @@ Branch `kuba/one-game`. Opis dla ekipy: `docs/ONE_GAME.md`. Co się zmieniło pr
 
 - **Sklep i regał w lobby.** Stawia je `LobbyFixtures`. Pole `middle` to środek podstawy liczony od pivotu prefabu. `MainSceneBuilder` liczy go z colliderów, bo pivot sklepu jest przy ladzie, a `GetLobbyPlace` podaje środek miejsca. Towar, który sklep tworzy sam, stoi na liście `spawnedLater`: jest tylko rejestrowany w sieci.
 - **Towar a pociąg.** `CargoKeeper` zna teraz `IGoods`. Towar w rękach zostaje przy graczu. Towar na półce, ladzie i regale (`IsStored`) zawsze należy do lobby, także gdy trafi tam w czasie zmiany: po śmierci gracza albo przy dokładaniu na półkę. Do powrotu ekipy jest schowany u wszystkich.
+- **Ruda w locie** (decyzja Kuby z 1.01): rudę i gotówkę można złapać w powietrzu prawym przyciskiem, np. gdy wypada ze ściany. Decyduje host i uznaje też chwyt spóźniony przez sieć (`OreItem.CaughtLate`). Dostaje ją pierwszy, kto sięgnął. Duży kryształ musi leżeć.
 - **Rzecz odłożona w jadącym pociągu** (ruda, piwo) staje na podłodze wagonu i jedzie dalej. Rzecz podniesiona w czasie jazdy należy do gracza.
 - **Początek gry.** `RunStarted` przychodzi zaraz po starcie hosta. Wcześniej pierwsze zamówienie pociągu kasowało zakupy zrobione przed wyjazdem.
 - **E i lewy przycisk myszy.** Gdy świat ma swoją akcję pod E, `PlayerInteractor` nie pokazuje swojej podpowiedzi. Z rzeczą ze świata w ręce kilof nie macha, a z towarem albo rudą w ręce świat nie daje nic do podniesienia (`ClickTaken`, `HandsFull` w `ILocalBody`).
