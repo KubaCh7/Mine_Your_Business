@@ -39,6 +39,7 @@ namespace MineYourBusiness.Core
             public int Number, InQuota;
             public double ShiftEnd;     // server time at which the doors close in the cave, 0 outside a shift
             public float Shift;         // length of the running shift in seconds
+            public bool CaveIn;         // the mine has come down behind the train (DayManager.CaveIn.cs)
         }
 
         private struct Rail : INetworkSerializeByMemcpy
@@ -443,6 +444,7 @@ namespace MineYourBusiness.Core
                 d.Phase = DayPhase.Expedition;
                 d.ShiftEnd = Now + shift;
                 d.Shift = shift;
+                d.CaveIn = false;
                 day.Value = d;
                 warned = 0;
                 leverEnd.Value = 0d;
@@ -451,6 +453,7 @@ namespace MineYourBusiness.Core
             }
             d.Phase = DayPhase.Settlement;
             d.ShiftEnd = 0d;
+            d.CaveIn = false;
             day.Value = d;
             // Somebody came home, so the dead wake up in the quarters (Awaken). With nobody alive the crew starts over
             // on the square.
@@ -485,11 +488,10 @@ namespace MineYourBusiness.Core
                 }
                 return;
             }
-            if (left > 0d)
-            {
-                d.ShiftEnd = Now;
-                day.Value = d;
-            }
+            d.CaveIn = ComesDown(left);
+            if (left > 0d) d.ShiftEnd = Now;
+            day.Value = d;
+            if (d.CaveIn) CaveInRpc();
             leverEnd.Value = 0d;
             var r = rail.Value;
             r.ToCave = false;
@@ -633,7 +635,7 @@ namespace MineYourBusiness.Core
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
         private void WarnRpc(int seconds)
         {
-            Say("TRAIN LEAVES IN " + seconds + " S", false);
+            Say("TRAIN LEAVES IN " + seconds + " S" + (seconds <= CaveInWarning ? ". THE MINE IS CAVING IN" : ""), false);
             Horn();
         }
 
