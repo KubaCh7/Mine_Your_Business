@@ -13,6 +13,23 @@ namespace MineYourBusiness.Player
         int ILocalHands.PackedOres => Pack ? Pack.Count : HeldPack ? HeldPack.Count : 0;
         bool ILocalHands.HoldsOre => IsOre(Right) || IsOre(Left);
 
+        int ILocalHands.OresInPackNear(float within)
+        {
+            int ores = -1;
+            float nearest = within;
+            int count = Physics.OverlapSphereNonAlloc(transform.position, within, around, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                var pack = around[i].GetComponentInParent<Backpack>();
+                if (!pack || pack.IsCarried) continue;
+                float distance = Vector3.Distance(transform.position, pack.transform.position);
+                if (distance >= nearest) continue;
+                nearest = distance;
+                ores = pack.Count;
+            }
+            return ores;
+        }
+
         private static bool IsOre(IHandItem item) => item is OreItem ore && ore && ore.Amount == 0;
 
         bool ILocalHands.OreInWall(float within, out Vector3 point) => OreDeposit.Nearest(transform.position, within, out point);
