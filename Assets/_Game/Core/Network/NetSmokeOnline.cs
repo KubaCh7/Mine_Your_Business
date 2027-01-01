@@ -138,6 +138,7 @@ namespace MineYourBusiness.Core
                 Write("CODE " + connection.JoinCode);
             }
             else Write("CODE " + Address);
+            string firstCode = connection.JoinCode;
             var voice = VoiceChat.Instance;
             yield return Until(InLobby, 60f, "online: the host stands in the lobby");
             if (failed) yield break;
@@ -272,7 +273,51 @@ namespace MineYourBusiness.Core
             yield return Wait(1f);
             connection.Leave();
             yield return Until(() => voice.State == VoiceChat.Status.Idle, 30f, "voice: off after the game");
+            if (opening.Result) yield return NewCodes(firstCode);
             yield return Wait(3f);
+        }
+
+        // Through the menu: a save hosted over the internet, left and opened again from PLAY, has a new code every time.
+        private IEnumerator NewCodes(string last)
+        {
+            Devices();
+            SaveFiles.Folder = Path.Combine(folder, "Saves");
+            if (Directory.Exists(SaveFiles.Folder)) foreach (string old in Directory.GetFiles(SaveFiles.Folder)) File.Delete(old);
+            SaveFiles.Off = false;
+            var save = SaveFiles.New();
+            save.lost = 1;
+            Check(SaveFiles.Write(save), "codes: a save to play");
+            for (int round = 0; round < 2; round++)
+            {
+                string step = round == 0 ? "codes, HOST GAME: " : "codes, PLAY: ";
+                yield return MenuReady();
+                if (failed) yield break;
+                var front = menu.Front;
+                front.Find(round == 0 ? "HOST GAME" : "PLAY");
+                front.Do(CaveTest.MainMenu.Cmd.Enter);
+                yield return Wait(.5f);
+                Check(front.Picked == save.id, step + "the save is chosen, on " + front.Picked);
+                front.Do(CaveTest.MainMenu.Cmd.Enter);
+                yield return Wait(.5f);
+                Check(front.page == CaveTest.MainMenu.Page.Host, step + "the page of the line, page " + front.page);
+                if (round == 0)
+                {
+                    front.Find("INTERNET");
+                    front.Do(CaveTest.MainMenu.Cmd.Enter);
+                }
+                yield return Until(() => connection.Hosting && front.page == CaveTest.MainMenu.Page.Room, 60f, step + "the waiting room is open");
+                if (failed) yield break;
+                string code = connection.JoinCode;
+                Check(connection.Online && ConnectionManager.LooksLikeCode(code) && code != last, step + "a new code, no address");
+                yield return Snap("codes_" + round);
+                last = code;
+                Write("CODE" + round + " " + code);
+                yield return Until(() => Players == 2, 150f, step + "the client came in with it");
+                if (failed) yield break;
+                yield return Wait(2f);
+                connection.Leave();
+                yield return Until(InMenu, 20f, step + "back in the menu");
+            }
         }
 
         private IEnumerator OnlineClient()
@@ -346,6 +391,24 @@ namespace MineYourBusiness.Core
             Mark("voice_again");
             yield return Until(InMenu, 60f, "online: the host left, back to the menu");
             Check(connection.Message == ConnectionManager.Lost, "online: the menu says why, message \"" + connection.Message + "\"");
+
+            // ---------- a new code every time the host starts ----------
+            for (int round = 0; round < 2 && code != Address; round++)
+            {
+                string key = "CODE" + round;
+                yield return Until(() => Read("host", key) != null && InMenu() && !connection.Busy, 120f, "codes: the host has code " + (round + 1));
+                if (failed) yield break;
+                var before = connection.JoinAsync(code);
+                yield return new WaitUntil(() => before.IsCompleted);
+                Check(!before.Result, "codes: the code of the last game is dead, message \"" + connection.Message + "\"");
+                yield return Until(() => InMenu() && !connection.Busy, 20f, "codes: ready for the new one");
+                code = Read("host", key).Trim();
+                var joining = connection.JoinAsync(code);
+                yield return new WaitUntil(() => joining.IsCompleted);
+                Check(joining.Result && connection.Online, "codes: joined with the new code, message \"" + connection.Message + "\"");
+                if (!joining.Result) { failed = true; yield break; }
+                yield return Until(() => InMenu() && !connection.Busy, 60f, "codes: the host left again");
+            }
             yield return Wait(2f);
         }
 
