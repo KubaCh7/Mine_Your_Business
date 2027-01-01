@@ -600,6 +600,8 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **Kto decyduje.** Minę wybiera komputer właściciela (`PlayerMinerFace.Reason`) i wysyła jej numer (`NetworkVariable` w `PlayerMiner`). Silniejszy powód wygrywa (`Rank`).
 - **Usta przy mówieniu** nie idą po sieci: każdy komputer sam słyszy głosy (`VoiceChat.LoudnessOf`, u siebie `Level`).
 - **Skąd się biorą.** `MinerCharacter.fbx` nie ma ruchów twarzy. `FaceShapes.cs` liczy je z wierzchołków, a `MinerFace.cs` dokłada jako blend shapes. Części twarzy poznaje po nazwach materiałów (`EyeWhite`, `Pupil`, `Skin`, `Hair`, `MouthDark`, `Teeth`, `GoldTooth`), więc nie zmieniaj ich w modelu.
+- **Źrenice** chodzą po krzywiźnie oka w kilku krokach, a na boki każde oko ma własny ruch (`RightOfLeft` i trzy podobne). Zsumowane ruchy wciągały źrenicę w gałkę oczną.
+- **Warstwy ubrań** (`Layers` w `HairCap.cs`): części, które w modelu leżą na tej samej powierzchni, migały. `Miner.Create` pogrubia każdą warstwę o kilka mm. Nowe ubranie: dopisz liczbę w `Layers.Out`, jeśli leży równo z innym.
 - **Radość i smutek** może wywołać każdy system na każdym komputerze: `GameEvents.RaiseLuckTurned(miejsce, dobrze)`. Robi to ruletka.
 - **Test:** `-netsmoke host|client -faces -shots <folder>` (klient z `-look 0`), zdjęcie każdej miny.
 

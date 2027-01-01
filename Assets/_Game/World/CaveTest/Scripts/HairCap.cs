@@ -33,4 +33,43 @@ namespace CaveTest
         }
         static long Key(int a, int b) { return (long)a << 32 | (uint)b; }
     }
+
+    /// Ubrania w MinerCharacter.fbx miejscami leza dokladnie na sobie (kamizelka i podkoszulek koncza sie pod szyja na tej samej wysokosci),
+    /// wiec karta graficzna co klatke losuje, ktore widac, i postac miga. Kazda warstwa jest tu o kilka mm grubsza od tej pod spodem.
+    /// Przesuniecie idzie po wspolnych wierzcholkach, wiec nie robi szpar, a wagi kosci i ksztalty zostaja bez zmian.
+    public static class Layers
+    {
+        /// Milimetry na zewnatrz. Liczby sa dobrane do modelu: przy tych zadna para ubran nie lezy na sobie w zadnej budowie ciala. Brak wpisu = 0
+        static readonly Dictionary<string, float> Out = new Dictionary<string, float>
+        {
+            { "Hair", 1 }, { "Shoes", 1 }, { "Gloves", 1 }, { "Neck", 1 }, { "Vest", 6 }, { "Bottom", 1 }, { "Bottom_Jeans", 4 }, { "Bottom_Overalls", 5 },
+            { "Eyewear", 2 }, { "Belt", 5 }, { "Hat", 3 }, { "Back", 7 }
+        };
+        static readonly Dictionary<Mesh, Mesh> done = new Dictionary<Mesh, Mesh>();
+
+        public static float Of(string part) { float mm; return Out.TryGetValue(part, out mm) || Out.TryGetValue(part.Split('_')[0], out mm) ? mm : 0; }
+
+        /// metre = ile jednostek siatki ma metr
+        public static Mesh Lift(Mesh src, string part, float metre)
+        {
+            float by = Of(part) * .001f * metre; if (!src || by <= 0) return src; Mesh m; if (done.TryGetValue(src, out m) && m) return m; if (!src.isReadable) { Debug.LogWarning("CaveTest: model ubrania bez dostepu do siatki: " + part); return src; }
+            var v = src.vertices; var spot = new Dictionary<Vector3Int, int>(); var id = new int[v.Length]; var faces = new List<List<Vector3>>();
+            for (int i = 0; i < v.Length; i++) { var k = Vector3Int.RoundToInt(v[i] / (metre * 1e-5f)); if (!spot.TryGetValue(k, out id[i])) { spot[k] = id[i] = faces.Count; faces.Add(new List<Vector3>()); } }
+            for (int s = 0; s < src.subMeshCount; s++)
+            {
+                var t = src.GetTriangles(s); for (int i = 0; i < t.Length; i += 3)
+                {
+                    // dluga, waska scianka ma malutkie pole, a Vector3.normalized zeruje krotkie wektory
+                    var n = Vector3.Cross((v[t[i + 1]] - v[t[i]]) * (100 / metre), (v[t[i + 2]] - v[t[i]]) * (100 / metre)); float size = n.magnitude; if (size < 1e-5f) continue; n /= size;
+                    for (int k = 0; k < 3; k++) { var all = faces[id[t[i + k]]]; if (!all.Exists(q => Vector3.Dot(q, n) > .999f)) all.Add(n); }
+                }
+            }
+            // kazda scianka ma sie odsunac o tyle samo, wiec rog idzie dalej niz srodek sciany
+            var move = new Vector3[faces.Count]; for (int i = 0; i < move.Length; i++)
+            {
+                var way = Vector3.zero; foreach (var n in faces[i]) way += n; float size = way.magnitude; if (size < 1e-3f) continue; way /= size; float least = 1; foreach (var n in faces[i]) least = Mathf.Min(least, Vector3.Dot(way, n)); move[i] = way * (by / Mathf.Max(least, .35f));
+            }
+            for (int i = 0; i < v.Length; i++) v[i] += move[id[i]]; m = Object.Instantiate(src); m.name = src.name; m.vertices = v; m.RecalculateBounds(); return done[src] = m;
+        }
+    }
 }
