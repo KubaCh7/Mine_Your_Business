@@ -250,6 +250,7 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
 
             // ---------- day 4: the client quits in the tunnel ----------
+            yield return Wait(1f);   // the order puts both to bed: the client checks its lobby place first
             Line.Order(CaveWanted);
             yield return Until(() => Stage(TrainStage.Boarding, true), NightOver, "day 4: the host ordered the next train");
             if (failed) yield break;
