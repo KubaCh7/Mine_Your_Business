@@ -160,10 +160,12 @@ namespace CaveTest
         readonly DownRope rope; readonly CaveRig rig; readonly ILocalBody body; Descent d; Vector3 sway, swing, side; float into, outward; const float Blend = .45f; readonly bool fromTop; bool hush;
         public DescentDriver(DownRope r, CaveRig g, ILocalBody b, float at, bool caught = false)
         {
-            rope = r; rig = g; body = b; d.At = at; fromTop = at <= 0 && !caught; side = r.In; if (!caught) return;
-            // out of a jump: the body keeps its speed and swings on the rope, the hands brake the fall. The W of the run-up does not climb yet.
+            rope = r; rig = g; body = b; d.At = at; fromTop = at <= 0 && !caught; side = r.In;
+            // whoever walks or jumps to the rope with W held does not climb straight back out: W counts once it was let go
+            hush = fromTop || caught; if (!caught) return;
+            // out of a jump: the body keeps its speed and swings on the rope, the hands brake the fall.
             var v = b.Velocity; var off = b.Root.position - r.Place(at); off.y = 0; side = -b.Root.forward; side.y = 0; side = side.sqrMagnitude > 1e-4f ? side.normalized : r.In;
-            into = 1; hush = true; sway = off - side * Climb; swing = Vector3.ClampMagnitude(new Vector3(v.x, 0, v.z) * .5f, 2.5f); d.Speed = Mathf.Clamp(-v.y * .7f, 0, Descent.Slide); caughtAt = sway.magnitude; above = Mathf.Max(0, b.Root.position.y - r.Rim.y);
+            into = 1; sway = off - side * Climb; swing = Vector3.ClampMagnitude(new Vector3(v.x, 0, v.z) * .5f, 2.5f); d.Speed = Mathf.Clamp(-v.y * .7f, 0, Descent.Slide); caughtAt = sway.magnitude; above = Mathf.Max(0, b.Root.position.y - r.Rim.y);
         }
         float caughtAt, above;   // how far from its place on the rope the body still is, sideways and above the rim
         public override Hold Hold { get { return new Hold(HoldKind.Descent, rope.Id); } }

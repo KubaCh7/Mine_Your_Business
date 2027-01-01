@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- dotnet build installer -c Release, result: installer/bin/MineYourBusiness-Setup.exe. Needs nothing but what every Windows 10 and 11 has. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>MineYourBusiness-Setup</AssemblyName>
+    <RootNamespace>MineYourBusiness.Installer</RootNamespace>
+    <Product>Mine Your Business</Product>
+    <AssemblyTitle>Mine Your Business Setup</AssemblyTitle>
+    <Company>Mine Your Business</Company>
+    <Version>1.0.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <ApplicationIcon>game.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <DebugType>none</DebugType>
+    <GenerateSupportedRuntime>true</GenerateSupportedRuntime>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>bin/</OutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Assets/_Game/Core/Update/UpdateFiles.cs" />
+    <EmbeddedResource Include="picture.png" LogicalName="picture" />
+    <EmbeddedResource Include="title.ttf" LogicalName="title.ttf" />
+    <EmbeddedResource Include="text.ttf" LogicalName="text.ttf" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+</Project>

@@ -859,6 +859,15 @@ Kod: `Core/Team/AdminKey.cs` (kto jest adminem), `Core/Day/DayManager.Admin.cs` 
 - Tylko zbudowana gra na Windows, nie edytor. W testach wyłączony, chyba że jest `-discord`. W logu szukaj `Discord: status is on`.
 - **Ikona:** `Core/Icon/GameIcon.png` (1024 x 1024), wpisana jako domyślna ikona w `ProjectSettings`. Unity wkłada ją do pliku exe. Ten sam plik wgraj do aplikacji na Discordzie.
 
+## Zgłaszanie błędów i licznik graczy
+
+- Kod: `Core/Hotline` (`Hotline` linia do serwera, `BugReport` zgłoszenie, `Headcount` licznik), strona `MainMenuReport.cs`, test `NetSmokeReport.cs`. Serwer leży w `server/`, ma swój README.
+- Gra zna tylko adres serwera. Żadnego klucza, webhooka ani tokena w repo i w exe.
+- Przycisk REPORT A BUG: prawy górny róg menu głównego i menu pod Esc. `BugReport.Prepare()` zbiera dane przy otwarciu strony, strona pokazuje je w całości i dokładnie to idzie na serwer. Nowe pole w zgłoszeniu: dopisz je w `Facts`, w `Paper` i w `server/lib/report.js`.
+- Błędy gry przechodzą przez `BugReport.Clean`: bez ścieżek, nazw użytkownika i komputera, imienia z poczekalni, adresów, kodów gry i kluczy.
+- Licznik: gra co 90 s mówi, że jest włączona, z losowym numerem nowym przy każdym starcie. Serwer oddaje liczbę i może poprosić o rzadsze pytanie (`next`). Zamknięta gra znika po 3,5 minuty. Liczba jest przybliżona, a bez odpowiedzi (`Headcount.Online` = -1) menu nic nie pokazuje.
+- Edytor, gra pod inną nazwą niż „Mine Your Business" i `-netsmoke` mówią do serwera jako test: nic się nie zapisuje i nikt nie jest liczony. W `-netsmoke` bez `-report` linii i przycisku nie ma wcale.
+
 ## Znak „ALL ORE GOES ON THE TRAIN" w jaskini
 
 Kuba, 1.01.2027: pudełko z napisem ORE przy torach w Rusty Vein znika, a znak mówi, że rudy niesie się do pociągu.
