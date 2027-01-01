@@ -201,6 +201,18 @@ namespace MineYourBusiness.Economy
             return true;
         }
 
+        // For the admin, host only: the quota of another day, with nothing handed in. Cash that is still in the pipe stays.
+        internal void ServerSetRound(int round)
+        {
+            if (!IsSpawned || !IsServer) return;
+            var b = bill.Value;
+            b.Round = Mathf.Max(0, round);
+            b.Target = settings.TargetOf(b.Round);
+            b.Earned = 0;
+            b.Paid = false;
+            bill.Value = b;
+        }
+
         private void Pay(Bill b)
         {
             var result = new QuotaResultInfo { Earned = b.Earned, Target = b.Target };

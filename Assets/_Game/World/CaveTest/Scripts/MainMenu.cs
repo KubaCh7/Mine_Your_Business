@@ -176,7 +176,7 @@ namespace CaveTest
 
         void Update()
         {
-            Options.Hear(); if (net && !title && !Playing) { if (On) Show(Page.None); Inp.shut = false; return; } if (entering) Settle(); for (int i = 0; i < rows.Count; i++) rows[i].lit = Mathf.MoveTowards(rows[i].lit, i == pick ? 1 : 0, Time.unscaledDeltaTime * 7); if (!On) { if (Inp.shut) Inp.shut = false; var k = Keyboard.current; if (k != null && k.escapeKey.wasPressedThisFrame) Pause(); return; }
+            Options.Hear(); if (net && !title && !Playing) { if (On) Show(Page.None); Inp.shut = false; return; } if (entering) Settle(); for (int i = 0; i < rows.Count; i++) rows[i].lit = Mathf.MoveTowards(rows[i].lit, i == pick ? 1 : 0, Time.unscaledDeltaTime * 7); if (!On) { if (Inp.shut) Inp.shut = false; var k = Keyboard.current; if (k != null && k.escapeKey.wasPressedThisFrame && !Inp.typing) Pause(); return; }
             // testy z menu Szyb 09 zaczynaja od razu w lobby
             if (title && !net && (Inp.test || Time.unscaledTime - shown < 5 && FindAnyObjectByType<AutoTest>())) { Leave(false); return; }
             if (leave >= 0) { if (Time.unscaledTime - leave > FadeOut) Leave(true); return; }

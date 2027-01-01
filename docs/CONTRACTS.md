@@ -827,6 +827,19 @@ Kod: `Core/Team/TeamKey.cs` (kto jest w ekipie), `Core/Team/TeamMenu.cs` (ekran)
 - **Kod w testach** gra czyta tylko z pliku, nigdy z linii poleceń, i nie pisze go do logu.
 - **Test na dwa okna:** `-netsmoke host|client -team -teamcodefile <plik z kodem>`, drugi raz klient bez kodu. Działa z `-batchmode`, klawisze menu sprawdza tylko z oknem.
 
+### Strona ADMIN (tylko jedna osoba)
+
+Kod: `Core/Team/AdminKey.cs` (kto jest adminem), `Core/Day/DayManager.Admin.cs` (robi to host), strona `Admin` w `TeamMenu`.
+
+- **Kto:** ten, kto ma klucz prywatny. W repo jest tylko klucz publiczny, który umie sprawdzić podpis, ale nie umie go zrobić. **Klucza prywatnego nie wolno wpisać do repo, commita, logu ani linii poleceń.** Zgubiony albo skradziony: nowa para, nowy `Modulus` w `AdminKey`, nowa wersja gry.
+- **Wejście:** gra czyta plik `admin.key` z folderu z zapisami gry (`Application.persistentDataPath`). Bez pliku: skopiuj treść klucza i wciśnij F7 w grze, zapisze się sama, a schowek zostanie wyczyszczony. Inni nie widzą tej strony.
+- **Sieć:** działa w każdej grze tej samej wersji, także gdy host nie ma ani klucza, ani kodu ekipy. Klient podpisuje losowe pytanie hosta razem ze swoim numerem i kodem gry. Host sprawdza przy każdym życzeniu, kto prosi. Kto przerobi swoją kopię gry, może admina zignorować.
+- **Co umie:** kasa i ruda pod nogi wybranego gracza, wybrany potwór, zawał (z ostrzeżeniem albo od razu), ustawienie dnia 1-30, napis dla wszystkich (60 znaków, 12 s).
+- **Zawał** to zwykły koniec zmiany: pociąg odjeżdża, kto nie jest w środku, ginie. Skraca zmianę, więc potwory i zdarzenia, które miały dopiero przyjść, przychodzą od razu.
+- **Dzień** zmienia się tylko w lobby. To poranek tego dnia z normą, która do niego należy, i nic z niej nie jest wpłacone. Rzeczy, gotówka i ulepszenia zostają. Autozapis zapisuje nowy dzień.
+- **Pisanie:** `CaveTest.Inp.typing` blokuje klawisze gracza, gdy ktoś wpisuje tekst.
+- **Test na dwa okna:** `-netsmoke host|client -admin -shift 240`, klient także z `-adminkeyfile <plik z kluczem>`.
+
 ## Status na Discordzie i ikona gry
 
 - **`DiscordStatus`** (`Core/Discord`) pokazuje na Discordzie „Mine Your Business”, miejsce (menu, lobby, nazwa jaskini), dzień i liczbę graczy. Działa bez logowania i bez żadnej biblioteki: `DiscordPipe` pisze do programu Discord na tym samym komputerze, na osobnym wątku. Bez Discorda nic się nie dzieje, gra próbuje znowu co 15 s. Kod gry nigdy nie jest wysyłany.

@@ -57,3 +57,6 @@ desktop.ini
 # Lokalne ustawienia AI
 .claude/settings.local.json
 CLAUDE.local.md
+
+# Klucz admina gry, nigdy do repo
+admin.key

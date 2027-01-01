@@ -225,7 +225,7 @@ namespace MineYourBusiness.Core
                 CaveMonster.Wanted = CaveMonster.Encounter.Spiders;
                 Player.PlayerLook.Unattended = Application.isBatchMode;
             }
-            if (!smoke.oreRun && !smoke.crystalRun && !smoke.wallsRun && !smoke.spiderRun && !smoke.teamRun && role != "frames" && role != "manual") CaveOres.Off = true;
+            if (!smoke.oreRun && !smoke.crystalRun && !smoke.wallsRun && !smoke.spiderRun && !smoke.teamRun && !smoke.adminRun && role != "frames" && role != "manual") CaveOres.Off = true;
             smoke.gnomeRun = Array.IndexOf(args, "-gnomes") >= 0;
             if (smoke.gnomeRun) CaveMonster.Wanted = CaveMonster.Encounter.Briars;
             smoke.allMonstersRun = Array.IndexOf(args, "-allmonsters") >= 0;
@@ -242,9 +242,10 @@ namespace MineYourBusiness.Core
             smoke.packRun = Array.IndexOf(args, "-pack") >= 0;
             smoke.bayRun = Array.IndexOf(args, "-bay") >= 0;
             smoke.teamRun = Array.IndexOf(args, "-team") >= 0;
+            smoke.adminRun = Array.IndexOf(args, "-admin") >= 0;
             smoke.leaveRun = Array.IndexOf(args, "-leave") >= 0;
             smoke.voyageRun = Array.IndexOf(args, "-voyage") >= 0;
-            if (!smoke.quotaRun && !smoke.billRun && !smoke.cartRun && !smoke.packRun && !smoke.trolleyRun && !smoke.sleepRun && !smoke.savesRun && !smoke.crewRun && !smoke.lessonsRun && !smoke.teamRun && role != "manual") QuotaManager.Off = true;
+            if (!smoke.quotaRun && !smoke.billRun && !smoke.cartRun && !smoke.packRun && !smoke.trolleyRun && !smoke.sleepRun && !smoke.savesRun && !smoke.crewRun && !smoke.lessonsRun && !smoke.teamRun && !smoke.adminRun && role != "manual") QuotaManager.Off = true;
             // The sums in these runs were made for ore at five times the price: a few pieces pay a whole quota.
             if (smoke.quotaRun || smoke.billRun)
                 for (int i = 0; i < OreCatalog.Main.types.Length; i++) OreCatalog.Main.types[i].pricePerKg *= 5f;
@@ -328,6 +329,7 @@ namespace MineYourBusiness.Core
                 else if (voyageRun) yield return Host ? VoyageHost() : VoyageClient();
                 else if (bayRun) yield return Host ? BayHost() : BayClient();
                 else if (teamRun) yield return Host ? TeamHost() : TeamClient();
+                else if (adminRun) yield return Host ? AdminHost() : AdminClient();
                 else if (leaveRun) yield return Host ? LeaveHost() : LeaveClient();
                 else if (cartRun && film == null) yield return Host ? CartHost() : CartClient();
                 else if (cartRun)

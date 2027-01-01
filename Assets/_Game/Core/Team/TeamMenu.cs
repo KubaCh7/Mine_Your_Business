@@ -10,11 +10,12 @@ namespace MineYourBusiness.Core
     //
     // First time on a computer: copy the team code, press F7 in the game. For everybody else F7 does nothing at all.
     // The game goes on behind it and the player can still walk: the menu uses the arrows, Enter and Backspace only.
+    // One person more gets a page here, the admin (AdminKey, DayManager.Admin.cs), in every game: copy the key, press F7.
     // DayManager adds it to itself on every machine.
     [DisallowMultipleComponent]
     public sealed class TeamMenu : MonoBehaviour
     {
-        public enum Page { Main, Player, Things, Places, Day, Monsters }
+        public enum Page { Main, Player, Things, Places, Day, Monsters, Admin }
 
         private sealed class Row
         {
@@ -27,7 +28,7 @@ namespace MineYourBusiness.Core
 
         private const float Wide = 430f, High = 36f, Head = 58f, Foot = 78f, Gap = 14f;
         private const float FirstRepeat = .35f, Repeat = .07f, LineSeconds = 5f;
-        private static readonly string[] Titles = { "TEAM MENU", "PLAYER", "MONEY AND THINGS", "GO TO", "DAY AND TRAIN", "MONSTERS" };
+        private static readonly string[] Titles = { "TEAM MENU", "PLAYER", "MONEY AND THINGS", "GO TO", "DAY AND TRAIN", "MONSTERS", "ADMIN" };
         private static readonly int[] Dollars = { 100, 200, 500, 1000, 2000, 5000 };
         private static readonly string[] Items = { "RATTLE", "BEER", "VODKA", "??? DRINK", "WHISKY", "BANDAGE", "PICKAXE" };   // by IGoods.ItemId
         internal static readonly string[] Caves = { "RUSTY VEIN", "FUNGAL HOLLOW", "FLOODED SHAFT" };
@@ -43,8 +44,16 @@ namespace MineYourBusiness.Core
         private DayManager day;
         private int cash = 2, ore, item, cave, kind, seconds = 1;
         private int crew;
-        private bool inCave, member;
+        private bool inCave, member, admin;
         private float nextRepeat, savedAt = -99f;
+        private string saved = "";
+        private int target, date = -1;
+        private bool downNow;
+        // The message to everybody. The keyboard belongs to it while it is written.
+        private Keyboard board;
+        private bool release;
+        private string message = "";
+        private float eraseAt;
 
         public bool Open { get; private set; }
         public Page Current { get; private set; }
@@ -53,7 +62,10 @@ namespace MineYourBusiness.Core
         public string PickedName => rows.Count > 0 ? rows[Picked].Name : "";
         public int Count => rows.Count;
 
-        private static bool Free => GameServices.LocalBody is { InputLocked: false } && !Hud.Hidden;
+        public bool Writing => board != null;
+
+        // The player's keys are locked while a message is written, and that is no reason to go away.
+        private static bool Free => GameServices.LocalBody is { } body && (!body.InputLocked || CaveTest.Inp.typing) && !Hud.Hidden;
 
         private void Awake()
         {
@@ -64,11 +76,23 @@ namespace MineYourBusiness.Core
         private void Update()
         {
             var keys = Keyboard.current;
+            // One frame later than the key that ended it, so that Esc does not open the pause menu too.
+            if (release)
+            {
+                release = false;
+                CaveTest.Inp.typing = false;
+            }
+            if (Writing)
+            {
+                if (keys != board || !day.IsSpawned || !Free || !day.IsAdmin) Write(false);
+                else Edit(keys);
+                return;
+            }
             if (keys == null || !day.IsSpawned || !Free) return;
             if (keys.f7Key.wasPressedThisFrame) Toggle();
             if (!Open) return;
             // The rows depend on the place, on who is here, and on the host having let this player in.
-            if (member != day.TeamMember || inCave != InCave || crew != PlayerRegistry.All.Count) Show(Current);
+            if (member != day.TeamMember || admin != day.IsAdmin || inCave != InCave || crew != PlayerRegistry.All.Count) Show(Current);
             if (keys.backspaceKey.wasPressedThisFrame)
             {
                 if (Current == Page.Main) Open = false;
@@ -113,11 +137,19 @@ namespace MineYourBusiness.Core
                 Open = false;
                 return;
             }
-            if (!TeamKey.Have)
+            if (!AdminKey.Have && AdminKey.Take(GUIUtility.systemCopyBuffer))
             {
-                if (!TeamKey.Take(GUIUtility.systemCopyBuffer)) return;
                 savedAt = Time.unscaledTime;
+                saved = "ADMIN KEY SAVED ON THIS COMPUTER";
+                // It must not be pasted into a chat by accident.
+                GUIUtility.systemCopyBuffer = "";
             }
+            else if (!TeamKey.Have && TeamKey.Take(GUIUtility.systemCopyBuffer))
+            {
+                savedAt = Time.unscaledTime;
+                saved = "TEAM CODE SAVED ON THIS COMPUTER";
+            }
+            if (!TeamKey.Have && !AdminKey.Have) return;
             Open = true;
             Show(Page.Main);
         }
@@ -128,12 +160,14 @@ namespace MineYourBusiness.Core
 
         private void Show(Page page)
         {
+            member = day.TeamMember;
+            admin = day.IsAdmin;
+            if (page == Page.Admin ? !admin : !member) page = Page.Main;
             Current = page;
             rows.Clear();
-            member = day.TeamMember;
             inCave = InCave;
             crew = PlayerRegistry.All.Count;
-            if (member) Fill(page);
+            if (member || admin) Fill(page);
             Picked = Mathf.Clamp(places.TryGetValue(page, out int at) ? at : 0, 0, Mathf.Max(0, rows.Count - 1));
         }
 
@@ -143,8 +177,9 @@ namespace MineYourBusiness.Core
             switch (page)
             {
                 case Page.Main:
-                    for (var next = Page.Player; next <= Page.Monsters; next++)
+                    for (var next = Page.Player; next <= Page.Admin; next++)
                     {
+                        if (next == Page.Admin ? !admin : !member) continue;
                         var to = next;
                         rows.Add(new Row { Name = Titles[(int)to], Value = () => ">", Go = () => Show(to) });
                     }
@@ -214,6 +249,28 @@ namespace MineYourBusiness.Core
                     Choice("CALL", Kinds.Length, () => kind, i => kind = i, () => KindNames[kind], () => day.TeamAsk(TeamAct.Monster, (int)Kinds[kind]));
                     rows.Add(new Row { Name = "NO MONSTERS", Value = () => OnOff(day.MonstersOff), Go = () => day.TeamAsk(TeamAct.MonstersOff) });
                     break;
+                case Page.Admin:
+                    if (date < 0) date = Mathf.Clamp(day.DayNumber, 1, DayManager.MostDay) - 1;
+                    Choice("TO PLAYER", Mathf.Max(1, crew), () => target, i => target = i, () => NameOf(Target), null);
+                    Choice("GIVE CASH", Dollars.Length, () => cash, i => cash = i, () => "$" + Dollars[cash], () => day.AdminAsk(AdminAct.Cash, Dollars[cash], Target));
+                    var all = OreCatalog.Main.types;
+                    Choice("GIVE ORE", all.Length + 1, () => ore, i => ore = i, () => ore == 0 ? "RANDOM" : all[ore - 1].name.ToUpperInvariant(), () => day.AdminAsk(AdminAct.Ore, ore, Target));
+                    rows[rows.Count - 1].Paint = () => ore == 0 ? Stone.Cream : OreCatalog.ColorOf(all[ore - 1].rarity);
+                    Choice("CALL MONSTER", Kinds.Length, () => kind, i => kind = i, () => KindNames[kind], () => day.AdminAsk(AdminAct.Monster, (int)Kinds[kind]));
+                    Choice("CAVE THE MINE IN", 2, () => downNow ? 1 : 0, i => downNow = i == 1, () => downNow ? "AT ONCE" : "WITH WARNING", () => day.AdminAsk(AdminAct.CaveIn, downNow ? 1 : 0));
+                    Choice("SET THE DAY", DayManager.MostDay, () => date, i => date = i, () => "DAY " + (date + 1), () => day.AdminAsk(AdminAct.Day, date + 1));
+                    rows.Add(new Row { Name = "MESSAGE TO ALL", Value = () => Writing ? "" : ">", Go = () => Write(true) });
+                    break;
+            }
+        }
+
+        // Whoever is picked on the admin page. Somebody may have left since.
+        private ulong Target
+        {
+            get
+            {
+                var players = PlayerRegistry.All;
+                return players.Count == 0 ? day.NetworkManager.LocalClientId : players[target % players.Count].ClientId;
             }
         }
 
@@ -238,6 +295,54 @@ namespace MineYourBusiness.Core
             Name = name, Value = text, Go = go, Step = by => set((get() + by + count) % count)
         });
 
+        // ---------- the message ----------
+
+        private void Write(bool on)
+        {
+            if (on == Writing) return;
+            if (on)
+            {
+                message = "";
+                board = Keyboard.current;
+                if (board == null) return;
+                board.onTextInput += Typed;
+                release = false;
+                CaveTest.Inp.typing = true;
+                return;
+            }
+            board.onTextInput -= Typed;
+            board = null;
+            release = true;
+        }
+
+        private void Typed(char c)
+        {
+            if (DayManager.Fits(c) && message.Length < DayManager.LongestMessage) message += char.ToUpperInvariant(c);
+        }
+
+        private void Edit(Keyboard keys)
+        {
+            float now = Time.unscaledTime;
+            if (keys.escapeKey.wasPressedThisFrame) Write(false);
+            else if (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame)
+            {
+                day.AdminSay(message);
+                Write(false);
+            }
+            else if (keys.backspaceKey.wasPressedThisFrame || keys.backspaceKey.isPressed && now >= eraseAt)
+            {
+                eraseAt = now + (keys.backspaceKey.wasPressedThisFrame ? FirstRepeat : Repeat);
+                if (message.Length > 0) message = message.Substring(0, message.Length - 1);
+            }
+        }
+
+        private void OnDisable()
+        {
+            Write(false);
+            if (release) CaveTest.Inp.typing = false;
+            release = false;
+        }
+
         // ---------- the picture ----------
 
         private void OnGUI()
@@ -252,14 +357,21 @@ namespace MineYourBusiness.Core
             Stone.Slab(new Rect(-6f, 0f, Wide + 12f, Head - 6f), "slab");
             Stone.Text(new Rect(Gap + 12f, 0f, Wide - 2f * Gap, Head - 8f), Titles[(int)Current], 24, Stone.Cream, true);
             if (rows.Count == 0)
-                Stone.Text(new Rect(Gap, Head, Wide - 2f * Gap, High), day.TeamHost ? "ASKING THE HOST..." : "THE HOST HAS NO TEAM CODE", 19, Stone.Soft);
+                Stone.Text(new Rect(Gap, Head, Wide - 2f * Gap, High), day.TeamHost || AdminKey.Have ? "ASKING THE HOST..." : "THE HOST HAS NO TEAM CODE", 19, Stone.Soft);
             for (int i = 0; i < rows.Count; i++) Draw(rows[i], new Rect(6f, Head + i * High, Wide - 12f, High - 3f), i == Picked);
 
-            float foot = Head + lines * High + 8f;
-            bool fresh = Time.unscaledTime - day.TeamLineAt < LineSeconds, saved = Time.unscaledTime - savedAt < LineSeconds;
-            if (fresh) Stone.Text(new Rect(Gap, foot, Wide - 2f * Gap, 28f), day.TeamLine, Fit(day.TeamLine, 18, Wide - 2f * Gap), Stone.Mood(day.TeamLineBad ? TermTone.Bad : TermTone.Warn, Stone.Cream));
-            else if (saved) Stone.Text(new Rect(Gap, foot, Wide - 2f * Gap, 28f), "TEAM CODE SAVED ON THIS COMPUTER", 18, Stone.Amber);
-            Stone.Text(new Rect(Gap, foot + 32f, Wide - 2f * Gap, 26f), "ARROWS   ENTER   BACKSPACE   F7", 16, Stone.Soft);
+            float foot = Head + lines * High + 8f, now = Time.unscaledTime;
+            bool fresh = Time.unscaledTime - day.TeamLineAt < LineSeconds, told = Time.unscaledTime - savedAt < LineSeconds;
+            if (Writing)
+            {
+                Stone.Fill(new Rect(Gap - 6f, foot, Wide - 2f * Gap + 12f, 30f), Stone.Dark);
+                // The bar keeps its width, so the letters do not jump about.
+                string shown = message + "|";
+                Stone.Text(new Rect(Gap, foot, Wide - 2f * Gap, 30f), now % 1f < .6f ? shown : message, Fit(shown, 18, Wide - 2f * Gap), Stone.Cream);
+            }
+            else if (fresh) Stone.Text(new Rect(Gap, foot, Wide - 2f * Gap, 28f), day.TeamLine, Fit(day.TeamLine, 18, Wide - 2f * Gap), Stone.Mood(day.TeamLineBad ? TermTone.Bad : TermTone.Warn, Stone.Cream));
+            else if (told) Stone.Text(new Rect(Gap, foot, Wide - 2f * Gap, 28f), saved, 18, Stone.Amber);
+            Stone.Text(new Rect(Gap, foot + 32f, Wide - 2f * Gap, 26f), Writing ? "ENTER SENDS   ESC CANCELS   " + message.Length + "/" + DayManager.LongestMessage : "ARROWS   ENTER   BACKSPACE   F7", 16, Stone.Soft);
             Stone.End();
         }
 
