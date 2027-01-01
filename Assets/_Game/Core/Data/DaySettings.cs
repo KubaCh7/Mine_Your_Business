@@ -12,6 +12,7 @@ namespace MineYourBusiness.Core
         [Min(1)] public int daysPerQuota = 3;              // one trip is one day of the quota
         public float[] warningSeconds = { 60f, 10f };      // horn and a line on screen this long before the doors close
         [Min(0f)] public float leverSeconds = 10f;         // from the pull of the lever until the doors close; 0 = the lever only tells the time
+        [Min(0f)] public float caveInSeconds = 60f;        // the mine shakes for that long before the shift ends, then it comes down; 0 = it stays up
 
         [Header("Saved game")]
         [Min(1f)] public float autosaveSeconds = 15f;      // between two saves while the crew is in the lobby

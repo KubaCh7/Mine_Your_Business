@@ -201,6 +201,7 @@ namespace MineYourBusiness.Core
                 "day 2: the client stayed on the platform and died of LeftBehind (deaths " + deaths.Count +
                 (deaths.Count > 0 ? ", cause " + deaths[0].Cause + ", player " + deaths[0].ClientId : "") + ")");
             Check(other != null && !other.IsAlive && SelfAlive, "day 2: the host is alive, the client is not");
+            Check(Line.CaveInWarning <= 0f || Line.CaveInAge > 0f && Line.CaveInAge < 10f, "day 2: the mine came down behind the train " + Line.CaveInAge.ToString("0.0", Plain) + " s ago");
             yield return Until(() => Stage(TrainStage.Waiting, false) && Day.Phase == DayPhase.Settlement, 60f, "day 2: the train is home, settlement");
             if (failed) yield break;
             yield return Wait(2f);

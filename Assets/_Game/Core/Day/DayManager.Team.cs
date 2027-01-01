@@ -390,6 +390,7 @@ namespace MineYourBusiness.Core
             var d = day.Value;
             d.ShiftEnd = Now;
             day.Value = d;
+            sentHome = true;
             line = "THE TRAIN GOES HOME";
             return true;
         }

@@ -101,6 +101,7 @@ namespace MineYourBusiness.Core
             Line.PullLever();
             yield return Until(() => Stage(TrainStage.Closing, false), Line.LeverSeconds + 3f, "lever 1: the doors close");
             float took = Time.realtimeSinceStartup - pulledAt;
+            Check(float.IsNegativeInfinity(Line.CaveInAge), "lever 1: who leaves early leaves a mine that still stands");
             Check(Mathf.Abs(took - Line.LeverSeconds) < 1.5f, "lever 1: " + took.ToString("0.0", Plain) + " s after the pull, with " + left.ToString("0", Plain) + " s of the shift left");
             yield return Until(() => AtHome, 90f, "lever 1: the train is home, settlement");
             if (failed) yield break;

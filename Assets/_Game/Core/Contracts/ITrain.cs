@@ -32,6 +32,10 @@ namespace MineYourBusiness.Core
         int Outside { get; }          // living players who are not in the train
         void PullLever();             // from any machine; the host decides. A second pull takes the first one back
 
+        // When the shift is over the whole mine comes down. Only the crew in the train gets out.
+        float CaveInWarning { get; }  // seconds before that from which on the mine shakes and stones fall, 0 = no cave-in
+        float CaveInAge { get; }      // seconds since the mine came down, negative = still to go, -infinity = not near it
+
         // The fast freight train that rushes through the lobby when somebody stands on the rails. It never stops.
         double FreightStart { get; }  // server time at which its last pass began
         int FreightWay { get; }       // 1 = the way the passenger train drives, -1 = the other way, 0 = no pass yet
