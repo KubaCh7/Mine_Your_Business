@@ -96,6 +96,8 @@ namespace MineYourBusiness.Core
                 if (failed) yield break;
             }
             yield return Wait(1f);
+            // Before the mark: with the last friend in, the host starts the game at once.
+            if (room) Check(!CaveTest.IntroFilm.Now && GameServices.LocalBody.InputLocked, "room: nobody walks in the waiting room");
             Write("ME " + what + " " + OwnId);
             Mark("in " + what);
         }
@@ -378,7 +380,6 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             yield return JoinCrew("room", true);
             if (failed) yield break;
-            Check(!CaveTest.IntroFilm.Now && GameServices.LocalBody.InputLocked, "room: nobody walks in the waiting room");
             yield return Until(() => Crew is { Waiting: false }, 180f, "room: the host starts the game");
             if (failed) yield break;
             yield return InCrewLobby("room");
