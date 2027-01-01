@@ -12,16 +12,18 @@ namespace MineYourBusiness.Core
 {
     // Updates the game from inside: asks GitHub for the newest release, and after a click in the menu downloads it,
     // checks it, swaps the files and starts the game again. The menu shows it (MainMenuUpdate), files are in UpdateFiles.
-    // Only the Windows game does this. Off in the editor, in tests without -update, and in a game installed by Steam.
+    // The Windows and the Mac game do this, each with a zip of its own (MacUpdate has the Mac files). Off in the editor, in tests without -update, and in a game installed by Steam.
     public class Updater : MonoBehaviour
     {
         public enum Phase { None, Offer, Downloading, Unpacking, Ready, Restarting }
 
         // The one place updates come from. An answer that points anywhere else is ignored.
-        private const string Repo = "KubaCh7/Mine_Your_Business", Asset = "MineYourBusiness-win64.zip";
+        private const string Repo = "KubaCh7/Mine_Your_Business";
         private const string Newest = "https://api.github.com/repos/" + Repo + "/releases/latest";
         private const string Files = "https://github.com/" + Repo + "/releases/download/";
         private const string Page = "https://github.com/" + Repo + "/releases/latest";
+        private static bool Mac => Application.platform == RuntimePlatform.OSXPlayer;
+        private static string Asset => Mac ? "MineYourBusiness-mac.zip" : "MineYourBusiness-win64.zip";
         private const float AskAgain = 600f, Stall = 30f;
 
         [Serializable] private class Release { public string tag_name; public bool draft, prerelease; public Attached[] assets; }
@@ -66,17 +68,17 @@ namespace MineYourBusiness.Core
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Boot()
         {
-            if (Application.platform != RuntimePlatform.WindowsPlayer) return;
+            if (Application.platform != RuntimePlatform.WindowsPlayer && !Mac) return;
             string[] args = Environment.GetCommandLineArgs();
             bool test = Array.IndexOf(args, "-netsmoke") >= 0;
             if (test && Array.IndexOf(args, "-update") < 0) return;
             string data = Path.GetFullPath(Application.dataPath);
-            if (data.IndexOf("\\steamapps\\", StringComparison.OrdinalIgnoreCase) >= 0) return;
+            if (data.Replace('\\', '/').IndexOf("/steamapps/", StringComparison.OrdinalIgnoreCase) >= 0) return;
             me = new GameObject("Updater").AddComponent<Updater>();
             DontDestroyOnLoad(me.gameObject);
-            me.game = Path.GetDirectoryName(data);
+            me.game = Path.GetDirectoryName(Mac ? MacUpdate.AppOf(data) : data);
             // A renamed game has other file names than the zip, and cmd cannot work in a network folder.
-            ByHand = Path.GetFileName(data) != UpdateFiles.Data || data.StartsWith("\\\\", StringComparison.Ordinal);
+            ByHand = Mac ? MacUpdate.Fixed(MacUpdate.AppOf(data)) : Path.GetFileName(data) != UpdateFiles.Data || data.StartsWith("\\\\", StringComparison.Ordinal);
             int at = Array.IndexOf(args, "-updatezip");
             if (test) me.trial = at >= 0 && at + 1 < args.Length ? args[at + 1] : "";
             try
@@ -185,7 +187,8 @@ namespace MineYourBusiness.Core
             Progress = unpacked = 0f;
             long size = Size;
             string check = sum, folder = game;
-            var work = Task.Run(() => UpdateFiles.Unpack(folder, size, check, k => unpacked = k));
+            bool mac = Mac;
+            var work = Task.Run(() => mac ? MacUpdate.Unpack(folder, size, check, k => unpacked = k) : UpdateFiles.Unpack(folder, size, check, k => unpacked = k));
             while (!work.IsCompleted) { Progress = unpacked; yield return null; }
             if (work.IsFaulted) { Fail(work.Exception.GetBaseException()); yield break; }
             tops = work.Result;
@@ -199,10 +202,12 @@ namespace MineYourBusiness.Core
             if (!me || State != Phase.Ready) return false;
             try
             {
-                UpdateFiles.WriteSwap(me.game, me.tops, me.trial == null ? "" : NetSmoke.AfterUpdate());
+                string after = me.trial == null ? "" : NetSmoke.AfterUpdate();
+                if (!Mac) UpdateFiles.WriteSwap(me.game, me.tops, after);
                 me.busy?.Dispose();
                 me.busy = null;
-                using (Process.Start(new ProcessStartInfo("cmd.exe", "/d /c .\\swap.cmd")
+                if (Mac) MacUpdate.StartSwap(me.game, Process.GetCurrentProcess().Id, after);
+                else using (Process.Start(new ProcessStartInfo("cmd.exe", "/d /c .\\swap.cmd")
                 {
                     WorkingDirectory = Path.Combine(me.game, UpdateFiles.Folder), UseShellExecute = false, CreateNoWindow = true
                 })) { }
@@ -231,11 +236,11 @@ namespace MineYourBusiness.Core
             if (e is UpdateFiles.Problem) Trouble = e.Message;
             else if (e is UnauthorizedAccessException)
             {
-                Trouble = "Windows does not let the game change its own folder.";
+                Trouble = (Mac ? "macOS" : "Windows") + " does not let the game change its own folder.";
                 ByHand = true;
             }
             else if (code == 0x70 || code == 0x27) Trouble = "The disk is full. The update needs about 350 MB for a moment.";
-            else Trouble = "Windows or an antivirus stopped the update.";
+            else Trouble = (Mac ? "macOS" : "Windows or an antivirus") + " stopped the update.";
             try { UpdateFiles.Clean(game, out _); }
             catch (Exception again) { Debug.LogWarning("Update: could not clean up, next time. " + again.Message); }
         }

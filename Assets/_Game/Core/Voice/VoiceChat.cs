@@ -210,6 +210,7 @@ namespace MineYourBusiness.Core
             State = Status.Connecting;
             string name = room;
             string number = manager.LocalClientId.ToString();
+            await AskForMicrophone();
             await OnlineServices.SignIn();
             var vivox = VivoxService.Instance;
             if (!initialized)
@@ -275,6 +276,17 @@ namespace MineYourBusiness.Core
         }
 
         // ---------- the microphone ----------
+
+        // A Mac asks the player once, and a microphone opened before the answer stays silent. Without the permission, or
+        // without an answer for a minute, the voice goes on: the others are still heard.
+        private static async Task AskForMicrophone()
+        {
+            if (Application.platform != RuntimePlatform.OSXPlayer || Application.HasUserAuthorization(UserAuthorization.Microphone)) return;
+            var asked = Application.RequestUserAuthorization(UserAuthorization.Microphone);
+            float end = Time.realtimeSinceStartup + 60f;
+            while (!asked.isDone && Time.realtimeSinceStartup < end) await Task.Yield();
+            Debug.Log("Voice: microphone allowed: " + Application.HasUserAuthorization(UserAuthorization.Microphone));
+        }
 
         private void Microphone()
         {
