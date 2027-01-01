@@ -8,14 +8,14 @@ export function join(a, b, now) {
   return a;
 }
 
-// seen = [time, house, here]. here 0: the game was closed, kept for a while so that an older copy does not bring it back.
-export function beat(all, id, house, here, now) {
+// seen = [time, house]. A closed game just stops calling and drops out after GONE.
+export function beat(all, id, house, now) {
   if (!all[id]) {
     const list = Object.values(all);
-    if (!here || list.length >= MOST || list.filter(s => s[1] === house).length >= PER_HOUSE) return false;
+    if (list.length >= MOST || list.filter(s => s[1] === house).length >= PER_HOUSE) return false;
   }
-  all[id] = [now, house, here ? 1 : 0];
+  all[id] = [now, house];
   return true;
 }
 
-export const count = all => Object.values(all).filter(s => s[2]).length;
+export const count = all => Object.keys(all).length;

@@ -15,13 +15,13 @@ async function share(now) {
   } catch (e) { console.warn('cache', e.message); }
 }
 
-// A game says it is open (or, with bye, that it closes) and hears how many there are.
+// A game says it is open and hears how many there are.
 export async function POST(request) {
   const b = await body(request, 500), now = Date.now();
   if (!b || typeof b.id !== 'string' || !/^[0-9a-f]{32}$/.test(b.id)) return say(400, { error: 'bad' });
   join(all, null, now);
   // Before the share, so that this player is in the written list. Test games only listen.
-  if (b.test !== true) beat(all, b.id, house(request), b.bye !== true, now);
+  if (b.test !== true) beat(all, b.id, house(request), now);
   await share(now);
   return say(200, { online: count(all), next: NEXT });
 }

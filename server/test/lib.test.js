@@ -4,16 +4,14 @@ import { beat, count, join, GONE, PER_HOUSE } from '../lib/online.js';
 import { isName, nameOf, read, timeOf } from '../lib/report.js';
 import { allowed, body, hash } from '../lib/http.js';
 
-test('players come, leave and time out', () => {
-  const all = {}; beat(all, 'a', 'h', true, 1000); beat(all, 'b', 'h', true, 1000); beat(all, 'a', 'h', true, 2000);
+test('players come and time out', () => {
+  const all = {}; beat(all, 'a', 'h', 1000); beat(all, 'b', 'h', 1000); beat(all, 'a', 'h', 2000);
   assert.equal(count(all), 2);
-  beat(all, 'b', 'h', false, 3000); assert.equal(count(all), 1);
-  join(all, { b: [1000, 'h', 1] }, 3000); assert.equal(count(all), 1, 'an old copy does not bring b back');
-  join(all, { c: [3000, 'x', 1] }, 3000); assert.equal(count(all), 2, 'players of another instance are added');
-  join(all, null, 2001 + GONE); assert.equal(count(all), 1);
+  join(all, { a: [500, 'h'], c: [3000, 'x'] }, 3000); assert.equal(count(all), 3, 'players of another instance are added'); assert.equal(all.a[0], 2000, 'an old copy changes nothing');
+  join(all, null, 1001 + GONE); assert.equal(count(all), 2);
 });
 test('one house cannot fill the counter', () => {
-  const all = {}; for (let i = 0; i < 200; i++) beat(all, 'i' + i, 'h', true, 1);
+  const all = {}; for (let i = 0; i < 200; i++) beat(all, 'i' + i, 'h', 1);
   assert.equal(count(all), PER_HOUSE);
 });
 test('a report is cut and cleaned', () => {
