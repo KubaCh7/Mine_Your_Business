@@ -72,7 +72,9 @@ namespace MineYourBusiness.Player
             if (input.Slot > 0) SlotRpc(input.Slot - 1);
             if (TickPack(input)) return;
             // The host may give a thing into the hand after the button was let go, so this asks until the hand is empty.
-            if (carry.Loose && !input.Grip && !GripLocked)
+            // A thing out of a saved game stays in the hand until the button has been down once.
+            if (input.Grip) carry.Given = 0;
+            if (carry.Loose && !input.Grip && !GripLocked && carry.Given != CarriedId)
             {
                 windStart = -1f;
                 if (Time.time >= askAt)

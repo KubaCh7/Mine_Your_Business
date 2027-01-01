@@ -206,7 +206,11 @@ namespace MineYourBusiness.Core
             GameServices.Night = this;
             GameServices.Room = this;
             SpawnTeam();
-            if (!IsServer) return;
+            if (!IsServer)
+            {
+                SendKey();
+                return;
+            }
             OpenSave();
             OpenRoom();
             shift = settings.shiftSeconds;
