@@ -12,6 +12,8 @@ namespace CaveTest
         public float rise, tuck, fall, land, crouch, phase; public bool flip;
         /// Ile poprawiac rece. 0 dla animacji, w ktorych rece maja byc przy ciele albo na narzedziu
         public float keep = 1;
+        /// O ile spokojniejsza jest lewa reka w wyskoku i ladowaniu (0-1), gdy prawa cos trzyma. W dlugim spadaniu macha normalnie
+        public float calm;
         /// Numer granej animacji. Po zmianie ruchu rece szybciej wracaja blizej ciala
         public int gait;
         /// Jak nisko schodza biodra w kucki, gdy nogi stoja na ziemi (metry)
@@ -84,7 +86,7 @@ namespace CaveTest
             float w = Mathf.Min(1, sum); float low = Mathf.Min(P(ft[0]).y, P(ft[1]).y); var ps = new[] { Rise, Tuck, drop, Land, Crouch }; var ws = new[] { rise, tuck, fall, land, crouch }; var d = new Vector3[8]; float lean = 0, plant = 0; Vector2 foot = Vector2.zero;
             for (int i = 0; i < 5; i++) { float k = ws[i] / sum; if (k <= 0) continue; lean += ps[i].lean * k; foot += ps[i].foot * k; if (ps[i].plant) plant += k; for (int j = 0; j < 8; j++) d[j] += ps[i].d[flip ? j ^ 1 : j].normalized * k; }
             float a = lean * Mathf.Deg2Rad; Aim(spine, neck.position, new Vector3(0, Mathf.Cos(a), Mathf.Sin(a)), w); Aim(neck, head.position, new Vector3(0, 1, Mathf.Sin(a) * .2f), w);
-            for (int i = 0; i < 2; i++) { var side = new Vector3(i == 0 ? 1 : -1, 1, 1); Aim(ua[i], la[i].position, Vector3.Scale(d[i], side), w); Aim(la[i], ha[i].position, Vector3.Scale(d[2 + i], side), w); Aim(th[i], sh[i].position, Vector3.Scale(d[4 + i], side), w); Aim(sh[i], ft[i].position, Vector3.Scale(d[6 + i], side), w); Aim(ft[i], toe[i].position, new Vector3(.06f * side.x, foot.x, foot.y), w); }
+            for (int i = 0; i < 2; i++) { var side = new Vector3(i == 0 ? 1 : -1, 1, 1); float arm = i == 0 ? w : w * (1 - calm * (1 - Mathf.Clamp01(fall / sum))); Aim(ua[i], la[i].position, Vector3.Scale(d[i], side), arm); Aim(la[i], ha[i].position, Vector3.Scale(d[2 + i], side), arm); Aim(th[i], sh[i].position, Vector3.Scale(d[4 + i], side), w); Aim(sh[i], ft[i].position, Vector3.Scale(d[6 + i], side), w); Aim(ft[i], toe[i].position, new Vector3(.06f * side.x, foot.x, foot.y), w); }
             // przy ladowaniu biodra schodza w dol, a stopy zostaja na ziemi
             if (plant > 0) hips.position += root.up * ((low - Mathf.Min(P(ft[0]).y, P(ft[1]).y)) * w * plant);
         }
