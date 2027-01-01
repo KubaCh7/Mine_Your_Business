@@ -70,6 +70,8 @@ namespace MineYourBusiness.Core
         private readonly Dictionary<ulong, int> ready = new();
         // Host only: the dead of the last trip who still have to wake up in the quarters.
         private readonly HashSet<ulong> fallen = new();
+        // Host only: who died at the bottom of the lift and has not come back to life yet.
+        private readonly HashSet<ulong> deep = new();
         private int refused;
         private float shift;
         private int warned;
@@ -595,9 +597,26 @@ namespace MineYourBusiness.Core
                 if (player.IsAlive) continue;
                 var position = player.Body ? player.Body.position : Vector3.zero;
                 float yaw = 0f;
-                if (world != null && connection) world.GetLobbySpawn(connection.SlotOf(player.ClientId), out position, out yaw);
+                if (world != null && connection)
+                {
+                    int slot = connection.SlotOf(player.ClientId);
+                    // The crew is at the boss with the platform: who died there stays with it.
+                    if (deep.Contains(player.ClientId) && CrewBelow()) world.GetRoomSpawn(slot, out position, out yaw);
+                    else world.GetLobbySpawn(slot, out position, out yaw);
+                }
                 Revive(player, position, yaw);
             }
+            deep.Clear();
+        }
+
+        // In the lobby, with the lift at the bottom or on its way there, and somebody alive down there.
+        private const float Deep = -9f;
+        private bool CrewBelow()
+        {
+            if (!CrewInLobby || night.Value.Part != NightPart.None || shaft.Value.Goal > Deep) return false;
+            foreach (var player in PlayerRegistry.All)
+                if (player.IsAlive && player.Body && player.Body.position.y < Deep) return true;
+            return false;
         }
 
         private static void Revive(IPlayer player, Vector3 position, float yaw)
@@ -625,6 +644,8 @@ namespace MineYourBusiness.Core
         // Nothing to do at once: the shift clock sees every frame whether anybody is still alive.
         private void OnPlayerDied(PlayerDiedInfo info)
         {
+            if (CrewInLobby && info.Position.y < Deep) deep.Add(info.ClientId);
+            else deep.Remove(info.ClientId);
             Debug.Log("DayManager: player " + info.ClientId + " died (" + info.Cause + ") on day " + day.Value.Number);
         }
 

@@ -50,6 +50,9 @@ namespace MineYourBusiness.Core
         // the world is built.
         void GetBed(int room, out Vector3 position, out float yaw);
 
+        // Floor of the boss's room beside the lift, for who died down there. slot 0-3, valid before the world is built.
+        void GetRoomSpawn(int slot, out Vector3 position, out float yaw);
+
         // True while the cave stands on this machine and its players can walk in it. False in the lobby and while loading.
         bool CaveReady { get; }
 
