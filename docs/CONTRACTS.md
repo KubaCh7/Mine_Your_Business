@@ -614,7 +614,9 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - Host ogłasza rzut wszystkim. Każdy komputer sam liczy, jak leci ciało (`MinerTumble.cs`), więc ręce i nogi mogą się trochę różnić. Miejsce wstania jest jedno i to samo u wszystkich.
 - **Każde zagrożenie** woła `Game.Hit(prędkość, obrażenia, czyMożeZabić, tekst)` na komputerze gracza, którego trafiło (na hoście `PlayerHealth.ServerHit`). Host odejmuje zdrowie i rzuca ciałem, także gdy to śmierć. Kto już leży, tego trafia tylko coś śmiertelnego. `Game.Struck` zostaje dla pociągów w lobby.
 - **Ciało po śmierci** zostaje do ożywienia gracza albo zmiany jaskini. Miejsce podaje host (`Remains`), więc u wszystkich leży tam samo. Dotyczy to też śmierci od potwora.
-- **Bezwładne ciało, które ma swoje miejsce** (`MinerLimp.cs`): zwisa za dłonie na linie i przy zjeździe, płynie w silnym prądzie, leży pod potworem.
+- **Bezwładne ciało, które ma swoje miejsce** (`MinerLimp.cs`): zwisa za dłonie na linie do huśtania, płynie w silnym prądzie, leży pod potworem.
+- **Wspinanie po linie w szybie** (`MinerClimb.cs`): ręka za ręką, dłoń stoi w miejscu na linie, a ciało ją mija, buty ściskają linę i są podciągane razem. Liczy się z ruchu ciała na każdym komputerze osobno, nic nie idzie przez sieć.
+- **Łapanie liny w locie:** E w skoku albo w spadaniu łapie linę na dowolnej wysokości. E można trzymać wcześniej, dłonie zamkną się, gdy lina będzie blisko (`CaveRig.Reach`). Kto leci już bezwładnie (`limpFall`), ten nie złapie.
 - **Po puszczeniu liny** gracz łapie równowagę klawiszami ruchu (`FlightDriver`, liczby w `BalanceSim.cs`). Przechył poniżej 40° to lądowanie na nogach, większy to ragdoll. Grzyb-sprężyna tylko kołysze.
 
 ## Menu główne i intro w scenie Main
