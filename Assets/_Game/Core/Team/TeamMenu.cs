@@ -30,7 +30,7 @@ namespace MineYourBusiness.Core
         private static readonly string[] Titles = { "TEAM MENU", "PLAYER", "MONEY AND THINGS", "GO TO", "DAY AND TRAIN", "MONSTERS" };
         private static readonly int[] Dollars = { 100, 200, 500, 1000, 2000, 5000 };
         private static readonly string[] Items = { "RATTLE", "BEER", "VODKA", "??? DRINK", "WHISKY", "BANDAGE", "PICKAXE" };   // by IGoods.ItemId
-        private static readonly string[] Caves = { "RUSTY VEIN", "FUNGAL HOLLOW", "FLOODED SHAFT" };
+        internal static readonly string[] Caves = { "RUSTY VEIN", "FUNGAL HOLLOW", "FLOODED SHAFT" };
         private static readonly CaveMonster.Encounter[] Kinds =
         {
             CaveMonster.Encounter.Vesper, CaveMonster.Encounter.Spiders, CaveMonster.Encounter.Briars, CaveMonster.Encounter.Petrified
