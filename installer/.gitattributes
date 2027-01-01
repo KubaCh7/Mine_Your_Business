@@ -1,0 +1,3 @@
+*.ttf -filter -diff -merge -text
+*.png -filter -diff -merge -text
+*.ico binary
