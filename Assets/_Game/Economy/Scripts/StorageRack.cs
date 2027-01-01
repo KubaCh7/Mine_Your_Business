@@ -99,14 +99,17 @@ namespace MineYourBusiness.Economy
         // Host: new paid goods of these kinds, out of pockets or a saved game.
         internal void ServerRestore(List<int> itemIds)
         {
-            foreach (int itemId in itemIds)
-            {
-                var item = Instantiate(goodsPrefab, transform.position, transform.rotation);
-                var goods = item.GetComponent<IGoods>();
-                goods.ServerSetup(itemId, true);
-                item.GetComponent<NetworkObject>().Spawn(true);
-                Store(goods);
-            }
+            foreach (int itemId in itemIds) Store(ServerSpawn(itemId, transform.position, transform.rotation));
+        }
+
+        // Host: new paid goods of that kind, not on the rack yet.
+        internal IGoods ServerSpawn(int itemId, Vector3 position, Quaternion rotation)
+        {
+            var item = Instantiate(goodsPrefab, position, rotation);
+            var goods = item.GetComponent<IGoods>();
+            goods.ServerSetup(itemId, true);
+            item.GetComponent<NetworkObject>().Spawn(true);
+            return goods;
         }
 
         private bool InRack(IGoods goods) => goods.IsStored && System.Array.IndexOf(shelf, goods) >= 0;
