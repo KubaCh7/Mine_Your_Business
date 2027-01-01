@@ -33,7 +33,8 @@ namespace MineYourBusiness.Core
             GameServices.LocalBody.Teleport(at.TransformPoint(new Vector3(x, .05f, desk is RouletteTable ? -1.4f : -1.05f)), at.eulerAngles.y);
             yield return Wait(.15f);
             LookTo(at.TransformPoint(point));
-            yield return Wait(.45f);
+            // The host aims from where it sees the player, and right after joining it sees a teleport up to a second late.
+            yield return Wait(1.5f);
         }
 
         private IEnumerator Offered(CashDesk desk, float x, Vector3 point, string offer)
