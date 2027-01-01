@@ -572,7 +572,8 @@ namespace MineYourBusiness.Player
             body.center = Vector3.up * (body.height * .5f);
         }
 
-        // The stamina box: a small panel of the terminal kit in the bottom left corner. Only the owner has one.
+        // The stamina box: below the health in stone, a long stroke above the tool slots in the thin look
+        // (there with a word only when something is the matter). Only the owner has one.
         // It is away while the world has locked the input, so it does not hang over a screen of the world.
         private void ShowStamina()
         {
@@ -581,11 +582,14 @@ namespace MineYourBusiness.Player
             if (staminaBox == null)
             {
                 if (!show) return;
-                staminaPage = new StatPage("Stamina box");
-                staminaBox = new TermScreen(staminaPage, TextAnchor.LowerLeft, StatPage.Left, 10);
+                staminaPage = new StatPage("Stamina box", false);
+                staminaBox = new TermScreen(staminaPage, TextAnchor.LowerLeft);
             }
+            staminaPage.Settle(staminaBox);
             bool gasping = Air < .995f;
-            staminaPage.Text = gasping ? "AIR " + Mathf.CeilToInt(Air * 100) + "%" : (low.Value ? "SNEAKING" : exhausted ? "RESTING" : "STAMINA") + " " + Mathf.RoundToInt(Stamina * 100) + "%";
+            staminaPage.Text = gasping ? "AIR " + Mathf.CeilToInt(Air * 100) + "%" :
+                Core.Hud.Thin ? low.Value ? "SNEAKING" : exhausted ? "RESTING" : "" :
+                (low.Value ? "SNEAKING" : exhausted ? "RESTING" : "STAMINA") + " " + Mathf.RoundToInt(Stamina * 100) + "%";
             staminaPage.Level = gasping ? Air : Stamina;
             staminaPage.BarTone = (gasping ? Air < .3f : exhausted) ? TermTone.Bad : TermTone.Normal;
             staminaBox.Open = show;

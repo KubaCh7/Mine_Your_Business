@@ -3,8 +3,8 @@ using UnityEngine;
 
 namespace MineYourBusiness.Player
 {
-    // The hint under the crosshair ("E  PICK UP ORE") on a stone: a key and a line of text. As wide as its text and
-    // without the opening of a panel, because it comes and goes all the time.
+    // The hint under the crosshair ("E  PICK UP ORE"), on a stone or in thin letters: a key and a line of
+    // text. As wide as its text and without the opening of a panel, because it comes and goes all the time.
     internal sealed class PromptPlate
     {
         private const float Tall = 48;
@@ -13,6 +13,11 @@ namespace MineYourBusiness.Player
         // done: how much of a held key is through, a line that fills up along the bottom. Below zero there is no line.
         internal void Draw(string key, string text, float top, float done = -1f)
         {
+            if (Hud.Thin)
+            {
+                Letters(key, text, top, done);
+                return;
+            }
             float k = Stone.Unit, cap = Stone.Wide(key, 21, true);
             int size = 20;
             while (size > 13 && cap + Stone.Wide(text, size) + 64 > Screen.width / k - 24) size--;
@@ -28,11 +33,38 @@ namespace MineYourBusiness.Player
         // The strength of a throw while it is wound up, at the place of the hint.
         internal void Meter(float level, float top)
         {
+            if (Hud.Thin)
+            {
+                Stroke(level, top);
+                return;
+            }
             const float wide = 250, tall = 36;
             float k = Stone.Unit;
             Stone.Begin((Screen.width - wide * k) / 2f, top, k);
             Stone.Slab(new Rect(0, 0, wide, tall));
             Stone.Meter(new Rect(22, 13, wide - 44, 10), level, level >= 1f ? Stone.Red : Stone.Amber);
+            Stone.End();
+        }
+
+        private static void Letters(string key, string text, float top, float done)
+        {
+            const float Size = 13;
+            float k = Stone.Unit, room = Screen.width / k - 24, all = Sketch.Wide(key, Size) + 14 + Sketch.Wide(text, Size);
+            float size = all > room ? Mathf.Max(6f, Size * room / all) : Size;
+            float cap = Sketch.Wide(key, size), wide = Mathf.Ceil(cap + 14 + Sketch.Wide(text, size));
+            Stone.Begin((Screen.width - wide * k) / 2f, Mathf.Min(top, Screen.height - 50 * k), k);
+            Sketch.Text(new Rect(0, 0, cap, 28), key, size, Sketch.Amber);
+            Sketch.Text(new Rect(cap + 14, 0, wide, 28), text, size, Sketch.White);
+            if (done >= 0f) Sketch.Meter("line_amber", wide / 2f - 110, 34, 220, 11, done);
+            Stone.End();
+        }
+
+        private static void Stroke(float level, float top)
+        {
+            const float wide = 250;
+            float k = Stone.Unit;
+            Stone.Begin((Screen.width - wide * k) / 2f, top, k);
+            Sketch.Meter(level >= 1f ? "line_red" : "line_amber", 0, 18, wide, 13, level);
             Stone.End();
         }
 

@@ -84,6 +84,7 @@ namespace CaveTest
             if (tab == 0)
             {
                 Slider("FIELD OF VIEW", "How wide you see. Higher feels faster, lower is calmer.", 60, 100, 1, () => Options.Fov, v => Options.Fov = v, v => v.ToString("0"));
+                Choice("GAME HUD", "The look of health, stamina and tools while you play.", new[] { "STONE", "THIN" }, () => Options.Thin ? 1 : 0, i => Options.Thin = i == 1);
                 Toggle("FPS COUNTER", "Shows frames per second at the top of the screen. Also on F8.", () => Gfx.Counter, v => Gfx.Counter = v);
                 Toggle("CAMERA SHAKE", "Shaking from explosions, trains and hard landings.", () => Options.Shake, v => Options.Shake = v);
                 Toggle("CONTROL HINTS", "The list of keys in the top left corner.", () => Options.Hints, v => Options.Hints = v);
