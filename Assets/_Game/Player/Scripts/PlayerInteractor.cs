@@ -39,6 +39,9 @@ namespace MineYourBusiness.Player
         // How far a throw is wound up, 0-1.
         internal float Wind => windStart < 0f ? 0f : Mathf.Clamp01((Time.time - windStart) / WindSeconds);
 
+        // While a fang is being pulled out its prompt is the only one (SpiderColony).
+        internal static float QuietUntil { get; set; }
+
         private void Awake()
         {
             carry = GetComponent<PlayerCarry>();
@@ -586,7 +589,7 @@ namespace MineYourBusiness.Player
         {
             if (!Core.Hud.Hidden) barScreen?.Draw();
             if (!IsSpawned || !IsOwner || Core.Hud.Hidden || Event.current.type != EventType.Repaint || !health.IsAlive) return;
-            if (prompt == null && windStart < 0f) return;
+            if ((prompt == null || Time.time < QuietUntil) && windStart < 0f) return;
             plate ??= new PromptPlate();
             float top = Screen.height * .63f;
             if (windStart >= 0f) plate.Meter(Wind, top);

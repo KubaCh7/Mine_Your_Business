@@ -47,7 +47,7 @@ Co-op dla 1-4 graczy, low poly, pierwsza osoba, proximity chat, humor. Unity 6, 
 Ludzkość żyje pod ziemią. Górnicy jadą pociągiem do kopalni, kopią rudy i kryształy, uciekają przed potworem i wracają rozliczyć urobek.
 
 - Norma na 3 dni, 1 dzień = 1 ekspedycja, każda kolejna norma wyższa.
-- Pociąg odjeżdża po 10 minutach, z graczami albo bez nich.
+- Pociąg odjeżdża po 15 minutach, z graczami albo bez nich.
 - Norma niewyrobiona = koniec gry i start od zera.
 - Śmierć = obserwowanie do końca dnia, urobek zostaje w kopalni.
 - Hałas i głos graczy przyciągają potwora.

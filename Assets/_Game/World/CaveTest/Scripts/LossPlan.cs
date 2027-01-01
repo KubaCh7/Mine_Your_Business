@@ -20,8 +20,8 @@ namespace CaveTest
         public static float Length(LossShot s) { return time[(int)s]; }
         /// Dlugosc calosci. Tyle trzyma ekipe host (DaySettings.lossSeconds)
         public const float Seconds = 39;
-        /// Ktore ujecie trwa w tej sekundzie filmu i ile juz trwa. false = koniec
-        public static bool At(float age, out LossShot s, out float t) { t = age - Lead; s = LossShot.Walk; if (t < 0) { t = 0; return true; } for (int i = 0; i < time.Length; i++) { s = (LossShot)i; if (t < time[i]) return true; t -= time[i]; } t = time[time.Length - 1]; return false; }
+        /// Ktore ujecie trwa w tej sekundzie filmu i ile juz trwa. more = o ile dluzsze jest ostatnie (film wygranej). false = koniec
+        public static bool At(float age, out LossShot s, out float t, float more = 0) { t = age - Lead; s = LossShot.Walk; if (t < 0) { t = 0; return true; } for (int i = 0; i < time.Length; i++) { s = (LossShot)i; float l = time[i] + (i == time.Length - 1 ? more : 0); if (t < l) return true; t -= l; } t = time[time.Length - 1] + more; return false; }
         /// Sekunda filmu, w ktorej zaczyna sie ujecie
         public static float Start(LossShot s) { float t = Lead; for (int i = 0; i < (int)s; i++) t += time[i]; return t; }
 
@@ -29,7 +29,9 @@ namespace CaveTest
         static Vector3 V(float x, float y, float z) { return new Vector3(x, y, z); }
         static IntroPlan.View Move(Vector3 p0, Vector3 p1, Vector3 a0, Vector3 a1, float fov, float k) { return new IntroPlan.View { p = Vector3.Lerp(p0, p1, k), at = Vector3.Lerp(a0, a1, k), fov = fov }; }
 
-        const float Floor = 4.28f;
+        /// Podloga pokoju. Galeria przed drzwiami lezy 4 cm nizej, a prog jest na x = 22.95
+        const float Floor = 4.28f, Deck = 4.237f;
+        public static float Under(float x) { return Mathf.Lerp(Deck, Floor, (x - 22.7f) / .4f); }
         /// Spiacy: stopy przy koncu lozka, glowa na poduszce, twarz do gory
         public static readonly Vector3 Bed = V(30.2f, 5.08f, 6.99f), BedAhead = Vector3.up, BedUp = Vector3.left;
         /// Koldra: srodek rzedu kaskow i jej wierzch
@@ -113,6 +115,31 @@ namespace CaveTest
             Spot(28.72f, 5.46f, 7.812f, Vector3.back, .20f), Spot(28.95f, 5.62f, 7.81f, Vector3.back, .06f), Spot(28.50f, 5.63f, 7.81f, Vector3.back, .075f), Spot(28.86f, 5.80f, 7.81f, Vector3.back, .04f), Spot(29.13f, 5.47f, 7.81f, Vector3.back, .035f), Spot(28.60f, 5.86f, 7.81f, Vector3.back, .028f), Spot(29.06f, 5.76f, 7.81f, Vector3.back, .022f), Spot(28.40f, 5.44f, 7.81f, Vector3.back, .03f),
         };
 
+        // ---------- deszcz ----------
+        /// Pada na galerie i za balustrade, z wiatrem w strone kwater, wiec zacina pod okap. Smuga jest tam, gdzie wypada z zegara filmu, dlatego wszyscy widza ten sam deszcz
+        public const int Rain = 1100, Splashes = 260; const float Sky = 8.1f, Edge = 20.25f, Pit = 3.2f; static readonly Vector3 Wind = V(1.3f, -9, .35f);
+        public static bool Wet(LossShot s) { return s == LossShot.Walk || s == LossShot.Door; }
+        /// Smuga i w tej sekundzie filmu: gorny i dolny koniec oraz jak mocno ja widac
+        public static void Streak(int i, float age, out Vector3 a, out Vector3 b, out float strong)
+        {
+            float speed = .85f + .3f * Chance(i, 20), q = Chance(i, 21) + age * speed * -Wind.y / (Sky - Pit), n = Mathf.Floor(q); q -= n; int k = i + 1301 * ((int)n % 97);
+            var top = V(16.4f + 5.1f * Chance(k, 22), Sky, -9 + 13.4f * Chance(k, 23)); var w = Wind / -Wind.y; float fall = q * (Sky - Pit), long_ = .26f + .24f * Chance(i, 24); b = top + w * fall; a = top + w * Mathf.Max(0, fall - long_);
+            // na galerii konczy sie na deskach, za krawedzia leci dalej w dol
+            strong = b.x > 21.95f || b.x > Edge && b.y < Deck ? 0 : .5f + .5f * Chance(i, 25);
+        }
+        /// Rozprysk kropli na deskach: kropelka i leci lukiem na bok (po dwie z jednego miejsca). strong = 0, gdy jej teraz nie ma
+        public static void Spray(int i, float age, out Vector3 a, out Vector3 b, out float strong)
+        {
+            int j = i / 2; float q = Chance(j, 26) + age * (1.6f + .8f * Chance(j, 27)), n = Mathf.Floor(q), k = (q - n) / .32f; int m = j + 311 * ((int)n % 89); var p = V(Edge + 1.65f * Chance(m, 28), Deck, -7 + 11 * Chance(m, 29)); float turn = 6.28f * Chance(m, 30) + (i % 2) * 2.4f, far = .05f + .05f * Chance(m, 31); var side = V(Mathf.Cos(turn), 0, Mathf.Sin(turn)) * far;
+            strong = k < 1 ? 1 - k : 0; a = Hop(p, side, Mathf.Min(k + .22f, 1)); b = Hop(p, side, k);
+        }
+        static Vector3 Hop(Vector3 p, Vector3 side, float k) { return p + side * k + Vector3.up * (.22f * k * (1 - k) + .004f); }
+        /// Kaluze na deskach: srodek i promien
+        public static readonly Vector4[] Puddles =
+        {
+            new Vector4(20.75f, Deck + .004f, 1.75f, .42f), new Vector4(21.5f, Deck + .004f, .75f, .34f), new Vector4(20.95f, Deck + .004f, -.5f, .46f), new Vector4(21.62f, Deck + .004f, -1.7f, .33f), new Vector4(20.7f, Deck + .004f, -2.7f, .40f), new Vector4(21.35f, Deck + .004f, -4.1f, .5f), new Vector4(21.55f, Deck + .004f, 2.45f, .30f),
+        };
+
         // ---------- ludzie szefa ----------
         public const int Men = 3;
         /// Kod wygladu jak w garderobie: ciemne garnitury i okulary przeciwsloneczne, chociaz jest noc
@@ -125,30 +152,62 @@ namespace CaveTest
         /// Drzwi sa szerokie na metr (z od 1.7 do 2.8), wiec wchodza gesiego srodkiem i dopiero w pokoju sie rozchodza. Na lewo od drzwi stoi automat (x od 24.3, z do 1.6)
         static readonly Vector2[][] way =
         {
-            new[] { new Vector2(21.9f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(24.9f, 3.3f) },
-            new[] { new Vector2(21.1f, 1.95f), new Vector2(21.7f, 2.25f), new Vector2(23.05f, 2.25f), new Vector2(23.65f, 1.4f) },
-            new[] { new Vector2(20.95f, 1.0f), new Vector2(21.6f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(23.65f, 3.7f) },
+            new[] { new Vector2(21.2f, -2.4f), new Vector2(21.35f, 1.5f), new Vector2(21.95f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(26.6f, 4.6f) },
+            new[] { new Vector2(21.2f, -2.4f), new Vector2(21.35f, 1.5f), new Vector2(21.95f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(25.5f, 2.6f) },
+            new[] { new Vector2(21.2f, -2.4f), new Vector2(21.35f, 1.5f), new Vector2(21.95f, 2.25f), new Vector2(23.1f, 2.25f), new Vector2(24.3f, 4.1f) },
         };
-        const float Pace = 1.4f;
+        /// Ida powoli, dlugim i ciezkim krokiem, na tych samych nogach co gracz (MinerWalk). Swing = ile zostaje z machania rekami, Twist = z bujania tulowiem na boki. Brake = czas wyhamowania
+        const float Pace = .8f, Brake = .5f; public const float Stride = 1.7f, Soft = .15f, Swing = .3f, Twist = .12f;
         static float Long(Vector2[] w) { float d = 0; for (int i = 1; i < w.Length; i++) d += Vector2.Distance(w[i - 1], w[i]); return d; }
-        static Vector2 Along(Vector2[] w, float d) { d = Mathf.Max(0, d); for (int i = 1; i < w.Length; i++) { float l = Vector2.Distance(w[i - 1], w[i]); if (d <= l) return Vector2.Lerp(w[i - 1], w[i], d / l); d -= l; } return w[w.Length - 1]; }
+        /// Punkt sciezki; przed jej poczatkiem prosta idzie dalej wstecz
+        static Vector2 Point(Vector2[] w, float d) { if (d < 0) return w[0] + (w[1] - w[0]).normalized * d; for (int i = 1; i < w.Length; i++) { float l = Vector2.Distance(w[i - 1], w[i]); if (d <= l) return Vector2.Lerp(w[i - 1], w[i], d / l); d -= l; } return w[w.Length - 1]; }
+        /// Ta sama sciezka ze scietymi zakretami
+        static Vector2 Along(Vector2[] w, float d) { var q = new Vector2(0, 0); for (int k = -3; k <= 3; k++) q += Point(w, d + k * .15f); return q * (1 / 7f); }
+        /// Droga po t sekundach: rowny marsz, a na koncu wyhamowanie zamiast staniecia w miejscu
+        static float Way(float l, float t) { float a = t - (l / Pace - Brake * .5f); return a < 0 ? Pace * t : l - Pace * Brake * .5f * Mathf.Pow(1 - Mathf.Clamp01(a / Brake), 2); }
         static readonly Vector2[] face = { new Vector2(28, 5.75f), new Vector2(29.7f, 5.7f), new Vector2(27, 5.2f) }, over = { new Vector2(27.85f, 6.05f), new Vector2(28.6f, 6.05f), new Vector2(29.4f, 6.05f) };
-        static readonly float[] lane = { 21.12f, 20.74f, 21.6f }, behind = { 0, 1.1f, 1.5f }, late = { 0, .05f, .2f };
+        static readonly float[] lane = { 21.12f, 20.74f, 21.6f }, behind = { 0, 1.1f, 1.7f }, late = { -5.75f, -4.35f, -2.95f };
+        /// Galeria: gesiego zza rogu przy korytarzu, a na prostej kazdy swoim torem na kamere
+        static Vector2[] Gallery(int i) { return new[] { new Vector2(12.1f, -17.3f), new Vector2(21.1f, -8.3f), new Vector2(lane[i], -4.5f), new Vector2(lane[i], 4) }; }
         public static bool Crew(LossShot s) { return s != LossShot.Sleep && s != LossShot.Helmets; }
         public static Stand Man(LossShot s, float t, int i)
         {
             var o = new Stand { turn = i * .3f };
-            if (s == LossShot.Walk) { o.p = V(lane[i], Floor, -4.6f + 1.25f * t - behind[i]); o.ahead = Vector3.forward; o.walk = true; return o; }
+            if (s == LossShot.Walk) { var w = Gallery(i); float d = Long(w) - 2.35f - Pace * (time[0] - t) - behind[i]; var q = Along(w, d); var h = (Along(w, d + .4f) - Along(w, d - .4f)).normalized; o.p = V(q.x, Under(q.x), q.y); o.ahead = V(h.x, 0, h.y); o.walk = true; return o; }
             if (s == LossShot.Door)
             {
-                // zakrety sa sciete tylko w kierunku patrzenia, a na koncu obraca sie do lozka
-                var w = way[i]; float l = Long(w), d = Mathf.Min(l, Mathf.Max(0, t - late[i]) * Pace), over = Mathf.Max(0, t - late[i]) - l / Pace; var q = Along(w, d); var h = (Along(w, Mathf.Min(l, d + .3f)) - Along(w, Mathf.Min(l, d + .3f) - .6f)).normalized; var bed = (new Vector2(28.6f, 6) - q).normalized;
-                h = Vector2.Lerp(h, bed, Go(over, -.15f, .35f)); o.p = V(q.x, Floor, q.y); o.walk = over < 0; o.ahead = V(h.x, 0, h.y); return o;
+                // na koncu obraca sie do lozka
+                var w = way[i]; float l = Long(w), d = Way(l, t - late[i]), rest = t - late[i] - l / Pace; var q = Along(w, d); var h = (Along(w, d + .25f) - Along(w, d - .25f)).normalized; var bed = (new Vector2(28.6f, 6) - q).normalized;
+                h = Vector2.Lerp(h, bed, Go(rest, -.1f, .35f)); o.p = V(q.x, Under(q.x), q.y); o.walk = rest < 0; o.ahead = V(h.x, 0, h.y); return o;
             }
             var a = s == LossShot.Face ? face[i] : over[i]; o.p = V(a.x, Floor, a.y); o.ahead = V(28.6f - a.x, 0, s == LossShot.Face ? 1.2f : 1); return o;
         }
 
+        /// Ujecia, w ktorych ida
+        public static bool Walks(LossShot s) { return s == LossShot.Walk || s == LossShot.Door; }
+        /// O ile stopni w dol patrzy: w marszu spode lba
+        public static float Gaze(LossShot s) { return s == LossShot.Face ? 14 : Walks(s) ? 6 : 0; }
+
         // ---------- spiacy ----------
+        /// Koniec konczyny, dokad idzie lokiec albo kolano, kierunek palcow i grzbiet dloni. Uklad postaci: x = jej prawa, y = do glowy, z = w gore, bo lezy na plecach
+        public struct Limb { public Vector3 at, bend, ahead, up; }
+        /// breath: 0 = wydech, 1 = wdech. Katy w stopniach: look w prawo (do pokoju), tilt ucho do prawego barku, lift broda do piersi
+        public struct Lying { public float breath, curl, look, tilt, lift; public Limb right, left, rightLeg, leftLeg; }
+        /// O ile brzuch opada przy wydechu
+        public const float Belly = .16f;
+        static Limb Mix(Limb a, Limb b, float k) { return new Limb { at = Vector3.Lerp(a.at, b.at, k), bend = Vector3.Lerp(a.bend, b.bend, k), ahead = Vector3.Lerp(a.ahead, b.ahead, k), up = Vector3.Lerp(a.up, b.up, k) }; }
+        public static Lying Sleep(LossShot s, float t)
+        {
+            // wdech jest krotszy niz wydech, a po nim chwila spokoju
+            float age = s < LossShot.Face ? Start(s) + t : t, q = age / 3.6f; q -= Mathf.Floor(q); float up = q < .38f ? IntroPlan.Ease(q / .38f) : 1 - IntroPlan.Ease((q - .38f) / .47f), wake = s == LossShot.Face ? Go(t, Wake, Wake + .28f) : 0; up = Mathf.Lerp(up, .5f + .5f * Mathf.Sin(t * 11), wake);
+            var belly = new Limb { at = V(.43f, .70f, -.09f), bend = V(1, 0, -.2f), ahead = V(.1f, -1, -.05f), up = V(.1f, 0, 1) }; var guard = new Limb { at = V(.20f, 1.16f, .47f), bend = V(1, -.6f, -.1f), ahead = V(-.15f, .9f, .35f), up = V(-.45f, .3f, -.9f) };
+            return new Lying
+            {
+                breath = up, curl = 1.5f * up + 4 * wake, look = Mathf.Lerp(24 + 1.5f * up, 34, wake), tilt = Mathf.Lerp(9, 2, wake), lift = Mathf.Lerp(3 - 1.5f * up, 15, wake), right = Mix(belly, guard, wake),
+                left = new Limb { at = V(-.19f, 1.43f, -.06f), bend = V(-1, .15f, -.05f), ahead = V(.85f, .45f, .05f), up = V(0, 0, -1) },
+                rightLeg = new Limb { at = V(.20f, .125f, -.02f), bend = V(.35f, 0, 1), ahead = V(.55f, -.25f, .8f) }, leftLeg = new Limb { at = V(-.16f, .33f, -.02f), bend = V(-.45f, 0, 1), ahead = V(-.12f, -1, -.08f) },
+            };
+        }
         /// Do tej sekundy ujecia Face ma zamkniete oczy
         public const float Wake = 1.5f; public static bool Shut(LossShot s, float t) { return s < LossShot.Face || s == LossShot.Face && t < Wake; }
         /// Powieki: srodek nad okiem w ukladzie stojacej postaci (x w obie strony) i polosie
@@ -199,19 +258,27 @@ namespace CaveTest
             Say("4_beds", LossShot.Helmets, 1.5f, 4.56f, "And so the beds were free again. So were the helmets."),
             Say("5_over", LossShot.Helmets, 7.5f, 4.48f, "Game over. The good news? The mine is hiring again."),
         };
+        static readonly Cue Alone = Say("4_bed", LossShot.Helmets, 1.5f, 3.75f, "And so the bed was free again. So was the helmet.");
+        /// Kwestie dla tylu graczy: jeden gornik to jedno lozko i jeden kask
+        public static Cue[] Lines(int crew) { var a = (Cue[])Voice.Clone(); if (crew == 1) a[3] = Alone; return a; }
         public struct Hit { public string clip; public LossShot shot; public float at, loud; }
         static Hit On(LossShot shot, float at, string clip, float loud) { return new Hit { clip = clip, shot = shot, at = at, loud = loud }; }
-        /// Prawdziwe nagrania. gun_* i over leza w CaveTest/Loss, reszta to pliki z intro (CaveTest/Intro/fx_*)
-        public static string File(string clip) { return (clip.StartsWith("gun_") || clip == "over" ? "Loss/fx_" : "Intro/fx_") + clip; }
+        /// Prawdziwe nagrania. gun_*, boot* i over leza w CaveTest/Loss, reszta to pliki z intro (CaveTest/Intro/fx_*)
+        public static string File(string clip) { return (clip.StartsWith("gun_") || clip.StartsWith("boot") || clip == "over" ? "Loss/fx_" : "Intro/fx_") + clip; }
         public static readonly Hit[] Sounds =
         {
-            On(LossShot.Walk, .2f, "steps_come", .30f), On(LossShot.Walk, 1.7f, "steps_come", .40f), On(LossShot.Walk, 3.2f, "steps_come", .52f), On(LossShot.Sleep, 4.6f, "groan", .16f), On(LossShot.Sleep, 5.2f, "steps_come", .22f),
-            On(LossShot.Door, .1f, "steps_come", .46f), On(LossShot.Door, 2.1f, "chair", .34f), On(LossShot.Face, 1.45f, "boss", .50f), On(LossShot.Gun, .15f, "rustle", .45f), On(LossShot.Gun, Cock, "gun_cock", .80f), On(LossShot.Gun, Shot1, "gun_shot1", 1), On(LossShot.Gun, Shot2, "gun_shot2", 1),
+            On(LossShot.Sleep, .35f, "boots_wall", .75f), On(LossShot.Sleep, 4.6f, "groan", .16f),
+            On(LossShot.Door, 2.1f, "chair", .34f), On(LossShot.Face, 1.45f, "boss", .50f), On(LossShot.Gun, .15f, "rustle", .45f), On(LossShot.Gun, Cock, "gun_cock", .80f), On(LossShot.Gun, Shot1, "gun_shot1", 1), On(LossShot.Gun, Shot2, "gun_shot2", 1),
             On(LossShot.Helmets, .95f, "hall", .60f), On(LossShot.Helmets, Stamp, "stamp", .55f), On(LossShot.Helmets, Stamp + .15f, "over", .8f),
         };
         /// Tlo w petli: zegar w kwaterze i cisza nocy
         public static float Clock(LossShot s, float t) { return s == LossShot.Walk ? 0 : s == LossShot.Gun ? (t < Shot1 ? .85f : 0) : s == LossShot.Helmets ? 0 : .85f; }
         public static float Hum(LossShot s, float t) { return s == LossShot.Gun && t > Shot1 || s == LossShot.Helmets && t < 1 ? 0 : .22f; }
+        /// Deszcz na zewnatrz i ten sam deszcz slyszany przez sciane. Rano juz nie pada
+        public static float Pour(LossShot s, float t) { return s == LossShot.Walk ? .38f : s == LossShot.Door ? .10f : 0; }
+        public static float Patter(LossShot s, float t) { return s == LossShot.Walk || s == LossShot.Helmets || s == LossShot.Gun && t > Shot1 ? 0 : .26f; }
+        /// Buty na galerii i w pokoju: nagran jest tyle, a najglosniej idzie ten na przedzie
+        public const int Boots = 5; public static float Step(int i, float far) { return 1.1f * Mathf.Clamp(1 - far / 17, .1f, 1) * (i == 0 ? 1 : .3f); }
         /// GAME OVER przybija sie jak pieczatka na umowie, gdy lektor skonczy zdanie o kaskach. Potem ciche pianino (over) i ostatnie zdanie
         public const float Stamp = 6.4f;
     }

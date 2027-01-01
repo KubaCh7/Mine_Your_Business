@@ -10,7 +10,7 @@ namespace MineYourBusiness.Core
     // Settlement: everybody may lie down in a bed of the crew quarters and get up again. Once the whole crew lies, or
     // DaySettings.sleepWaitSeconds after half of it does, the night falls and whoever is still up is put into a free bed.
     // Behind closed eyes DayEnded goes out. The quota was not paid: Loss, the cutscene, then a new game. Otherwise it is
-    // the next morning. Either way everybody wakes up in bed and stands beside it a moment later.
+    // the next morning, after the last quota with the cutscene of the winners before it (Win). Either way everybody wakes up in bed and stands beside it a moment later.
     //
     // While the crew holds enough ore for a quota that is due, the clock does not run: the last one may still be on the
     // way to the boss with it, and nobody can be made to lose by a friend who goes to bed early.
@@ -22,6 +22,9 @@ namespace MineYourBusiness.Core
         // For tests about something else: an order after the trip sends the whole crew through a short night, and the
         // train comes when it is over. Never set in the game.
         public static bool SleepOnOrder { get; set; }
+
+        // For tests that ride to any cave on day 1. Set on every machine, because each one asks for itself.
+        public static bool AllCavesOpen { get; set; }
 
         private struct Rest : INetworkSerializeByMemcpy
         {
@@ -48,15 +51,15 @@ namespace MineYourBusiness.Core
         private int orderAfter = -1;   // host, SleepOnOrder: the cave of the order that waits for the morning
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetNight() => SleepOnOrder = false;
+        private static void ResetNight() => SleepOnOrder = AllCavesOpen = false;
 
         // ---------- INight ----------
         public NightPart Part => night.Value.Part;
         public float PartAge => IsSpawned && Part != NightPart.None ? Mathf.Max(0f, (float)(Now - night.Value.Start)) : 0f;
         public bool Tired => IsSpawned && Part == NightPart.None && day.Value.Phase == DayPhase.Settlement;
         public float FallSeconds => SleepOnOrder ? QuickNight : Fall;
-        public float LossSeconds => SleepOnOrder ? QuickLoss : settings.lossSeconds;
-        public float LossAge => Part == NightPart.Loss ? PartAge : 0f;
+        public float LossSeconds => SleepOnOrder ? QuickLoss : Part == NightPart.Win ? settings.winSeconds : settings.lossSeconds;
+        public float LossAge => Part is NightPart.Loss or NightPart.Win ? PartAge : 0f;
         public float Countdown => Tired && night.Value.Due > 0d ? Mathf.Max(0f, (float)(night.Value.Due - Now)) : -1f;
 
         public int InBed
@@ -141,8 +144,12 @@ namespace MineYourBusiness.Core
                     break;
                 case NightPart.Falling:
                     if (PartAge < FallSeconds) break;
+                    won = false;
                     EndDay();
-                    Go(NightPart.Rising, NightPart.Loss, day.Value.Phase == DayPhase.GameOver);
+                    Go(won ? NightPart.Win : NightPart.Rising, NightPart.Loss, day.Value.Phase == DayPhase.GameOver);
+                    break;
+                case NightPart.Win:
+                    if (PartAge >= LossSeconds) Go(NightPart.Rising);
                     break;
                 case NightPart.Loss:
                     if (PartAge < LossSeconds) break;

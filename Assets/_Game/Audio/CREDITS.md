@@ -218,6 +218,13 @@ Prawdziwe nagrania pistoletu 1911, przycięte, pogłośnione i z dodanym odbicie
 | `fx_gun_shot1.wav`, `fx_gun_shot2.wav` | Prepared SFX/1911/A_42P.wav | Ben Jaszczak (Free Firearm Sound Library) | https://github.com/buddingmonkey/FreeFirearmsSFXLibrary | CC0 |
 | `fx_gun_cock.wav` | Master Tracks/1911/A_29.wav | Ben Jaszczak (Free Firearm Sound Library) | https://github.com/buddingmonkey/FreeFirearmsSFXLibrary | CC0 |
 | `fx_over.wav` | switch off.wav, DSGNImpt_ImpactCreepyReverb_OS_01.ogg, Flashlight Clicky 1.wav (złożone, przyciemnione, dodany pogłos) | CleytonKauffman (CC0), Meta (Oculus Audio Pack, CC BY 4.0), Abstraction (CC0) | jak `fx_power_off.wav`, `fx_boss.wav` i `lamp_1.wav` | CC BY 4.0, CC0 |
+| `fx_boot_1.wav` do `fx_boot_5.wav`, `fx_boots_wall.wav` | FEETHmn_ShoeWoodWalk_OS_01-05.ogg, FEETHmn_ShoeConcreteLand_OS_01-02.ogg (obniżone, złożone, dodany pogłos) | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+|  | Beefy Thud 1-2.wav (BB_Retail Therapy Sample Pack), sfx100v2_footstep_wet_01-03.ogg (100-CC0-SFX-2) | zbiór lavenderdotpet | https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds | CC0 |
+| `fx_rain.wav`, `fx_rain_in.wav` | rain.ogg z Blanket (przycięte, zapętlone, przyciemnione) | alex36917, montaż Porrumentzio | https://freesound.org/people/alex36917/sounds/524605/ | CC BY |
+| `fx_win_music.ogg` | Going Bananas (fragment od 48,2 s, 8 s, na końcu zwalnia i gaśnie) | Bryan Teoh | https://freepd.com | CC0 |
+| `fx_win_pop.wav` | Cork Lid 1.wav, Bottle Pop 1.wav, 2022-10-19 Frozen Shores - Pop.wav, SNAP.wav, Paper Flutter.wav, Paper Flutter 2.wav (złożone) | zbiór lavenderdotpet | https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds | CC0 |
+|  | wystrzał konfetti z krótką fanfarą i okrzykiem | ElevenLabs, model `eleven_text_to_sound_v3` | https://elevenlabs.io | licencja jak przy lektorze |
+| `fx_win_boom.wav` | DSGNImpt_ImpactCreepyReverb_OS_01.ogg, DSGNImpt_ImpactCreepyReverb_OS_02.ogg (złożone) | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
 
 ## Efekty w intro
 

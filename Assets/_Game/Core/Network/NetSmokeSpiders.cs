@@ -128,7 +128,9 @@ namespace MineYourBusiness.Core
             yield return HomeHurt(1);
             if (failed) yield break;
             Check(deaths.Count == 0 && Players == 2 && Other().IsAlive, "home: both came home alive (" + deaths.Count + " deaths)");
-            Check(Keeper && Keeper.Stowed <= 1, "home: nothing of the colony is kept with the cargo");
+            // The keeper gives the things of the lobby back in the frame after the train has stopped.
+            yield return Until(() => Keeper && Keeper.Stowed <= 1, 3f, "home: nothing of the colony is kept with the cargo");
+            if (failed) yield break;
             yield return Until(() => Marked("client", "home1"), 25f, "home: the client looked too");
 
             // ---------- day 2 ----------
@@ -151,14 +153,14 @@ namespace MineYourBusiness.Core
             if (!PitWithApproach(out pit, out stand)) yield break;
             Write("LATEPIT 1 " + pit + " " + Numbers(stand));
             var victim = Vital(Other().Body);
-            yield return Until(() => victim.Grabbed && victim.GripAge > 2.6f, 30f, "gone: a pit has the client");
+            yield return Taken(pit, () => victim.Grabbed && victim.GripAge > 2.6f, 30f, "gone: a pit has the client");
             if (failed) yield break;
             var lairs = Lairs;
-            typeof(CaveMonster).GetMethod("Remove", Inside).Invoke(lairs, null);
+            typeof(CaveMonster).GetMethod("Clear", Inside).Invoke(lairs, null);
             yield return Wait(.4f);
             Check(!Colony && !victim.Grabbed && Other().IsAlive, "gone: the colony was taken away and let the client go, alive");
             yield return Until(() => Marked("client", "freed"), 15f, "gone: the client looked at itself");
-            typeof(CaveMonster).GetMethod("Put", Inside).Invoke(lairs, new object[] { true });
+            typeof(CaveMonster).GetMethod("Put", Inside).Invoke(lairs, new[] { typeof(CaveMonster).GetField("first", Inside).GetValue(lairs), true });
             yield return NewColony(3);
             if (failed) yield break;
 
@@ -167,7 +169,7 @@ namespace MineYourBusiness.Core
             // The host went out to the pit for the rescue. Only the client is to be left behind.
             Check(Seat(HostSeat), "late: the host is back in the train");
             Write("LATEPIT 2 " + pit + " " + Numbers(stand));
-            yield return Until(() => victim.Grabbed, 25f, "late: a pit has the client");
+            yield return Taken(pit, () => victim.Grabbed, 25f, "late: a pit has the client");
             if (failed) yield break;
             EndShiftIn(.6f);
             yield return Until(() => Stage(TrainStage.Leaving, false), 12f, "late: the train leaves");
@@ -309,7 +311,7 @@ namespace MineYourBusiness.Core
             var rules = Resources.Load<CaveEncounterSettings>("CaveEncounterSettings");
             var victim = Vital(Other().Body);
             int healthy = victim.Health;
-            yield return Until(() => victim.Grabbed, 30f, "rescue: the swarm has the client");
+            yield return Taken(pit, () => victim.Grabbed, 30f, "rescue: the swarm has the client");
             if (failed) yield break;
             var key = CaveTest.Binds.Of(Key.X);
             var hole = Colony.At(pit).Point;
@@ -365,9 +367,7 @@ namespace MineYourBusiness.Core
             StandAt(stand, Colony.At(pit).Point);
             yield return Wait(.6f);
             yield return Grab();
-            Buttons(false, false, Key.W);
-            yield return Until(() => Me.Grabbed, 8f, "rescue: the swarm has this player");
-            Buttons(false);
+            yield return WalkIn(pit, false, "rescue: the swarm has this player");
             if (failed) yield break;
             var from = Colony.At(pit).From;
             yield return Until(() => !Me.Grabbed, 12f, "rescue: it let go");
@@ -382,6 +382,52 @@ namespace MineYourBusiness.Core
             Mark("rescued");
         }
 
+        // Walks over a pit with the keyboard until it takes this player. A chase can be given up on rough ground, so who
+        // was let past turns round and walks over it again; the log says so, and the host says why (Taken).
+        private IEnumerator WalkIn(int pit, bool grip, string what)
+        {
+            var hole = Colony.At(pit).Point;
+            bool over = false;
+            int passes = 0;
+            for (float end = Time.realtimeSinceStartup + 14f; !Me.Grabbed && Time.realtimeSinceStartup < end;)
+            {
+                float far = Flat(Self.position, hole);
+                over |= far < 1f;
+                if (over && far > 2.2f)
+                {
+                    over = false;
+                    passes++;
+                    Step("NOT TAKEN: walked over pit " + pit + " at " + Text(hole) + ", pass " + passes + ", now at " + Text(Self.position));
+                    Buttons(grip);
+                    yield return Wait(1f);
+                    var back = hole - Self.position;
+                    GameServices.LocalBody.LookAt(Mathf.Atan2(back.x, back.z) * Mathf.Rad2Deg, 0f);
+                }
+                Buttons(grip, false, Key.W);
+                yield return null;
+            }
+            Buttons(false);
+            if (!Me.Grabbed) Step("NOT TAKEN: pit " + pit + " at " + Text(hole) + ", this player stands at " + Text(Self.position));
+            yield return Until(() => Me.Grabbed, .5f, what);
+        }
+
+        // The host waits until a pit has the client. Near the pit the log follows what the pit does and why.
+        private IEnumerator Taken(int pit, Func<bool> has, float seconds, string what)
+        {
+            string last = null;
+            for (float end = Time.realtimeSinceStartup + seconds; !has() && Time.realtimeSinceStartup < end;)
+            {
+                if (Colony && Other() != null && Vector3.Distance(Other().Body.position, Colony.At(pit).Point) < 4.5f)
+                {
+                    string now = Colony.Obstacle(pit, Other()) + "; last retreat " + Colony.LastRetreat;
+                    if (now != last) Step("pit " + pit + " at " + Text(Colony.At(pit).Point) + ", client at " + Text(Other().Body.position) + ": " + now);
+                    last = now;
+                }
+                yield return null;
+            }
+            yield return Until(has, .5f, what);
+        }
+
         private IEnumerator IntoLatePit(int number)
         {
             yield return Until(() => Read("host", "LATEPIT " + number) != null, 40f, "late: the host says where, pit " + number);
@@ -392,9 +438,7 @@ namespace MineYourBusiness.Core
             StandAt(stand, Colony.At(pit).Point);
             yield return Wait(.6f);
             yield return Grab();
-            Buttons(false, false, Key.W);
-            yield return Until(() => Me.Grabbed, 8f, "late: the pit has the client");
-            Buttons(false);
+            yield return WalkIn(pit, false, "late: the pit has the client");
         }
 
         // The window shows something.
@@ -554,9 +598,7 @@ namespace MineYourBusiness.Core
             string slots = Slots(Hands(Self));
             int health = Health(), had = Fangs(MyId);
             yield return Snap("spiders_01_before_" + mode);
-            Buttons(ore, false, Key.W);
-            yield return Until(() => Me.Grabbed, 8f, "pit: walking up to it, this player was taken");
-            Buttons(false);
+            yield return WalkIn(pit, ore, "pit: walking up to it, this player was taken");
             if (failed) yield break;
             float began = Time.realtimeSinceStartup;
             var from = colony.At(pit).From;
@@ -737,6 +779,11 @@ namespace MineYourBusiness.Core
             Check(Fangs(MyId) == had, "care: letting go too early leaves the fang in");
             float began = Time.realtimeSinceStartup;
             Buttons(false, false, key);
+            // The aim drifts to the place of the next fang: the hold stays with the one it began with.
+            yield return Wait(rules.selfSeconds * .3f);
+            GameServices.LocalBody.LookAt(Self.eulerAngles.y, FangView.Angle(slot) + (slot == 4 ? -8f : 8f));
+            yield return Wait(.3f);
+            Check(Colony.Pulling && Colony.Focused == slot, "care: the hold keeps its fang when the aim drifts (" + Colony.Focused + ", wanted " + slot + ")");
             yield return Until(() => Fangs(MyId) < had, rules.selfSeconds + 2f, "care: holding " + CaveTest.Binds.Name(Key.X) + " pulled a fang out");
             float took = Time.realtimeSinceStartup - began;
             Buttons(false);

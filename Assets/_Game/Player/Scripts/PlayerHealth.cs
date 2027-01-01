@@ -327,6 +327,7 @@ namespace MineYourBusiness.Player
                 ResetSurvival();
                 grip.Value = default;
                 hp.Value = fullSeen = FullUnits;
+                GameEvents.DayEnded += Rested;
             }
             grip.OnValueChanged += GripChanged;
             hp.OnValueChanged += Changed;
@@ -350,6 +351,7 @@ namespace MineYourBusiness.Player
             vision = null;
             healthBox?.Free();
             healthBox = null;
+            GameEvents.DayEnded -= Rested;
             grip.OnValueChanged -= GripChanged;
             hp.OnValueChanged -= Changed;
             PlayerRegistry.Unregister(this);
@@ -422,6 +424,9 @@ namespace MineYourBusiness.Player
             safeUntil = Time.time + 3.8f;
             if (held) ServerTeleport(from, transform.rotation);
         }
+
+        // The night, behind closed eyes: everybody wakes up healthy, also who was put to bed by the clock.
+        private void Rested(DayInfo day) => ServerHeal();
 
         internal void ServerHeal()
         {

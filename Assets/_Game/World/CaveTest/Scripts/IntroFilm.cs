@@ -73,6 +73,8 @@ namespace CaveTest
         }
         /// Urywa zdanie, gdy gracz przewinal kartke, i pomija reszte zdan o tej kartce
         void Hush() { talk = -1; voice.Stop(); fx.Hush(); while (cue < IntroPlan.Voice.Length && IntroPlan.Voice[cue].shot == shot) cue++; }
+        /// Pominac film albo przewinac kartke moze tylko ten, kto widzial juz cale intro
+        static bool Free { get { return Cutscenes.Seen(Cutscenes.Intro); } }
         /// Pomija reszte filmu (spacja, test)
         public void Skip() { if (leaveAt < 0) leaveAt = 0; }
         /// Zmiana miejsca akcji na poczatku ujecia
@@ -94,10 +96,10 @@ namespace CaveTest
             // siec: pociag odjechal z ekipa albo cos stalo sie z cialem, wiec film sie konczy
             if (!ended && stand && (g.busy || g.world || !g.Alive)) { Finish(true); return; }
             if (ended || !Ready) return; float dt = Mathf.Min(Time.deltaTime, .05f); clock += dt; t += dt; if (twin != null) twin.Tick(dt);
-            held = Inp.Jump ? held + dt : 0; if (held > Hold) Skip(); if (leaveAt >= 0) { leaveAt += dt; dark = Mathf.Max(dark, leaveAt / .35f); if (leaveAt > .45f) { Finish(true); return; } }
+            held = Inp.Jump ? held + dt : 0; if (held > Hold && Free) Skip(); if (leaveAt >= 0) { leaveAt += dt; dark = Mathf.Max(dark, leaveAt / .35f); if (leaveAt > .45f) { Finish(true); return; } }
             else Fade(dt);
-            float end = IntroPlan.Length(shot); if (IntroPlan.Paper(shot) && t > 1.2f && t < end - .35f && Inp.Use) { t = end - .35f; Hush(); } Talk(dt);
-            if (shot == Shot.Eyes) { if (LiftMoving == 0) { if (topAt < 0) topAt = 0; topAt += dt; if (topAt > .25f && t > IntroPlan.IntoEyes) { /* cialo z sieci stoi w lobby, nie na windzie: krotka czern zamiast plynnego przejscia */ if (stand) Skip(); else { Finish(false); return; } } } if (t > end) { Finish(true); return; } } else if (t >= end) Next();
+            float end = IntroPlan.Length(shot); if (IntroPlan.Paper(shot) && t > 1.2f && t < end - .35f && Free && Inp.Use) { t = end - .35f; Hush(); } Talk(dt);
+            if (shot == Shot.Eyes) { if (LiftMoving == 0) { if (topAt < 0) topAt = 0; topAt += dt; if (topAt > .25f && t > IntroPlan.IntoEyes) { Cutscenes.Done(Cutscenes.Intro); /* cialo z sieci stoi w lobby, nie na windzie: krotka czern zamiast plynnego przejscia */ if (stand) Skip(); else { Finish(false); return; } } } if (t > end) { Cutscenes.Done(Cutscenes.Intro); Finish(true); return; } } else if (t >= end) Next();
             Shoot(); Faces(dt); if (fresh) { fresh = false; lobby.look.Tick(pl.cam.transform.position, true); }
         }
         /// Czern miedzy miejscami akcji: na starcie, przed pokojem pracodawcy i przed winda
@@ -164,7 +166,8 @@ namespace CaveTest
             float bar = Bars * (shot == Shot.Eyes ? 1 - IntroPlan.Ease((t - 1) / 1.6f) : 1); if (IntroPlan.Paper(shot)) { Box(new Rect(0, 0, W, H), new Color(.02f, .018f, .016f, .55f * Slide())); Sheet(W, scale); GUI.matrix = scale; }
             Box(new Rect(0, 0, W, bar), Color.black); Box(new Rect(0, H - bar, W, bar), Color.black); if (Ready) { string s = talk < 0 ? "" : IntroPlan.Line(IntroPlan.Voice[talk], said); /* przy kartce napis schodzi na dolny pas, zeby jej nie zaslanial */ if (s != "") { Put(new Rect(0, IntroPlan.Paper(shot) ? H - 53 : H - Bars - 62, W, 44), s, say, Parlor.Cream); } }
             if (dark > .003f) Box(new Rect(0, 0, W, H), new Color(0, 0, 0, Mathf.Clamp01(dark)));
-            if (Ready && shot != Shot.Eyes && leaveAt < 0) { Put(new Rect(W - 400, H - 50, 370, 30), "[Space] Hold to skip", small, Parlor.Faint); if (held > 0) Box(new Rect(W - 30 - 160 * Mathf.Clamp01(held / Hold), H - 18, 160 * Mathf.Clamp01(held / Hold), 3), Parlor.Amber); if (IntroPlan.Paper(shot) && t > 1.2f) Put(new Rect(30, H - 50, 370, 30), "[E] Continue", left, Parlor.Cream); }
+            if (Ready && shot != Shot.Eyes && leaveAt < 0 && !Free) { if (held > .15f) { /* gorny pas: na dolnym stoja napisy */ small.fontSize = 24; Put(new Rect(W - 630, 12, 600, 38), Cutscenes.Locked, small, Parlor.Cream); small.fontSize = 17; } }
+            else if (Ready && shot != Shot.Eyes && leaveAt < 0) { Put(new Rect(W - 400, H - 50, 370, 30), "[Space] Hold to skip", small, Parlor.Faint); if (held > 0) Box(new Rect(W - 30 - 160 * Mathf.Clamp01(held / Hold), H - 18, 160 * Mathf.Clamp01(held / Hold), 3), Parlor.Amber); if (IntroPlan.Paper(shot) && t > 1.2f) Put(new Rect(30, H - 50, 370, 30), "[E] Continue", left, Parlor.Cream); }
         }
         /// Kartka wjezdza z dolu i na koncu odjezdza
         float Slide() { return Mathf.Min(IntroPlan.Ease(t / .45f), IntroPlan.Ease((IntroPlan.Length(shot) - t) / .35f)); }

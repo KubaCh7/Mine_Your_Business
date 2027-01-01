@@ -9,6 +9,7 @@ namespace MineYourBusiness.Economy
         // Three trips bring in at most three times OreCatalog.PoolFor, so no quota may ask for more than that.
         public int[] targets = { 1000, 2000, 3000, 4000, 4500 };
         [Min(1f)] public float growth = 1f;
+        [Min(0)] public int winAfter = 5;              // the crew wins in the night after this many paid quotas and plays on, 0 = never
         [Min(1)] public int stack = 500;               // dollars in one full stack that falls out of the pipe
         [Min(.1f)] public float secondsPerStack = .6f;
         [Min(1f)] public float reach = 6f;             // metres from the intake a player who pays may stand

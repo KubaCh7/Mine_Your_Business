@@ -16,7 +16,7 @@ Zmiana kontraktu wymaga zgody Kuby, bo psuje kod innym.
 `Lobby` → `Expedition` → `Settlement` → noc → następny dzień albo `GameOver`
 
 1. **Lobby:** ktoś używa `TrainLever` i pociąg rusza. DayManager zgłasza `DayStarted`, gracze trafiają do kopalni.
-2. **Expedition:** 10 minut. Potem pociąg wraca z graczami i urobkiem, które są w `TrainZone`.
+2. **Expedition:** 15 minut. Potem pociąg wraca z graczami i urobkiem, które są w `TrainZone`.
 3. **Settlement:** gracze oddają urobek i idą spać do kwater. Pociąg jedzie raz dziennie, dzień kończy dopiero sen (sekcja „Sen i noc”).
 4. Po powrocie pociągu DayManager ożywia martwych przez `IPlayer.ServerRevive`, a gdy ekipa zaśnie, zgłasza `DayEnded`. Kod Player usuwa na `DayEnded` urobek pozostawiony w kopalni, a na `DayStarted` odnawia złoża.
 5. Po 3. dniu normy QuotaManager w odpowiedzi na `DayEnded` od razu zgłasza `QuotaMet` albo `RunFailed`.
@@ -35,6 +35,7 @@ Zmiana kontraktu wymaga zgody Kuby, bo psuje kod innym.
 | `DayEnded` | DayManager (Core) | QuotaManager, Player (sprzątanie urobku), Monsters | koniec rozliczenia |
 | `QuotaMet` | QuotaManager (Economy) | DayManager | norma wyrobiona |
 | `RunFailed` | QuotaManager (Economy) | DayManager | norma niewyrobiona |
+| `RunWon` | QuotaManager (Economy) | DayManager | ostatnia norma spłacona, gra trwa dalej |
 
 ## Kod kontraktów
 
@@ -99,6 +100,7 @@ namespace MineYourBusiness.Core
         public static event Action<OreDeliveredInfo> OreDelivered;
         public static event Action<QuotaResultInfo> QuotaMet;
         public static event Action<QuotaResultInfo> RunFailed;
+        public static event Action RunWon;
 
         public static void RaiseRunStarted() => RunStarted?.Invoke();
         public static void RaiseDayStarted(DayInfo info) => DayStarted?.Invoke(info);
@@ -108,6 +110,7 @@ namespace MineYourBusiness.Core
         public static void RaiseOreDelivered(OreDeliveredInfo info) => OreDelivered?.Invoke(info);
         public static void RaiseQuotaMet(QuotaResultInfo info) => QuotaMet?.Invoke(info);
         public static void RaiseRunFailed(QuotaResultInfo info) => RunFailed?.Invoke(info);
+        public static void RaiseRunWon() => RunWon?.Invoke();
 
         // Czyści zdarzenia przy każdym Play, także gdy Unity nie przeładowuje domeny.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -121,6 +124,7 @@ namespace MineYourBusiness.Core
             OreDelivered = null;
             QuotaMet = null;
             RunFailed = null;
+            RunWon = null;
         }
     }
 
@@ -364,11 +368,11 @@ Panele w grze i ekrany terminali rysuje się wspólnym zestawem terminala z `Ass
 
 Lobby i jaskinia powstają w tych samych współrzędnych i na jednym komputerze istnieje tylko jedno z nich. Dlatego cała ekipa jeździ razem, także martwi (oglądają żywych), a host trzyma jeden wspólny rozkład jazdy.
 
-`DayManager` (Core, prefab `Core/Prefabs/DayManager.prefab`) nie stoi w scenie. Host tworzy go zaraz po starcie z prefabu wpisanego w `ConnectionManager`. Wpisuje się do `GameServices.Day`, `GameServices.Train` i `GameServices.Lift`. Liczby dnia są w `Core/Data/DaySettings.asset`: zmiana 600 s, 3 dni na normę, 15 s czekania na pociąg, 10 s na wsiadanie, 30 s czekania na wolniejsze komputery, 6 s przerwy między przejazdami pociągu towarowego, ostrzeżenia 60 s i 10 s przed odjazdem, lista otwartych jaskiń. Do testów host może dostać krótszą zmianę z linii poleceń: `-shift 60`.
+`DayManager` (Core, prefab `Core/Prefabs/DayManager.prefab`) nie stoi w scenie. Host tworzy go zaraz po starcie z prefabu wpisanego w `ConnectionManager`. Wpisuje się do `GameServices.Day`, `GameServices.Train` i `GameServices.Lift`. Liczby dnia są w `Core/Data/DaySettings.asset`: zmiana 900 s, 3 dni na normę, 15 s czekania na pociąg, 10 s na wsiadanie, 30 s czekania na wolniejsze komputery, 6 s przerwy między przejazdami pociągu towarowego, ostrzeżenia 60 s i 10 s przed odjazdem, lista otwartych jaskiń. Do testów host może dostać krótszą zmianę z linii poleceń: `-shift 60`.
 
 ### Przebieg dnia w kodzie
 
-1. **Lobby.** Ktoś zamawia pociąg na terminalu przy peronie (`ITrain.Order`, zamówienie idzie do hosta). Bilety są do jaskiń z listy `openCaves` w `DaySettings` (0 Rusty Vein, 1 Fungal Hollow, 2 Flooded Shaft), teraz do wszystkich trzech. Jaskinię spoza listy terminal pokazuje jako zamkniętą. `RunStarted` host zgłasza od razu po starcie gry, zanim ktoś coś kupi (nie przy pierwszym zamówieniu).
+1. **Lobby.** Ktoś zamawia pociąg na terminalu przy peronie (`ITrain.Order`, zamówienie idzie do hosta). Bilety są do jaskiń z listy `openCaves` w `DaySettings` (0 Rusty Vein, 1 Fungal Hollow, 2 Flooded Shaft), teraz są na niej wszystkie trzy. Otwierają się po kolei (decyzja Kuby z 31.12): pierwsza od dnia 1, druga od dnia 2, trzecia od dnia 3, i zostają otwarte do końca gry (`daysPerCave` w `DaySettings`, 0 = wszystkie od razu). Nowa gra po przegranej zaczyna znowu od pierwszej. Zamkniętą jaskinię terminal pokazuje z dniem otwarcia, a host odrzuca zamówienie. Menu ekipy może zamówić każdą z listy, a testy poza `-sleep` mają `DayManager.AllCavesOpen`. `RunStarted` host zgłasza od razu po starcie gry, zanim ktoś coś kupi (nie przy pierwszym zamówieniu).
 2. Pociąg przyjeżdża po 15 s, drzwi są otwarte 10 s. Kto nie wsiadł, tego jego własny komputer wciąga do wagonu (jak w grze solo). Od zamknięcia drzwi do powrotu nikt nie dołączy do gry: host odmawia z powodem „Shift in progress”, a menu to pokazuje.
 3. W tunelu każdy komputer buduje tę samą jaskinię (typ i seed od hosta) i zgłasza gotowość z sumą kontrolną układu. Host czeka na wszystkich najwyżej 30 s. Komputer, który nie zdążył albo ma inną sumę, jest opisany w logu hosta i dostaje napis na ekranie, a gra jedzie dalej.
 4. **Expedition.** Pociąg staje w jaskini, host zgłasza `DayStarted` i rusza zegar zmiany. Dźwignia w pociągu pokazuje czas do odjazdu i pozwala wrócić wcześniej (niżej). 60 s i 10 s przed odjazdem każdy dostaje napis i `LocalSounds.Play(TrainHorn)`, tak samo przy każdym zamknięciu drzwi.
@@ -396,7 +400,8 @@ public interface ITrain
     int Seed { get; }
     float WaitSeconds { get; }
     float BoardSeconds { get; }
-    bool CanOrder(int caveType);
+    bool CanOrder(int caveType);      // czy jaskinia jest dziś otwarta
+    int OpensOn(int caveType);        // od którego dnia gry jest otwarta, 0 = nigdy
     void Order(int caveType);         // z dowolnego komputera, decyduje host
     void WorldReady(int checksum);    // ten komputer zbudował miejsce, do którego jedzie pociąg
     double FreightStart { get; }  // czas serwera, w którym ruszył ostatni pociąg towarowy w lobby
@@ -485,7 +490,7 @@ Panel zmiany w prawym górnym rogu (`ShiftPanel`, zestaw terminala) pokazuje zeg
 
 ## Etap 3 integracji: potwór w jaskini (gra sieciowa)
 
-Host wstawia do jaskini jednego potwora na każdą zmianę. Potwora nie ma na początku: przychodzi po spokojnej części zmiany (`arriveAt` = 0,3 zmiany, czyli po 3 z 10 minut), daleko od żywych graczy i pociągu i poza ich wzrokiem. Gdy wszystkie dobre miejsca ktoś widzi, host czeka na ukryte najwyżej 20 s. W `DayStarted` i zaraz po nim `CaveMonster.Current` jest więc puste. Testy ustawiają `AtOnce`, żeby potwór stał od pierwszej sekundy. Robi to `CaveMonster` (Core, komponent na prefabie `DayManager`): tworzy `Monsters/Prefabs/Monster.prefab`, a zabiera go, gdy drzwi pociągu zamknęły się przed drogą powrotną (zaraz po tym, jak zginęli zostawieni), oraz gdy host kończy grę. Potwór nigdy nie jedzie do lobby: `CargoKeeper` dostaje go do pominięcia (`Ignore`), więc nie jest zamrażany, chowany ani wożony pociągiem. Core nie zna klas potwora, zna tylko jego prefab sieciowy. Odwołanie do prefabu wpisuje skrypt budujący scenę po identyfikatorze z pliku `.meta`, a `ConnectionManager` rejestruje go u wszystkich tak samo jak prefab `DayManager`. Nowy model potwora przyjdzie sam po połączeniu gałęzi, o ile prefab zachowa swój plik `.meta`.
+Host wstawia do jaskini jednego potwora na każdą zmianę. Potwora nie ma na początku: przychodzi po spokojnej części zmiany (`arriveAt` = 0,3 zmiany, czyli po 4,5 z 15 minut), daleko od żywych graczy i pociągu i poza ich wzrokiem. Gdy wszystkie dobre miejsca ktoś widzi, host czeka na ukryte najwyżej 20 s. W `DayStarted` i zaraz po nim `CaveMonster.Current` jest więc puste. Testy ustawiają `AtOnce`, żeby potwór stał od pierwszej sekundy. Robi to `CaveMonster` (Core, komponent na prefabie `DayManager`): tworzy `Monsters/Prefabs/Monster.prefab`, a zabiera go, gdy drzwi pociągu zamknęły się przed drogą powrotną (zaraz po tym, jak zginęli zostawieni), oraz gdy host kończy grę. Potwór nigdy nie jedzie do lobby: `CargoKeeper` dostaje go do pominięcia (`Ignore`), więc nie jest zamrażany, chowany ani wożony pociągiem. Core nie zna klas potwora, zna tylko jego prefab sieciowy. Odwołanie do prefabu wpisuje skrypt budujący scenę po identyfikatorze z pliku `.meta`, a `ConnectionManager` rejestruje go u wszystkich tak samo jak prefab `DayManager`. Nowy model potwora przyjdzie sam po połączeniu gałęzi, o ile prefab zachowa swój plik `.meta`.
 
 Liczby są w `Core/Data/CaveMonsterSettings.asset`: co najmniej 60 m marszu od przystanku, co najmniej 30 m w linii prostej od pociągu i od każdego gracza, miejsce na ciało (promień 0,78 m, wysokość 2,3 m), środek ciała 0,46 m nad podłogą, 2 m wolnej drogi i podłogi przed nim. Host uruchomiony z `-nomonster` zostawia jaskinie puste (do testów).
 
@@ -541,7 +546,7 @@ Branch `kuba/one-game`. Opis dla ekipy: `docs/ONE_GAME.md`. Co się zmieniło pr
 - **Kolonia** to prefab z `ICaveColony` (nowy interfejs, implementuje `SpiderColony`). Pojawia się dopiero, gdy stoją rudy (`CaveOres.Placing`), bo pająki kopią nory przy złożach. Przed `Spawn` dostaje jaskinię i odstęp między norami (`ServerEnter`).
 - **Drugi potwór w zmianie:** `CaveMonsterSettings.secondAt`, jedna liczba na jaskinię (Rusty 0, Fungal 0,6, Flooded 0,5): jaka część zmiany mija, zanim przyjdzie drugi, zawsze inny wpis z puli. 0 = drugiego nie ma. `CaveMonster.Follower` to on, `Current` to nadal pierwszy. W testach `-second <nazwa>`.
 - **Skamieniali górnicy** (`Petrified`, wpis we wszystkich jaskiniach): stoją, dopóki patrzy na nich ktokolwiek żywy, a niewidziani idą do najbliższego gracza poza okolicą pociągu. Host zna tylko obrót ciała gracza, więc kąt patrzenia jest szerszy niż ekran. Obrót w czasie zamachu zatrzymuje cios. Rozbija ich 8 uderzeń kilofa, każde to hałas `Mining`. Liczby: `Monsters/Data/PetrifiedSettings.asset`, prefab buduje menu Mine Your Business > Build petrified miners, test: `-netsmoke host|client -day -petrified -shift 600`.
-- **Oba przychodzą później**, po spokojnej części zmiany (`CaveMonsterSettings.arriveAt`, 3 z 10 minut). Nory otwierają się po jednej, co `colonyStep` zmiany (42 s z 10 minut). Żadna nie otwiera się bliżej niż 9 m od żywego gracza ani na jego oczach (do 30 m). Testy ustawiają `CaveMonster.AtOnce`.
+- **Oba przychodzą później**, po spokojnej części zmiany (`CaveMonsterSettings.arriveAt`, 4,5 z 15 minut). Nory otwierają się po jednej, co `colonyStep` zmiany (63 s z 15 minut). Żadna nie otwiera się bliżej niż 9 m od żywego gracza ani na jego oczach (do 30 m). Testy ustawiają `CaveMonster.AtOnce`.
 - **Znika razem z Vesperem**: po zamknięciu drzwi na drogę do domu, po odwołanej wyprawie i na końcu gry. Kto siedzi wtedy w norze, wraca na miejsce, z którego go porwała.
 - **Jad kończy się razem z kolonią.** Kły należą do niej, więc po odjeździe pociągu nikt nie traci już zdrowia i nie musi nic wyjmować.
 - **Gdzie nie ma nor** (`PitSites`): na przystanku, bliżej niż 6 m od torów pociągu i 2,6 m od torów wózków, oraz tam, gdzie gracz nie obejdzie nory poza zasięgiem łap.
@@ -611,8 +616,9 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **Przed połączeniem** nie ma gracza ani lobby, więc menu ma własną scenę (`MenuStage`): kamerę, światło, efekty obrazu i grafikę. Znika tuż przed budową lobby (`NetWorld.Opening`) i wraca po wyjściu.
 - **PLAY** woła `HostAsync` i od razu jest intro, potem gra. Bezpośrednie `HostAsync()` z testu pomija intro i poczekalnię.
 - **HOST GAME otwiera poczekalnię** (`MainMenuRoom.cs`, stan w `DayManager.Room.cs`, dostęp przez `GameServices.Room`, `ICrewRoom`): kod gry, lista graczy z imionami, liczba graczy. O starcie decyduje host przyciskiem START GAME, wtedy intro rusza u wszystkich od początku. Menu ustawia przed `HostAsync` flagę `ConnectionManager.WaitForCrew`, która działa na jedną grę.
-- **Kto dołączy po starcie:** gdy intro jeszcze trwa u hosta (około 70 s), ogląda je u siebie od początku i może pominąć spacją. Później wchodzi prosto do lobby. Podczas wyprawy i w nocy dalej nie da się dołączyć.
+- **Kto dołączy po starcie:** gdy intro jeszcze trwa u hosta (około 70 s), ogląda je u siebie od początku. Później wchodzi prosto do lobby. Podczas wyprawy i w nocy dalej nie da się dołączyć.
 - **Każdy ogląda intro u siebie.** Ma swoją kopię platformy windy (`Lift.Twin`), swoją kamerę i swoje miejsce aktora. Prawdziwa winda i ciało gracza stoją w tym czasie w lobby i film ich nie rusza. Gdy ekipa odjedzie pociągiem, film się kończy.
+- **Pomijanie cutscenek** (`Cutscenes.cs`): przytrzymana spacja działa dopiero, gdy ten komputer obejrzał dany film raz do końca. Intro, przegrana i wygrana liczą się osobno, zapis jest w PlayerPrefs (`CaveTest.seen.*`), nic nie idzie przez sieć. Bez tego E nie przewija też kartek w intrze, a przy spacji jest napis `Cutscenes.Locked`. Nowy film: woła `Cutscenes.Done` na końcu i pyta `Cutscenes.Seen` przed pominięciem. `-netsmoke` zaczyna z pustym zapisem w pamięci (`Cutscenes.Trial`) i prawdziwego nie rusza.
 - **Pauza jest jedna.** `Hud.EscMenu` mówi, że Esc należy do menu, a `ILocalBody.EscTaken`, że Esc zamyka teraz kartę zdrowia. `Hud.Hidden` chowa małe napisy innych systemów pod menu i filmem.
 - **Ustawienia** (`Options`, `Binds`) działają na gracza sieciowego: czułość, odwrócenie myszy, pole widzenia, wstrząsy kamery i klawisze. Nowy klawisz w kodzie gracza czytaj przez `CaveTest.Binds.Of(Key.X)`.
 - `ConnectMenu`, `ConnectPage` i `PausePage` zostają w repo, ale scena `Main` ich nie używa.
@@ -656,7 +662,7 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **Skąd:** 4 wiszą w pociągu przy przednich drzwiach, E zdejmuje jeden, tylko w kopalni i jeden na gracza (`Backpacks`, `TrainInsidePlan.Hooks`). Zgubiony wraca na hak, nowa gra zabiera wszystkie.
 - **Klawisze:** G z pustymi rękami bierze plecak z pleców albo z podłogi do rąk, drugie G zakłada go na plecy. Q stawia go otwartego na podłodze. Przytrzymany lewy przycisk wysypuje rudy po kolei, prawy przycisk wyjmuje jedną z plecaka na podłodze.
 - **Ładunek:** `MiningSettings.packRoom` (10) rud, bez dużego kryształu i gotówki. Ruda musi wpaść przez otwór (trigger nad krawędzią) albo zostać nad nim puszczona. W środku to tylko liczby (`CartLoad`), jak w wózku. Dna nie widać.
-- **Na plecach** to `PlayerCarry.Pack`, w rękach `PlayerCarry.HeldPack`. Waga liczy się do `LoadKg`, powyżej 30 kg zwalnia dodatkowo (`PlayerMovement`), więc pełny wózek jest szybszy.
+- **Na plecach** to `PlayerCarry.Pack`, w rękach `PlayerCarry.HeldPack`. Waga liczy się do `LoadKg`, ale zwalnia osobno i lekko: do 20 kg wcale, przy 60 kg do 80% prędkości (`PlayerSettings.packSpeedMultiplier`, `PlayerMovement.Burden`). Rzecz w rękach zwalnia dodatkowo.
 - **Śmierć:** plecak zostaje obok ciała z rudami i może go wziąć ktoś inny. Przewrócenie zabiera go tylko z rąk.
 - Test na dwa okna: `-netsmoke host|client -pack -nomonster -shift 130`.
 ## Zagroda na rudy (ORE BAY)
@@ -688,11 +694,13 @@ Decyzja Kuby z 30.12: jeden przejazd pociągiem dziennie, potem wszyscy śpią w
 
 - Kod: `Core/Day/DayManager.Night.cs`, dostęp przez `GameServices.Night` (`INight`). O nocy decyduje host.
 - **Łóżko:** E przy łóżku w kwaterze (`IWorldService.GetBed`), tylko w `Settlement`. Każde łóżko mieści jedną osobę. E jeszcze raz: wstajesz, dopóki noc nie zapadła. To, co było w rękach, spada na podłogę, sloty zostają.
+- **Zdrowie:** po nocy każdy budzi się z pełnym HP (100, z ulepszeniem więcej) i bez ran, także położony przez zegar (decyzja Kuby z 31.12). Robi to `PlayerHealth` na `DayEnded`. Bandaże zostają w kieszeni.
 - **Kiedy zapada noc:** gdy leżą wszyscy w grze. Gdy leży co najmniej połowa, reszta ma `DaySettings.sleepWaitSeconds` (90 s) i potem host sam kładzie ją do wolnych łóżek. Kto wyszedł z gry, nie liczy się.
 - Zegar stoi, dopóki kwota jest do spłaty i ekipa ma na nią dość rudy. Nikt nie przegra przez kolegę, który poszedł spać za wcześnie. Gdy położą się wszyscy, noc zapada mimo to.
-- **Części nocy (`NightPart`):** `Falling` (oczy się zamykają, 4,5 s), potem `DayEnded`, potem `Rising` (pobudka, 3,2 s) albo `Loss`.
+- **Części nocy (`NightPart`):** `Falling` (oczy się zamykają, 4,5 s), potem `DayEnded`, potem `Rising` (pobudka, 3,2 s) albo `Loss`, albo `Win`.
 - **Przegrana:** `Loss` trwa `DaySettings.lossSeconds`, potem nowa gra i `Rising`. Cutscenkę wpina się w `Game.Loss`. Czas liczy się z `INight.LossAge`, żeby wszyscy widzieli to samo. Bez cutscenki jest czarny ekran z GAME OVER.
-- **Cutscenka przegranej:** `CaveTest/Scripts/LossPlan.cs` (ujęcia, kwestie, dźwięki, same liczby) i `LossFilm.cs` (odtwarzanie). `LossPlan.Seconds` i `DaySettings.lossSeconds` muszą być równe. Lektor: `Resources/CaveTest/Loss/<clip>.mp3`, zmiana nagrania = nowa długość w `LossPlan.Voice`. Przytrzymana spacja pomija film tylko u tego gracza. Test: `-netsmoke host -loss -shots <folder>`, na dwa okna `-sleep -cutscene`.
+- **Cutscenka przegranej:** `CaveTest/Scripts/LossPlan.cs` (ujęcia, kwestie, dźwięki, same liczby) i `LossFilm.cs` (odtwarzanie). `LossPlan.Seconds` i `DaySettings.lossSeconds` muszą być równe. Lektor: `Resources/CaveTest/Loss/<clip>.mp3`, zmiana nagrania = nowa długość w `LossPlan.Voice`. Przytrzymana spacja pomija film tylko u tego gracza i tylko, gdy już raz go obejrzał. Test: `-netsmoke host -loss -shots <folder>`, na dwa okna `-sleep -cutscene`.
+- **Wygrana:** po spłacie kwoty numer `QuotaSettings.winAfter` (5, 0 = nigdy) QuotaManager w odpowiedzi na `DayEnded` zgłasza `RunWon`. Noc ma wtedy część `Win`: trwa `DaySettings.winSeconds` (równe `LossPlan.Seconds` + `WinPlan.More`), ta sama cutscenka z innym końcem (`WinPlan.cs`, `WinDancer.cs`, odtwarza ją `LossFilm` z `Won`), a potem `Rising` i ta sama gra trwa dalej. Test: `-netsmoke host -win -shots <folder>`.
 - W nocy nikt nie dołączy do gry („Crew is asleep”).
 - Test na dwa okna: `-netsmoke host|client -sleep`. Inne testy mają włączone `DayManager.SleepOnOrder`: zamówienie po wyprawie robi krótką noc i dopiero potem woła pociąg. W prawdziwej grze jest zawsze wyłączone.
 
