@@ -112,7 +112,7 @@ namespace MineYourBusiness.Core
             Check(deaths.Count == 0, "day 1: nobody died (" + deaths.Count + ")");
             // The $200 the crew starts with lie on the counter all day and are cargo too.
             Check(Cash.Count == 1 && Cash[0].Amount == 200, "day 1: the first $200 still lie in the shop (" + Cash.Count + ")");
-            int kept = Spawned<ICargo>().Count - Cash.Count;
+            int kept = Spawned<ICargo>().Count(c => c is not Player.Cart) - Cash.Count;
             Check(kept == 3, "day 1: three ores are in the lobby, the train and the client's hands (" + kept + ")");
             yield return Until(() => Marked("client", "home1"), 30f, "day 1: the client has looked too");
 

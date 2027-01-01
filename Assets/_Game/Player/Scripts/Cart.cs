@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CaveTest;
 using MineYourBusiness.Core;
 using Unity.Netcode;
 using Unity.Netcode.Components;
@@ -37,15 +38,19 @@ namespace MineYourBusiness.Player
     // ore in it counts for the board. While somebody pushes, every machine places it in front of its own copy of that
     // player. Let go, it belongs to the host again: no real wheels, it stands where it is and falls when there is no floor.
     // The pivot is on the floor, the handle is at local -Z.
+    //
+    // The old shopping trolley of the lobby (Old) is the same thing with another look: DayManager.Trolley.cs keeps one, for
+    // free. It holds more, one can run with it and tip it out with the left button, but it never leaves the lobby.
     [RequireComponent(typeof(NetworkObject), typeof(Rigidbody), typeof(NetworkTransform))]
     public sealed class Cart : NetworkBehaviour, ICargo, IInteractable, IOreInfo
     {
-        public const int Room = 6;
+        private const int SmallRoom = 6, OldRoom = 18;
         private const ulong Free = ulong.MaxValue;
         internal const float Ahead = 1.56f;                     // metres from the pusher to the middle of the cart
         private const float Closest = .8f;
         private const float Axle = .28f, BoxHeight = .6f;       // of the wheels, and the middle of the box that must fit
-        private const float FloorBelow = .5f, HeaviestKg = 60f;
+        private const float FloorBelow = .5f, HeaviestKg = 60f, OldHeaviestKg = 120f;
+        private const float TipEvery = .22f, TipDelay = .3f, TipAngle = 20f, TipBack = .4f, TipHeight = 1.05f, TipSpeed = 1.2f;
         private const float RattleEvery = 1.1f, RattleRadius = 7f;
         private static readonly Vector3 Box = new(.38f, .2f, .58f);
         private static readonly RaycastHit[] Hits = new RaycastHit[24];
@@ -56,6 +61,8 @@ namespace MineYourBusiness.Player
 
         private readonly NetworkVariable<ulong> pusher = new(Free);
         private readonly NetworkVariable<ulong> lastPusher = new(Free);
+        private readonly NetworkVariable<bool> old = new();
+        private readonly NetworkVariable<bool> tipping = new();
         private NetworkList<CartLoad> loads;
         private readonly List<GameObject> drawn = new();
         private readonly List<Mesh> meshes = new();
@@ -66,14 +73,20 @@ namespace MineYourBusiness.Player
         private Vector3 startPosition, rattledAt;
         private Quaternion startRotation;
         private float swing = 1f, fall;
+        private Transform look;                                 // of the old trolley
+        private float tilt, tipAt, shutUntil;
 
         public int Count => loads.Count;
+        public bool Old => old.Value;
+        public int Room => Old ? OldRoom : SmallRoom;
+        internal bool Tipping => tipping.Value;
+        internal string Called => Old ? "old trolley" : "cart";
         public bool IsCarried => pusher.Value != Free;
         public ulong LastCarrierId => lastPusher.Value;
         public int OreTypeId => 0;
         internal string Load => Count + "/" + Room;
         internal Vector3 Grip(float side) => (side < 0f ? leftGrip : rightGrip).position;
-        internal float PushSpeed => Mathf.Lerp(.85f, .6f, WeightKg / HeaviestKg);
+        internal float PushSpeed => Old ? Mathf.Lerp(1f, .8f, WeightKg / OldHeaviestKg) : Mathf.Lerp(.85f, .6f, WeightKg / HeaviestKg);
 
         public float WeightKg
         {
@@ -108,7 +121,7 @@ namespace MineYourBusiness.Player
 
         bool IOreInfo.HasInfo => IsSpawned && Count > 0;
         float IOreInfo.Condition => 1f;
-        Vector3 IOreInfo.LabelPoint => transform.position + Vector3.up * 1.15f;
+        Vector3 IOreInfo.LabelPoint => transform.position + Vector3.up * (Old ? 1.3f : 1.15f);
 
         private void Awake()
         {
@@ -123,6 +136,7 @@ namespace MineYourBusiness.Player
             body.useGravity = false;
             body.isKinematic = !IsServer;
             fall = 0f;
+            if (Old) Dress();
             pusher.OnValueChanged += Changed;
             loads.OnListChanged += Filled;
             Changed(Free, pusher.Value);
@@ -153,7 +167,7 @@ namespace MineYourBusiness.Player
 
         internal void ServerUse(ulong clientId, bool takeOut)
         {
-            if (!IsServer || !IsSpawned || IsCarried || !NetworkManager.ConnectedClients.TryGetValue(clientId, out var client) ||
+            if (!IsServer || !IsSpawned || IsCarried || Old && !AtHome || !NetworkManager.ConnectedClients.TryGetValue(clientId, out var client) ||
                 !client.PlayerObject || !client.PlayerObject.TryGetComponent<PlayerCarry>(out var player) || player.Loose) return;
             if (takeOut)
             {
@@ -172,6 +186,7 @@ namespace MineYourBusiness.Player
         internal void ServerLetGo()
         {
             if (!IsServer || !IsSpawned || !IsCarried) return;
+            tipping.Value = false;
             pusher.Value = Free;
             body.isKinematic = false;
         }
@@ -198,7 +213,8 @@ namespace MineYourBusiness.Player
         // Ore thrown or dropped into the basin stays in it.
         private void OnTriggerEnter(Collider other)
         {
-            if (!IsSpawned || !IsServer) return;
+            // What has just been tipped out must not jump back in.
+            if (!IsSpawned || !IsServer || tipping.Value || Time.time < shutUntil) return;
             var item = other.GetComponentInParent<OreItem>();
             if (item && !item.IsCarried) ServerLoad(item);
         }
@@ -375,7 +391,11 @@ namespace MineYourBusiness.Player
                 fall = 0f;
             }
             transform.position = new Vector3(here.x, y, here.z);
-            if (y < -200f && (GameServices.OreBay == null || !GameServices.OreBay.ServerRescue(this))) NetworkObject.Despawn();
+            if (Old)
+            {
+                if (LooseKeeper.World && LooseKeeper.World.Fallen(transform.position)) ServerGoHome();
+            }
+            else if (y < -200f && (GameServices.OreBay == null || !GameServices.OreBay.ServerRescue(this))) NetworkObject.Despawn();
         }
 
         public void ServerTeleport(Vector3 position)
@@ -389,6 +409,105 @@ namespace MineYourBusiness.Player
         public void ServerConsume()
         {
             if (IsServer && IsSpawned) NetworkObject.Despawn();
+        }
+
+        // ---------- the old trolley ----------
+
+        // Host, between Instantiate and Spawn.
+        internal void ServerMakeOld() => old.Value = true;
+
+        // The lobby stands here and the crew is in it, or is just getting on the train. Without a day (test scenes) always.
+        private static bool AtHome => GameServices.Day is not DayManager day ||
+                                      (day.CrewInLobby || day.Stage == TrainStage.Boarding) && GameServices.World is { Ready: true, CaveReady: false };
+
+        // The prefab is the cart of the shop: its look goes, the handle and the wheels stay where the hands and the floor expect them.
+        private void Dress()
+        {
+            if (look) return;
+            foreach (var part in GetComponentsInChildren<MeshRenderer>(true)) part.enabled = false;
+            look = new GameObject("Old trolley").transform;
+            look.SetParent(transform, false);
+            look.gameObject.AddComponent<MeshFilter>().sharedMesh = ShopTrolley.Shape;
+            look.gameObject.AddComponent<MeshRenderer>().sharedMaterial = Props.mat;
+            basin.SetParent(look, false);
+            basin.localPosition = new Vector3(0f, ShopTrolley.Bottom + .012f, 0f);
+            // They go up with the handle when it is tipped.
+            leftGrip.SetParent(look, true);
+            rightGrip.SetParent(look, true);
+            foreach (var box in GetComponents<BoxCollider>())
+            {
+                float width = box.isTrigger ? .56f : .7f, length = ShopTrolley.Front - ShopTrolley.Back;
+                float low = box.isTrigger ? ShopTrolley.Rim + .02f : .06f, high = box.isTrigger ? ShopTrolley.Rim + .34f : ShopTrolley.Rim + .02f;
+                box.center = new Vector3(0f, (low + high) * .5f, (ShopTrolley.Front + ShopTrolley.Back) * .5f);
+                box.size = new Vector3(width, high - low, length - (box.isTrigger ? .14f : 0f));
+            }
+        }
+
+        private void Update()
+        {
+            if (!IsSpawned || !Old) return;
+            if (tipping.Value || tilt > 0f)
+            {
+                tilt = Mathf.MoveTowards(tilt, tipping.Value ? 1f : 0f, Time.deltaTime * 3.5f);
+                // It rolls back a little under the hands, so the nose does not go into the counter in front of it.
+                float t = Mathf.SmoothStep(0f, 1f, tilt);
+                var turn = Quaternion.Euler(TipAngle * t, 0f, 0f);
+                look.SetLocalPositionAndRotation(ShopTrolley.Axle - turn * ShopTrolley.Axle + Vector3.back * (TipBack * t), turn);
+            }
+            if (!IsServer) return;
+            if (IsCarried && !AtHome) ServerLetGo();
+            if (tipping.Value) Tip();
+            // Before the doors shut: what stands in the train when it starts to move goes to the mine.
+            if (GameServices.World is { Ready: true, CaveReady: false } world && GameServices.Train is { Stage: TrainStage.Waiting or TrainStage.Boarding or TrainStage.Closing } &&
+                world.InTrain(transform.position + Vector3.up * .3f))
+            {
+                TurnedAwayRpc(transform.position + Vector3.up * 1.4f);
+                ServerGoHome();
+            }
+        }
+
+        [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
+        private void TurnedAwayRpc(Vector3 at) => OrePopup.Show(at, "THE TROLLEY STAYS HERE", GameFont.Green, 2f);
+
+        // Back to its place in the lobby, with everything in it.
+        internal void ServerGoHome()
+        {
+            if (!IsServer || !IsSpawned || GameServices.World == null || !GameServices.World.GetLobbyPlace(LobbyPlaces.Trolley, out var place, out float yaw)) return;
+            ServerLetGo();
+            fall = 0f;
+            GetComponent<NetworkTransform>().Teleport(place + Vector3.up * .05f, Quaternion.Euler(0f, yaw, 0f), transform.localScale);
+        }
+
+        // Host: whoever pushes it holds the left button down, or let it go.
+        internal void ServerTip(bool on)
+        {
+            on &= Old && IsCarried;
+            if (!IsServer || !IsSpawned || tipping.Value == on) return;
+            tipping.Value = on;
+            tipAt = Time.time + TipDelay;
+            shutUntil = Time.time + .8f;
+        }
+
+        // One after another over the front edge, high enough for the intake of the boss.
+        private void Tip()
+        {
+            if (Count == 0 || Time.time < tipAt || !itemPrefab) return;
+            tipAt = Time.time + TipEvery;
+            int last = loads.Count - 1;
+            float radius = loads[last].Dollars > 0 ? .15f : OreCatalog.RadiusOf(loads[last].Kg);
+            var from = transform.TransformPoint(0f, TipHeight + radius, 0f);
+            var to = transform.TransformPoint(Count % 2 == 0 ? .1f : -.1f, TipHeight + radius, ShopTrolley.Front + .04f + radius);
+            var way = to - from;
+            // A wall right in front of it: nothing may end up behind that.
+            int count = Physics.SphereCastNonAlloc(from, radius * .8f, way.normalized, Hits, way.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+                if (Solid(Hits[i].collider)) return;
+            var item = Instantiate(itemPrefab, to, transform.rotation);
+            item.ServerUnpack(loads[last]);
+            item.NetworkObject.Spawn(true);
+            item.Throw(transform.forward * TipSpeed);
+            loads.RemoveAt(last);
+            shutUntil = Time.time + .8f;
         }
 
         // ---------- what lies in it ----------
@@ -428,6 +547,19 @@ namespace MineYourBusiness.Player
                 var thing = new GameObject("Load");
                 thing.transform.SetParent(basin, false);
                 // Two rows of three. A big piece is drawn smaller and nearer to the middle, so nothing pokes through the slanted walls.
+                if (Old)
+                {
+                    // Three layers of two rows of three, a little untidy.
+                    float small = Mathf.Min(1f, .14f / size), jolt = (load.Seed % 7 - 3) * .006f;
+                    int layer = i / 6;
+                    thing.transform.localScale = Vector3.one * small;
+                    thing.transform.localPosition = new Vector3((i % 2 == 0 ? -1f : 1f) * (.115f + .02f * layer) + jolt, size * small + layer * .18f, (i % 6 / 2 - 1) * .28f + (layer % 2 == 0 ? .03f : -.03f) - jolt);
+                    thing.transform.localRotation = Quaternion.Euler(0f, cash ? 90f : load.Seed % 360, 0f);
+                    thing.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    thing.AddComponent<MeshRenderer>().sharedMaterials = paint;
+                    drawn.Add(thing);
+                    continue;
+                }
                 float fit = Mathf.Min(1f, (cash ? .16f : .2f) / size);
                 thing.transform.localScale = Vector3.one * fit;
                 float drawnSize = size * fit;

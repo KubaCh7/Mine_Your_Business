@@ -669,6 +669,18 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **Ładunek:** do 6 rud albo stosów. W wózku to tylko liczby (`CartLoad`), wyjęcie tworzy nowy `OreItem` o tej samej wadze i stanie. `Value` liczy się do ekranu kłoty, ale szuflada u szefa bierze tylko same rudy, więc trzeba je wyjąć.
 - Test na dwa okna: `-netsmoke host|client -cart`.
 
+### Stary wózek sklepowy
+
+Prośba Kuby z 1.01: zniszczony wózek ze starej cywilizacji stoi w lobby i pozwala szybciej wozić rudy do sprzedaży.
+
+- To ten sam `Cart.cs` i ten sam prefab, tylko z `Cart.Old` (`ServerMakeOld` przed `Spawn`). Wygląd robi kod: `CaveTest/Scripts/ShopTrolley.cs`.
+- Jest zawsze jeden i za darmo. Pilnuje go `Core/Day/DayManager.Trolley.cs`, miejsce: `LobbyPlaces.Trolley` obok zagrody na rudy. Nowa gra daje pusty.
+- Mieści 18 rud albo stosów (kupny 6). Można z nim biec.
+- **Wysypywanie:** podczas pchania przytrzymany lewy przycisk przechyla go i rudy wypadają przodem jedna po drugiej (`ServerTip`). Przy szufladzie szefa wpadają prosto do niej.
+- **Nie jedzie do kopalni.** Wepchnięty do pociągu albo zrzucony w przepaść wraca z ładunkiem na swoje miejsce. Do kopalni jest wózek ze sklepu.
+- Zapis: `SavedKind.Trolley`, z ładunkiem. Zagroda na rudy go nie pilnuje.
+- Test na dwa okna: `-netsmoke host|client -trolley -nomonster -shift 60`.
+
 ## Plecak na rudy
 
 - `Backpack.cs` (prefab `Player/Prefabs/Backpack.prefab`, buduje go Build main scene). To `ICargo`, więc jedzie pociągiem i windą, a zostawiony w jaskini przepada z zawartością. Wygląd i kształt robi kod (`BackpackModel`, `Awake`).

@@ -18,7 +18,7 @@ namespace MineYourBusiness.Core
         private bool cartRun;
         private int cartSteps;
 
-        private static Cart TheCart => Spawned<Cart>().FirstOrDefault();
+        private static Cart TheCart => Spawned<Cart>().FirstOrDefault(c => !c.Old);
         private static Vector3 HandleOf(Cart cart) => (cart.Grip(-1f) + cart.Grip(1f)) * .5f - Vector3.up * .08f;
         private static Vector3 BasinOf(Cart cart) => cart.transform.position + cart.transform.up * .45f;
 
@@ -72,7 +72,7 @@ namespace MineYourBusiness.Core
         {
             yield return AimAt(HandleOf(cart), cart.transform);
             string says = Press(true);
-            Check(says == "Push cart  " + cart.Load, "cart: at the handle the hint says \"" + says + "\"");
+            Check(says == "Push " + cart.Called + "  " + cart.Load, "cart: at the handle the hint says \"" + says + "\"");
             yield return Until(() => Hands(Self).Cart == cart, 3f, "cart: this player has it in the hands");
             yield return Wait(.5f);
         }
@@ -203,7 +203,7 @@ namespace MineYourBusiness.Core
             yield return SameCart("left behind", "3/6");
             foreach (var player in PlayerRegistry.All.ToArray()) player.ServerKill(DeathCause.Other);
             yield return CartTripHome(2);
-            Check(Spawned<Cart>().Count == 0, "trip 2: the cart that stayed in the cave is gone");
+            Check(!TheCart, "trip 2: the cart that stayed in the cave is gone");
             yield return Until(() => Bill.Stash == stash, 3f, "trip 2: and so is what lay in it ($" + Bill.Stash + ")");
             Mark("gone");
             yield return Until(() => Marked("client", "nocart"), 10f, "trip 2: the client looked");
@@ -367,7 +367,7 @@ namespace MineYourBusiness.Core
             yield return SameCart("left behind", "3/6");
             yield return Until(() => Marked("host", "gone"), 170f, "trip 2: the host is home");
             yield return Wait(.5f);
-            Check(Spawned<Cart>().Count == 0, "trip 2: the client sees no cart any more");
+            Check(!TheCart, "trip 2: the client sees no cart any more");
             Mark("nocart");
         }
 

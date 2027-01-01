@@ -278,7 +278,7 @@ namespace MineYourBusiness.Audio
                 // carried by the train or the lift it stands still on the floor
                 float speed = dt > 0 && cart.IsCarried && move.sqrMagnitude < 1 ? move.magnitude / dt : 0;
                 speed = cartSpeed[cart] = Mathf.Lerp(cartSpeed[cart], speed, 1 - Mathf.Exp(-dt * 8));
-                if (speed > .15f) Keep(cart, "cart_roll", at + Vector3.up * .3f, .42f * Mathf.Clamp01(speed / 2.2f), 24, .8f + .12f * Mathf.Min(speed, 3), 2);
+                if (speed > .15f) Keep(cart, "cart_roll", at + Vector3.up * .3f, .42f * Mathf.Clamp01(speed / 2.2f), 24, (cart.Old ? 1.25f : .8f) + .12f * Mathf.Min(speed, 3), 2);
             }
 
             var rig = CaveRig.On;

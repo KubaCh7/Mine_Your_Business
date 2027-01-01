@@ -14,7 +14,7 @@ namespace MineYourBusiness.Core
     // trip or in the night: who quits there goes on from the lobby before it. A lost game is written down as lost at
     // once, so quitting during the cutscene does not bring the crew back.
     //
-    // What comes back: the day, the quota, the upgrades, every ore, crystal, cart, backpack and stack of cash where it lay,
+    // What comes back: the day, the quota, the upgrades, every ore, crystal, cart, the old trolley, backpack and stack of cash where it lay,
     // money left at the desks, paid goods (all on the storage rack) and pickaxes (on their rack, more of them in the
     // storage). Not: who stood where, mugs and stools that were moved, a train that was only ordered.
     public sealed partial class DayManager
@@ -158,7 +158,7 @@ namespace MineYourBusiness.Core
                         kept.loads.Add(ore.Pack().Saved);
                         break;
                     case Cart cart:
-                        kept.kind = SavedKind.Cart;
+                        kept.kind = cart.Old ? SavedKind.Trolley : SavedKind.Cart;
                         cart.ServerTake(kept.loads);
                         break;
                     case Backpack pack:
@@ -237,6 +237,14 @@ namespace MineYourBusiness.Core
                     var cart = Instantiate(prefab, at, turn);
                     cart.NetworkObject.Spawn(true);
                     cart.ServerFill(kept.loads);
+                    return true;
+                }
+                case SavedKind.Trolley:
+                {
+                    var trolley = ServerTrolley();
+                    if (!trolley) return false;
+                    if (!kept.moved) trolley.transform.SetPositionAndRotation(at, turn);
+                    trolley.ServerFill(kept.loads);
                     return true;
                 }
                 case SavedKind.Backpack:
