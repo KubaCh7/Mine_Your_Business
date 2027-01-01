@@ -693,8 +693,9 @@ namespace MineYourBusiness.Core
             // a second jump, E only over the open shaft: the rope is caught in the air
             yield return To(Spot(-2.9f, 0f, 30f), 90f);
             Keep(Key.W, Key.Space);
-            yield return Wait(.3f);
-            hint = CaveRig.Hint(Self.position, out act);
+            yield return Wait(.2f);
+            // over the edge itself the rope still offers the way down
+            for (float end = Time.time + 1f; (hint = CaveRig.Hint(Self.position, out act)) != "[E] Grab the rope" && Time.time < end;) yield return null;
             Check(hint == "[E] Grab the rope", "catch: the rope offers itself in the air: " + hint);
             Keep(Key.W, Key.E);
             yield return Until(() => Mine.Holding.Kind == HoldKind.Descent, 2f, "catch: the client caught the rope over the shaft");
