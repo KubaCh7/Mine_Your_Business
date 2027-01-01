@@ -68,10 +68,10 @@ namespace CaveTest
                 var r = g.AddComponent<Rigidbody>(); r.mass = 25; r.angularVelocity = Vector3.Cross(Vector3.up, d) * Random.Range(-1.6f, 1.6f) + Random.insideUnitSphere * .7f; r.linearVelocity = Vector3.down * 1.5f; var x = g.AddComponent<Shard>(); x.w = this; x.life = Random.Range(9, 14f); shards++; Rumble(p, .55f, 28); if (events) events.Crumbs(p, .55f, new Color(.56f, .45f, .32f, .3f)); wait = Mathf.Max(.09f, wait * .82f);
             }
         }
-        /// Po wybuchu i zawale jeszcze przez chwile sypie sie ze stropu
+        /// Po wybuchu i zawale jeszcze przez chwile sypie sie ze stropu. Nie nad pociagiem: kamienie przelecialyby przez dach wagonu
         public IEnumerator After(Vector3 c, float r, float time)
         {
-            float t = 0; while (t < time) { float w = Random.Range(.05f, .16f) * (1 + t); t += w; yield return new WaitForSeconds(w); Vector3 a, u = c + new Vector3(Random.Range(-r, r), .8f, Random.Range(-r, r)); if (cave.Sample(u) < .4f || !cave.Ceiling(u, out a) || a.y - c.y > 16) continue; var o = Props.Put("boulder" + Random.Range(0, 4), a + Vector3.down * .3f, Random.rotation, Vector3.one * Random.Range(.05f, .2f), transform); EventRunner.Darken(o); Fling.Add(o, this, a + Vector3.up, .8f); if (drips) Dust(a, 6); }
+            float t = 0; while (t < time) { float w = Random.Range(.05f, .16f) * (1 + t); t += w; yield return new WaitForSeconds(w); Vector3 a, u = c + new Vector3(Random.Range(-r, r), .8f, Random.Range(-r, r)); if (game.train && game.train.Beside(u, .3f) != u) continue; if (cave.Sample(u) < .4f || !cave.Ceiling(u, out a) || a.y - c.y > 16) continue; var o = Props.Put("boulder" + Random.Range(0, 4), a + Vector3.down * .3f, Random.rotation, Vector3.one * Random.Range(.05f, .2f), transform); EventRunner.Darken(o); Fling.Add(o, this, a + Vector3.up, .8f); if (drips) Dust(a, 6); }
         }
         /// Elementy wystroju o danej nazwie w poblizu punktu
         public List<GameObject> Near(string name, Vector3 p, float r) { var l = new List<GameObject>(); foreach (Transform t in deco) if (t.name == name || name == "Stemple" && t.name.StartsWith("rv_frame")) { var m = t.GetComponent<MeshRenderer>(); if (m && (m.bounds.center - p).sqrMagnitude < r * r) l.Add(t.gameObject); } return l; }

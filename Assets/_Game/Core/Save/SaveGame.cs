@@ -14,16 +14,26 @@ namespace MineYourBusiness.Core
         public float kg, condition;
     }
 
-    public enum SavedKind { Ore, Crystal, Cart, Backpack }
+    public enum SavedKind { Ore, Crystal, Cart, Backpack, Trolley, Goods }
 
-    // A thing that lay in the lobby, with what is in it.
+    // Where somebody had a thing. Floor: nobody had it.
+    public enum SavedHold { Floor, Right, Left, Slot1, Slot2, Slot3, Back, Pocket }
+
+    // A thing that lay in the lobby or that somebody had on them, with what is in it.
     [Serializable]
     public sealed class SavedThing
     {
         public SavedKind kind;
-        // It was carried, or lay in the train or on the lift, which stand elsewhere when the game goes on: the thing
-        // comes back in the ore bay or in front of it.
+        // It was in the train, which is away when the game goes on: the thing comes back in the ore bay or in front of it.
+        // Format 1 says this of everything that was carried or lay on the lift, too.
         public bool moved;
+        public bool lift;                     // it was on the lift: at is measured from the platform
+        public int item;                      // Goods: the ItemId
+        // Whose it was and where they had it. The host of a save is always Host, the others have the key of their computer.
+        // at is then the floor beside them: there it waits until they are back.
+        public string owner = "";
+        public SavedHold hold;
+        public bool drawn;                    // the tool of the slot that was chosen
         public Vector3 at;
         public Quaternion turn;
         public List<SavedLoad> loads = new();
@@ -33,7 +43,8 @@ namespace MineYourBusiness.Core
     [Serializable]
     public sealed class SaveGame
     {
-        public const int Newest = 1;
+        public const int Newest = 2;
+        public const string Host = "host";
 
         public int format = Newest;
         public string id = "", saved = "", version = "";   // saved: when, in UTC, empty = never written
@@ -50,7 +61,7 @@ namespace MineYourBusiness.Core
         public int tab, chips, workshop, till;   // money at the bar, the roulette table, the mechanic and the shop
         public long upgrades;
         public int pickaxes;
-        public List<int> goods = new();       // ItemId of everything the crew has paid for
+        public List<int> goods = new();       // ItemId of everything on the storage rack
         public List<SavedThing> things = new();
 
         public bool IsNew => string.IsNullOrEmpty(saved);

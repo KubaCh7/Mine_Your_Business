@@ -345,6 +345,13 @@ namespace MineYourBusiness.Player
                 if (carry.GetComponent<PlayerHealth>().StoreBandage()) NetworkObject.Despawn();
                 return;
             }
+            ServerGive(carry);
+        }
+
+        // Host: to that player, without asking whether it is in reach.
+        internal void ServerGive(PlayerCarry player)
+        {
+            if (!IsServer || !IsSpawned || state.Value != Ready) return;
             if (glassBody)
             {
                 glassBody.isKinematic = true;
@@ -356,8 +363,14 @@ namespace MineYourBusiness.Player
                 snapped = false;
             }
             stored = false;
-            lastHolder = clientId;
-            state.Value = carry.NetworkObjectId;
+            lastHolder = player.OwnerClientId;
+            state.Value = player.NetworkObjectId;
+        }
+
+        // Host: stands on that surface like a thing somebody has set down, not like one in a rack.
+        internal void ServerStand(Vector3 surface, float yaw)
+        {
+            if (IsServer && IsSpawned && !IsUsedUp) Rest(surface, Quaternion.Euler(0f, yaw, 0f), RestHeight);
         }
 
         internal void ReturnUnused(PlayerCarry player)

@@ -39,6 +39,7 @@ namespace MineYourBusiness.Core
             public int Number, InQuota;
             public double ShiftEnd;     // server time at which the doors close in the cave, 0 outside a shift
             public float Shift;         // length of the running shift in seconds
+            public bool CaveIn;         // the mine has come down behind the train (DayManager.CaveIn.cs)
         }
 
         private struct Rail : INetworkSerializeByMemcpy
@@ -70,6 +71,8 @@ namespace MineYourBusiness.Core
         private readonly Dictionary<ulong, int> ready = new();
         // Host only: the dead of the last trip who still have to wake up in the quarters.
         private readonly HashSet<ulong> fallen = new();
+        // Host only: who died at the bottom of the lift and has not come back to life yet.
+        private readonly HashSet<ulong> deep = new();
         private int refused;
         private float shift;
         private int warned;
@@ -197,6 +200,7 @@ namespace MineYourBusiness.Core
         public string Notice { get; private set; } = "";
         public bool NoticeBad { get; private set; }
         public float NoticeAt { get; private set; } = float.NegativeInfinity;   // Time.unscaledTime
+        public float NoticeSeconds { get; private set; }
 
         public override void OnNetworkSpawn()
         {
@@ -206,7 +210,11 @@ namespace MineYourBusiness.Core
             GameServices.Night = this;
             GameServices.Room = this;
             SpawnTeam();
-            if (!IsServer) return;
+            if (!IsServer)
+            {
+                SendKey();
+                return;
+            }
             OpenSave();
             OpenRoom();
             shift = settings.shiftSeconds;
@@ -244,11 +252,13 @@ namespace MineYourBusiness.Core
         {
             if (!IsSpawned) return;
             TickTeam();
+            TickAdmin();
             if (!IsServer) return;
             // The first game starts as soon as everything in the lobby stands, so what the crew buys before its first
             // train is not wiped by the start of the game. The next one starts after the night of a GameOver.
             if (!running) StartRun();
             TickSave();
+            TickTrolley();
             TickRoom();
             Awaken();
             TickNight();
@@ -443,6 +453,7 @@ namespace MineYourBusiness.Core
                 d.Phase = DayPhase.Expedition;
                 d.ShiftEnd = Now + shift;
                 d.Shift = shift;
+                d.CaveIn = false;
                 day.Value = d;
                 warned = 0;
                 leverEnd.Value = 0d;
@@ -451,6 +462,7 @@ namespace MineYourBusiness.Core
             }
             d.Phase = DayPhase.Settlement;
             d.ShiftEnd = 0d;
+            d.CaveIn = false;
             day.Value = d;
             // Somebody came home, so the dead wake up in the quarters (Awaken). With nobody alive the crew starts over
             // on the square.
@@ -485,11 +497,10 @@ namespace MineYourBusiness.Core
                 }
                 return;
             }
-            if (left > 0d)
-            {
-                d.ShiftEnd = Now;
-                day.Value = d;
-            }
+            d.CaveIn = ComesDown(left);
+            if (left > 0d) d.ShiftEnd = Now;
+            day.Value = d;
+            if (d.CaveIn) CaveInRpc();
             leverEnd.Value = 0d;
             var r = rail.Value;
             r.ToCave = false;
@@ -595,9 +606,26 @@ namespace MineYourBusiness.Core
                 if (player.IsAlive) continue;
                 var position = player.Body ? player.Body.position : Vector3.zero;
                 float yaw = 0f;
-                if (world != null && connection) world.GetLobbySpawn(connection.SlotOf(player.ClientId), out position, out yaw);
+                if (world != null && connection)
+                {
+                    int slot = connection.SlotOf(player.ClientId);
+                    // The crew is at the boss with the platform: who died there stays with it.
+                    if (deep.Contains(player.ClientId) && CrewBelow()) world.GetRoomSpawn(slot, out position, out yaw);
+                    else world.GetLobbySpawn(slot, out position, out yaw);
+                }
                 Revive(player, position, yaw);
             }
+            deep.Clear();
+        }
+
+        // In the lobby, with the lift at the bottom or on its way there, and somebody alive down there.
+        private const float Deep = -9f;
+        private bool CrewBelow()
+        {
+            if (!CrewInLobby || night.Value.Part != NightPart.None || shaft.Value.Goal > Deep) return false;
+            foreach (var player in PlayerRegistry.All)
+                if (player.IsAlive && player.Body && player.Body.position.y < Deep) return true;
+            return false;
         }
 
         private static void Revive(IPlayer player, Vector3 position, float yaw)
@@ -625,6 +653,8 @@ namespace MineYourBusiness.Core
         // Nothing to do at once: the shift clock sees every frame whether anybody is still alive.
         private void OnPlayerDied(PlayerDiedInfo info)
         {
+            if (CrewInLobby && info.Position.y < Deep) deep.Add(info.ClientId);
+            else deep.Remove(info.ClientId);
             Debug.Log("DayManager: player " + info.ClientId + " died (" + info.Cause + ") on day " + day.Value.Number);
         }
 
@@ -633,7 +663,7 @@ namespace MineYourBusiness.Core
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
         private void WarnRpc(int seconds)
         {
-            Say("TRAIN LEAVES IN " + seconds + " S", false);
+            Say("TRAIN LEAVES IN " + seconds + " S" + (seconds <= CaveInWarning ? ". THE MINE IS CAVING IN" : ""), false);
             Horn();
         }
 
@@ -650,8 +680,9 @@ namespace MineYourBusiness.Core
             else Say(line == SlowLoad ? "SLOW LOADING. THE TRAIN DID NOT WAIT" : "YOUR CAVE DIFFERS FROM THE HOST'S", true);
         }
 
-        private void Say(string line, bool bad)
+        private void Say(string line, bool bad, float seconds = 6f)
         {
+            NoticeSeconds = seconds;
             Notice = line;
             NoticeBad = bad;
             NoticeAt = Time.unscaledTime;

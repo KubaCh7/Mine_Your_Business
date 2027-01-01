@@ -32,7 +32,7 @@ namespace CaveTest
         public void Say(string a, string b, float t) { banner = a; sub = b; bannerEnd = Time.time + t; }
         void Update()
         {
-            if (Time.time > bannerEnd) banner = sub = ""; Choke(); if (rise > 0) w.waterTarget = Mathf.Min(w.waterTarget + rise * Time.deltaTime, Top); Conduct();
+            if (Time.time > bannerEnd) banner = sub = ""; Choke(); if (rise > 0) w.waterTarget = Mathf.Min(w.waterTarget + rise * Time.deltaTime, Top); Conduct(); CaveIn();
         }
         /// Only the host (or the solo game) decides. next = no events before that time (tests hold them back with it)
         void Conduct()

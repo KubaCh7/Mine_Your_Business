@@ -10,7 +10,7 @@ Tu jest wszystko, co zrobiliśmy do tej pory, w jednej grze. Ten branch jest do 
 - Nowe lobby Gabulozy: pociąg z nowymi wagonami, pociąg towarowy, bilard, pianino, garderoba, lustra, pył.
 - Postać z garderoby. Kto nic nie wybrał, jest Januszem. Inni widzą Twoje ubranie, a Ty swoje rękawy i dłonie. W lustrze widać całą postać z kilofem.
 - Ragdoll po dużym upadku i po śmierci. Widzą go wszyscy.
-- Jedno spotkanie na wyprawę, losowane: Vesper albo pająki, w Fungal Hollow też skrzaty. Vesper słyszy kroki i kopanie, poluje i skacze.
+- Na każdej wyprawie przychodzą wszystkie potwory: Vesper, pająki, skrzaty i skamieniali górnicy, po kolei i za każdym razem w innej kolejności. Vesper słyszy kroki i kopanie, poluje i skacze.
 - Pająki siedzą w norach, najczęściej przy rudach. Nora wciąga gracza, wypluwa go i zostawia kły z jadem.
 - Sklep z kasjerem i regał na rzeczy ekipy w lobby.
 - Rudy w jaskini. Siedzą w ścianach, razem za najwyżej $1650 w Rusty Vein, $1800 w Fungal Hollow i $2000 we Flooded Shaft, droższe raczej głębiej. Kilka uderzeń i ruda wypada, a nad nią widać nazwę, wagę i cenę. Póki siedzi w skale, widać tylko nazwę i rzadkość.

@@ -304,7 +304,7 @@ Puste obiekty o dokładnie takich nazwach. Kuba podpina je w `Main`.
 - **Głos a hałas:** głośność mikrofonu zna tylko klient. Wysyła ją RPC do hosta kilka razy na sekundę, host ogranicza wartość i zgłasza `NoiseMade` z `Kind = Voice`.
 - **Teleport gracza:** ruchem steruje właściciel, więc `ServerTeleport` wysyła RPC do właściciela, a ten wyłącza `CharacterController`, zmienia pozycję i włącza go z powrotem.
 - **Śmierć:** gracz upuszcza wszystko tam, gdzie zginął.
-- **Śmierć w lobby:** gracz wraca po 6 sekundach na plac, w każdej fazie dnia, najpóźniej gdy zamykają się drzwi pociągu.
+- **Śmierć w lobby:** gracz wraca po 6 sekundach na plac, w każdej fazie dnia, najpóźniej gdy zamykają się drzwi pociągu. Kto zginął na dole szybu albo w windzie, gdy winda jest na dole i ktoś z ekipy tam żyje, budzi się u szefa obok windy (`IWorldService.GetRoomSpawn`).
 - **Śmierć na wyprawie** (decyzja Kuby z 30.12): gdy choć jedna osoba wróci pociągiem żywa, martwi budzą się w kwaterach nad barem, każdy w innej (`IWorldService.GetQuarters`), gdy tylko ich komputer zbuduje lobby. Ręce i sloty mają puste: kilof i urobek zostają tam, gdzie zginęli, a opłacony towar i bandaże leżą na regale. Gdy nie wrócił nikt, wszyscy stają od razu na placu.
 - **Oddanie rudy:** `DeliveryZone` przyjmuje `ICargo` tylko, gdy `IsCarried` jest false. Najpierw dolicza wartość, potem woła `ServerConsume()`, każdy obiekt tylko raz.
 
@@ -378,6 +378,7 @@ Lobby i jaskinia powstają w tych samych współrzędnych i na jednym komputerze
 4. **Expedition.** Pociąg staje w jaskini, host zgłasza `DayStarted` i rusza zegar zmiany. Dźwignia w pociągu pokazuje czas do odjazdu i pozwala wrócić wcześniej (niżej). 60 s i 10 s przed odjazdem każdy dostaje napis i `LocalSounds.Play(TrainHorn)`, tak samo przy każdym zamknięciu drzwi.
    **Dźwignia** (`ITrain.PullLever`, prośba idzie do hosta): działa tylko, gdy ciągnie ją żywy gracz w pociągu i wszyscy żywi są w środku. Potem jest `leverSeconds` (10 s w `DaySettings`) odliczania. Ktoś wysiądzie albo dźwignia zostanie pociągnięta drugi raz: pociąg czeka dalej, a zegar zmiany leci jak wcześniej (`SecondsLeft` się przez dźwignię nie zmienia, liczą z niego potwory i zdarzenia). Dalej jest zwykły powrót. `leverSeconds` = 0 wyłącza wcześniejszy powrót.
 5. Po czasie drzwi się zamykają. Kto nie stoi w wagonie, ginie (`ServerKill(DeathCause.LeftBehind)`). Gdy nikt nie żyje, zmiana kończy się od razu i pusty pociąg wraca.
+   **Zawał po czasie** (decyzja Kuby z 1.01, `DayManager.CaveIn.cs`, obraz w `CaveTest/Scripts/CaveIn.cs`): przez ostatnie `caveInSeconds` (60 s w `DaySettings`, przy krótkich zmianach testowych najwyżej ćwierć zmiany) kopalnia drży i lecą małe kamienie, które nie ranią. Gdy zegar dojdzie do zera, wali się cała: kto jest poza pociągiem, ginie pod głazem w chwili zamknięcia drzwi (ta sama śmierć co wyżej, `LeftBehind`). Pociąg i tory są bezpieczne. Powrót dźwignią przed tą minutą zostawia kopalnię całą. Każdy komputer rysuje zawał sam z `ITrain.CaveInAge`, kamienie są tylko obrazem bez kolizji. `caveInSeconds` = 0 wyłącza zawał.
 6. **Settlement.** Pociąg stoi w lobby. Martwi z wyprawy budzą się w kwaterach, jeśli ktoś wrócił żywy. Zamówienia są zamknięte. `DayEnded` i kolejny dzień przychodzą, gdy ekipa zaśnie. Jedna wyprawa to jeden dzień normy, po trzecim dniu licznik `DayInQuota` wraca do 1.
 7. `RunFailed` (zgłasza Economy) przełącza fazę na `GameOver`. Po `lossSeconds` host zeruje dni, zgłasza `RunStarted` i zaczyna nową grę.
 
@@ -482,9 +483,10 @@ W `GameServices` doszły pola `Train` i `Lift`. Oba są `null`, dopóki `DayMana
 
 - **Gdzie stawiać rudę.** Host pyta w `DayStarted`: `GameServices.World.PickCaveSpots(od, do, ile, odstęp, lista)`. Punkty leżą w komorach, do których da się dojść pieszo od pociągu (bez lin, drabin, zamkniętych przejść i nurkowania), na płaskiej wolnej podłodze. Ten sam typ jaskini i seed dają tę samą listę. `Distance` to metry marszu od przystanku, więc „głębiej = cenniej” wystarczy oprzeć o ten pas odległości.
 - **Sklep i regał.** `GetLobbyPlace(LobbyPlaces.Shop, ...)` i `GetLobbyPlace(LobbyPlaces.StorageRack, ...)` dają środek podstawy na podłodze i kierunek. Sklep stoi w sali Zed's Gear (północny wschód), pod tylną ścianą, przodem (strona -Z) do drzwi. Regał stoi tak samo w sali STORAGE (północny zachód). Listę w komponencie `LobbyFixtures` na prefabie `DayManager` wypełnia menu Mine Your Business > Build Main scene (tablica `Fixtures` w `MainSceneBuilder`): host stawia te prefaby przy starcie gry, a `ConnectionManager` rejestruje je u wszystkich.
-- **Rzeczy zostawione.** `CargoKeeper` (Core) pilnuje każdego obiektu sieciowego, który nie jest graczem. Co leży w lobby, gdy ekipa jest w jaskini, jest zamrożone u hosta i schowane u wszystkich, a po powrocie leży tam, gdzie leżało. Co leży w wagonie przy zamknięciu drzwi, jedzie razem z pociągiem. Co zostało w jaskini, zostaje schowane na dobre (ta jaskinia już nie wróci), a usunięcie tych obiektów na `DayEnded` dalej należy do systemu, który je stworzył. Skrypty rudy nie musiały się zmieniać. Rzecz niesiona przez gracza nie jest ruszana: jest tam, gdzie jej tragarz.
+- **Rzeczy zostawione.** `CargoKeeper` (Core) pilnuje każdego obiektu sieciowego, który nie jest graczem. Co leży w lobby, gdy ekipa jest w jaskini, jest zamrożone u hosta i schowane u wszystkich, a po powrocie leży tam, gdzie leżało. Co leży w wagonie przy zamknięciu drzwi, jedzie razem z pociągiem. Co zostało w jaskini, zostaje schowane na dobre (ta jaskinia już nie wróci), a usunięcie tych obiektów na `DayEnded` dalej należy do systemu, który je stworzył. Rudę, która tak jedzie, można w czasie jazdy podnieść i odłożyć (decyzja Kuby z 1.01, `IResting`), na windzie tak samo. Rzecz niesiona przez gracza nie jest ruszana: jest tam, gdzie jej tragarz.
 - **Luźne rzeczy na windzie.** Co leży na platformie, gdy ta rusza, jedzie przypięte do niej tak samo jak rzeczy w wagonie i po zatrzymaniu znów jest zwykłą luźną rzeczą. Rzeczy niesionej przez gracza `CargoKeeper` nie rusza. To, co ktoś upuści albo rzuci na platformę już w czasie jazdy, od razu staje na jej podłodze i też jedzie przypięte. Co wpadnie do szybu pod platformę, wraca na nią. Krata platformy ma pod spodem niewidzialne, pełne dno (`Lift.Grate`), bo małe rudy przelatywały przez jej dziury.
-- **Gracz na ruchomej podłodze.** Komponent `PlatformRider` na prefabie gracza wysyła „która podłoga i gdzie na niej”, a pozostałe komputery stawiają ciało na swojej kopii pociągu albo windy. Host z tego samego wie, kto jest w pociągu przy odjeździe.
+- **Gracz na ruchomej podłodze.** Komponent `PlatformRider` na prefabie gracza wysyła „która podłoga i gdzie na niej”, a pozostałe komputery stawiają ciało na swojej kopii pociągu albo windy. Host z tego samego wie, kto jest w pociągu przy odjeździe. Wysokość upadku na ruchomej podłodze host mierzy względem niej, więc jazda windą nigdy nie jest spadaniem.
+- **Przywołanie windy.** Kto stoi przy krawędzi szybu bez platformy i patrzy w jego stronę, woła ją E (`Lift.Call`), na placu i u szefa. Pusta platforma czeka potem 15 s, zanim sama pojedzie po kogoś z drugiej strony. Test na dwa okna: `-netsmoke host|client -shaft -nomonster`.
 - **Czego jeszcze nie ma w sieci.** W jaskini wyłączone są wydarzenia (zawał, brak prądu, wózek), dynamit i klawisze testowe gry solo. Drabina przenosi gracza od razu na drugi koniec (bez wspinania szczebel po szczeblu), lina jest wyłączona i mówi, żeby szukać innej drogi, a pływanie nie działa: to etap 3. Zawory, bramy i skrzynie działają tylko u tego, kto ich użył. Upadek w otchłań zabija (decyzja Kuby z 31.12, `World.Falling`): gracz ginie przy dnie, a to, co niósł, zostaje na dole. Tylko ciało, które wypadło pod jaskinię poza przepaścią (błąd kolizji), wraca na ostatnie bezpieczne miejsce i traci 30 zdrowia.
 - **Jak głęboko da się dojść pieszo.** W Rusty Vein bez lin i drabin dochodzi się do wszystkich komór poza schowkami za przeszkodą (skarbiec za barykadą, komora za drabiną, czasem komora za liną): w testach 31 z 33 i 32 z 34 komór, najdalsza ponad 320 m marszu od pociągu. Punkty z `CaveSpots` leżą tylko w komorach osiągalnych pieszo.
 
@@ -492,11 +494,11 @@ Panel zmiany w prawym górnym rogu (`ShiftPanel`, zestaw terminala) pokazuje zeg
 
 ## Etap 3 integracji: potwór w jaskini (gra sieciowa)
 
-Host wstawia do jaskini jednego potwora na każdą zmianę. Potwora nie ma na początku: przychodzi po spokojnej części zmiany (`arriveAt` = 0,3 zmiany, czyli po 4,5 z 15 minut), daleko od żywych graczy i pociągu i poza ich wzrokiem. Gdy wszystkie dobre miejsca ktoś widzi, host czeka na ukryte najwyżej 20 s. W `DayStarted` i zaraz po nim `CaveMonster.Current` jest więc puste. Testy ustawiają `AtOnce`, żeby potwór stał od pierwszej sekundy. Robi to `CaveMonster` (Core, komponent na prefabie `DayManager`): tworzy `Monsters/Prefabs/Monster.prefab`, a zabiera go, gdy drzwi pociągu zamknęły się przed drogą powrotną (zaraz po tym, jak zginęli zostawieni), oraz gdy host kończy grę. Potwór nigdy nie jedzie do lobby: `CargoKeeper` dostaje go do pominięcia (`Ignore`), więc nie jest zamrażany, chowany ani wożony pociągiem. Core nie zna klas potwora, zna tylko jego prefab sieciowy. Odwołanie do prefabu wpisuje skrypt budujący scenę po identyfikatorze z pliku `.meta`, a `ConnectionManager` rejestruje go u wszystkich tak samo jak prefab `DayManager`. Nowy model potwora przyjdzie sam po połączeniu gałęzi, o ile prefab zachowa swój plik `.meta`.
+Host wstawia do jaskini Vespera na każdą zmianę (inne potwory: sekcja „Wszystkie potwory na każdej wyprawie”). Potwora nie ma na początku: przychodzi po spokojnej części zmiany (`arriveAt` = 0,3 zmiany, czyli po 4,5 z 15 minut), daleko od żywych graczy i pociągu i poza ich wzrokiem. Gdy wszystkie dobre miejsca ktoś widzi, host czeka na ukryte najwyżej 20 s. W `DayStarted` i zaraz po nim `CaveMonster.Current` jest więc puste. Testy ustawiają `AtOnce`, żeby potwór stał od pierwszej sekundy. Robi to `CaveMonster` (Core, komponent na prefabie `DayManager`): tworzy `Monsters/Prefabs/Monster.prefab`, a zabiera go, gdy drzwi pociągu zamknęły się przed drogą powrotną (zaraz po tym, jak zginęli zostawieni), oraz gdy host kończy grę. Potwór nigdy nie jedzie do lobby: `CargoKeeper` dostaje go do pominięcia (`Ignore`), więc nie jest zamrażany, chowany ani wożony pociągiem. Core nie zna klas potwora, zna tylko jego prefab sieciowy. Odwołanie do prefabu wpisuje skrypt budujący scenę po identyfikatorze z pliku `.meta`, a `ConnectionManager` rejestruje go u wszystkich tak samo jak prefab `DayManager`. Nowy model potwora przyjdzie sam po połączeniu gałęzi, o ile prefab zachowa swój plik `.meta`.
 
 Liczby są w `Core/Data/CaveMonsterSettings.asset`: co najmniej 60 m marszu od przystanku, co najmniej 30 m w linii prostej od pociągu i od każdego gracza, miejsce na ciało (promień 0,78 m, wysokość 2,3 m), środek ciała 0,46 m nad podłogą, 2 m wolnej drogi i podłogi przed nim. Host uruchomiony z `-nomonster` zostawia jaskinie puste (do testów).
 
-Wybór miejsca siedzi w jednej metodzie `CaveMonster.ChoosePlace`, żeby dało się go podmienić, na przykład na `CaveLair.Choose` z gałęzi Antka. Kandydaci to `IWorldService.CaveSpots`, czyli sucha, wolna podłoga w komorach osiągalnych pieszo. Wśród miejsc, które spełniają odległości i mają miejsce na ciało, najwięcej znaczy inny numer komory niż poprzedniego dnia, potem brak linii wzroku z pociągu i od graczy, reszta jest losowa. W za małej jaskini zasady ustępują po kolei: najpierw pas marszu, potem połowa odległości w linii prostej. Gdy i to nic nie da, tego dnia potwora nie ma, a host pisze o tym w logu.
+Wybór miejsca siedzi w jednej metodzie `CaveMonster.ChoosePlace`, żeby dało się go podmienić, na przykład na `CaveLair.Choose` z gałęzi Antka. Kandydaci to `IWorldService.CaveSpots`, czyli sucha, wolna podłoga w komorach osiągalnych pieszo. Wśród miejsc, które spełniają odległości i mają miejsce na ciało, najwięcej znaczy inny numer komory niż poprzedniego dnia, potem brak linii wzroku z pociągu i od graczy, reszta jest losowa. W za małej jaskini zasady ustępują po kolei: najpierw pas marszu, potem połowa odległości w linii prostej. Gdy i to nic nie da, host pisze o tym w logu i próbuje dalej co 10 s.
 
 Nowe w `IWorldService`:
 
@@ -535,6 +537,7 @@ Branch `kuba/one-game`. Opis dla ekipy: `docs/ONE_GAME.md`. Co się zmieniło pr
 
 - **Sklep i regał w lobby.** Stawia je `LobbyFixtures`. Pole `middle` to środek podstawy liczony od pivotu prefabu. `MainSceneBuilder` liczy go z colliderów, bo pivot sklepu jest przy ladzie, a `GetLobbyPlace` podaje środek miejsca. Towar, który sklep tworzy sam, stoi na liście `spawnedLater`: jest tylko rejestrowany w sieci.
 - **Towar a pociąg.** `CargoKeeper` zna teraz `IGoods`. Towar w rękach zostaje przy graczu. Towar na półce, ladzie i regale (`IsStored`) zawsze należy do lobby, także gdy trafi tam w czasie zmiany: po śmierci gracza albo przy dokładaniu na półkę. Do powrotu ekipy jest schowany u wszystkich.
+- **Ruda w locie** (decyzja Kuby z 1.01): rudę i gotówkę można złapać w powietrzu prawym przyciskiem, np. gdy wypada ze ściany. Decyduje host i uznaje też chwyt spóźniony przez sieć (`OreItem.CaughtLate`). Dostaje ją pierwszy, kto sięgnął. Duży kryształ musi leżeć.
 - **Rzecz odłożona w jadącym pociągu** (ruda, piwo) staje na podłodze wagonu i jedzie dalej. Rzecz podniesiona w czasie jazdy należy do gracza.
 - **Początek gry.** `RunStarted` przychodzi zaraz po starcie hosta. Wcześniej pierwsze zamówienie pociągu kasowało zakupy zrobione przed wyjazdem.
 - **E i lewy przycisk myszy.** Gdy świat ma swoją akcję pod E, `PlayerInteractor` nie pokazuje swojej podpowiedzi. Z rzeczą ze świata w ręce kilof nie macha, a z towarem albo rudą w ręce świat nie daje nic do podniesienia (`ClickTaken`, `HandsFull` w `ILocalBody`).
@@ -542,13 +545,13 @@ Branch `kuba/one-game`. Opis dla ekipy: `docs/ONE_GAME.md`. Co się zmieniło pr
 - **Szyldy sklepu i podpowiedź przy celowniku** są rysowane zestawem terminala: `PixelPlate` (Economy) na obiektach, `PromptPlate` (Player) na ekranie. Test sklepu czyta litery z obrazka na szyldzie, więc nowy szyld nie potrzebuje niczego dodatkowego.
 - **Testy.** `-netsmoke host|client -shop -shift 40` to zakupy we dwóch i wyjazd z towarem (`NetSmokeShop.cs`). `-fps 60` ogranicza liczbę klatek w oknach, których nikt nie ogląda.
 
-## Jedno spotkanie na wyprawę: Vesper, pająki albo skrzaty
+## Wszystkie potwory na każdej wyprawie: Vesper, pająki, skrzaty i skamieniali górnicy
 
-- **Losuje host.** `CaveMonster` (Core) bierze jeden wpis z puli typu jaskini (`MonsterPool.Roll`). Pulę trzyma `Player/Resources/CaveEncounterSettings.asset`: Vesper i kolonia pająków, każde z taką samą szansą. Build Main scene wpisuje ją do prefabu `DayManager`, a `ConnectionManager` rejestruje wszystkie prefaby z puli u hosta i klientów.
+- **Przychodzi cała pula** (decyzja Kuby z 1.01.2027). `CaveMonster` (Core) tasuje na hoście wszystkie wpisy z puli typu jaskini (`MonsterPool.PrefabsFor`) i wpuszcza je po kolei. To, co otwierało poprzednią zmianę, nie otwiera następnej. Pulę trzyma `Player/Resources/CaveEncounterSettings.asset`, we wszystkich trzech jaskiniach te same cztery wpisy. Nowy potwór dopisany do puli przychodzi od razu na każdej wyprawie. Build Main scene wpisuje ją do prefabu `DayManager`, a `ConnectionManager` rejestruje wszystkie prefaby z puli u hosta i klientów.
 - **Kolonia** to prefab z `ICaveColony` (nowy interfejs, implementuje `SpiderColony`). Pojawia się dopiero, gdy stoją rudy (`CaveOres.Placing`), bo pająki kopią nory przy złożach. Przed `Spawn` dostaje jaskinię i odstęp między norami (`ServerEnter`).
-- **Drugi potwór w zmianie:** `CaveMonsterSettings.secondAt`, jedna liczba na jaskinię (Rusty 0, Fungal 0,6, Flooded 0,5): jaka część zmiany mija, zanim przyjdzie drugi, zawsze inny wpis z puli. 0 = drugiego nie ma. `CaveMonster.Follower` to on, `Current` to nadal pierwszy. W testach `-second <nazwa>`.
+- **Kiedy przychodzą:** pierwszy po `arriveAt`, ostatni około `lastAt` zmiany (0,66, czyli 9,9 z 15 minut), reszta równo pomiędzy, każdy poza pierwszym do `spread` (0,04, czyli 36 s) wcześniej albo później. `CaveMonster.Current` to pierwszy, `Follower` drugi, `Arrived(i)` każdy z `Expected`. W testach `-second <nazwa>` dodaje drugiego w połowie zmiany do tego z `-encounter`.
 - **Skamieniali górnicy** (`Petrified`, wpis we wszystkich jaskiniach): stoją, dopóki patrzy na nich ktokolwiek żywy, a niewidziani idą do najbliższego gracza poza okolicą pociągu. Host zna tylko obrót ciała gracza, więc kąt patrzenia jest szerszy niż ekran. Obrót w czasie zamachu zatrzymuje cios. Rozbija ich 8 uderzeń kilofa, każde to hałas `Mining`. Liczby: `Monsters/Data/PetrifiedSettings.asset`, prefab buduje menu Mine Your Business > Build petrified miners, test: `-netsmoke host|client -day -petrified -shift 600`.
-- **Oba przychodzą później**, po spokojnej części zmiany (`CaveMonsterSettings.arriveAt`, 4,5 z 15 minut). Nory otwierają się po jednej, co `colonyStep` zmiany (63 s z 15 minut). Żadna nie otwiera się bliżej niż 9 m od żywego gracza ani na jego oczach (do 30 m). Testy ustawiają `CaveMonster.AtOnce`.
+- **Nikogo nie ma na początku.** Pierwszy przychodzi po spokojnej części zmiany (`CaveMonsterSettings.arriveAt`, 4,5 z 15 minut). Nory otwierają się po jednej, co `colonyStep` zmiany (63 s z 15 minut). Żadna nie otwiera się bliżej niż 9 m od żywego gracza ani na jego oczach (do 30 m). Testy ustawiają `CaveMonster.AtOnce`.
 - **Znika razem z Vesperem**: po zamknięciu drzwi na drogę do domu, po odwołanej wyprawie i na końcu gry. Kto siedzi wtedy w norze, wraca na miejsce, z którego go porwała.
 - **Jad kończy się razem z kolonią.** Kły należą do niej, więc po odjeździe pociągu nikt nie traci już zdrowia i nie musi nic wyjmować.
 - **Gdzie nie ma nor** (`PitSites`): na przystanku, bliżej niż 6 m od torów pociągu i 2,6 m od torów wózków, oraz tam, gdzie gracz nie obejdzie nory poza zasięgiem łap.
@@ -556,9 +559,9 @@ Branch `kuba/one-game`. Opis dla ekipy: `docs/ONE_GAME.md`. Co się zmieniło pr
 - **Kły widać na prawdziwej siatce** (`MinerSkin.cs`): własne na lewym przedramieniu przed oczami, cudze na ubraniu górnika, w każdym stroju. `PlayerMiner.HoldForearm` podnosi rękę, gdy gracz patrzy w dół.
 - **Klawisz X** („PULL OUT FANG") zmienisz w SETTINGS > CONTROLS. Napisy są po angielsku, na `PromptPlate`.
 - **Rój** goni po ziemi od 2,85 m i łapie dopiero przy dotknięciu. Nie rusza nikogo na jadącej windzie i w pociągu, na linie, w wagoniku ani w głębokiej wodzie. Dopóki ofiara jest ciągnięta, kolega wyciąga ją, trzymając X (`rescueSeconds`).
-- **Skrzaty** (`BriarRing`, tylko Fungal Hollow) też są `ICaveColony`. Schodzą się dopiero przy graczach, poza stacją. Uderzony albo nadepnięty skrzat zwołuje resztę i rosną w wilki za plecami winnego.
-- **Do testów**: `-encounter vesper|spiders|briars|random` u hosta. Testy `NetSmoke` dostają Vespera, o ile nie poproszą o coś innego.
-- **Testy**: `-netsmoke host|client -day -spiders -shift 240` (dwa okna, dwa dni, z ratowaniem), `-netsmoke host|client -day -gnomes -cave 1 -shift 240` (skrzaty), `-netsmoke world -selftest pits -caves 10` (nory w wielu jaskiniach i dojście pieszo), `-netsmoke frames -seed 7 -encounter spiders` (klatki w jednym oknie).
+- **Skrzaty** (`BriarRing`) też są `ICaveColony`. Schodzą się dopiero przy graczach, poza stacją. Uderzony albo nadepnięty skrzat zwołuje resztę i rosną w wilki za plecami winnego.
+- **Do testów**: `-encounter vesper|spiders|briars|petrified` u hosta wpuszcza tylko tego jednego, `-encounter random` wszystkie, jak w grze, a `-netsmoke frames -seed 7 -encounter random` wszystkie od pierwszej sekundy (najgorszy przypadek dla klatek). Testy `NetSmoke` dostają Vespera, o ile nie poproszą o coś innego.
+- **Testy**: `-netsmoke host|client -day -allmonsters -shift 240` (cała pula w jednej zmianie), `-netsmoke host|client -day -spiders -shift 240` (dwa okna, dwa dni, z ratowaniem), `-netsmoke host|client -day -gnomes -cave 1 -shift 240` (skrzaty), `-netsmoke world -selftest pits -caves 10` (nory w wielu jaskiniach i dojście pieszo), `-netsmoke frames -seed 7 -encounter spiders` (klatki w jednym oknie).
 - **Skinwalker** jest w repo, ale nie w puli i nie w scenie `Main`. Uruchamia go tylko `Test_Antek`.
 
 ## Rudy w jaskini
@@ -600,6 +603,8 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **Kto decyduje.** Minę wybiera komputer właściciela (`PlayerMinerFace.Reason`) i wysyła jej numer (`NetworkVariable` w `PlayerMiner`). Silniejszy powód wygrywa (`Rank`).
 - **Usta przy mówieniu** nie idą po sieci: każdy komputer sam słyszy głosy (`VoiceChat.LoudnessOf`, u siebie `Level`).
 - **Skąd się biorą.** `MinerCharacter.fbx` nie ma ruchów twarzy. `FaceShapes.cs` liczy je z wierzchołków, a `MinerFace.cs` dokłada jako blend shapes. Części twarzy poznaje po nazwach materiałów (`EyeWhite`, `Pupil`, `Skin`, `Hair`, `MouthDark`, `Teeth`, `GoldTooth`), więc nie zmieniaj ich w modelu.
+- **Źrenice** chodzą po krzywiźnie oka w kilku krokach, a na boki każde oko ma własny ruch (`RightOfLeft` i trzy podobne). Zsumowane ruchy wciągały źrenicę w gałkę oczną.
+- **Warstwy ubrań** (`Layers` w `HairCap.cs`): części, które w modelu leżą na tej samej powierzchni, migały. `Miner.Create` pogrubia każdą warstwę o kilka mm. Nowe ubranie: dopisz liczbę w `Layers.Out`, jeśli leży równo z innym.
 - **Radość i smutek** może wywołać każdy system na każdym komputerze: `GameEvents.RaiseLuckTurned(miejsce, dobrze)`. Robi to ruletka.
 - **Test:** `-netsmoke host|client -faces -shots <folder>` (klient z `-look 0`), zdjęcie każdej miny.
 
@@ -609,7 +614,9 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - Host ogłasza rzut wszystkim. Każdy komputer sam liczy, jak leci ciało (`MinerTumble.cs`), więc ręce i nogi mogą się trochę różnić. Miejsce wstania jest jedno i to samo u wszystkich.
 - **Każde zagrożenie** woła `Game.Hit(prędkość, obrażenia, czyMożeZabić, tekst)` na komputerze gracza, którego trafiło (na hoście `PlayerHealth.ServerHit`). Host odejmuje zdrowie i rzuca ciałem, także gdy to śmierć. Kto już leży, tego trafia tylko coś śmiertelnego. `Game.Struck` zostaje dla pociągów w lobby.
 - **Ciało po śmierci** zostaje do ożywienia gracza albo zmiany jaskini. Miejsce podaje host (`Remains`), więc u wszystkich leży tam samo. Dotyczy to też śmierci od potwora.
-- **Bezwładne ciało, które ma swoje miejsce** (`MinerLimp.cs`): zwisa za dłonie na linie i przy zjeździe, płynie w silnym prądzie, leży pod potworem.
+- **Bezwładne ciało, które ma swoje miejsce** (`MinerLimp.cs`): zwisa za dłonie na linie do huśtania, płynie w silnym prądzie, leży pod potworem.
+- **Wspinanie po linie w szybie** (`MinerClimb.cs`): ręka za ręką, dłoń stoi w miejscu na linie, a ciało ją mija, buty ściskają linę i są podciągane razem. Liczy się z ruchu ciała na każdym komputerze osobno, nic nie idzie przez sieć.
+- **Łapanie liny w locie:** E w skoku albo w spadaniu łapie linę na dowolnej wysokości. E można trzymać wcześniej, dłonie zamkną się, gdy lina będzie blisko (`CaveRig.Reach`). Kto leci już bezwładnie (`limpFall`), ten nie złapie.
 - **Po puszczeniu liny** gracz łapie równowagę klawiszami ruchu (`FlightDriver`, liczby w `BalanceSim.cs`). Przechył poniżej 40° to lądowanie na nogach, większy to ragdoll. Grzyb-sprężyna tylko kołysze.
 
 ## Menu główne i intro w scenie Main
@@ -666,6 +673,18 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **Ładunek:** do 6 rud albo stosów. W wózku to tylko liczby (`CartLoad`), wyjęcie tworzy nowy `OreItem` o tej samej wadze i stanie. `Value` liczy się do ekranu kłoty, ale szuflada u szefa bierze tylko same rudy, więc trzeba je wyjąć.
 - Test na dwa okna: `-netsmoke host|client -cart`.
 
+### Stary wózek sklepowy
+
+Prośba Kuby z 1.01: zniszczony wózek ze starej cywilizacji stoi w lobby i pozwala szybciej wozić rudy do sprzedaży.
+
+- To ten sam `Cart.cs` i ten sam prefab, tylko z `Cart.Old` (`ServerMakeOld` przed `Spawn`). Wygląd robi kod: `CaveTest/Scripts/ShopTrolley.cs`.
+- Jest zawsze jeden i za darmo. Pilnuje go `Core/Day/DayManager.Trolley.cs`, miejsce: `LobbyPlaces.Trolley` obok zagrody na rudy. Nowa gra daje pusty.
+- Mieści 18 rud albo stosów (kupny 6). Można z nim biec.
+- **Wysypywanie:** podczas pchania przytrzymany lewy przycisk przechyla go i rudy wypadają przodem jedna po drugiej (`ServerTip`). Przy szufladzie szefa wpadają prosto do niej.
+- **Nie jedzie do kopalni.** Wepchnięty do pociągu albo zrzucony w przepaść wraca z ładunkiem na swoje miejsce. Do kopalni jest wózek ze sklepu.
+- Zapis: `SavedKind.Trolley`, z ładunkiem. Zagroda na rudy go nie pilnuje.
+- Test na dwa okna: `-netsmoke host|client -trolley -nomonster -shift 60`.
+
 ## Plecak na rudy
 
 - `Backpack.cs` (prefab `Player/Prefabs/Backpack.prefab`, buduje go Build main scene). To `ICargo`, więc jedzie pociągiem i windą, a zostawiony w jaskini przepada z zawartością. Wygląd i kształt robi kod (`BackpackModel`, `Awake`).
@@ -720,7 +739,9 @@ Prośba Kuby z 31.12: gra zapisuje się sama, a pod PLAY są wszystkie zapisy.
 
 - **Pliki:** `Core/Save/SaveGame.cs` (`SaveGame` = co zapisujemy, `SaveFiles` = pliki). Jeden zapis to jeden `.json` w `Application.persistentDataPath/Saves`, obok leży poprzednia wersja `.bak`. Zapis ma tylko host. Kto dołącza, gra w grze hosta.
 - **Kiedy** (`Core/Day/DayManager.Save.cs`): gdy ekipa jest w lobby i nie śpi. Rano, po powrocie z wyprawy, tuż przed odjazdem, co `DaySettings.autosaveSeconds` i przy wyjściu hosta. Na wyprawie i w nocy nic się nie zapisuje: kto wtedy wyjdzie, wraca do lobby sprzed odjazdu. Nowa gra dostaje plik przy pierwszym zamówieniu pociągu.
-- **Co wraca:** dzień, norma, ulepszenia, rudy, kryształ, wózek i plecak z ładunkiem, gotówka, pieniądze przy ladach, zapłacone towary (wszystkie w magazynie, także z kieszeni) i kilofy (na stojaku, nadmiar w magazynie). Rzecz z rąk, z pociągu albo z windy ląduje w zagrodzie na rudy lub przed nią. Bilet na pociąg, który jeszcze nie odjechał, wraca jako gotówka z rury.
+- **Co wraca:** dzień, norma, ulepszenia, rudy, kryształ, wózek i plecak z ładunkiem, gotówka, pieniądze przy ladach, zapłacone towary i kilofy. Wszystko wraca tam, gdzie było: na podłogę, na windę (która po wczytaniu stoi na górze), na regał i stojak. Tylko rzecz z pociągu ląduje w zagrodzie na rudy lub przed nią, bo pociągu wtedy nie ma, i gra o tym mówi.
+- **Co gracz miał przy sobie** (obie ręce, trzy sloty, plecy, bandaże), wraca do niego: `SavedThing.owner` i `hold`, oddaje `HandOver`. Host to zawsze `host`, kolegę poznajemy po losowym kluczu jego komputera (`PlayerPrefs`, `KeyRpc`). Dopóki kolegi nie ma, jego rzeczy leżą na podłodze tam, gdzie stał. Gdy ktoś je weźmie, są jego. Rzecz w prawej ręce zostaje w niej, aż gracz pierwszy raz wciśnie prawy przycisk (`PlayerCarry.Given`). Dużego kryształu nikt nie dostaje do rąk, leży obok. Zapis z 0.11 (format 1) nie wie, kto co miał, więc rzeczy z rąk i z windy są wtedy przy zagrodzie.
+- **Bilet** na pociąg, który jeszcze nie odjechał, wraca jako gotówka z rury.
 - **Przegrana:** `RunFailed` od razu zamienia zapis na nową grę od dnia 1. Wyjście w trakcie cutscenki nic nie cofa.
 - **Menu:** `MainMenuSaves.cs`, strona `Page.Saves`. PLAY i HOST GAME pokazują tę samą listę i NEW GAME. Bez zapisów strony nie ma i gra rusza od razu. Wczytana gra nie puszcza intra. Usuwanie: Delete albo X, dwa razy.
 - Menu ustawia `ConnectionManager.Save` tuż przed `HostAsync`. Bez tego gra się nie zapisuje, więc samo `HostAsync()` z testu niczego nie tworzy. `-netsmoke` ma `SaveFiles.Off` i nie widzi zapisów gracza.
@@ -776,6 +797,7 @@ Prefab `Economy/Prefabs/Upgrades.prefab` (tablica z kartami i mechanik), miejsce
 ## Gra przez internet i głos
 
 - **Dwa rodzaje gry.** `ConnectionManager.OpenLineAsync()` bierze miejsce na serwerze Unity Relay, a następne `HostAsync()` startuje na nim i `JoinCode` jest krótkim kodem. Samo `HostAsync()` to gra bezpośrednia, a `JoinCode` jest adresem IP. `JoinAsync` przyjmuje jedno i drugie: adres ma kropki, kod nigdy.
+- **Nowy kod za każdym razem.** Każdy start przez internet bierze nowe miejsce na Relay, więc kod jest nowy, a stary przestaje działać. Menu pamięta przy zapisie (PlayerPrefs `CaveTest.how.<id>`), jak ostatnio w niego grano: PLAY na zapisie granym przez internet od razu otwiera linię i poczekalnię z kodem. Przy zapisie bez tej informacji PLAY pyta: internet, sieć lokalna albo sam. W grze dla jednego menu pod Esc nie pokazuje adresu.
 - **Usługi Unity** (`OnlineServices`): logowanie bez konta rusza dopiero przy grze przez internet albo przy głosie. Gra lokalna działa bez internetu. Dwa okna na jednym komputerze to dwóch różnych graczy (pliki `playerN.lock`).
 - **Głos** (`Core/Voice/VoiceChat.cs`, Vivox) dokłada się sam do obiektu `NetworkManager`. Rusza od drugiego gracza, działa też w grze lokalnej, jeśli jest internet. Host losuje nazwę kanału i rozdaje ją tylko swojej ekipie.
 - **Odległości** są w `Core/Resources/VoiceSettings.asset` (tworzy go Build Main scene, bez niego obowiązują te same wartości z kodu). Głos niesie się na 18 m i cichnie szybko (4 m: 1/3, 8 m: 1/9 głośności). Ściany, stropy i skała między graczami (`VoiceWalls`) przyciszają go dodatkowo, w lobby i w jaskini.
@@ -807,3 +829,41 @@ Kod: `Core/Team/TeamKey.cs` (kto jest w ekipie), `Core/Team/TeamMenu.cs` (ekran)
 - Nieśmiertelność nie działa na `DeathCause.LeftBehind`: nikt nie może żyć w jaskini, z której odjechał pociąg. W przepaści nieśmiertelny gracz wraca na ostatnie bezpieczne miejsce, a latający nie spada.
 - **Kod w testach** gra czyta tylko z pliku, nigdy z linii poleceń, i nie pisze go do logu.
 - **Test na dwa okna:** `-netsmoke host|client -team -teamcodefile <plik z kodem>`, drugi raz klient bez kodu. Działa z `-batchmode`, klawisze menu sprawdza tylko z oknem.
+
+### Strona ADMIN (tylko jedna osoba)
+
+Kod: `Core/Team/AdminKey.cs` (kto jest adminem), `Core/Day/DayManager.Admin.cs` (robi to host), strona `Admin` w `TeamMenu`.
+
+- **Kto:** ten, kto ma klucz prywatny. W repo jest tylko klucz publiczny, który umie sprawdzić podpis, ale nie umie go zrobić. **Klucza prywatnego nie wolno wpisać do repo, commita, logu ani linii poleceń.** Zgubiony albo skradziony: nowa para, nowy `Modulus` w `AdminKey`, nowa wersja gry.
+- **Wejście:** gra czyta plik `admin.key` z folderu z zapisami gry (`Application.persistentDataPath`). Bez pliku: skopiuj treść klucza i wciśnij F7 w grze, zapisze się sama, a schowek zostanie wyczyszczony. Inni nie widzą tej strony.
+- **Sieć:** działa w każdej grze tej samej wersji, także gdy host nie ma ani klucza, ani kodu ekipy. Klient podpisuje losowe pytanie hosta razem ze swoim numerem i kodem gry. Host sprawdza przy każdym życzeniu, kto prosi. Kto przerobi swoją kopię gry, może admina zignorować.
+- **Co umie:** kasa i ruda pod nogi wybranego gracza, wybrany potwór, zawał (z ostrzeżeniem albo od razu), ustawienie dnia 1-30, napis dla wszystkich (60 znaków, 12 s).
+- **Zawał** to zwykły koniec zmiany: pociąg odjeżdża, kto nie jest w środku, ginie. Skraca zmianę, więc potwory i zdarzenia, które miały dopiero przyjść, przychodzą od razu.
+- **Dzień** zmienia się tylko w lobby. To poranek tego dnia z normą, która do niego należy, i nic z niej nie jest wpłacone. Rzeczy, gotówka i ulepszenia zostają. Autozapis zapisuje nowy dzień.
+- **Pisanie:** `CaveTest.Inp.typing` blokuje klawisze gracza, gdy ktoś wpisuje tekst.
+- **Test na dwa okna:** `-netsmoke host|client -admin -shift 240`, klient także z `-adminkeyfile <plik z kluczem>`.
+
+## Status na Discordzie i ikona gry
+
+- **`DiscordStatus`** (`Core/Discord`) pokazuje na Discordzie „Mine Your Business”, miejsce (menu, lobby, nazwa jaskini), dzień i liczbę graczy. Działa bez logowania i bez żadnej biblioteki: `DiscordPipe` pisze do programu Discord na tym samym komputerze, na osobnym wątku. Bez Discorda nic się nie dzieje, gra próbuje znowu co 15 s. Kod gry nigdy nie jest wysyłany.
+- **`AppId`** w `DiscordStatus.cs` to Application ID z discord.com/developers. Jest jawny, to nie klucz. Pusty = status wyłączony. Nazwa i obrazek na Discordzie pochodzą z tamtej aplikacji, nie z gry.
+- Tylko zbudowana gra na Windows, nie edytor. W testach wyłączony, chyba że jest `-discord`. W logu szukaj `Discord: status is on`.
+- **Ikona:** `Core/Icon/GameIcon.png` (1024 x 1024), wpisana jako domyślna ikona w `ProjectSettings`. Unity wkłada ją do pliku exe. Ten sam plik wgraj do aplikacji na Discordzie.
+
+## Zgłaszanie błędów i licznik graczy
+
+- Kod: `Core/Hotline` (`Hotline` linia do serwera, `BugReport` zgłoszenie, `Headcount` licznik), strona `MainMenuReport.cs`, test `NetSmokeReport.cs`. Serwer leży w `server/`, ma swój README.
+- Gra zna tylko adres serwera. Żadnego klucza, webhooka ani tokena w repo i w exe.
+- Przycisk REPORT A BUG: prawy górny róg menu głównego i menu pod Esc. `BugReport.Prepare()` zbiera dane przy otwarciu strony, strona pokazuje je w całości i dokładnie to idzie na serwer. Nowe pole w zgłoszeniu: dopisz je w `Facts`, w `Paper` i w `server/lib/report.js`.
+- Błędy gry przechodzą przez `BugReport.Clean`: bez ścieżek, nazw użytkownika i komputera, imienia z poczekalni, adresów, kodów gry i kluczy.
+- Licznik: gra co 90 s mówi, że jest włączona, z losowym numerem nowym przy każdym starcie. Serwer oddaje liczbę i może poprosić o rzadsze pytanie (`next`). Zamknięta gra znika po 3,5 minuty. Liczba jest przybliżona, a bez odpowiedzi (`Headcount.Online` = -1) menu nic nie pokazuje.
+- Edytor, gra pod inną nazwą niż „Mine Your Business" i `-netsmoke` mówią do serwera jako test: nic się nie zapisuje i nikt nie jest liczony. W `-netsmoke` bez `-report` linii i przycisku nie ma wcale.
+
+## Znak „ALL ORE GOES ON THE TRAIN" w jaskini
+
+Kuba, 1.01.2027: pudełko z napisem ORE przy torach w Rusty Vein znika, a znak mówi, że rudy niesie się do pociągu.
+
+- **Jeden znak w każdej jaskini**, przy drodze z groty stacji w głąb, ze strzałką w stronę pociągu, czytelny z obu stron, z latarnią przy słupku. Liczy się tylko jako ozdoba: nic się z nim nie robi, kolizję ma sam słupek (warstwa 29).
+- **Miejsce** liczy `OreSignPlan.cs` (`CavePlan.signs`) po całym planie i bez losowania. W Rusty Vein znak bierze dokładnie miejsce dawnego pudełka (`rv_bin`), więc ten sam seed daje te same rzeczy i te same rudy. Nie usuwaj modelu `rv_bin` z `cave.bytes`: plan używa jego rozmiaru.
+- **Wygląd** rysuje kod w `OreSign.cs`, bez nowych plików modeli.
+- **Podgląd:** `-tour` robi zdjęcie znaku jako drugie w każdej jaskini.

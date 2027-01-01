@@ -1,0 +1,145 @@
+using System.Collections;
+using System.Linq;
+using MineYourBusiness.Economy;
+using MineYourBusiness.Player;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace MineYourBusiness.Core
+{
+    // The admin test of NetSmoke:
+    //     -netsmoke host|client -admin -shift 240 [-shots <folder>], the client also with -adminkeyfile <file with the key>
+    // The host gets neither the key nor the team code, because the admin has to work in a game of somebody else.
+    // The key never belongs on the command line or in a file of this repository.
+    public sealed partial class NetSmoke
+    {
+        private bool adminRun;
+        private const string AdminLine = "ZAŻÓŁĆ 123";
+
+        private IEnumerator Order(string what, AdminAct act, int number = 0, bool good = true, ulong player = 0)
+        {
+            float asked = Time.unscaledTime;
+            Boss.AdminAsk(act, number, player);
+            yield return Until(() => Boss.TeamLineAt >= asked, 5f, "admin: the host answered to \"" + what + "\"");
+            if (failed) yield break;
+            Check(Boss.TeamLineBad != good, "admin: " + what + ": " + Boss.TeamLine);
+            yield return Wait(.6f);
+        }
+
+        private IEnumerator AdminHost()
+        {
+            var hosting = connection.HostAsync();
+            yield return new WaitUntil(() => hosting.IsCompleted);
+            Check(hosting.Result, "the host started on port " + port);
+            if (!hosting.Result) yield break;
+            yield return Until(() => InLobby() && Players == 2 && Day != null && Line != null, 60f, "both players stand in the lobby");
+            if (failed) yield break;
+            Check(!AdminKey.Have, "admin: the host has no key");
+            yield return Until(() => Marked("client", "gifts"), 60f, "admin: the client has given its gifts");
+            if (failed) yield break;
+            Check(!Boss.IsAdmin && !Boss.TeamMember, "admin: the host is neither admin nor on the team");
+            Check(Boss.Notice == AdminLine, "admin: the message is on the host's screen: " + Boss.Notice);
+            yield return Snap("admin_message_host");
+            // Somebody without the key asks the host anyway: nothing may happen.
+            int before = Spawned<OreItem>().Count;
+            Boss.AdminAsk(AdminAct.Cash, 500, Other().ClientId);
+            yield return Wait(1f);
+            Check(Spawned<OreItem>().Count == before, "admin: a player who is not the admin gets nothing");
+            Mark("refused");
+            yield return Until(() => Marked("client", "days"), 60f, "admin: the client is done with the days");
+            if (failed) yield break;
+            Check(Day.DayNumber == 2 && Day.DayInQuota == 2, "admin: it is day 2 for the host too");
+            Line.Order(0);
+            yield return Until(() => Shifting && GameServices.World.CaveReady, 180f, "admin: in the cave");
+            if (failed) yield break;
+            Mark("cave");
+            yield return Until(() => Boss.CaveInAge >= 0f, 180f, "admin: the mine came down");
+            yield return Until(() => AtHome, 120f, "admin: the train is home");
+            Mark("over");
+            yield return Until(() => Marked("client", "over"), 30f, "admin: the client is done");
+        }
+
+        private IEnumerator AdminClient()
+        {
+            yield return Join("join");
+            if (failed) yield break;
+            yield return Until(() => InLobby() && Players == 2 && Day != null && Line != null, 30f, "the client stands in the lobby");
+            if (failed) yield break;
+            Check(AdminKey.Have, "admin: the client was started with the right key");
+            yield return Until(() => Boss.IsAdmin, 15f, "admin: the host knows the admin");
+            if (failed) yield break;
+            Check(!Boss.TeamHost, "admin: the host has no team code");
+
+            ulong host = Other().ClientId;
+            int things = Spawned<OreItem>().Count;
+            yield return Order("$1000 for the host", AdminAct.Cash, 1000, true, host);
+            yield return Order("gold for the host", AdminAct.Ore, GoldType, true, host);
+            Check(Spawned<OreItem>().Count == things + 3, "admin: two stacks and one ore are there");
+            Check(Spawned<OreItem>().Count(o => Flat(o.transform.position, Other().Body.position) < 3f) >= 3, "admin: they lie beside the host");
+            yield return Order("cash for nobody", AdminAct.Cash, 100, false, 99);
+            yield return Order("a monster in the lobby", AdminAct.Monster, (int)CaveMonster.Encounter.Vesper, false);
+            yield return Order("a cave-in in the lobby", AdminAct.CaveIn, 1, false);
+            Boss.AdminSay("<b>" + AdminLine.ToLowerInvariant() + "\n");
+            yield return Until(() => Boss.Notice == "B" + AdminLine, 5f, "admin: marks and line ends are taken out of a message");
+            Boss.AdminSay(AdminLine);
+            yield return Until(() => Boss.Notice == AdminLine, 5f, "admin: the message is on the own screen");
+            if (failed) yield break;
+            Mark("gifts");
+            yield return Until(() => Marked("host", "refused"), 30f, "admin: the host is done with the gifts");
+            if (failed) yield break;
+            yield return AdminPage();
+
+            yield return Order("day 5", AdminAct.Day, 5);
+            Check(Day.DayNumber == 5 && Day.DayInQuota == 2 && ((QuotaManager)GameServices.Quota).Round == 1, "admin: day 5 is the second day of the second quota");
+            yield return Order("day 0", AdminAct.Day, 0, false);
+            yield return Order("day 2", AdminAct.Day, 2);
+            Check(((QuotaManager)GameServices.Quota).Round == 0, "admin: day 2 belongs to the first quota");
+            Mark("days");
+
+            yield return Until(() => Marked("host", "cave"), 200f, "admin: the host is in the cave");
+            yield return Until(() => Shifting && GameServices.World.CaveReady, 30f, "admin: in the cave");
+            if (failed) yield break;
+            yield return Wait(2f);
+            yield return Order("a day in the cave", AdminAct.Day, 3, false);
+            yield return Order("Vesper", AdminAct.Monster, (int)CaveMonster.Encounter.Vesper);
+            yield return Order("a cave-in with warning", AdminAct.CaveIn);
+            Check(Day.SecondsLeft <= Boss.CaveInWarning + .5f && Boss.CaveInAge < 0f, "admin: the warning runs, " + Day.SecondsLeft.ToString("0") + " s left");
+            yield return Order("the same again", AdminAct.CaveIn, 0, false);
+            yield return Snap("admin_warning");
+            yield return Order("a cave-in at once", AdminAct.CaveIn, 1);
+            yield return Until(() => Boss.CaveInAge >= 0f, 5f, "admin: the mine comes down");
+            yield return Snap("admin_cave_in");
+            yield return Until(() => AtHome, 120f, "admin: the train is home");
+            Mark("over");
+            yield return Until(() => Marked("host", "over"), 30f, "admin: the host is done");
+        }
+
+        // Real key presses, so this part needs a window.
+        private IEnumerator AdminPage()
+        {
+            if (Application.isBatchMode) yield break;
+            Devices();
+            yield return Tap(Key.F7);
+            Check(TheTeamMenu.Open && TheTeamMenu.Count == 1, "admin: F7 shows the admin page only, without the team code");
+            yield return Tap(Key.Enter);
+            Check(TheTeamMenu.Current == TeamMenu.Page.Admin && TheTeamMenu.Count == 7, "admin: the page has 7 rows");
+            yield return Snap("admin_page");
+            yield return Tap(Key.UpArrow);
+            yield return Tap(Key.Enter);
+            yield return Wait(.2f);
+            Check(TheTeamMenu.Writing && GameServices.LocalBody.InputLocked, "admin: the keyboard writes, the player stands still");
+            foreach (char c in "hello") InputSystem.QueueTextEvent(keys, c);
+            yield return Wait(.2f);
+            yield return Tap(Key.Backspace);
+            yield return Snap("admin_writing");
+            yield return Tap(Key.Enter);
+            yield return Until(() => Boss.Notice == "HELL", 5f, "admin: the written message goes out: " + Boss.Notice);
+            Check(!TheTeamMenu.Writing && !GameServices.LocalBody.InputLocked, "admin: the player can walk again");
+            yield return Tap(Key.Enter);
+            yield return Tap(Key.Escape);
+            yield return Wait(.3f);
+            Check(!TheTeamMenu.Writing && TheTeamMenu.Open && !GameServices.LocalBody.InputLocked, "admin: Esc ends the writing and opens no pause menu");
+            yield return Tap(Key.F7);
+        }
+    }
+}

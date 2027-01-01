@@ -16,8 +16,9 @@ namespace MineYourBusiness.Core
     // its own copy of the train, the way PlatformRider does with players. The same holds for a thing that lies on
     // the lift platform when it starts to move or lands there on the way, until the platform stops. What gets under
     // the platform is put back on it: nobody could reach it there. A thing somebody carries is never touched,
-    // and picking up a thing that rides along frees it. Goods the shop or the rack holds (IGoods.IsStored) always
-    // belong to the lobby, also when they get there while the crew is away.
+    // and a thing that rides along can be picked up like one on solid ground, which frees it. Goods
+    // the shop or the rack holds (IGoods.IsStored) always belong to the lobby, also when they get there while the crew
+    // is away.
     //
     // It works on any NetworkObject from the outside; the ore scripts know nothing about it. What is left in a cave
     // stays stowed for good (that cave never comes back); its own system removes it (LeftInCave, see CaveOres).
@@ -58,6 +59,7 @@ namespace MineYourBusiness.Core
             public ICargo Cargo;
             public IGoods Goods;
             public ILoose Loose;
+            public IResting Rest;
             public Rigidbody Body;
             public bool Held;             // somebody carried it a moment ago
             public byte Place;
@@ -146,7 +148,15 @@ namespace MineYourBusiness.Core
 
         private void Update()
         {
-            if (!IsSpawned || !IsServer) return;
+            if (!IsSpawned) return;
+            if (IsServer) Decide();
+            // The train and the lift have moved for this frame, and after this the players look for things to pick up. Left
+            // where they were a frame ago, the things would lie up to half a metre beside the place they are drawn at.
+            if (RideAlong()) Physics.SyncTransforms();
+        }
+
+        private void Decide()
+        {
             byte here = CrewInCave ? InCave : InLobby;
             var stage = day.Stage;
             // At once when something was spawned: goods put on the rack during a shift must not show up in the cave.
@@ -196,7 +206,7 @@ namespace MineYourBusiness.Core
                 items[pair.Key] = new Item
                 {
                     Thing = thing, Cargo = thing.GetComponent<ICargo>(), Goods = thing.GetComponent<IGoods>(), Loose = thing.GetComponent<ILoose>(),
-                    Body = thing.GetComponent<Rigidbody>(),
+                    Rest = thing.GetComponent<IResting>(), Body = thing.GetComponent<Rigidbody>(),
                     Place = here, Day = day.DayNumber,
                     // Ore that is made in the moving train fell out of a backpack: it is pinned like one that was just put down.
                     Held = Rolling && thing.GetComponent<ICargo>() != null
@@ -275,6 +285,7 @@ namespace MineYourBusiness.Core
             at.position = Rest(item, floor, point);
             Freeze(item);
             Hush(item);
+            Offer(item, true);
             // Its own script may still be about to drop it.
             item.WasKinematic = false;
             stowed.Add(new Entry
@@ -415,6 +426,7 @@ namespace MineYourBusiness.Core
                     if (!world.OnLift(at.position) || Moves(item)) continue;
                     Freeze(item);
                     Hush(item);
+                    Offer(item, true);
                     item.Lifted = true;
                     stowed.Add(new Entry
                     {
@@ -495,6 +507,7 @@ namespace MineYourBusiness.Core
                 if (item.Lifted)
                 {
                     item.Lifted = false;
+                    Offer(item, false);
                     Speak(item);
                     Forget(pair.Key);
                     stowed.Add(new Entry { Id = pair.Key, Place = item.Place, Day = item.Day, Position = at.position, Rotation = at.rotation });
@@ -502,10 +515,17 @@ namespace MineYourBusiness.Core
                 }
                 if (item.Frozen) continue;
                 bool rides = train && world != null && world.InTrain(at.position);
-                if (rides)
+                // Still falling or rolling: it must not hang in the air for the whole ride.
+                if (rides && item.Rest != null && Moves(item))
+                {
+                    item.Place = InTrain;
+                    PinTo(train, InTrain, pair.Key, item, at.position);
+                }
+                else if (rides)
                 {
                     Freeze(item);
                     Hush(item);
+                    Offer(item, true);
                     item.Place = InTrain;
                     stowed.Add(new Entry
                     {
@@ -546,6 +566,12 @@ namespace MineYourBusiness.Core
             item.Body.isKinematic = true;
         }
 
+        // What is pinned to the floor lies still, so it can be picked up although physics does not hold it.
+        private static void Offer(Item item, bool on)
+        {
+            if (item.Rest != null) item.Rest.Resting = on;
+        }
+
         // What rides along moves with the train or the platform, and every machine pins it to its own copy. Its
         // NetworkTransform would still send a new position 30 times a second, for each of maybe a hundred ores and to
         // every player, and nobody uses them. So it sends nothing until it is let go.
@@ -574,6 +600,7 @@ namespace MineYourBusiness.Core
         private static void Thaw(Item item)
         {
             item.Frozen = false;
+            Offer(item, false);
             Speak(item);
             if (!item.Body) return;
             item.Body.isKinematic = item.WasKinematic;
@@ -591,6 +618,26 @@ namespace MineYourBusiness.Core
 
         // ---------- every machine shows it ----------
 
+        // Puts everything that rides along on this machine's own copy of its floor. False when there is nothing like that.
+        private bool RideAlong()
+        {
+            if (stowed == null || stowed.Count == 0) return false;
+            var world = GameServices.World;
+            bool cave = world != null && world.CaveReady, any = false;
+            var train = Platforms.Get(Platforms.Train);
+            var deck = Platforms.Get(Platforms.Lift);
+            var spawned = NetworkManager.SpawnManager.SpawnedObjects;
+            for (int i = 0; i < stowed.Count; i++)
+            {
+                var entry = stowed[i];
+                var floor = entry.Place == InTrain ? train : entry.Place == OnLift && !cave ? deck : null;
+                if (!floor || !spawned.TryGetValue(entry.Id, out var thing) || !thing) continue;
+                thing.transform.SetPositionAndRotation(floor.TransformPoint(entry.Position), floor.rotation * entry.Rotation);
+                any = true;
+            }
+            return any;
+        }
+
         // After NetworkTransform has placed everything for this frame.
         private void LateUpdate()
         {
@@ -601,9 +648,8 @@ namespace MineYourBusiness.Core
             if (again) hideAt = Time.unscaledTime + HideEvery;
             var world = GameServices.World;
             bool cave = world != null && world.CaveReady;
-            var train = Platforms.Get(Platforms.Train);
-            var deck = Platforms.Get(Platforms.Lift);
             var spawned = NetworkManager.SpawnManager.SpawnedObjects;
+            RideAlong();
 
             gone.Clear();
             foreach (ulong id in covers.Keys) gone.Add(id);
@@ -611,16 +657,7 @@ namespace MineYourBusiness.Core
             {
                 var entry = stowed[i];
                 if (!spawned.TryGetValue(entry.Id, out var thing) || !thing) continue;
-                if (entry.Place == InTrain)
-                {
-                    if (train) thing.transform.SetPositionAndRotation(train.TransformPoint(entry.Position), train.rotation * entry.Rotation);
-                    continue;
-                }
-                if (entry.Place == OnLift && !cave)
-                {
-                    if (deck) thing.transform.SetPositionAndRotation(deck.TransformPoint(entry.Position), deck.rotation * entry.Rotation);
-                    continue;
-                }
+                if (entry.Place == InTrain) continue;
                 bool shown = entry.Place == InLobby || entry.Place == OnLift ? !cave : cave && entry.Day == day.DayNumber;
                 if (shown) continue;
                 gone.Remove(entry.Id);

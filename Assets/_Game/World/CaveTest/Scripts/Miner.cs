@@ -43,7 +43,7 @@ namespace CaveTest
         public CharacterCustomizer look; public SkinnedMeshRenderer[] parts;
         readonly SortedDictionary<string, Color> tints = new SortedDictionary<string, Color>(StringComparer.Ordinal);
         readonly Dictionary<string, int> index = new Dictionary<string, int>();
-        PlayableGraph graph; AnimationMixerPlayable mixer; AnimationClipPlayable[] clips; float[] weight; List<Material> owned = new List<Material>(); int current = -1; bool once, limp, stride; Animator puppet; Transform[] bones; Quaternion[] lay; Vector3 layHips; bool local; float wake = 1; Quaternion neck; public MinerPose pose;
+        PlayableGraph graph; AnimationMixerPlayable mixer; AnimationClipPlayable[] clips; float[] weight; List<Material> owned = new List<Material>(); int current = -1; bool once, limp, stride; float slip; Animator puppet; Transform[] bones; Quaternion[] lay; Vector3 layHips; bool local; float wake = 1; Quaternion neck; public MinerPose pose;
         static GameObject prefab;
 
         public bool BigHead { get; private set; }
@@ -54,7 +54,7 @@ namespace CaveTest
         {
             if (!Ready) { Debug.LogError("CaveTest: brak prefabu Miner. Uruchom menu Szyb 09 > Build miner prefab."); return null; }
             var o = Instantiate(prefab, parent, false); o.name = name; var m = o.AddComponent<Miner>();
-            m.look = o.GetComponent<CharacterCustomizer>(); m.parts = o.GetComponentsInChildren<SkinnedMeshRenderer>(true); foreach (var r in m.parts) if (r.name.StartsWith("Hair_", StringComparison.Ordinal)) r.sharedMesh = HairCap.Close(r.sharedMesh); m.pose = new MinerPose(o.transform, m.parts); m.neck = m.pose.neck.localRotation; if (cave) m.Paint(); m.Animate(o.GetComponent<MinerModel>().clips); m.Apply(MinerLook.Saved); return m;
+            m.look = o.GetComponent<CharacterCustomizer>(); m.parts = o.GetComponentsInChildren<SkinnedMeshRenderer>(true); foreach (var r in m.parts) if (r.name.StartsWith("Hair_", StringComparison.Ordinal)) r.sharedMesh = HairCap.Close(r.sharedMesh); foreach (var r in m.parts) r.sharedMesh = Layers.Lift(r.sharedMesh, r.name, 1 / (o.transform.worldToLocalMatrix * r.transform.localToWorldMatrix).MultiplyVector(Vector3.right).magnitude); m.pose = new MinerPose(o.transform, m.parts); m.neck = m.pose.neck.localRotation; if (cave) m.Paint(); m.Animate(o.GetComponent<MinerModel>().clips); m.Apply(MinerLook.Saved); return m;
         }
         /// Te same kolory co w pliku, ale z naszym shaderem (mgla i swiatlo jaskin). Nazwy materialow musza zostac, bo szuka po nich CharacterCustomizer.
         void Paint()
@@ -119,12 +119,18 @@ namespace CaveTest
         {
             // zadna animacja nie rusza szyja, wiec Animator jej nie prostuje i skrety z kazdej klatki by sie sumowaly (glowa krecila sie w kolko)
             if (!limp) pose.neck.localRotation = neck; if (current < 0) return; if (clips[current].GetSpeed() < 0 && clips[current].GetTime() < 0) clips[current].SetTime(clips[current].GetTime() + clips[current].GetAnimationClip().length); if (once && clips[current].GetTime() >= clips[current].GetAnimationClip().length - .2f) { once = false; Play("Idle"); }
-            if (stride) clips[current].SetTime(pose.walk.Next(Time.deltaTime) * clips[current].GetAnimationClip().length);
+            if (stride) { slip = Mathf.Lerp(slip, 0, 1 - Mathf.Exp(-Time.deltaTime * 9)); clips[current].SetTime(Mathf.Repeat(pose.walk.Next(Time.deltaTime) + slip, 1) * clips[current].GetAnimationClip().length); }
             float sum = 0; for (int i = 0; i < weight.Length; i++) { weight[i] = Mathf.MoveTowards(weight[i], i == current ? 1 : 0, Time.deltaTime * Fade); sum += weight[i]; }
             for (int i = 0; i < weight.Length; i++) mixer.SetInputWeight(i, sum > 0 ? weight[i] / sum : 0);
         }
         /// Rece w rytmie krokow: animacja stoi, a jej miejsce ustawia Update wedlug nog
-        public void Stride(string clip) { Play(clip, 0); int i; stride = index.TryGetValue(clip, out i) && i == current; }
+        public void Stride(string clip)
+        {
+            int i; if (!index.TryGetValue(clip, out i)) { Play(clip, 0); return; }
+            bool on = stride && i == current; float at = (float)(clips[i].GetTime() / clips[i].GetAnimationClip().length); Play(clip, 0); stride = i == current; if (!stride || on) return;
+            // ladowanie po skoku: ta animacja grala w powietrzu swoim tempem i nadal ja widac, wiec rece dochodza do rytmu nog plynnie, a nie skokiem w jednej klatce
+            slip = weight[i] > 0 ? Mathf.Repeat(at - pose.walk.Phase + .5f, 1) - .5f : 0;
+        }
         /// Miejsce w cyklu krokow (0-1) dla chodu i biegu; false, gdy postac nie idzie
         public bool Step(out float at) { at = 0; int i; if (!limp && pose.walk != null && pose.walk.On > .5f) { at = pose.walk.Phase; return pose.walk.Speed > .35f; } if (limp || current < 0 || !(index.TryGetValue("Walk", out i) && i == current || index.TryGetValue("Run", out i) && i == current)) return false; at = Mathf.Repeat((float)(clips[i].GetTime() / clips[i].GetAnimationClip().length), 1); return true; }
         float Weight(string clip) { int i; return index.TryGetValue(clip, out i) ? weight[i] : 0; }

@@ -254,7 +254,7 @@ namespace MineYourBusiness.Player.EditorTools
             foreach (CaveType type in System.Enum.GetValues(typeof(CaveType)))
             {
                 var match = System.Linq.Enumerable.FirstOrDefault(pools.MonstersFor(type),x=>x.GetComponent<BriarRing>());
-                Require((match != null) == (type == CaveType.FungalHollow),"Briar pool "+type);
+                Require(match,"Briar pool "+type);
                 if (match) CaveEncounter.TestOverride = match;
             }
             Random.InitState(291);

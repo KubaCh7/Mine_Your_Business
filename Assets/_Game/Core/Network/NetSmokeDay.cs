@@ -201,6 +201,7 @@ namespace MineYourBusiness.Core
                 "day 2: the client stayed on the platform and died of LeftBehind (deaths " + deaths.Count +
                 (deaths.Count > 0 ? ", cause " + deaths[0].Cause + ", player " + deaths[0].ClientId : "") + ")");
             Check(other != null && !other.IsAlive && SelfAlive, "day 2: the host is alive, the client is not");
+            Check(Line.CaveInWarning <= 0f || Line.CaveInAge > 0f && Line.CaveInAge < 10f, "day 2: the mine came down behind the train " + Line.CaveInAge.ToString("0.0", Plain) + " s ago");
             yield return Until(() => Stage(TrainStage.Waiting, false) && Day.Phase == DayPhase.Settlement, 60f, "day 2: the train is home, settlement");
             if (failed) yield break;
             yield return Wait(2f);
@@ -782,7 +783,7 @@ namespace MineYourBusiness.Core
             foreach (var thing in NetworkManager.Singleton.SpawnManager.SpawnedObjectsList)
                 if (thing.GetComponent<ILoose>() == null && (thing.GetComponent<IGoods>() != null ||
                     thing.GetComponentInChildren<IGoodsReceiver>(true) != null || thing.GetComponent<ICashReceiver>() != null ||
-                    thing.GetComponent<IOreBay>() != null ||
+                    thing.GetComponent<IOreBay>() != null || thing.GetComponent<Player.Cart>() is { Old: true } ||
                     thing.GetComponent<ICash>() is { Amount: > 0 })) count++;
             return count + Tools();
         }
@@ -927,6 +928,7 @@ namespace MineYourBusiness.Core
             int found = world.PickCaveSpots(20f, farthest, 8, 6f, picked);
             var again = new List<CaveSpot>();
             world.PickCaveSpots(20f, farthest, 8, 6f, again);
+            string bad = "";
             bool same = picked.Count == again.Count, apart = true, inBand = true, floor = true;
             for (int i = 0; i < picked.Count; i++)
             {
@@ -934,9 +936,13 @@ namespace MineYourBusiness.Core
                 if (picked[i].Distance < 20f || picked[i].Distance > farthest) inBand = false;
                 for (int k = 0; k < i; k++)
                     if (Vector3.Distance(picked[i].Position, picked[k].Position) < 6f) apart = false;
-                if (!Physics.Raycast(picked[i].Position + Vector3.up * .6f, Vector3.down, out var hit, 1.2f, Physics.DefaultRaycastLayers,
-                        QueryTriggerInteraction.Ignore) || Physics.CheckCapsule(hit.point + Vector3.up * .45f, hit.point + Vector3.up * 1.4f, .3f,
-                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) floor = false;
+                bool ground = Physics.Raycast(picked[i].Position + Vector3.up * .6f, Vector3.down, out var hit, 1.2f, Physics.DefaultRaycastLayers,
+                    QueryTriggerInteraction.Ignore);
+                var inWay = ground ? Physics.OverlapCapsule(hit.point + Vector3.up * .45f, hit.point + Vector3.up * 1.4f, .3f,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) : new Collider[0];
+                if (ground && inWay.Length == 0) continue;
+                floor = false;
+                bad += " " + Text(picked[i].Position) + (ground ? " blocked by " + string.Join(", ", inWay.Select(c => c.name + " of " + c.transform.root.name)) : " without floor");
             }
             int sum = 17;
             foreach (var spot in all)
@@ -946,7 +952,7 @@ namespace MineYourBusiness.Core
             Check(all.Count >= 10, "spots: the cave offers free floor spots (" + all.Count + ")");
             Check(found == picked.Count && found >= 4 && same && apart && inBand, "spots: asked for 8 between 20 m and the far end, 6 m apart: got " + found +
                 ", the same ones when asked again " + same + ", spacing kept " + apart + ", inside the band " + inBand);
-            Check(floor, "spots: every picked spot has floor under it and room to stand");
+            Check(floor, "spots: every picked spot has floor under it and room to stand" + bad);
             if (!Host) StartCoroutine(SameSpots(all.Count + " " + sum));
         }
 

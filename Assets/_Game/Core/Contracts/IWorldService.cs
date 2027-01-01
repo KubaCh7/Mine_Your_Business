@@ -31,6 +31,7 @@ namespace MineYourBusiness.Core
         public const string Upgrades = "Upgrades";          // 4.5 x 1.08 m, 2.45 m high, at the back of the workshop (the house with the UPGRADES sign)
         public const string OreBay = "OreBay";              // 6 x 3 m, 2.7 m high, by the way from the train to the square
         public const string PickaxeRack = "PickaxeRack";    // the world's own rack, 3.1 x 0.45 m, 2.1 m high, in front of the lift: the crew's pickaxes hang there
+        public const string Trolley = "Trolley";            // 0.8 x 1.45 m, 1.35 m high, beside the ore bay: the old shopping trolley
         public const string QuotaBoard = "QuotaBoard";      // the world's own screen, no floor place: the middle of its lower edge, 13.8 m wide, 5.8 m high
         public const string Bar = "Bar";                    // 17 x 7.6 m with the guests' tables, 2.9 m high, fills the hall next to the casino
         public const string Casino = "Casino";              // 12 x 5.3 m with the tables beside it, 2.7 m high, in the hall on the far side of the square
@@ -49,6 +50,9 @@ namespace MineYourBusiness.Core
         // The bed of a quarter: the middle of its mattress and the way from the pillow to the feet. room 0-3, valid before
         // the world is built.
         void GetBed(int room, out Vector3 position, out float yaw);
+
+        // Floor of the boss's room beside the lift, for who died down there. slot 0-3, valid before the world is built.
+        void GetRoomSpawn(int slot, out Vector3 position, out float yaw);
 
         // True while the cave stands on this machine and its players can walk in it. False in the lobby and while loading.
         bool CaveReady { get; }

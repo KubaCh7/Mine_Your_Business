@@ -120,9 +120,10 @@ namespace MineYourBusiness.Player
             movement.Scuff();
         }
 
-        internal bool StoreBandage()
+        // back: out of a save, where it was in the pocket already. That needs no free hands.
+        internal bool StoreBandage(bool back = false)
         {
-            if (!IsServer || BusyExceptWrap || Wrapping || Bandages >= 3) return false;
+            if (!IsServer || Bandages >= 3 || (back ? !IsAlive : BusyExceptWrap || Wrapping)) return false;
             rolls.Value++;
             return true;
         }

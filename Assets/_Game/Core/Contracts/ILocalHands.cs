@@ -11,6 +11,9 @@ namespace MineYourBusiness.Core
         int PackedOres { get; }       // in that backpack
         bool HoldsOre { get; }        // in one of the hands, cash does not count
 
+        // Ores in the nearest backpack that stands on the floor. -1: none within that distance.
+        int OresInPackNear(float within);
+
         // The nearest ore that still sits in a wall, and the nearest one that lies loose. False: none within that distance.
         bool OreInWall(float within, out Vector3 point);
         bool OreOnFloor(float within, out Vector3 point);

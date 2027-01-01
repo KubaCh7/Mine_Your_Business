@@ -83,7 +83,7 @@ namespace MineYourBusiness.Economy
             gone.Clear();
             foreach (var spawned in NetworkManager.SpawnManager.SpawnedObjectsList)
             {
-                if (!spawned.TryGetComponent<ICargo>(out var thing) || thing.IsCarried) continue;
+                if (!spawned.TryGetComponent<ICargo>(out var thing) || thing.IsCarried || thing is Player.Cart { Old: true }) continue;
                 // Something that only flies over the bay is not caught out of the air.
                 if (Inside(spawned.transform.position, Wall)) kept.Add(thing);
                 else if (kept.Contains(thing) && !Holds(spawned.transform.position)) gone.Add(thing);

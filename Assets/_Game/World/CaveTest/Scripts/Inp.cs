@@ -12,7 +12,9 @@ namespace CaveTest
         /// Only for the automatic tests: runs without a key
         public static bool fast;
         /// Otwarte jest menu glowne albo menu pod Esc: gra nie dostaje klawiszy ani myszy, swiat dziala dalej
-        public static bool shut; static bool Off { get { return down || test || shut; } }
+        public static bool shut;
+        /// The player writes a line on the keyboard (TeamMenu): like shut, but no menu is open
+        public static bool typing; static bool Off { get { return down || test || shut || typing; } }
         /// Klawisze pianina: dolny rzad od Z i gorny od Q, razem dwie oktawy i jeden dzwiek
         public const int Tones = 25;
 #if ENABLE_INPUT_SYSTEM
@@ -26,13 +28,15 @@ namespace CaveTest
         public static Vector2 Look { get { return Tune(Hand); } }
         static Vector2 Tune(Vector2 v) { return new Vector2(v.x, Options.Invert ? -v.y : v.y) * Options.Sense; }
         /// Lezacy gracz: tylko rzucanie sie i rozgladanie, reszta klawiszy nadal nie dziala
-        static bool W(Key k) { return !test && !shut && Keyboard.current != null && Keyboard.current[Binds.Of(k)].isPressed; }
+        static bool W(Key k) { return !test && !shut && !typing && Keyboard.current != null && Keyboard.current[Binds.Of(k)].isPressed; }
         public static Vector2 LieMove { get { return new Vector2((W(Key.D) ? 1 : 0) - (W(Key.A) ? 1 : 0), (W(Key.W) ? 1 : 0) - (W(Key.S) ? 1 : 0)); } }
-        public static Vector2 LieLook { get { return test || shut || Mouse.current == null || Cursor.lockState != CursorLockMode.Locked ? Vector2.zero : Tune(Mouse.current.delta.ReadValue() * .09f); } }
+        public static Vector2 LieLook { get { return test || shut || typing || Mouse.current == null || Cursor.lockState != CursorLockMode.Locked ? Vector2.zero : Tune(Mouse.current.delta.ReadValue() * .09f); } }
         public static bool LieJump { get { return W(Key.Space); } }
         public static bool Run { get { return fast || H(Key.LeftShift); } }
         public static bool Jump { get { return H(Key.Space); } }
         public static bool Use { get { return D(Key.E); } }
+        /// E is held down
+        public static bool Using { get { return H(Key.E); } }
         public static bool Lamp { get { return D(Key.T); } }
         public static bool Map { get { return D(Key.M); } }
         public static bool Floor { get { return D(Key.Q); } }
@@ -66,6 +70,7 @@ namespace CaveTest
         public static bool Run { get { return fast || Input.GetKey(KeyCode.LeftShift); } }
         public static bool Jump { get { return Input.GetKey(KeyCode.Space); } }
         public static bool Use { get { return Input.GetKeyDown(KeyCode.E); } }
+        public static bool Using { get { return Input.GetKey(KeyCode.E); } }
         public static bool Lamp { get { return Input.GetKeyDown(KeyCode.T); } }
         public static bool Map { get { return Input.GetKeyDown(KeyCode.M); } }
         public static bool Floor { get { return Input.GetKeyDown(KeyCode.Q); } }

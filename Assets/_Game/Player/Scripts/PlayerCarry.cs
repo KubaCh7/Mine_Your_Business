@@ -167,6 +167,77 @@ namespace MineYourBusiness.Player
             if (changed) GetComponent<Pickaxe>().Stow();
         }
 
+        // ---------- the saved game, host only ----------
+
+        // Everything this player has on them, and where.
+        internal void ServerHolds(Dictionary<NetworkObject, SavedHold> into)
+        {
+            foreach (var item in carried)
+            {
+                int slot = SlotOf(item);
+                into[item.NetworkObject] = item == Left ? SavedHold.Left : slot >= 0 ? SavedHold.Slot1 + slot : SavedHold.Right;
+            }
+            if (Pack) into[Pack.NetworkObject] = SavedHold.Back;
+        }
+
+        // Floor beside this player where the nth thing can lie, not behind a wall.
+        internal Vector3 FloorBeside(int nth)
+        {
+            var from = ReleasePoint(transform.position + Vector3.up * .6f + Quaternion.Euler(0f, nth * 50f, 0f) * transform.forward * .7f, .6f);
+            return Physics.Raycast(from, Vector3.down, out var ground, 3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                ? ground.point : new Vector3(from.x, transform.position.y, from.z);
+        }
+
+        // On the machine of this player: what the saved game put into the right hand, 0 = nothing (PlayerInteractor).
+        internal ulong Given { get; set; }
+
+        [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
+        private void GivenRpc(ulong id) => Given = id;
+
+        // Gives a thing back to where this player had it. False: there is something else now.
+        internal bool ServerTakeBack(NetworkObject thing, SavedHold hold, bool drawn)
+        {
+            if (!IsServer || !IsSpawned || Cart || !thing || !thing.IsSpawned) return false;
+            if (hold == SavedHold.Pocket)
+            {
+                if (!GetComponent<PlayerHealth>().StoreBandage(true)) return false;
+                thing.Despawn();
+                return true;
+            }
+            if (!thing.TryGetComponent<IHandItem>(out var item)) return false;
+            switch (hold)
+            {
+                case SavedHold.Back:
+                    if (!CanTakeBackpack || item is not Backpack) return false;
+                    break;
+                case SavedHold.Right:
+                    if (Loose || item is Backpack && Pack) return false;
+                    GivenRpc(thing.NetworkObjectId);
+                    break;
+                case SavedHold.Left:
+                    if (leftId.Value != NoTool) return false;
+                    leftId.Value = thing.NetworkObjectId;
+                    break;
+                case SavedHold.Slot1:
+                case SavedHold.Slot2:
+                case SavedHold.Slot3:
+                    int i = hold - SavedHold.Slot1;
+                    if (Slot(i).Value != NoTool || !item.IsTool || item is LooseItem { IsPickaxe: true } && HasPickaxe) return false;
+                    Slot(i).Value = thing.NetworkObjectId;
+                    if (drawn) active.Value = (byte)i;
+                    break;
+                default: return false;
+            }
+            switch (item)
+            {
+                case Backpack pack: pack.ServerGive(this, hold == SavedHold.Back); break;
+                case LooseItem prop: prop.ServerGive(this); break;
+                case NoiseLure lure: lure.ServerGive(this); break;
+                case OreItem ore: ore.SetCarrier(this); break;
+            }
+            return true;
+        }
+
         internal float ThrowTime { get; set; } = float.NegativeInfinity;
         internal bool ThrewLeft { get; set; }
         internal HeavyCrystal Heavy => Holding ? Held.Heavy : null;

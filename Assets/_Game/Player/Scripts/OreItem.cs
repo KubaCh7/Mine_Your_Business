@@ -15,6 +15,10 @@ namespace MineYourBusiness.Player
         private readonly NetworkVariable<ulong> carrierId = new(Free);
         private readonly NetworkVariable<ulong> lastCarrier = new(Free);
         private readonly NetworkVariable<bool> grounded = new();
+        private readonly NetworkVariable<bool> free = new();    // physics moves it: it flies, falls, rolls or lies
+        private const float Flew = .4f;      // seconds after landing in which a catch still counts, the others see it late
+        private static readonly System.Collections.Generic.List<OreItem> all = new();
+        private float flewAt = float.NegativeInfinity;
         private double supportTime = double.NegativeInfinity;
         private Collider support;
         private PlayerCarry carrier;
@@ -25,14 +29,18 @@ namespace MineYourBusiness.Player
         private double fallAt;
         private double nextImpact;
         private bool heavySetDown;
-        private bool resting;                // host: it lies still in an ore cart, which holds it
+        private bool resting;                // host: it lies still in an ore cart or on the moving train or lift, which holds it
         private float releaseBlend;
         private Vector3 gripPosition, gripScale;
         private Quaternion gripRotation;
+        private Transform gripFloor;         // the train or the lift the hand was on, null = solid ground
 
         public bool IsCarried => carrierId.Value != Free;
         bool IResting.Resting { set => resting = value; }
         public bool CanPickUp => IsSpawned && !IsCarried && !broken.Value && grounded.Value;
+        // It can also be caught in the air. Only the big crystal has to lie.
+        internal bool CanGrab => CanPickUp || IsSpawned && !IsCarried && !broken.Value && !Heavy && free.Value;
+        internal bool InAir => CanGrab && !grounded.Value;
         public ulong LastCarrierId => lastCarrier.Value;
         internal Transform Visual => model.transform;
         internal HeavyCrystal Heavy { get; private set; }
@@ -57,6 +65,8 @@ namespace MineYourBusiness.Player
         public override void OnNetworkSpawn()
         {
             if (IsServer) ClearSupport();
+            all.Add(this);
+            flewAt = float.NegativeInfinity;
             SpawnGem();
             carrierId.OnValueChanged += ChangeCarrier;
             ChangeCarrier(Free, carrierId.Value);
@@ -65,6 +75,7 @@ namespace MineYourBusiness.Player
         public override void OnNetworkDespawn()
         {
             carrierId.OnValueChanged -= ChangeCarrier;
+            all.Remove(this);
             DespawnGem();
             RestoreCollision();
             fallAt = 0;
@@ -85,8 +96,10 @@ namespace MineYourBusiness.Player
                 if (!IsCarried && carrier.IsOwner)
                 {
                     formerOwner = carrier.GetComponent<CharacterController>();
-                    gripPosition = Visual.position;
-                    gripRotation = Visual.rotation;
+                    // On a moving floor the place in the world would be left behind, and the ore would fly after it.
+                    gripFloor = Platforms.Get(Platforms.Riding);
+                    gripPosition = gripFloor ? gripFloor.InverseTransformPoint(Visual.position) : Visual.position;
+                    gripRotation = gripFloor ? Quaternion.Inverse(gripFloor.rotation) * Visual.rotation : Visual.rotation;
                     gripScale = Visual.localScale;
                     releaseBlend = Heavy ? 0f : 1f;
                 }
@@ -134,8 +147,8 @@ namespace MineYourBusiness.Player
                 releaseBlend = Mathf.MoveTowards(releaseBlend, 0f, Time.deltaTime / .12f);
                 float t = Mathf.SmoothStep(0f, 1f, releaseBlend);
                 Visual.SetPositionAndRotation(
-                    Vector3.Lerp(transform.position, gripPosition, t),
-                    Quaternion.Slerp(transform.rotation, gripRotation, t));
+                    Vector3.Lerp(transform.position, gripFloor ? gripFloor.TransformPoint(gripPosition) : gripPosition, t),
+                    Quaternion.Slerp(transform.rotation, gripFloor ? gripFloor.rotation * gripRotation : gripRotation, t));
                 Visual.localScale = Vector3.Lerp(Vector3.one, gripScale, t);
             }
             if (releaseBlend == 0f && (!formerOwner.enabled || !shape.bounds.Intersects(formerOwner.bounds)))
@@ -165,7 +178,12 @@ namespace MineYourBusiness.Player
                     NetworkObject.Despawn();
                     return;
                 }
-                if (IsServer) grounded.Value = HasSupport();
+                if (IsServer)
+                {
+                    grounded.Value = HasSupport();
+                    free.Value = !body.isKinematic;
+                    if (free.Value && !grounded.Value) flewAt = Time.time;
+                }
                 if (grounded.Value) fresh = false;
                 return;
             }
@@ -221,16 +239,41 @@ namespace MineYourBusiness.Player
                 if (Heavy.TryJoin(player)) PickupRpc(transform.position);
                 return;
             }
-            if (!CanPickUp || !HasSupport()) return;
+            // Two players may reach for it in the same moment. The first one has it, IsCarried turns the second one away.
+            if (!CanGrab || !HasSupport() && (Heavy || body.isKinematic)) return;
             ClearSupport();
             if (!body.isKinematic) body.linearVelocity = body.angularVelocity = Vector3.zero;
             SetCarrier(player);
             PickupRpc(transform.position);
         }
 
+        // The ore in the air nearest to the aim, at most that far beside it. A small thing that flies is hard to point at.
+        internal static OreItem Flying(Vector3 from, Vector3 aim, float reach, float beside)
+        {
+            OreItem best = null;
+            foreach (var ore in all)
+            {
+                if (!ore || !ore.InAir || ore.Beside(from, aim, reach) is var off && off > beside) continue;
+                beside = off;
+                best = ore;
+            }
+            return best;
+        }
+
+        // Host: a player who sees the ore a moment late caught it where it was then.
+        internal bool CaughtLate(Vector3 from, Vector3 aim, float reach, float beside) =>
+            !Heavy && Time.time - flewAt < Flew && Beside(from, aim, reach) <= beside;
+
+        // Metres between the ore and the way the hand reaches.
+        private float Beside(Vector3 from, Vector3 aim, float reach)
+        {
+            var at = shape.bounds.center - from;
+            return Vector3.Distance(at, aim * Mathf.Clamp(Vector3.Dot(at, aim), 0f, reach));
+        }
+
         internal void SetCarrier(PlayerCarry player)
         {
-            heavySetDown = resting = false;
+            heavySetDown = resting = fresh = false;
             lastCarrier.Value = player.OwnerClientId;
             carrierId.Value = player.NetworkObjectId;
         }

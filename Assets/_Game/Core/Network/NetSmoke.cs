@@ -68,7 +68,9 @@ namespace MineYourBusiness.Core
     //         The host quits while both stand in the cave: see NetSmokeLeave.cs.
     //     -netsmoke host|client -day -spiders [-shift <seconds>]
     //         Two working days in a cave with a spider colony: see NetSmokeSpiders.cs. The runs above meet the monster.
-    //     -netsmoke host|client -day -gnomes -cave 1 [-shift <seconds>]
+    //     -netsmoke host|client -day -allmonsters -shift 240 [-cave <0 to 2>]
+    //         Everything that lives in the cave comes in one shift: see NetSmokeAllMonsters.cs.
+    //     -netsmoke host|client -day -gnomes [-cave <0 to 2>] [-shift <seconds>]
     //     -netsmoke host|client -day -petrified -shift 600
     //         A trip to Fungal Hollow with the ring of mushroom gnomes: see NetSmokeGnomes.cs.
     //     -netsmoke frames -seed <n> [-cave <0 to 2>] [-encounter vesper|spiders] [-nomonster]
@@ -84,6 +86,8 @@ namespace MineYourBusiness.Core
     //         others (NetSmokeQuarters.cs).
     //     -netsmoke host|client -home [-seat <1 or 2>] [-shift <seconds>] [-port <n>] [-out <folder>]
     //         Three windows: who died on a trip wakes up in the quarters when somebody came home (NetSmokeHome.cs).
+    //     -netsmoke host|client -shaft -nomonster [-port <n>] [-out <folder>]
+    //         Nobody is stuck on the wrong side of the lift, and a ride down on a heap does not kill (NetSmokeShaft.cs).
     //     -netsmoke host|client -lever -nomonster [-port <n>] [-out <folder>]
     //         The lever in the train takes the whole living crew home early and nobody is left behind (NetSmokeLever.cs).
     //         Leave -shift out: the test needs a long shift.
@@ -104,6 +108,13 @@ namespace MineYourBusiness.Core
     //         microphone stays closed, the client plays a sound file instead. Works with -batchmode.
     //     -netsmoke host -saves -nomonster -shift 60 [-out <folder>] [-shots <folder>]
     //         One window: the saved game and the list under PLAY (NetSmokeSaves.cs).
+    //     -netsmoke host|client -crew <2 to 4> -nomonster -shift 60 [-seat <1 to 3>] [-out <folder>] [-shots <folder>]
+    //         Up to four windows: friends join a saved game, one of them pays for the train, and the host saves between the
+    //         payment and the departure (NetSmokeCrew.cs).
+    //     -netsmoke host -tutorial -lessons -nomonster -shift 310 [-out <folder>] [-shots <folder>]
+    //         One window: steps 9 to 16 of the tutorial, over three days (NetSmokeLessons.cs).
+    //     -netsmoke host -skins -shots <folder> [-out <folder>]
+    //         One window: the kitchen of the intro in seven outfits, ten frames in a row each (NetSmokeSkins.cs).
     //     -fps <n>   with any of the runs above
     //         Never draws faster than that. A window that nobody sees is not slowed down by the monitor.
     // Each run writes <folder>/<role>.txt. The last line is "END errors <n>".
@@ -170,6 +181,7 @@ namespace MineYourBusiness.Core
             smoke.menuShow = Array.IndexOf(args, "-menu") >= 0;
             smoke.wholeIntro = Array.IndexOf(args, "-whole") >= 0;
             smoke.updateRun = Array.IndexOf(args, "-update") >= 0;
+            smoke.reportRun = Array.IndexOf(args, "-report") >= 0 || Array.IndexOf(args, "-reportdead") >= 0;
             smoke.dayRun = Array.IndexOf(args, "-day") >= 0;
             smoke.shopRun = Array.IndexOf(args, "-shop") >= 0;
             smoke.runtimePrefab = Array.IndexOf(args, "-runtimeprefab") >= 0;
@@ -180,16 +192,21 @@ namespace MineYourBusiness.Core
             smoke.crystalRun = Array.IndexOf(args, "-crystal") >= 0;
             smoke.handsRun = Array.IndexOf(args, "-hands") >= 0;
             smoke.liftRun = Array.IndexOf(args, "-lift") >= 0;
+            smoke.shaftRun = Array.IndexOf(args, "-shaft") >= 0;
             smoke.leverRun = Array.IndexOf(args, "-lever") >= 0;
             smoke.quartersRun = Array.IndexOf(args, "-quarters") >= 0;
             smoke.homeRun = Array.IndexOf(args, "-home") >= 0;
             smoke.sleepRun = Array.IndexOf(args, "-sleep") >= 0;
             smoke.savesRun = Array.IndexOf(args, "-saves") >= 0;
+            smoke.crewRun = int.TryParse(Arg(args, "-crew"), out int crew);
+            if (smoke.crewRun) smoke.crewSize = Mathf.Clamp(crew, 2, ConnectionManager.MaxPlayers);
+            smoke.lessonsRun = Array.IndexOf(args, "-lessons") >= 0;
+            smoke.skinsRun = Array.IndexOf(args, "-skins") >= 0;
             smoke.realLoss = Array.IndexOf(args, "-cutscene") >= 0;
             smoke.winRun = Array.IndexOf(args, "-win") >= 0;
             smoke.lossRun = smoke.winRun || Array.IndexOf(args, "-loss") >= 0;
             // Every other run is about something else: there an order after a trip brings a short night first.
-            DayManager.SleepOnOrder = !smoke.sleepRun && !smoke.savesRun && role != "manual";
+            DayManager.SleepOnOrder = !smoke.sleepRun && !smoke.savesRun && !smoke.crewRun && !smoke.lessonsRun && role != "manual";
             DayManager.AllCavesOpen = DayManager.SleepOnOrder;
             if (int.TryParse(Arg(args, "-seat"), out int seat)) smoke.seat = seat;
             smoke.wallsRun = Array.IndexOf(args, "-walls") >= 0;
@@ -200,7 +217,7 @@ namespace MineYourBusiness.Core
             smoke.contactRun = Array.IndexOf(args, "-contact") >= 0;
             // Every other run is about something else and digs from the first second, so there each player gets a
             // pickaxe of its own in slot 1. In the game itself, and in this run, they lie in the lobby.
-            MineYourBusiness.Player.PlayerCarry.BuiltInPickaxe = !smoke.liftRun && !smoke.savesRun && !smoke.shopRun && !smoke.casinoRun && !smoke.upgradesRun && role != "manual";
+            MineYourBusiness.Player.PlayerCarry.BuiltInPickaxe = !smoke.liftRun && !smoke.savesRun && !smoke.crewRun && !smoke.shopRun && !smoke.casinoRun && !smoke.upgradesRun && role != "manual";
             smoke.onlineRun = Array.IndexOf(args, "-online") >= 0;
             smoke.quotaRun = Array.IndexOf(args, "-quota") >= 0;
             smoke.spiderRun = Array.IndexOf(args, "-spiders") >= 0;
@@ -209,9 +226,11 @@ namespace MineYourBusiness.Core
                 CaveMonster.Wanted = CaveMonster.Encounter.Spiders;
                 Player.PlayerLook.Unattended = Application.isBatchMode;
             }
-            if (!smoke.oreRun && !smoke.crystalRun && !smoke.wallsRun && !smoke.spiderRun && !smoke.teamRun && role != "frames" && role != "manual") CaveOres.Off = true;
+            if (!smoke.oreRun && !smoke.crystalRun && !smoke.wallsRun && !smoke.spiderRun && !smoke.teamRun && !smoke.adminRun && role != "frames" && role != "manual") CaveOres.Off = true;
             smoke.gnomeRun = Array.IndexOf(args, "-gnomes") >= 0;
             if (smoke.gnomeRun) CaveMonster.Wanted = CaveMonster.Encounter.Briars;
+            smoke.allMonstersRun = Array.IndexOf(args, "-allmonsters") >= 0;
+            if (smoke.allMonstersRun) CaveMonster.Wanted = CaveMonster.Encounter.Random;
             smoke.petrifiedRun = Array.IndexOf(args, "-petrified") >= 0;
             if (smoke.petrifiedRun)
             {
@@ -220,12 +239,14 @@ namespace MineYourBusiness.Core
             }
             smoke.billRun = Array.IndexOf(args, "-bill") >= 0;
             smoke.cartRun = Array.IndexOf(args, "-cart") >= 0;
+            smoke.trolleyRun = Array.IndexOf(args, "-trolley") >= 0;
             smoke.packRun = Array.IndexOf(args, "-pack") >= 0;
             smoke.bayRun = Array.IndexOf(args, "-bay") >= 0;
             smoke.teamRun = Array.IndexOf(args, "-team") >= 0;
+            smoke.adminRun = Array.IndexOf(args, "-admin") >= 0;
             smoke.leaveRun = Array.IndexOf(args, "-leave") >= 0;
             smoke.voyageRun = Array.IndexOf(args, "-voyage") >= 0;
-            if (!smoke.quotaRun && !smoke.billRun && !smoke.cartRun && !smoke.packRun && !smoke.sleepRun && !smoke.savesRun && !smoke.teamRun && role != "manual") QuotaManager.Off = true;
+            if (!smoke.quotaRun && !smoke.billRun && !smoke.cartRun && !smoke.packRun && !smoke.trolleyRun && !smoke.sleepRun && !smoke.savesRun && !smoke.crewRun && !smoke.lessonsRun && !smoke.teamRun && !smoke.adminRun && role != "manual") QuotaManager.Off = true;
             // The sums in these runs were made for ore at five times the price: a few pieces pay a whole quota.
             if (smoke.quotaRun || smoke.billRun)
                 for (int i = 0; i < OreCatalog.Main.types.Length; i++) OreCatalog.Main.types[i].pricePerKg *= 5f;
@@ -277,6 +298,7 @@ namespace MineYourBusiness.Core
                     Application.quitting += () => Write("END errors " + errors);
                     yield return new WaitUntil(() => false);
                 }
+                else if (reportRun) yield return ReportPage();
                 else if (updateRun) yield return Host ? UpdateBefore() : UpdateAfter();
                 else if (onlineRun) yield return Host ? OnlineHost() : OnlineClient();
                 else if (mode == "photo") yield return PhotoScript();
@@ -309,6 +331,7 @@ namespace MineYourBusiness.Core
                 else if (voyageRun) yield return Host ? VoyageHost() : VoyageClient();
                 else if (bayRun) yield return Host ? BayHost() : BayClient();
                 else if (teamRun) yield return Host ? TeamHost() : TeamClient();
+                else if (adminRun) yield return Host ? AdminHost() : AdminClient();
                 else if (leaveRun) yield return Host ? LeaveHost() : LeaveClient();
                 else if (cartRun && film == null) yield return Host ? CartHost() : CartClient();
                 else if (cartRun)
@@ -318,12 +341,17 @@ namespace MineYourBusiness.Core
                     yield return Host ? CartFilmHost() : CartFilmClient();
                     recording = false;
                 }
+                else if (trolleyRun) yield return Host ? TrolleyHost() : TrolleyClient();
                 else if (packRun) yield return Host ? PackHost() : PackClient();
                 else if (quartersRun) yield return Host ? QuartersHost() : QuartersClient();
                 else if (homeRun) yield return Host ? HomeHost() : HomeClient();
                 else if (lossRun) yield return LossRun();
                 else if (savesRun) yield return SavesHost();
+                else if (crewRun) yield return Host ? CrewHost() : CrewClient();
+                else if (skinsRun) yield return SkinsHost();
+                else if (lessonsRun) yield return LessonsHost();
                 else if (sleepRun) yield return Host ? SleepHost() : SleepClient();
+                else if (shaftRun) yield return Host ? ShaftHost() : ShaftClient();
                 else if (leverRun) yield return Host ? LeverHost() : LeverClient();
                 else if (wallsRun) yield return Host ? WallsHost() : WallsClient();
                 else if (casinoRun) yield return Host ? CasinoHost() : CasinoClient();
@@ -363,6 +391,7 @@ namespace MineYourBusiness.Core
                     yield return Host ? GnomeHost() : GnomeClient();
                     recording = false;
                 }
+                else if (allMonstersRun) yield return Host ? AllMonstersHost() : AllMonstersClient();
                 else if (petrifiedRun)
                 {
                     Devices();

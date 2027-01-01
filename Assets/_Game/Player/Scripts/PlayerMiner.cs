@@ -22,6 +22,8 @@ namespace MineYourBusiness.Player
         private const int LongestCode = 1500;
         private const float BehindEyes = -.24f;      // the body stands a little behind the camera, as in the solo game
         private const float RunFrom = 5.4f;          // m/s, between walkSpeed and sprintSpeed of PlayerSettings
+        private const float TopOfJump = .25f;        // seconds, longer than any jump is slow at its top
+        private const float CalmArm = .75f;          // how much of the jump the free left arm leaves out
         private const float DeepCrouch = .42f;       // metres the hips go down when the player sneaks
 
         private readonly NetworkVariable<FixedString4096Bytes> look = new(default, NetworkVariableReadPermission.Everyone,
@@ -56,7 +58,7 @@ namespace MineYourBusiness.Player
 
         private Transform floor;
         private Vector3 last, velocity, pace;
-        private float airTime, fallSpeed, landedAt = -9f, landing, low;
+        private float airTime, hover, fallSpeed, landedAt = -9f, landing, low;
         private float near = .06f;
         private float rightHold, leftHold, lean, sole;
         private bool airborne;
@@ -269,6 +271,7 @@ namespace MineYourBusiness.Player
             Measure(dt);
             Jump(dt);
             Walk(dt);
+            Climb(dt);
         }
 
         private void LateUpdate()
@@ -329,6 +332,9 @@ namespace MineYourBusiness.Player
                 reflection = MinerReflection.Create(miner, transform, GameServices.World != null);
                 if (reflection == null) return;
                 reflection.Miner.Apply(miner.Code);
+                // Before the mirror draws it for the first time: a face given later changes the mesh of eyes already drawn,
+                // and Unity leaves them out of that picture with an error.
+                mirrored = new MinerFace(reflection.Miner);
             }
             float dt = Mathf.Min(Time.deltaTime, .06f);
             var thing = carry.Occupied && !carry.Heavy ? carry.Right.Visual : null;
@@ -505,7 +511,7 @@ namespace MineYourBusiness.Player
             floor = null;
             last = transform.position;
             velocity = pace = Vector3.zero;
-            airTime = fallSpeed = landing = rightHold = leftHold = 0f;
+            airTime = hover = fallSpeed = landing = rightHold = leftHold = 0f;
             airborne = false;
             miner.pose.walk.Stop();
         }
@@ -548,8 +554,11 @@ namespace MineYourBusiness.Player
         {
             var pose = miner.pose;
             float vertical = velocity.y;
-            bool up = !Carried && Mathf.Abs(vertical) > 1.2f && !health.OnBack && !Physics.Raycast(transform.position + Vector3.up * .2f,
-                Vector3.down, .55f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            // At the top of a jump the body stands still for a moment. It is in the air there too, or the arms drop to
+            // the sides and fly up a second time. Whoever stands still for longer stands on the edge of something.
+            hover = Mathf.Abs(vertical) > 1.2f ? 0f : hover + dt;
+            bool up = !Carried && !health.OnBack && (hover <= 0f || airborne && hover < TopOfJump) &&
+                !Physics.Raycast(transform.position + Vector3.up * .2f, Vector3.down, .55f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             airTime = up ? airTime + dt : 0f;
             bool air = airTime > .06f;
             if (air)
@@ -574,6 +583,9 @@ namespace MineYourBusiness.Player
             pose.fall = Mathf.Lerp(pose.fall, fall, k);
             pose.tuck = Mathf.Lerp(pose.tuck, air && !kicking ? 1f - rise - fall : 0f, k);
             Hang(pose, k);
+            // With something in the right hand only the left arm is free, and alone it must not fly about in every jump.
+            bool alone = carry.Left == null && Holds == HoldKind.None && !kicking && (carry.ToolShown || carry.Occupied || health.Drinking);
+            pose.calm = Mathf.MoveTowards(pose.calm, alone ? CalmArm : 0f, dt * 6f);
             pose.phase += dt * (Holds == HoldKind.Swim ? 5f : kicking ? 8f : Mathf.Lerp(7f, 15f, Mathf.Clamp01(-vertical / 16f)));
 
             bool moving = new Vector2(velocity.x, velocity.z).sqrMagnitude > .2f;
@@ -606,7 +618,7 @@ namespace MineYourBusiness.Player
             float amount = Mathf.SmoothStep(0f, 1f, lean);
             var stand = Quaternion.Euler(-87f * amount, 0f, 0f);
             // Flat on the back the head lies under the camera and the feet point ahead.
-            miner.transform.localPosition = Vector3.Lerp(new Vector3(0f, sole, BehindEyes - .2f * miner.pose.crouch),
+            miner.transform.localPosition = Vector3.Lerp(new Vector3(0f, sole + ClimbLift * climb.Weight, BehindEyes - .2f * miner.pose.crouch + ClimbShift * climb.Weight),
                 Vector3.up * .14f - stand * Vector3.up * 1.52f, amount);
             miner.transform.localRotation = stand;
             for (int i = 0; i < 2; i++)

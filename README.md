@@ -1,8 +1,10 @@
 # Mine Your Business
 
-## [⬇ Pobierz grę na Windows (zip, ok. 90 MB)](https://github.com/KubaCh7/Mine_Your_Business/releases/latest/download/MineYourBusiness-win64.zip)
+## [⬇ Pobierz instalator na Windows](https://github.com/KubaCh7/Mine_Your_Business/releases/latest/download/MineYourBusiness-Setup.exe)
 
-Rozpakuj cały zip i uruchom `MineYourBusiness.exe`. Link prowadzi zawsze do najnowszej wersji testowej. Opis i starsze wersje: [Releases](https://github.com/KubaCh7/Mine_Your_Business/releases).
+Uruchom plik i kliknij INSTALL. Pobierze najnowszą wersję (ok. 100 MB), a gra pojawi się w wyszukiwarce Windows. Gdy Windows ostrzeże przed nieznaną aplikacją: „Więcej informacji", potem „Uruchom mimo to".
+
+Bez instalacji: [zip z grą](https://github.com/KubaCh7/Mine_Your_Business/releases/latest/download/MineYourBusiness-win64.zip), rozpakuj cały i uruchom `MineYourBusiness.exe`. Opis i starsze wersje: [Releases](https://github.com/KubaCh7/Mine_Your_Business/releases).
 
 Kooperacyjna gra o górnikach dla 1-4 osób. Kop, uciekaj przed potworem, wyrób normę.
 Ekipa: kuba, antek, gabuloza, maks.

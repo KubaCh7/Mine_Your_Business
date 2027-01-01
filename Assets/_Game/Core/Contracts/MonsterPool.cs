@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace MineYourBusiness.Core
 {
-    // Which monsters live in which cave. The host draws one entry for a trip (CaveMonster). Core knows an entry only
+    // Which monsters live in which cave. All of them come on every trip (CaveMonster). Core knows an entry only
     // as a network prefab. The list itself belongs to the monsters: Player/Resources/CaveEncounterSettings.asset.
     public abstract class MonsterPool : ScriptableObject
     {

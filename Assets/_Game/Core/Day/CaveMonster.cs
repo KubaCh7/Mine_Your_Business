@@ -6,19 +6,21 @@ using UnityEngine;
 
 namespace MineYourBusiness.Core
 {
-    // One encounter for every shift: the host draws one entry from the pool of the cave (MonsterPool), a monster or a
-    // whole colony (ICaveColony). The shift starts without it: it comes when the calm part is over
-    // (CaveMonsterSettings.arriveAt). A monster is put far from the train and from everybody alive, out of their
-    // sight. A colony finds its own places and opens them one after the other (colonyStep).
-    // In some caves a second, different one follows later in the shift (CaveMonsterSettings.secondAt).
-    // Either is taken out when the doors have closed for the way home, when a trip is called off and when the game
-    // ends. It never rides to the lobby.
+    // Everything that lives in a cave comes in every shift: the host shuffles the pool of the cave (MonsterPool), monsters
+    // and whole colonies (ICaveColony), and lets them in one after the other. The shift starts without them: the first
+    // comes when the calm part is over (CaveMonsterSettings.arriveAt), the last one at lastAt, the others in between, each
+    // a little sooner or later than that (spread). So the order, the times and the places differ from trip to trip.
+    // A monster is put far from the train and from everybody alive, out of their sight. A colony finds its own places
+    // and opens them one after the other (colonyStep).
+    // All are taken out when the doors have closed for the way home, when a trip is called off and when the game
+    // ends. They never ride to the lobby.
     //
     // Core knows the monster only as a network prefab; what it does is its own business (Monsters). The prefabs and
     // the numbers come from the DayManager prefab, wired by Mine Your Business > Build Main scene.
     // Sits on the DayManager prefab. On the host's command line, for tests: "-nomonster" leaves the caves empty,
-    // "-encounter vesper|spiders|briars|petrified|random" says what waits in them, "-second <the same names>" what follows it. The runs of NetSmoke get the monster unless they
-    // ask for something else.
+    // "-encounter vesper|spiders|briars|petrified|random" lets in only that one ("random": all of them, as in the
+    // game), "-second <the same names>" adds one that follows it. The runs of NetSmoke get Vesper alone unless they ask
+    // for something else.
     [RequireComponent(typeof(DayManager))]
     public sealed class CaveMonster : NetworkBehaviour
     {
@@ -31,12 +33,12 @@ namespace MineYourBusiness.Core
 
         public enum Encounter { Random, Vesper, Spiders, Briars, Petrified }
 
-        // What waits in the caves. Read when a shift starts, host only. Tests may set it.
+        // What waits in the caves, Random: everything that lives there. Read when a shift starts, host only. Tests may set it.
         public static Encounter Wanted { get; set; }
-        // What follows it. Null: as the settings of the cave say, but nothing when Wanted names the first one.
+        // What follows the one that Wanted names, half way through the shift. Null: nothing.
         public static Encounter? WantedSecond { get; set; }
 
-        // Where the monster of this shift was put. Host only, not for a colony.
+        // Where Vesper was put in this shift. Host only, a colony has no such place.
         public struct Place
         {
             public Vector3 Position;      // the middle of its body
@@ -53,9 +55,10 @@ namespace MineYourBusiness.Core
 
         private DayManager day;
         private int lastRoom = -1;
+        private NetworkObject lastOpener;     // what came first in the last shift
         private bool off;
 
-        // One thing that comes in a shift. The first of the two is what the shift is known by (Current, Lair).
+        // One thing that comes in a shift.
         private sealed class Visit
         {
             public NetworkObject drawn;    // the prefab this shift gets
@@ -64,16 +67,20 @@ namespace MineYourBusiness.Core
             public bool due;               // the shift still waits for it
             public float at;               // share of the shift that passes before it comes
             public float retry, patience;
+            public bool told;              // the log knows that there is no place for it
         }
 
-        private readonly Visit first = new(), second = new();
+        private readonly List<Visit> visits = new();   // of this shift, in the order they come
         private readonly List<Vector3> eyes = new();
         private readonly RaycastHit[] hits = new RaycastHit[16];
 
         public NetworkObject Prefab => prefab;
-        public NetworkObject Current => first.monster;
-        // The second one of this shift, null while there is none.
-        public NetworkObject Follower => second.monster;
+        // The first and the second one of this shift, null while they are not there.
+        public NetworkObject Current => Arrived(0);
+        public NetworkObject Follower => Arrived(1);
+        // How many come in this shift, and the one that comes as number i.
+        public int Expected => visits.Count;
+        public NetworkObject Arrived(int i) => i < visits.Count ? visits[i].monster : null;
         // Every prefab a cave can hold. Host and clients register the same ones.
         public IEnumerable<NetworkObject> Prefabs
         {
@@ -87,7 +94,7 @@ namespace MineYourBusiness.Core
             }
         }
         public Place Lair { get; private set; }
-        // For tests: the monster, or the whole colony, is there from the first second of the shift. Set on the host before the shift starts.
+        // For tests: everything but WantedSecond is there, every colony complete, from the first second of the shift. Set on the host before the shift starts.
         public bool AtOnce { get; set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -116,6 +123,7 @@ namespace MineYourBusiness.Core
             off = Array.IndexOf(Environment.GetCommandLineArgs(), OffArgument) >= 0;
             if (off) Debug.Log("CaveMonster: switched off from the command line");
             lastRoom = -1;
+            lastOpener = null;
             GameEvents.DayStarted += OnDayStarted;
         }
 
@@ -128,17 +136,38 @@ namespace MineYourBusiness.Core
         private void OnDayStarted(DayInfo info)
         {
             Clear();
-            first.drawn = second.drawn = null;
-            if (off) return;
-            first.drawn = Draw();
-            if (AtOnce || !settings || settings.arriveAt <= 0f) Put(first, true);
-            else Expect(first, settings.arriveAt);
+            visits.Clear();
+            if (off || !settings) return;
+            if (Wanted == Encounter.Random) Shuffle();
+            else visits.Add(new Visit { drawn = Draw(Wanted) });
+            float from = settings.arriveAt, to = Mathf.Max(from, settings.lastAt);
+            for (int i = 0; i < visits.Count; i++)
+            {
+                float at = i == 0 ? from : Mathf.Lerp(from, to, i / (visits.Count - 1f)) + UnityEngine.Random.Range(-settings.spread, settings.spread);
+                Expect(visits[i], AtOnce ? 0f : Mathf.Clamp(at, from, .9f));
+            }
+            if (WantedSecond is Encounter named && named != Encounter.Random && Draw(named) is var second && !visits.Exists(v => v.drawn == second))
+            {
+                visits.Add(new Visit { drawn = second });
+                Expect(visits[^1], .5f);
+            }
+            foreach (var visit in visits)
+                if (visit.at <= 0f && Put(visit, true)) visit.due = false;
+        }
 
-            // A test that asks for one kind, or for it at once, gets that one alone.
-            float later = settings ? settings.SecondAt(day.CaveType) : 0f;
-            if (WantedSecond is Encounter named) second.drawn = named == Encounter.Random ? Another(first.drawn) : Draw(named);
-            else if (!AtOnce && Wanted == Encounter.Random && later > 0f) second.drawn = Another(first.drawn);
-            if (second.drawn && second.drawn != first.drawn) Expect(second, later > 0f ? later : .5f);
+        // Everything in the pool of this cave, in a new order. What opened the last shift does not open this one.
+        private void Shuffle()
+        {
+            if (pool)
+                foreach (var entry in pool.PrefabsFor(day.CaveType))
+                    if (entry.TryGetComponent<NetworkObject>(out var network)) visits.Insert(UnityEngine.Random.Range(0, visits.Count + 1), new Visit { drawn = network });
+            if (visits.Count == 0) visits.Add(new Visit { drawn = prefab });
+            if (visits.Count > 1 && visits[0].drawn == lastOpener)
+            {
+                int other = UnityEngine.Random.Range(1, visits.Count);
+                (visits[0], visits[other]) = (visits[other], visits[0]);
+            }
+            lastOpener = visits[0].drawn;
         }
 
         private static void Expect(Visit visit, float at)
@@ -157,25 +186,25 @@ namespace MineYourBusiness.Core
             visit.patience -= Time.deltaTime;
             visit.retry -= Time.deltaTime;
             if (visit.retry > 0f) return;
-            visit.retry = 2f;
-            // People walk about: when somebody can see every good place, it waits a little for one out of sight.
-            if (Put(visit, visit.patience <= 0f) || visit.patience <= 0f) visit.due = false;
+            // People walk about: when somebody can see every good place, it waits a little for one out of sight. And when
+            // the whole crew is in the way, it comes as soon as they have moved on.
+            bool seen = visit.patience <= 0f;
+            visit.retry = seen ? 10f : 2f;
+            if (Put(visit, seen)) visit.due = false;
         }
 
         private static bool Idle(Visit visit) => !visit.monster && !visit.due && visit.moving == null;
 
         private void Update()
         {
-            if (!IsSpawned || !IsServer || Idle(first) && Idle(second)) return;
+            if (!IsSpawned || !IsServer || visits.TrueForAll(Idle)) return;
             // It stays while the shift runs and while the doors close: who is still outside can still be caught.
             bool wanted = day.ToCave ? day.Stage == TrainStage.Waiting && day.Phase == DayPhase.Expedition
                                      : day.Stage == TrainStage.Closing;
             if (!wanted) Clear();
-            else
-            {
-                if (first.due) Await(first);
-                if (second.due) Await(second);
-            }
+            else if (day.ToCave)     // nobody new comes while the doors close for the way home
+                foreach (var visit in visits)
+                    if (visit.due) Await(visit);
         }
 
         // For the team menu, host only. Off: what is in the cave goes and nothing comes in later shifts.
@@ -185,14 +214,15 @@ namespace MineYourBusiness.Core
             if (!on) Clear();
         }
 
-        // For the team menu, host only: that one comes now, as the first of the shift or beside it. The one that came
-        // second makes room. False when this cave has no such monster or no place for it.
+        // For the team menu, host only: that one comes now. When it is there already, it starts again from a new place.
+        // False when this cave has no such monster or no place for it.
         internal bool ServerSummon(Encounter wanted)
         {
             if (!pool || !Lives(wanted)) return false;
-            var visit = Idle(first) || first.due ? first : second;
+            var drawn = Draw(wanted);
+            var visit = visits.Find(v => v.drawn == drawn);
+            if (visit == null) visits.Add(visit = new Visit { drawn = drawn });
             visit.due = false;
-            visit.drawn = Draw(wanted);
             return Put(visit, true);
         }
 
@@ -206,9 +236,11 @@ namespace MineYourBusiness.Core
 
         private void Clear()
         {
-            first.due = second.due = false;
-            Remove(first);
-            Remove(second);
+            foreach (var visit in visits)
+            {
+                visit.due = false;
+                Remove(visit);
+            }
         }
 
         // True when the monster stands in the cave. seen = a place in somebody's sight will do.
@@ -217,7 +249,6 @@ namespace MineYourBusiness.Core
             Remove(visit);
             var world = GameServices.World;
             if (!prefab || !settings || world == null || !world.CaveReady) return false;
-            if (!visit.drawn) visit.drawn = Draw();
             if (visit.drawn.TryGetComponent<ICaveColony>(out _))
             {
                 visit.moving = StartCoroutine(MoveIn(visit));
@@ -225,14 +256,12 @@ namespace MineYourBusiness.Core
             }
             if (!ChoosePlace(world, seen, out var place))
             {
-                if (seen) Debug.LogWarning("CaveMonster: day " + day.DayNumber + ", this cave has no place for a monster that is far enough from the crew.");
+                if (seen && !visit.told) Debug.LogWarning("CaveMonster: day " + day.DayNumber + ", this cave has no place for a monster that is far enough from the crew. It waits for one.");
+                visit.told |= seen;
                 return false;
             }
-            if (visit == first)
-            {
-                Lair = place;
-                lastRoom = place.Room;
-            }
+            Lair = place;
+            lastRoom = place.Room;
             var monster = visit.monster = Instantiate(visit.drawn, place.Position, place.Rotation);
             monster.Spawn();
             // It is no cargo: nothing may freeze it, hide it or carry it to the lobby in the train.
@@ -243,32 +272,14 @@ namespace MineYourBusiness.Core
             return true;
         }
 
-        // One entry of this cave's pool. All are equally likely, unless a test asks for one.
-        private NetworkObject Draw() => Draw(Wanted);
-
+        // The entry of this cave's pool with that name.
         private NetworkObject Draw(Encounter wanted)
         {
             if (wanted == Encounter.Vesper || !pool) return prefab;
-            if (wanted == Encounter.Random)
-            {
-                var rolled = pool.Roll(day.CaveType);
-                return rolled ? rolled.GetComponent<NetworkObject>() : prefab;
-            }
             foreach (var entry in pool.PrefabsFor(day.CaveType))
                 if (entry.TryGetComponent<ICaveColony>(out var colony) && colony.Encounter == wanted.ToString()) return entry.GetComponent<NetworkObject>();
             Debug.LogWarning("CaveMonster: the pool of cave type " + day.CaveType + " holds no " + wanted);
             return prefab;
-        }
-
-        // Any entry of this cave's pool but that one, all equally likely. Null when there is no other.
-        private NetworkObject Another(NetworkObject taken)
-        {
-            NetworkObject chosen = null;
-            int count = 0;
-            if (pool)
-                foreach (var entry in pool.PrefabsFor(day.CaveType))
-                    if (entry.TryGetComponent<NetworkObject>(out var network) && network != taken && UnityEngine.Random.Range(0, ++count) == 0) chosen = network;
-            return chosen;
         }
 
         // The ores are stood up over several frames, after DayStarted. The colony waits for the last one.

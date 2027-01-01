@@ -36,7 +36,7 @@ namespace MineYourBusiness.Core
             if (Application.isBatchMode) yield break;
             Devices();
             yield return Tap(Key.F7);
-            Check(TheTeamMenu && TheTeamMenu.Open && TheTeamMenu.Count == 5, "team: F7 opens the menu with 5 rows");
+            Check(TheTeamMenu && TheTeamMenu.Open && TheTeamMenu.Count == (Boss.IsAdmin ? 6 : 5), "team: F7 opens the menu with 5 rows");
             yield return Snap("team_0_main");
             for (int i = 0; i < 5; i++)
             {

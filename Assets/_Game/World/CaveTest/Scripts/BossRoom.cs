@@ -36,7 +36,7 @@ namespace CaveTest
             Mesh duck; if (Props.mesh.TryGetValue("L_N9.P_gduck", out duck)) { float k = .92f / duck.bounds.size.y; var q = Quaternion.Euler(0, 45, 0); var c = duck.bounds.center; c.y = duck.bounds.min.y; Props.Put("L_N9.P_gduck", b.duck - q * c * k, q, Vector3.one * k, t, false).layer = 0; }
             lid = Put("Pokrywa", Keep(b.lid.Build("Pokrywa")), solid, t, BossPlan.LidShut, false).transform; lid.gameObject.AddComponent<BoxCollider>(); lid.gameObject.AddComponent<Rigidbody>().isKinematic = true;
             foreach (var p in b.panel) Panel(p); Lights(); Person(); Post();
-            foreach (var a in lobby.look.lamps) if (a.p.x * a.p.x + a.p.z * a.p.z < 1 && a.p.y < -20) shaft.Add(a); foreach (var x in lobby.GetComponentsInChildren<ParticleSystem>()) if (x.name == "Mgielka przy ziemi") mist = x;
+            foreach (var a in lobby.look.lamps) if (a.p.x * a.p.x + a.p.z * a.p.z < BossPlan.Shaft * BossPlan.Shaft && a.p.y < -20) shaft.Add(a); foreach (var x in lobby.GetComponentsInChildren<ParticleSystem>()) if (x.name == "Mgielka przy ziemi") mist = x;
         }
         void Panel(BossPlan.Panel p)
         {

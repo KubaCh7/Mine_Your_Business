@@ -16,6 +16,7 @@ MonoBehaviour:
   rustyVeinMonsters:
   - {fileID: 8491521710151902108, guid: b1b776756dde9504dba533c29b9f4cd4, type: 3}
   - {fileID: 4859443680091443088, guid: a9c1ed0bae17ead4b8bd36ea7392740e, type: 3}
+  - {fileID: 490650559230135361, guid: ede2c33156144e445a3605539ec0964d, type: 3}
   - {fileID: 243777651584687699, guid: 89f55922a9a67c440bae0c5a4b7ce694, type: 3}
   fungalHollowMonsters:
   - {fileID: 8491521710151902108, guid: b1b776756dde9504dba533c29b9f4cd4, type: 3}
@@ -25,6 +26,7 @@ MonoBehaviour:
   floodedShaftMonsters:
   - {fileID: 8491521710151902108, guid: b1b776756dde9504dba533c29b9f4cd4, type: 3}
   - {fileID: 4859443680091443088, guid: a9c1ed0bae17ead4b8bd36ea7392740e, type: 3}
+  - {fileID: 490650559230135361, guid: ede2c33156144e445a3605539ec0964d, type: 3}
   - {fileID: 243777651584687699, guid: 89f55922a9a67c440bae0c5a4b7ce694, type: 3}
   safeDistance: 30
   minTunnels: 2

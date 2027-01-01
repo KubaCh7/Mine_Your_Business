@@ -281,7 +281,7 @@ namespace MineYourBusiness.Core
             var keys = Keyboard.current;
             var key = keys?[CaveTest.Binds.Of(Key.V)];
             var body = GameServices.LocalBody;
-            bool typing = Hud.Hidden;
+            bool typing = Hud.Hidden || CaveTest.Inp.typing;
             if (key != null && key.wasPressedThisFrame && VoiceOptions.Mode == TalkMode.Open && State != Status.Idle && !typing &&
                 body is { InputLocked: false }) Muted = !Muted;
             bool open = VoiceOptions.Mode == TalkMode.Push ? key != null && key.isPressed && !typing : !Muted;

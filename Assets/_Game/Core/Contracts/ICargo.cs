@@ -14,7 +14,7 @@ namespace MineYourBusiness.Core
         void ServerConsume();         // Economy woła po oddaniu; obiekt znika
     }
 
-    // Cargo that something of the world holds still (the ore cart of a cave) and that can still be picked up there.
+    // Cargo that something of the world holds still (the ore cart of a cave, the moving train or lift) and that can still be picked up there.
     // Set on the host only. Picking it up or moving it clears it.
     public interface IResting
     {

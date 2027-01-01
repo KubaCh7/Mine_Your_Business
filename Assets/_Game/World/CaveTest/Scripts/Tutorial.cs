@@ -28,7 +28,7 @@ namespace CaveTest
         public int Mute { get; private set; }
 
         readonly AudioClip[] clips = new AudioClip[TutorialPlan.Count]; readonly List<string> goal = new List<string>();
-        AudioSource voice; bool ready, trial, done, near, ore; float t, rest = Gap, doneAt, held, shown, walked, down, look; Vector3 last, spot, lump; int stamp = -1; string goalSaid;
+        AudioSource voice; bool ready, trial, done, near, ore; float t, rest = Gap, doneAt, held, shown, walked, down, look; Vector3 last, spot, lump; int stamp = -1, floored = -1; string goalSaid;
 
         static ITrain Line { get { return GameServices.Train; } }
         static ILocalHands Hands { get { return LocalHands.Mine; } }
@@ -55,8 +55,8 @@ namespace CaveTest
         bool Aboard { get { var w = GameServices.World; return w != null && w.InTrain(game.player.transform.position); } }
         /// In the cave, outside the train, with time left to dig
         bool Digging { get { var d = GameServices.Day; return Cave && Line != null && Line.Stage == TrainStage.Waiting && d != null && d.SecondsLeft > Late && !Aboard; } }
-        /// In the lobby before the trip of the day
-        bool Free { get { var d = GameServices.Day; return !game.world && Line != null && Line.Stage == TrainStage.Away && d != null && d.Phase == DayPhase.Lobby; } }
+        /// In the lobby before the trip of the day. After the first trip the train stays at the platform over night.
+        bool Free { get { var d = GameServices.Day; return !game.world && Line != null && !Line.ToCave && (Line.Stage == TrainStage.Away || Line.Stage == TrainStage.Waiting) && d != null && d.Phase == DayPhase.Lobby; } }
         bool Home { get { var d = GameServices.Day; return !game.world && d != null && d.Phase == DayPhase.Settlement; } }
 
         /// Is this the moment for that step. A step whose moment is over ends as soon as its line is said.
@@ -89,19 +89,19 @@ namespace CaveTest
             {
                 case Lesson.Welcome: return walked > 4;
                 case Lesson.Pickaxe: return Hands.HasPickaxe;
-                case Lesson.Train: return Line != null && Line.Stage != TrainStage.Away;
+                case Lesson.Train: return Line != null && Line.ToCave;
                 case Lesson.Board: case Lesson.Back: return Aboard;
                 case Lesson.Pack: return Hands.HasPack;
                 case Lesson.Dig: return Hands.HoldsOre || ore;
                 case Lesson.Carry: return Hands.HoldsOre;
-                case Lesson.Load: return Hands.PackedOres > 0;
+                case Lesson.Load: return Hands.PackedOres > 0 || floored > 0;
                 case Lesson.Sleep: { var n = GameServices.Night; var me = Me; return n != null && me != null && n.BedOf(me.ClientId) >= 0; }
                 case Lesson.Pay: { var b = GameServices.Quota; return b != null && b.Paid; }
                 default: return false;
             }
         }
         /// Does the step still make sense. Digging and loading go on while the hands fill and empty, which is no longer their first moment.
-        bool Holds(Lesson l) { return l == Lesson.Dig || l == Lesson.Carry ? Digging : l == Lesson.Load ? Digging && Hands.HasPack : When(l); }
+        bool Holds(Lesson l) { return l == Lesson.Dig || l == Lesson.Carry ? Digging : l == Lesson.Load ? Digging && (Hands.HasPack || floored >= 0) : When(l); }
         IPlayer Me { get { foreach (var p in PlayerRegistry.All) if (p.Body == game.player.transform) return p; return null; } }
 
         // ---------- time ----------
@@ -114,7 +114,7 @@ namespace CaveTest
             // a loading screen ends the step: what it was about lies behind it
             if (Off) { if (voice.isPlaying) voice.Pause(); rest = Mathf.Max(rest, Gap); shown = 0; held = 0; if (!game.Alive) Quiet(); else if (game.busy && At >= 0) { if (t > TutorialPlan.Steps[At].length * .6f) Learn(); Quiet(); } return; }
             float dt = Time.deltaTime; Read(); voice.volume = Options.Effects; var p = game.player.transform.position; if ((p - last).magnitude < 1) walked += Flat(p - last).magnitude; last = p; down = Digging ? down + dt : game.world ? down : 0;
-            look -= dt; if (look <= 0) { look = .4f; ore = game.world && Hands.OreOnFloor(4, out lump); if (At >= 0) near = Spot((Lesson)At, out spot); }
+            look -= dt; if (look <= 0) { look = .4f; ore = game.world && Hands.OreOnFloor(4, out lump); floored = game.world ? Hands.OresInPackNear(4) : -1; if (At >= 0) near = Spot((Lesson)At, out spot); }
             var body = GameServices.LocalBody; bool typing = body == null || body.InputLocked; held = At >= 0 && !typing && Inp.Skip ? held + dt : 0; if (held > Hold) { Debug.Log("Tutorial: skipped at step " + (At + 1)); Set(false); Keep(); return; }
             if (At < 0) { shown = 0; rest -= dt; if (rest <= 0) Next(); return; }
             shown = Mathf.MoveTowards(shown, done && doneAt > .5f ? 0 : 1, dt * 4); Go(dt);

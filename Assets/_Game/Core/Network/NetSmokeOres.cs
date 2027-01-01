@@ -14,7 +14,8 @@ namespace MineYourBusiness.Core
     // Day 1: the cave holds ores worth its pool, both machines see the same rocks, the client digs three ores out with
     // its own mouse. One of them goes into the train, one stays in the cave, one is in the client's hands when the
     // doors close; a fourth piece has been lying in the lobby all the time. At home the rocks and the ore left behind
-    // are gone and the other three are there. Day 2: a new cave with other ores, nobody dies, home again.
+    // are gone and the other three are there. Day 2: a new cave with other ores, nobody dies, home again. On the way
+    // out both players pick an ore up in the moving train and put it down again.
     // With -film <folder> the frames of both windows are saved too, and with -shots <folder> pictures: after digging,
     // the client then looks at rocks in other rooms from a few metres away. The TAKE line covers the digging and that.
     public sealed partial class NetSmoke
@@ -78,10 +79,12 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             string first = RockSum();
             var oldRocks = new HashSet<ulong>(Spawned<IOreDeposit>().Select(rock => ((NetworkBehaviour)rock).NetworkObjectId));
+            StartCoroutine(TossToClient());
             Roll();
             yield return Until(() => Marked("client", "digdone"), 190f, "day 1: the client has dug its ores out");
             Cut();
             if (failed) yield break;
+            yield return Catch();
             string theirDents = Read("client", "DENTS");
             Check(theirDents == null || theirDents == GameServices.World.WallDents.ToString(), "both machines have the same dents in the walls (" + GameServices.World.WallDents + " and " + theirDents + ")");
             var one = Thing(Read("client", "DUG 0"));
@@ -111,7 +114,7 @@ namespace MineYourBusiness.Core
             Check(deaths.Count == 0, "day 1: nobody died (" + deaths.Count + ")");
             // The $200 the crew starts with lie on the counter all day and are cargo too.
             Check(Cash.Count == 1 && Cash[0].Amount == 200, "day 1: the first $200 still lie in the shop (" + Cash.Count + ")");
-            int kept = Spawned<ICargo>().Count - Cash.Count;
+            int kept = Spawned<ICargo>().Count(c => c is not Player.Cart) - Cash.Count;
             Check(kept == 3, "day 1: three ores are in the lobby, the train and the client's hands (" + kept + ")");
             yield return Until(() => Marked("client", "home1"), 30f, "day 1: the client has looked too");
 
@@ -138,6 +141,95 @@ namespace MineYourBusiness.Core
                 "day 2: the ore with the used id came home in the train" + (heir ? ", it is at " + Text(heir.transform.position) : ", it is gone"));
             CheckSpilled("at home", false);
             Step("the host quits now");
+        }
+
+        // ---------- caught in the air ----------
+
+        // Host: an ore flies up in front of that player, about a second until it is down again.
+        private static NetworkObject Toss(Transform player, int seed)
+        {
+            var ore = Instantiate(OrePrefab(), player.position + player.forward * 1.1f + Vector3.up * 1.1f, Quaternion.identity);
+            var item = ore.GetComponent<Player.OreItem>();
+            item.ServerSetup(1, 6f, seed);
+            var thing = ore.GetComponent<NetworkObject>();
+            thing.Spawn();
+            item.Throw(Vector3.up * 4f);
+            return thing;
+        }
+
+        // The ore is followed with the eyes and grabbed on its way.
+        private IEnumerator Reach(NetworkObject thing)
+        {
+            var ore = thing.GetComponent<Player.OreItem>();
+            var hand = Self.GetComponent<Player.PlayerInteractor>();
+            for (float end = Time.time + .25f; Time.time < end;)
+            {
+                LookAt(thing.transform.position);
+                yield return null;
+            }
+            bool flies = ore.InAir;
+            hand.GripLocked = true;
+            StartCoroutine(RightClick());
+            for (float end = Time.time + .5f; Time.time < end && !ore.IsCarried;)
+            {
+                flies &= ore.InAir;
+                LookAt(thing.transform.position);
+                yield return null;
+            }
+            Check(flies && ore.IsCarried, "catch: an ore was caught in the air (in the air until then: " + flies + ", in the hand: " + ore.IsCarried + ")");
+        }
+
+        private IEnumerator Catch()
+        {
+            yield return Grab();
+            var thing = Toss(Self, 95);
+            var ore = thing.GetComponent<Player.OreItem>();
+            yield return Reach(thing);
+            yield return Wait(.3f);
+            Self.GetComponent<Player.PlayerInteractor>().GripLocked = false;
+            yield return Wait(.8f);
+            Check(!ore.IsCarried, "catch: let go it falls again");
+            if (thing && thing.IsSpawned) thing.Despawn();
+            // Two players reach for the same one in the same frame.
+            var both = Toss(Self, 96);
+            yield return null;
+            yield return null;
+            ore = both.GetComponent<Player.OreItem>();
+            ulong other = NetworkManager.Singleton.ConnectedClientsIds.First(id => id != NetworkManager.ServerClientId);
+            ore.ServerInteract(other);
+            ore.ServerInteract(NetworkManager.ServerClientId);
+            Check(ore.IsCarried && ore.LastCarrierId == other && !Self.GetComponent<Player.PlayerCarry>().Holding, "catch: of two players only the first one has the ore");
+            yield return Wait(.3f);
+            if (both && both.IsSpawned) both.Despawn();
+        }
+
+        // Host: throws an ore up in front of the client when it asks, and takes it away when the client is done.
+        private IEnumerator TossToClient()
+        {
+            while (!failed && !Marked("client", "toss")) yield return null;
+            if (failed || Other() == null) yield break;
+            var thing = Toss(Other().Body, 97);
+            Write("TOSSED " + thing.NetworkObjectId);
+            while (!failed && !Marked("client", "caught")) yield return null;
+            if (thing && thing.IsSpawned) thing.Despawn();
+            Mark("tossgone");
+        }
+
+        private IEnumerator CatchToss()
+        {
+            yield return Grab();
+            GameServices.LocalBody.LookAt(FreeYaw(Self.position), 0f);
+            yield return Wait(.5f);
+            Mark("toss");
+            for (float end = Time.time + 3f; Time.time < end && !Thing(Read("host", "TOSSED"));) yield return null;
+            var thing = Thing(Read("host", "TOSSED"));
+            Check(thing, "catch: the client sees the ore the host threw up");
+            if (thing) yield return Reach(thing);
+            yield return Wait(.3f);
+            Self.GetComponent<Player.PlayerInteractor>().GripLocked = false;
+            yield return Wait(.5f);
+            Mark("caught");
+            yield return Until(() => Marked("host", "tossgone"), 10f, "catch: the host took the ore away again");
         }
 
         // Loose ore on the way to the cave: one piece lies on the door step when the doors start to close, and four are
@@ -183,6 +275,80 @@ namespace MineYourBusiness.Core
             }
             Seat(HostSeat);
             Step("day 2: " + spilled.Count + " ores were dropped in the moving train");
+            yield return null;
+            yield return PickOnTheWay(TestOre(HostSeat + new Vector3(-1f, .6f, 0f), 90));
+        }
+
+        // Client, day 2: going to bed took the ore out of its hands. It waited in the train, and is picked up on the way.
+        private IEnumerator ClientOnTheWay()
+        {
+            while (!failed && !Stage(TrainStage.Leaving, true)) yield return null;
+            if (failed) yield break;
+            Seat(ClientSeat);
+            yield return Wait(.8f);
+            var thing = Thing(Read("client", "DUG " + (Digs - 1)));
+            Check(thing && !thing.GetComponent<Player.OreItem>().IsCarried, "day 2 on the way: the ore the client held in the evening waited in the train");
+            if (!thing) yield break;
+            yield return PickOnTheWay(thing);
+        }
+
+        private static bool OnTheWay => Stage(TrainStage.Leaving, true) || Stage(TrainStage.Arriving, true);
+
+        // On the host or the client, with empty hands: an ore that lies in the moving train keeps its place in the car, can
+        // be picked up with the right button, and lies down again when the button is let go.
+        private IEnumerator PickOnTheWay(NetworkObject thing)
+        {
+            var ore = thing.GetComponent<Player.OreItem>();
+            var hand = Self.GetComponent<Player.PlayerInteractor>();
+            int value = ore.Value;
+            yield return Wait(.4f);
+            var place = TrainFloor.InverseTransformPoint(thing.transform.position);
+            float off = 0f;
+            int frames = 0;
+            for (float end = Time.time + .5f; Time.time < end && OnTheWay; frames++)
+            {
+                yield return RideFrame();
+                off = Mathf.Max(off, Vector3.Distance(place, TrainFloor.InverseTransformPoint(thing.transform.position)));
+            }
+            Check(frames > 5 && off < .02f, "day 2 on the way: the ore on the floor keeps its place in the car, at most " + off.ToString("0.000", Plain) + " m off in " + frames + " frames");
+            bool ready = ore.CanPickUp;
+            int tries = 0;
+            for (; tries < 4 && !ore.IsCarried && OnTheWay; tries++)
+            {
+                yield return Grab();
+                LookAt(thing.transform.position);
+                yield return Wait(.15f);
+                hand.GripLocked = true;
+                yield return RightClick();
+                yield return Wait(.3f);
+            }
+            Check(ready && ore.IsCarried && OnTheWay, "day 2 on the way: the ore was picked up in the moving train after " + tries + " clicks (offered: " + ready + ", train: " + Line.Stage + ")");
+            if (!ore.IsCarried) yield break;
+            yield return Wait(.3f);
+            yield return LetGoOnTheWay(thing);
+            yield return Wait(.3f);
+            Check(ore.Value == value && GameServices.World.InTrain(thing.transform.position), "day 2 on the way: put down again it lies in the train at " + InCar(thing) + " and lost nothing ($" + value + ", now $" + ore.Value + ")");
+        }
+
+        // The picture of the ore must go from the hand to the floor beside it and not stay behind the train.
+        private IEnumerator LetGoOnTheWay(NetworkObject thing)
+        {
+            var ore = thing.GetComponent<Player.OreItem>();
+            Self.GetComponent<Player.PlayerInteractor>().GripLocked = false;
+            for (float end = Time.time + 2f; Time.time < end && ore.IsCarried;) yield return null;
+            float far = 0f;
+            for (float end = Time.time + .25f; Time.time < end;)
+            {
+                yield return RideFrame();
+                far = Mathf.Max(far, Vector3.Distance(Self.position + Vector3.up, ore.Visual.position));
+            }
+            Check(!ore.IsCarried && far < 1.9f, "day 2 on the way: an ore that is let go stays beside the player, at most " + far.ToString("0.00", Plain) + " m away (train: " + Line.Stage + ")");
+        }
+
+        // A window is looked at once everything is drawn, without one a frame never ends.
+        private static IEnumerator RideFrame()
+        {
+            yield return Application.isBatchMode ? null : new WaitForEndOfFrame();
         }
 
         // Where the train has a dropped ore at once and two frames later, when the cargo keeper has pinned it.
@@ -300,6 +466,7 @@ namespace MineYourBusiness.Core
             caption = "Digging the ores out";
             for (int i = 0; i < Digs; i++) yield return Dig(i);
             yield return DigWall();
+            yield return CatchToss();
             caption = "Ores in other rooms";
             if (film != null || shots != null) for (int i = 0; i < Looks; i++) yield return Look(i);
             caption = "";
@@ -321,6 +488,7 @@ namespace MineYourBusiness.Core
             var held = Thing(Read("client", "DUG " + (Digs - 1)));
             Check(held && held.GetComponent<ICargo>().IsCarried, "day 1: the last ore is still in the client's hands");
             Mark("home1");
+            StartCoroutine(ClientOnTheWay());
             yield return SameRocks(2);
             if (failed) yield break;
             Mark("same2");

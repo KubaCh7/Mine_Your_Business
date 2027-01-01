@@ -72,7 +72,9 @@ namespace MineYourBusiness.Player
             if (input.Slot > 0) SlotRpc(input.Slot - 1);
             if (TickPack(input)) return;
             // The host may give a thing into the hand after the button was let go, so this asks until the hand is empty.
-            if (carry.Loose && !input.Grip && !GripLocked)
+            // A thing out of a saved game stays in the hand until the button has been down once.
+            if (input.Grip) carry.Given = 0;
+            if (carry.Loose && !input.Grip && !GripLocked && carry.Given != CarriedId)
             {
                 windStart = -1f;
                 if (Time.time >= askAt)
@@ -86,7 +88,7 @@ namespace MineYourBusiness.Player
             {
                 windStart = -1f;
                 key = "RMB";
-                prompt = "Hold to push  " + carry.Cart.Load;
+                prompt = "Hold to push  " + carry.Cart.Load + (carry.Cart.Old && carry.Cart.Count > 0 ? "  /  LMB: Tip it out" : "");
                 return;
             }
             if (input.Other && carry.CanPass) PassRpc(CarriedId);
@@ -94,10 +96,15 @@ namespace MineYourBusiness.Player
             if (carry.Lure && carry.Lure.Recalling) return;
 
             var target = Target(eyes.forward, out var spot, out var thing);
+            if (!target && !thing && !carry.Loose && OreItem.Flying(eyes.position, eyes.forward, settings.reach, CatchBeside) is { } flying && Free(flying))
+            {
+                target = flying.NetworkObject;
+                spot = flying;
+            }
             if (carry.Holding && !carry.Heavy && target && target.TryGetComponent<Cart>(out var cart))
             {
                 key = "RMB";
-                prompt = cart.Count < Cart.Room ? "Let go to load  " + cart.Load : "Cart is full";
+                prompt = cart.Count < cart.Room ? "Let go to load  " + cart.Load : cart.Old ? "Trolley is full" : "Cart is full";
                 return;
             }
             if (carry.Holding && !carry.Heavy && carry.Held.Amount == 0 && target && target.TryGetComponent<Backpack>(out var bag))
@@ -203,7 +210,7 @@ namespace MineYourBusiness.Player
         private bool TickPack(HandInput input)
         {
             var pack = carry.HeldPack;
-            bool pour = pack && input.Pour && pack.Count > 0;
+            bool pour = input.Pour && (pack ? pack.Count > 0 : carry.Cart && carry.Cart.Old && (input.Grip || GripLocked));
             if (pour != pours) PourRpc(pours = pour);
             if (!pack) return false;
             hadPack = true;
@@ -242,6 +249,7 @@ namespace MineYourBusiness.Player
         private void PourRpc(bool on)
         {
             if (carry.HeldPack) carry.HeldPack.ServerPour(on && HandsFree);
+            else if (carry.Cart) carry.Cart.ServerTip(on && HandsFree);
         }
 
         // What the thing under the crosshair offers to a hand that holds nothing. A tool from a slot may stay out.
@@ -264,7 +272,7 @@ namespace MineYourBusiness.Player
                     return true;
                 }
                 key = "RMB";
-                prompt = (takesOut ? "Take out  " : "Push cart  ") + cart.Load;
+                prompt = (takesOut ? "Take out  " : "Push " + cart.Called + "  ") + cart.Load;
                 if (input.Grab) InteractRpc(target.NetworkObjectId, eyes.forward);
                 return true;
             }
@@ -278,7 +286,7 @@ namespace MineYourBusiness.Player
             }
             bool isOre = target.TryGetComponent<OreItem>(out var ore);
             bool join = isOre && ore.Heavy && ore.IsCarried && !ore.Heavy.Paired;
-            if (isOre && !ore.CanPickUp && !join) return false;
+            if (isOre && !ore.CanGrab && !join) return false;
             if (isOre && ore.Heavy && carry.Left != null)
             {
                 key = "F + Q";
@@ -432,7 +440,28 @@ namespace MineYourBusiness.Player
             if (carry.Loose || !Mathf.Approximately(direction.sqrMagnitude, 1f)
                 || Vector3.Dot(direction, transform.forward) < 0f) return;
             var target = Target(direction, out var spot);
-            if (target && target.NetworkObjectId == expectedId) spot.ServerInteract(OwnerClientId);
+            if (target && target.NetworkObjectId == expectedId)
+            {
+                spot.ServerInteract(OwnerClientId);
+                return;
+            }
+            // An ore in the air is already somewhere else here than on the machine of the player who reached for it.
+            if (NetworkManager.SpawnManager.SpawnedObjects.TryGetValue(expectedId, out var moving) && moving.TryGetComponent<OreItem>(out var ore) &&
+                ore.CaughtLate(eyes.position, direction, settings.reach, CatchLate) && Free(ore)) ore.ServerInteract(OwnerClientId);
+        }
+
+        private const float CatchBeside = .35f, CatchLate = 1.5f;   // metres beside the aim: for the player, and for the host
+
+        // No wall between the eyes and this ore.
+        private bool Free(OreItem ore)
+        {
+            var way = ore.GetComponent<Collider>().bounds.center - eyes.position;
+            int count = Physics.RaycastNonAlloc(eyes.position, way.normalized, hits, way.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (count == hits.Length) return false;
+            for (int i = 0; i < count; i++)
+                if (hits[i].collider is not CharacterController && !hits[i].collider.transform.IsChildOf(transform) &&
+                    !hits[i].collider.GetComponentInParent<OreItem>()) return false;
+            return true;
         }
 
         // A thing of the world that is not on the network yet. Every machine knows it by its number.

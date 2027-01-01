@@ -48,12 +48,12 @@ namespace MineYourBusiness.Monsters.EditorTools
                 edit.prefabContentsRoot.GetComponent<BriarRing>().shader = Shader.Find("Mine Your Business/Briar");
             }
             var pools = Resources.Load<CaveEncounterSettings>("CaveEncounterSettings");
-            if (!pools.fungalHollowMonsters.Contains(prefab))
-            {
-                pools.fungalHollowMonsters = pools.fungalHollowMonsters.Append(prefab).ToArray();
-                EditorUtility.SetDirty(pools);
-                AssetDatabase.SaveAssetIfDirty(pools);
-            }
+            GameObject[] With(GameObject[] cave) => cave.Contains(prefab) ? cave : cave.Append(prefab).ToArray();
+            pools.rustyVeinMonsters = With(pools.rustyVeinMonsters);
+            pools.fungalHollowMonsters = With(pools.fungalHollowMonsters);
+            pools.floodedShaftMonsters = With(pools.floodedShaftMonsters);
+            EditorUtility.SetDirty(pools);
+            AssetDatabase.SaveAssetIfDirty(pools);
             Debug.Log("BRIAR setup ready");
         }
     }

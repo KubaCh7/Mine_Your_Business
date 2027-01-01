@@ -63,8 +63,9 @@ namespace MineYourBusiness.Player
     internal static class FaceShapes
     {
         internal const string UpperLeft = "Lid_L", UpperRight = "Lid_R", LowerLeft = "LowLid_L", LowerRight = "LowLid_R",
-            Wide = "EyesWide", Tiny = "PupilsTiny", LookX = "LookX", LookLeft = "LookLeft", LookUp = "LookUp", LookDown = "LookDown",
-            Cross = "CrossEyes", BrowUpLeft = "BrowUp_L", BrowUpRight = "BrowUp_R", BrowDown = "BrowDown", Angry = "BrowAngry",
+            Wide = "EyesWide", Tiny = "PupilsTiny", RightOfLeft = "LookRight_L", RightOfRight = "LookRight_R",
+            LeftOfLeft = "LookLeft_L", LeftOfRight = "LookLeft_R", LookUp = "LookUp", LookDown = "LookDown",
+            BrowUpLeft = "BrowUp_L", BrowUpRight = "BrowUp_R", BrowDown = "BrowDown", Angry = "BrowAngry",
             Worried = "BrowWorried", Jaw = "Jaw", Smile = "Smile", Frown = "Frown", Round = "Round", Broad = "Broad", Skew = "Skew";
 
         // ---------- the surface of the head ----------
@@ -287,29 +288,56 @@ namespace MineYourBusiness.Player
             }
             for (int i = 0; i < v.Length; i++)
                 if (kind[i] == FaceKind.Pupil) all[i].z = Ball(Side(v[i]), v[i].x, v[i].y);
+            // A pupil goes along the curve of its eye in small steps. In one step it would cut through the eyeball and sink.
+            // x and y: how far, in halves of the eye, so a small eye moves its pupil less.
+            FaceShape Pupils(string name, Func<int, float, Vector3> to)
+            {
+                const int steps = 6;
+                var shape = new FaceShape { Name = name, At = new float[steps], Move = new Vector3[steps][] };
+                for (int f = 0; f < steps; f++)
+                {
+                    float k = (f + 1f) / steps;
+                    shape.At[f] = k * 100f;
+                    shape.Move[f] = new Vector3[all.Length];
+                    for (int i = 0; i < v.Length; i++)
+                        if (kind[i] == FaceKind.Pupil) shape.Move[f][i] = to(i, k);
+                }
+                return shape;
+            }
             Vector3 Turn(int i, float x, float y)
             {
-                if (Kind(i) != FaceKind.Pupil) return Vector3.zero;
-                float ahead = Ball(Side(all[i]), all[i].x + x, all[i].y + y) - all[i].z;
-                return new Vector3(x, y, ahead);
+                int s = Side(all[i]);
+                x *= size[s].x;
+                y *= size[s].y;
+                return new Vector3(x, y, Ball(s, all[i].x + x, all[i].y + y) - all[i].z);
             }
-            eyes.Shapes.Add(Each(Wide, all, i => Kind(i) switch
+            const float side = .40f, up = .53f, down = -.43f, grow = .16f;
+            var wide = Pupils(Wide, (i, k) =>
             {
-                FaceKind.White => (all[i] - middle[Side(all[i])]) * .16f,
-                FaceKind.Pupil => Vector3.forward * (size[Side(all[i])].z * .16f),
-                _ => Vector3.zero
-            }));
-            eyes.Shapes.Add(Each(Tiny, all, i =>
+                // The same place on an eyeball that has grown.
+                int s = Side(all[i]);
+                float big = 1f + grow * k;
+                var near = middle[s] + (all[i] - middle[s]) / big;
+                return Vector3.forward * (middle[s].z + (Ball(s, near.x, near.y) - middle[s].z) * big - all[i].z);
+            });
+            for (int f = 0; f < wide.At.Length; f++)
+                for (int i = 0; i < v.Length; i++)
+                    if (kind[i] == FaceKind.White) wide.Move[f][i] = (all[i] - middle[Side(all[i])]) * (grow * wide.At[f] * .01f);
+            eyes.Shapes.Add(wide);
+            eyes.Shapes.Add(Pupils(Tiny, (i, k) =>
             {
-                if (Kind(i) != FaceKind.Pupil) return Vector3.zero;
-                var d = pupil[Side(all[i])] - all[i];
-                return new Vector3(d.x, d.y, 0f) * .5f;
+                int s = Side(all[i]);
+                var d = (pupil[s] - all[i]) * (.5f * k);
+                return new Vector3(d.x, d.y, Ball(s, all[i].x + d.x, all[i].y + d.y) - all[i].z);
             }));
-            eyes.Shapes.Add(Each(LookX, all, i => Turn(i, .026f, 0f)));
-            eyes.Shapes.Add(Each(LookLeft, all, i => Turn(i, -.026f, 0f)));
-            eyes.Shapes.Add(Each(LookUp, all, i => Turn(i, 0f, .032f)));
-            eyes.Shapes.Add(Each(LookDown, all, i => Turn(i, 0f, -.026f)));
-            eyes.Shapes.Add(Each(Cross, all, i => Turn(i, Side(all[i]) == 0 ? .026f : -.026f, 0f)));
+            // Every eye has its own way to the sides, so looking aside and a squint become one movement (Weigh).
+            FaceShape Aside(string name, int eye, float way) => Pupils(name, (i, k) => Side(all[i]) == eye ? Turn(i, way * k, 0f) : Vector3.zero);
+            eyes.Shapes.Add(Aside(RightOfLeft, 0, side));
+            eyes.Shapes.Add(Aside(RightOfRight, 1, side));
+            eyes.Shapes.Add(Aside(LeftOfLeft, 0, -side));
+            eyes.Shapes.Add(Aside(LeftOfRight, 1, -side));
+            eyes.Shapes.Add(Pupils(LookUp, (i, k) => Turn(i, 0f, up * k)));
+            eyes.Shapes.Add(Pupils(LookDown, (i, k) => Turn(i, 0f, down * k)));
 
             Vector3 Brow(int i, float inner, float outer)
             {
@@ -388,12 +416,15 @@ namespace MineYourBusiness.Player
             set(LowerLeft, 100f * Lower(Under(p.CloseLeft, left)));
             set(LowerRight, 100f * Lower(Under(p.CloseRight, right)));
             set(Wide, 100f * p.Wide);
-            set(Tiny, 100f * p.Tiny);
-            set(LookX, 100f * Mathf.Max(0f, p.LookX));
-            set(LookLeft, 100f * Mathf.Max(0f, -p.LookX));
+            float leftEye = Mathf.Clamp(p.LookX + p.Cross, -1f, 1f), rightEye = Mathf.Clamp(p.LookX - p.Cross, -1f, 1f);
+            // Far to the side a pupil that also shrinks would leave the curve of the eye.
+            set(Tiny, 100f * p.Tiny * (1f - .8f * Mathf.Max(Mathf.Abs(leftEye), Mathf.Abs(rightEye))));
+            set(RightOfLeft, 100f * Mathf.Max(0f, leftEye));
+            set(LeftOfLeft, 100f * Mathf.Max(0f, -leftEye));
+            set(RightOfRight, 100f * Mathf.Max(0f, rightEye));
+            set(LeftOfRight, 100f * Mathf.Max(0f, -rightEye));
             set(LookUp, 100f * Mathf.Max(0f, p.LookY));
             set(LookDown, 100f * Mathf.Max(0f, -p.LookY));
-            set(Cross, 100f * p.Cross);
             set(BrowUpLeft, 100f * Mathf.Max(0f, p.BrowLeft));
             set(BrowUpRight, 100f * Mathf.Max(0f, p.BrowRight));
             set(BrowDown, 100f * Mathf.Max(0f, -Mathf.Min(p.BrowLeft, p.BrowRight)));
