@@ -19,7 +19,7 @@ function smash(box) {
 const windows = /Windows/.test(navigator.userAgent);
 $$('[data-dl]').forEach(b => b.addEventListener('click', () => {
   const n = b.parentElement.querySelector('.note');
-  n.textContent = windows ? 'Download started. Unzip the whole folder before you play.' : 'Download started, but the game only runs on Windows. Open this page on a PC to play.';
+  n.textContent = windows ? 'Download started. Run the file and click Install.' : 'Download started, but the game only runs on Windows. Open this page on a PC to play.';
   n.hidden = false;
   if (calm || b.dataset.busy) return;
   b.dataset.busy = 1;
@@ -44,9 +44,8 @@ lamp.addEventListener('click', () => {
   lamp.src = off ? 'a/lantern-off.webp' : 'a/lantern-on.webp';
 });
 
-// Newest version number and size, straight from GitHub.
+// Newest version number, straight from GitHub.
 fetch('https://api.github.com/repos/KubaCh7/Mine_Your_Business/releases/latest').then(r => r.ok ? r.json() : 0).then(r => {
   if (!r) return;
-  const v = r.tag_name.replace(/^v/, ''), zip = r.assets.find(a => a.name === 'MineYourBusiness-win64.zip');
-  if (zip) $$('.size').forEach(s => s.textContent = `Version ${v} for Windows, ${Math.round(zip.size / 1e6)} MB zip`);
+  $$('.size').forEach(s => s.textContent = `Version ${r.tag_name.replace(/^v/, '')} for Windows`);
 }).catch(() => {});
