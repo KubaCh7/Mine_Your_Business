@@ -34,12 +34,22 @@ namespace CaveTest
             Show(Page.Title); if (Error != null && net.Joined != "") Dial();
         }
         /// Kod dziala tylko, dopoki trwa gra, wiec stary znika z pola. Adres w sieci domowej zostaje
-        void Dial() { if (Error == null && ConnectionManager.LooksLikeCode(Address.Text)) Address.Clear(); Show(Page.Join); }
+        void Dial() { stale = ConnectionManager.LooksLikeCode(Address.Text); if (Error == null && stale) Address.Clear(); Show(Page.Join); }
+        /// W polu stoi kod gry, ktora sie skonczyla. Enter probuje jeszcze raz, a pierwsza litera albo wklejenie zaczyna nowy kod
+        bool stale; void Renew() { if (stale && page == Page.Join) Address.Clear(); stale = false; }
         /// Scenka znika, bo zaraz powstanie lobby
         public void Strike() { title = false; Updater.Eager = false; if (scene) DestroyImmediate(scene.gameObject); scene = null; }
         /// room = HOST GAME: ekipa zbiera sie w poczekalni (MainMenuRoom). PLAY zaczyna od razu
         void Host(bool room) { wait = room; Play(); }
-        void NetStart() { leave = -1; intro = !wait && chosen == null; used = true; if (!net.Host(wait, chosen ?? SaveFiles.New())) NetTitle(); }
+        void NetStart()
+        {
+            leave = -1; intro = !wait && chosen == null; used = true; var save = chosen ?? SaveFiles.New(); shared = wait; if (!net.Host(wait, save)) { NetTitle(); return; }
+            if (save != null && !net.Connection.DirectOnly) PlayerPrefs.SetString(HowKey + save.id, net.Connection.Online ? "net" : wait ? "lan" : "alone");
+        }
+        /// Jak ostatnio grano w ten zapis: "net" (kod), "lan" (adres), "alone", a "" = nie wiadomo (zapis sprzed tej wersji)
+        const string HowKey = "CaveTest.how."; static string How(string id) { return PlayerPrefs.GetString(HowKey + id, ""); }
+        /// Gospodarz zaprosil ekipe (HOST GAME). Bez tego gra jest dla jednego i menu nie pokazuje adresu
+        bool shared;
         void Join() { if (Calling || Address.Text == "") return; used = true; PlayerPrefs.SetString("CaveTest.join", Address.Text); callAt = Time.unscaledTime; net.Join(Address.Text); }
         void NetLeave() { entering = false; Options.Save(); Show(Page.None); net.Leave(); }
 
@@ -55,6 +65,7 @@ namespace CaveTest
             {
                 rows.Add(new Row { name = "INTERNET", text = () => Opening ? "OPENING..." : "OVER THE INTERNET", full = () => Opening ? (Time.unscaledTime - callAt) / 12 : 0, help = "Friends anywhere join with a short code. Nobody has to set up a router.", act = OpenLine });
                 rows.Add(new Row { name = "LOCAL", text = () => "LOCAL NETWORK", help = "Friends in the same house join with your address. Works without internet.", act = () => { if (!Opening) Host(true); } });
+                if (!crew) rows.Add(new Row { name = "ALONE", help = "Only you. No code and no waiting room.", act = () => { if (!Opening) Host(false); } });
                 rows.Add(new Row { name = "BACK", text = () => Opening ? "CANCEL" : "BACK", act = Back });
             }
             if (page == Page.Room) RoomRows(); if (page == Page.Saves) SaveRows(); if (page != Page.Join) return;
@@ -94,11 +105,11 @@ namespace CaveTest
         {
             var k = on ? Keyboard.current : null; if (k == typing) return; if (typing != null) typing.onTextInput -= Typed; typing = k; if (k != null) k.onTextInput += Typed;
         }
-        void Typed(char c) { if (page == Page.Join && !Calling) Address.Type(c); else if (Naming) Nick.Type(c); }
+        void Typed(char c) { if (page == Page.Join && !Calling) { if (c > ' ' && c < 127) Renew(); Address.Type(c); } else if (Naming) Nick.Type(c); }
         void Edit()
         {
             var k = Keyboard.current; if (k == null || Calling) return; float t = Time.unscaledTime; var f = Naming ? Nick : Address; if (k.backspaceKey.wasPressedThisFrame) { f.Erase(); eraseAt = t + .4f; } else if (k.backspaceKey.isPressed && t >= eraseAt) { f.Erase(); eraseAt = t + .05f; }
-            if (k.deleteKey.wasPressedThisFrame) f.Clear(); if ((k.leftCtrlKey.isPressed || k.rightCtrlKey.isPressed || k.leftMetaKey.isPressed || k.rightMetaKey.isPressed) && k.vKey.wasPressedThisFrame) f.Paste(GUIUtility.systemCopyBuffer);
+            if (k.deleteKey.wasPressedThisFrame) f.Clear(); if ((k.leftCtrlKey.isPressed || k.rightCtrlKey.isPressed || k.leftMetaKey.isPressed || k.rightMetaKey.isPressed) && k.vKey.wasPressedThisFrame) { Renew(); f.Paste(GUIUtility.systemCopyBuffer); }
         }
 
         // ---------- dopiski ----------
@@ -114,12 +125,14 @@ namespace CaveTest
         string Advice(string m)
         {
             if (m == ConnectionManager.Lost) return "The game you were in is gone, or the network let go."; if (m == "Lobby is full") return "Four miners is all this shaft takes."; if (m == "Shift in progress") return "The crew is away with the train. Try again when they are back."; if (m == "Crew is asleep") return "The crew sleeps right now. Try again in half a minute.";
-            if (m == OnlineServices.NoGame) return "Check the code. It stops working when the host leaves."; if (m == OnlineServices.NoService) return "Check your internet. A game in the local network still works."; if (page == Page.Join && ConnectionManager.LooksLikeCode(Address.Text)) return "Check the code, and that your friend is still hosting.";
+            if (m == OnlineServices.NoGame) return "Ask for the new code. Every time the host starts, the code changes."; if (m == OnlineServices.NoService) return "Check your internet. A game in the local network still works."; if (page == Page.Join && ConnectionManager.LooksLikeCode(Address.Text)) return "Check the code, and that your friend is still hosting.";
             return m == "Invalid host address" ? "A code like QX7T9M or an address like 192.168.0.10." : m == "Could not start the host" ? "Another game on this computer may be hosting already." : "Check the address, and that your friend is hosting.";
         }
         void Line(float foot)
         {
-            var c = net.Connection; int n = PlayerRegistry.All.Count; Crew(new Rect(74, foot, 46, 46), n); Txt(new Rect(300, foot - 2, 700, 26), (c.Hosting ? c.Online ? "YOUR CODE   " : "YOUR ADDRESS   " : "CONNECTED TO   ") + net.Address, text, Amber);
+            var c = net.Connection; int n = PlayerRegistry.All.Count; Crew(new Rect(74, foot, 46, 46), n);
+            if (c.Hosting && !shared && n < 2 && !c.DirectOnly) { Txt(new Rect(300, foot - 2, 700, 26), "YOU PLAY ALONE", text, Amber); Txt(new Rect(300, foot + 24, 700, 26), "For a code for friends: MAIN MENU, HOST GAME, then this save.", text, Dim); SaveLine(foot + 58); return; }
+            Txt(new Rect(300, foot - 2, 700, 26), (c.Hosting ? c.Online ? "YOUR CODE   " : "YOUR ADDRESS   " : "CONNECTED TO   ") + net.Address, text, Amber);
             Txt(new Rect(300, foot + 24, 700, 26), n + " of " + ConnectionManager.MaxPlayers + " miners here." + (c.Hosting && n < ConnectionManager.MaxPlayers ? " Friends choose JOIN GAME and type it in." : ""), text, Dim); SaveLine(foot + 58);
         }
 

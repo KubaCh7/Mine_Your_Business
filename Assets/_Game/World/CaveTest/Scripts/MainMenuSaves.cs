@@ -20,7 +20,10 @@ namespace CaveTest
         /// save = null: nowa gra
         void Go(SaveGame save)
         {
-            chosen = save; if (!crew) { Host(false); return; } if (net.Connection.DirectOnly) { Host(true); return; } net.Forget(); Show(Page.Host);
+            chosen = save; if (net.Connection.DirectOnly) { Host(crew); return; }
+            // PLAY otwiera zapis tak, jak ostatnio w niego grano. Przez internet: od razu po nowy kod. Nie wiadomo jak: pyta
+            string how = crew ? "" : save == null ? "alone" : How(save.id); if (how == "alone" || how == "lan") { Host(how == "lan"); return; }
+            net.Forget(); Show(Page.Host); if (how == "net") OpenLine();
         }
         void SavesBack() { Show(Page.Title); Find(crew ? "HOST GAME" : "PLAY"); }
         void SaveRows()
@@ -36,7 +39,7 @@ namespace CaveTest
         void Drop(int i)
         {
             if (i < 0 || i >= saves.Count) return; pick = i; string id = saves[i].id; if (!Asked(id)) { doomed = id; doomedAt = Time.unscaledTime; Sound(press); return; }
-            SaveFiles.Delete(id); doomed = null; Knock(); saves = SaveFiles.All(); if (saves.Count == 0) { SavesBack(); return; } Show(Page.Saves); pick = Mathf.Min(i, saves.Count - 1);
+            SaveFiles.Delete(id); PlayerPrefs.DeleteKey(HowKey + id); doomed = null; Knock(); saves = SaveFiles.All(); if (saves.Count == 0) { SavesBack(); return; } Show(Page.Saves); pick = Mathf.Min(i, saves.Count - 1);
         }
         bool Asked(string id) { return doomed == id && Time.unscaledTime - doomedAt < AskFor; }
         static Rect DropAt(Rect r) { return new Rect(r.xMax - DropW, r.y, DropW, r.height); }
@@ -76,7 +79,7 @@ namespace CaveTest
         }
         void SaveHelp(Row now, float foot)
         {
-            string a = now.name == "BACK" ? "Back to the main menu." : now.save == null ? "A new crew with a new debt." : now.save.fresh ? "Day one again, with nothing." : "Goes on in the lobby, where you left it.", b = now.save == null ? "Your saved games stay as they are." : crew ? "Your friends join you in it." : "The game saves itself at home.";
+            string a = now.name == "BACK" ? "Back to the main menu." : now.save == null ? "A new crew with a new debt." : now.save.fresh ? "Day one again, with nothing." : "Goes on in the lobby, where you left it.", b = now.save == null ? "Your saved games stay as they are." : crew ? "Your friends join you in it." : How(now.save.id) == "net" ? "You get a new code for your friends." : "The game saves itself at home.";
             Txt(new Rect(74, foot - 2, 540, 28), a, text, Cream); if (now.name != "BACK") Txt(new Rect(74, foot + 24, 540, 28), b, text, Dim);
         }
         /// Menu pod Esc u gospodarza: czy wyjscie teraz cos kosztuje
