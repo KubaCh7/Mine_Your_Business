@@ -18,7 +18,7 @@ namespace MineYourBusiness.Core
             (FaceMood.Calm, FaceShapes.Jaw, 0f), (FaceMood.Scared, FaceShapes.Worried, 80f), (FaceMood.Terror, FaceShapes.Jaw, 80f),
             (FaceMood.Pain, FaceShapes.Angry, 80f), (FaceMood.Weak, FaceShapes.Frown, 80f), (FaceMood.Drunk, FaceShapes.Skew, 80f),
             (FaceMood.Tired, FaceShapes.Worried, 60f), (FaceMood.Strain, FaceShapes.Angry, 80f), (FaceMood.Happy, FaceShapes.Smile, 80f),
-            (FaceMood.Sad, FaceShapes.Frown, 80f), (FaceMood.Drinking, FaceShapes.Round, 70f), (FaceMood.Dazed, FaceShapes.Cross, 80f)
+            (FaceMood.Sad, FaceShapes.Frown, 80f), (FaceMood.Drinking, FaceShapes.Round, 70f), (FaceMood.Dazed, FaceShapes.RightOfLeft, 80f)
         };
 
         private static bool Shows(FaceMood mood) => OtherMiner && OtherMiner.Mood == mood && OtherMiner.ShownFace != null && OtherMiner.ShownFace.Mood == mood;
