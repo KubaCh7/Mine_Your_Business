@@ -1,18 +1,22 @@
 using System;
 using System.Collections;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace MineYourBusiness.Core
 {
     // The bug report page and the number of players, one window. Nothing is stored and nobody is counted.
     //   -netsmoke host -report [-out <folder>] [-shots <folder>]   needs the internet, talks to the real server as a test
     //   -netsmoke host -reportdead                                 no server: the menu lives on and the text stays
+    //   -netsmoke host -report -esc                                typing under Esc in a game, nothing is sent
     public partial class NetSmoke
     {
         private bool reportRun;
 
         private IEnumerator ReportPage()
         {
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-esc") >= 0) { yield return ReportEsc(); yield break; }
             bool dead = Array.IndexOf(Environment.GetCommandLineArgs(), "-reportdead") >= 0;
             CaveTest.MainMenu front = null;
             yield return Until(() =>
@@ -63,6 +67,54 @@ namespace MineYourBusiness.Core
             else Check(BugReport.State == BugReport.Phase.Sent && BugReport.Text == "", "the report arrived " + BugReport.Trouble);
             yield return Wait(.5f);
             yield return Snap("report_after");
+        }
+
+        // The same page under Esc: letters go into the field and nowhere else.
+        private IEnumerator ReportEsc()
+        {
+            Devices();
+            yield return MenuReady();
+            if (failed) yield break;
+            var hosting = connection.HostAsync();
+            yield return Until(() => hosting.IsCompleted && InLobby() && Players == 1 && !CaveTest.IntroFilm.Now, 90f, "a game for one is open");
+            if (failed) yield break;
+            menu = FindFirstObjectByType<CaveTest.NetMenu>();
+            var front = menu.Front;
+            yield return Wait(3f);
+            Check(!GameServices.LocalBody.InputLocked, "the player can walk before Esc");
+            yield return Tap(Key.Escape);
+            yield return Until(() => front.page == CaveTest.MainMenu.Page.Pause, 5f, "Esc opened the pause menu");
+            if (failed) yield break;
+            yield return Until(() => Headcount.Online >= 0, 20f, "the server says how many play");
+            yield return Wait(.5f);
+            yield return Snap("report_esc_menu");
+            Check(front.Find("REPORT A BUG"), "the pause menu has the button");
+            yield return Tap(Key.Enter);
+            yield return Until(() => front.page == CaveTest.MainMenu.Page.Report, 5f, "Enter opened the page");
+            if (failed) yield break;
+            string before = BugReport.Text;
+            Vector3 stood = GameServices.LocalBody.Root.position;
+            foreach (char c in "wsWS ad żółć ąęśźń")
+            {
+                var key = char.ToLowerInvariant(c) switch { 'w' => Key.W, 's' => Key.S, 'a' => Key.A, 'd' => Key.D, ' ' => Key.Space, 'ż' => Key.Z, 'ó' => Key.O, 'ł' => Key.L, 'ć' => Key.C, 'ą' => Key.A, 'ę' => Key.E, 'ś' => Key.S, 'ź' => Key.X, _ => Key.N };
+                InputSystem.QueueStateEvent(keys, new KeyboardState(key));
+                InputSystem.QueueTextEvent(keys, c);
+                yield return Wait(.12f);
+                InputSystem.QueueStateEvent(keys, new KeyboardState());
+                yield return Wait(.05f);
+            }
+            yield return Wait(.5f);
+            Check(BugReport.Text == before + "wsWS ad żółć ąęśźń", "every letter is in the field: " + BugReport.Text);
+            Check(front.page == CaveTest.MainMenu.Page.Report && front.Picked == "TEXT", "the menu stays on the field, it is on " + front.Picked);
+            Vector3 moved = GameServices.LocalBody.Root.position - stood;
+            Check(moved.magnitude < .05f, "the player stands still, moved " + moved.magnitude.ToString("0.00", Plain) + " m");
+            yield return Snap("report_esc_page");
+            yield return Tap(Key.Escape);
+            yield return Until(() => front.page == CaveTest.MainMenu.Page.Pause, 5f, "Esc goes back to the pause menu");
+            yield return Tap(Key.Escape);
+            yield return Until(() => !front.On, 5f, "Esc closes the pause menu");
+            yield return Wait(.5f);
+            Check(!GameServices.LocalBody.InputLocked, "the player can walk again");
         }
     }
 }
