@@ -267,7 +267,7 @@ namespace MineYourBusiness.Core
             yield return Until(() => OtherHolds.Kind == HoldKind.Descent && Other().Body.position.y < RigArena.O.y - 2.5f || Marked("client", "bottom"), 60f, "descent: the client is on its way");
             Check(OtherHolds.Kind == HoldKind.Descent, "descent: the host sees the client on the rope");
             Check(OtherMiss < .12f, "descent: its hands are on the rope, off by " + OtherMiss.ToString("0.00", Plain));
-            Check(MinerFigure(true).HangsUp, "descent: it hangs with the head up");
+            Check(MinerFigure(true).Climbs && !MinerFigure(true).IsLimp, "descent: it climbs, it does not hang limp");
             yield return ViewOther("rig_host_2_descent", new Vector3(-.9f, 1.6f, -1.6f));
             yield return Until(() => Marked("client", "bottom"), 60f, "descent: the client is down");
             if (failed) yield break;
@@ -664,6 +664,22 @@ namespace MineYourBusiness.Core
             Keep();
             yield return Wait(.6f);
             Check(Self.position.y < RigArena.O.y - 9.7f && Upright && MyHealth.Health == health, "descent: it stands there unhurt, " + Place3(Self.position) + " health " + MyHealth.Health);
+            // ---------- out of a jump, with E held before the rope is in reach ----------
+            yield return To(Spot(-2.9f, 0f, 30f), 90f);
+            Keep(Key.W, Key.Space);
+            yield return Wait(.12f);
+            Keep(Key.W, Key.E);
+            yield return Until(() => Mine.Holding.Kind == HoldKind.Descent, 2f, "jump: the client caught the rope in the air");
+            Keep(Key.W);
+            yield return Wait(.6f);
+            Check(Mine.Holding.Kind == HoldKind.Descent && Self.position.y > RigArena.O.y - 4f && Upright, "jump: it hangs there, W of the run-up does not climb yet, " + Place3(Self.position));
+            Check(MyMiss < .12f, "jump: the own hands are on the rope, off by " + MyMiss.ToString("0.00", Plain));
+            yield return RigSnap("rig_2_caught");
+            Keep(Key.S);
+            yield return Until(() => body.Driver == null, 12f, "jump: down to the bottom");
+            Keep();
+            yield return Wait(.6f);
+            Check(Upright && Self.position.y < RigArena.O.y - 9.7f, "jump: it stands at the bottom, " + Place3(Self.position));
             Mark("bottom");
             yield return Wait(1.5f);
             hint = CaveRig.Hint(Self.position, out act);

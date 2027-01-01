@@ -271,6 +271,7 @@ namespace MineYourBusiness.Player
             Measure(dt);
             Jump(dt);
             Walk(dt);
+            Climb(dt);
         }
 
         private void LateUpdate()
@@ -617,7 +618,7 @@ namespace MineYourBusiness.Player
             float amount = Mathf.SmoothStep(0f, 1f, lean);
             var stand = Quaternion.Euler(-87f * amount, 0f, 0f);
             // Flat on the back the head lies under the camera and the feet point ahead.
-            miner.transform.localPosition = Vector3.Lerp(new Vector3(0f, sole, BehindEyes - .2f * miner.pose.crouch),
+            miner.transform.localPosition = Vector3.Lerp(new Vector3(0f, sole, BehindEyes - .2f * miner.pose.crouch + ClimbShift * climb.Weight),
                 Vector3.up * .14f - stand * Vector3.up * 1.52f, amount);
             miner.transform.localRotation = stand;
             for (int i = 0; i < 2; i++)

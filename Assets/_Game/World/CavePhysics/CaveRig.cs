@@ -192,6 +192,7 @@ namespace CaveTest
             int hurt = breath.Tick(under, dt); body.Air = alive ? breath.Left : 1; if (!alive) breath = default(Breath); if (hurt > 0) body.Hurt(hurt, true);
             if (!alive || body.Down) return;
             if (body.Driver == null && world.WaterAt(p) - p.y > Swim.In) { swimmer.Begin(body); body.Driver = swimmer; }
+            Reach(body, p);
             if (Time.time < tripped) return;
             foreach (var m in crew)
             {
@@ -203,6 +204,22 @@ namespace CaveTest
             foreach (var c in carts) if (c.Meets(body, dt, out var push)) { Trip(body, push); return; }
             if (body.Driver == null) foreach (var r in rails) if (r.Meets(body, dt, out var over)) { Trip(body, over); return; }
         }
+        // In the air E may be pressed too early: while it is held, the hands close on the first rope that comes past.
+        bool reaching; float busy = -9, nearest;
+        void Reach(ILocalBody body, Vector3 p)
+        {
+            bool free = body.Driver == null || body.Driver is FlightDriver; if (!free) { busy = Time.time; reaching = false; return; }
+            // the press that let go of a rope does not take it again
+            if (Inp.Use && Time.time > busy + .25f) { reaching = true; nearest = float.MaxValue; }
+            if (!Inp.Using || body.InputLocked || body.HeavyLoad) reaching = false; if (!reaching || !InAir(body)) return;
+            string text = null; Action go = null; float d = float.MaxValue;
+            foreach (var r in ropes) Pick(r.Offer(body, p, out var a, out float far), a, far, ref text, ref go, ref d);
+            foreach (var r in downs) Pick(r.Offer(body, p, out var a, out float far), a, far, ref text, ref go, ref d);
+            // not at arm's length already, but when it is close or begins to slip away
+            if (go == null) { nearest = float.MaxValue; return; } if (d > 1.1f && d <= nearest) { nearest = d; return; } reaching = false; go();
+        }
+        // Jumping or falling, with nothing to stand on just below
+        internal static bool InAir(ILocalBody body) { return !(body.Driver is RigDriver) && !body.Controller.isGrounded && !Physics.Raycast(body.Root.position + Vector3.up * .1f, Vector3.down, .45f, MinerBody.Solid, QueryTriggerInteraction.Ignore); }
         // A springy cap or a geyser throws the local player up. It sways on the way and lands on its feet; the landing hurts nobody.
         public static void Bounce(ILocalBody body, float up)
         {
@@ -212,6 +229,12 @@ namespace CaveTest
 
         // ---------- hands, for the third person body ----------
 
+        // The rope of a shaft at that height: where it is and which way it goes up.
+        public static bool Line(Hold h, float y, out Vector3 at, out Vector3 along)
+        {
+            at = along = Vector3.up; return on && h.Kind == HoldKind.Descent && h.Id < on.downs.Count && on.downs[h.Id].Line.Fist(y, out at, out along);
+        }
+
         // Where a hand belongs that holds a thing of this cave. side 0 = right. axis: along the bar or rope in the fist.
         public static bool Grip(Transform body, Hold h, int side, out Vector3 palm, out Vector3 axis)
         {
@@ -219,7 +242,6 @@ namespace CaveTest
             switch (h.Kind)
             {
                 case HoldKind.Rope: if (h.Id >= on.ropes.Count) return false; if (!on.ropes[h.Id].Line.Fist(body.position.y + (side == 0 ? RigDriver.Fists : RigDriver.Fists - .18f), out palm, out axis)) return false; axis *= -e; return true;
-                case HoldKind.Descent: { if (h.Id >= on.downs.Count) return false; float move = body.position.y * 1.35f + (side == 0 ? 0 : .5f); if (!on.downs[h.Id].Line.Fist(body.position.y + RigDriver.Fists - .3f + .3f * (1 - Mathf.Repeat(move, 1)), out palm, out axis)) return false; axis *= -e; return true; }
                 case HoldKind.CartPush: if (h.Id >= on.carts.Count) return false; on.carts[h.Id].Bar(h.Far, body, e, out palm, out axis); return true;
                 case HoldKind.CartRide: { if (h.Id >= on.carts.Count) return false; var c = on.carts[h.Id].transform; palm = c.TransformPoint(new Vector3(e * OreCart.Wide * .5f, OreCart.Rim, .1f)); axis = c.forward * -e; return true; }
             }
@@ -240,6 +262,8 @@ namespace CaveTest
         public virtual bool HandsBusy { get { return true; } }
         // Where a body holds a rope: above its head, because it hangs there limp by its hands.
         internal const float Ahead = .06f, Fists = 1.95f;
+        // Whoever climbs has the rope this far in front of the chest.
+        internal const float Climb = .33f;
         // The rope is straight down to just under the lower fist. From there the tail hangs in front of the body.
         internal static Vector3 Front(Transform b, float under) { return b.position + b.forward * Ahead + Vector3.up * (Fists - under); }
         internal static void Tail(RopeSim sim, Transform b) { sim.Clear(b.position - b.forward * .1f, 1.5f, .34f); }
