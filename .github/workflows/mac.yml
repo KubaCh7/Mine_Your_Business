@@ -1,0 +1,49 @@
+# The Mac version: tries UPDATE on a real Mac, and signs, packs and starts the game that Unity built on Windows.
+# The build comes in as MineYourBusiness-mac-unsigned.zip in the draft release "mac-build"; the results go back there.
+# No Git LFS: nothing here needs the models or sounds.
+name: mac
+on:
+  push:
+    branches: [main, 'kuba/mac']
+    paths: ['mac/**', 'Assets/_Game/Core/Update/**', '.github/workflows/mac.yml']
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { lfs: false }
+      - run: dotnet run --project mac/test
+      - name: What graphics this Mac has
+        if: always()
+        run: |
+          system_profiler SPDisplaysDataType | head -30
+          printf 'import Metal\nlet d = MTLCreateSystemDefaultDevice()\nprint(d?.name ?? "no Metal", d?.supportsFamily(.apple5) ?? false, d?.supportsFamily(.mac2) ?? false)\n' > /tmp/m.swift && swift /tmp/m.swift
+  game:
+    needs: update
+    runs-on: macos-15
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { lfs: false }
+      - id: get
+        name: Fetch the build
+        run: |
+          mkdir -p in
+          if gh release download mac-build -p MineYourBusiness-mac-unsigned.zip -D in; then echo "here=1" >> "$GITHUB_OUTPUT"; else echo "No build waits in the draft release mac-build."; fi
+      - if: steps.get.outputs.here
+        run: ditto -x -k in/MineYourBusiness-mac-unsigned.zip in/app && mac/pack.sh in/app out
+      - if: steps.get.outputs.here
+        run: mac/start.sh "in/app/Mine Your Business.app" out shots
+      - if: steps.get.outputs.here && always()
+        uses: actions/upload-artifact@v4
+        with: { name: mac-run, path: shots }
+      - if: steps.get.outputs.here
+        run: gh release upload mac-build out/MineYourBusiness-mac.dmg out/MineYourBusiness-mac.zip --clobber

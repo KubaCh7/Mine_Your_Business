@@ -16,6 +16,10 @@ namespace MineYourBusiness.Core
         // A save of its own, next to those of the player, which this test never touches.
         private const string UpdateSave = "update-test";
 
+        private static bool OnMac => Application.platform == RuntimePlatform.OSXPlayer;
+        // The folder the game stands in.
+        private static string UpdateHome => Path.GetDirectoryName(OnMac ? MacUpdate.AppOf(Application.dataPath) : Application.dataPath);
+
         // What the script starts the new game with.
         internal static string AfterUpdate()
         {
@@ -27,7 +31,7 @@ namespace MineYourBusiness.Core
         private IEnumerator UpdateBefore()
         {
             bool bad = Array.IndexOf(Environment.GetCommandLineArgs(), "-updatebad") >= 0;
-            string game = Path.GetDirectoryName(Application.dataPath), work = Path.Combine(game, UpdateFiles.Folder);
+            string game = UpdateHome, work = Path.Combine(game, UpdateFiles.Folder);
             CaveTest.MainMenu front = null;
             yield return Until(() =>
             {
@@ -63,7 +67,7 @@ namespace MineYourBusiness.Core
             {
                 yield return Until(() => Updater.State == Updater.Phase.Offer, 60f, "a wrong checksum stops the update");
                 Check(Updater.Trouble != "", "the player reads why: " + Updater.Trouble);
-                Check(!Directory.Exists(work) && File.Exists(Path.Combine(game, UpdateFiles.Exe)), "nothing is left behind and the game is in its place");
+                Check(!Directory.Exists(work) && (OnMac ? Directory.Exists(Path.Combine(game, MacUpdate.App)) : File.Exists(Path.Combine(game, UpdateFiles.Exe))), "nothing is left behind and the game is in its place");
                 yield return Wait(.5f);
                 yield return Snap("update_failed");
                 SaveFiles.Delete(UpdateSave);
@@ -79,7 +83,7 @@ namespace MineYourBusiness.Core
 
         private IEnumerator UpdateAfter()
         {
-            string game = Path.GetDirectoryName(Application.dataPath);
+            string game = UpdateHome;
             Check(Updater.Fresh, "this is the first start after an update that worked");
             Check(!Directory.Exists(Path.Combine(game, UpdateFiles.Folder)), "the old version and the work folder are gone");
             SaveFiles.Off = false;

@@ -641,6 +641,15 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **`UpdateFiles`** robi wszystko w folderze `_update` obok gry. Podmianę robi `swap.cmd`, gdy gra się zamknie: stare pliki idą do `old`, nowe na ich miejsce. Gdy coś się nie da ruszyć przez pół minuty, wszystko wraca i włącza się stara gra. `_update` znika przy następnym starcie. Podmieniane jest tylko to, co jest na górze zipa. Zapisy i ustawienia leżą gdzie indziej i zostają.
 - **Test** (jedno okno, bez internetu, na kopii builda): `-netsmoke host -update -updatezip <zip z tego samego kodu> -out <folder>`. Wynik w `host.txt`, a po podmianie nowa gra dopisuje `client.txt`. Z `-updatebad` suma się nie zgadza i gra ma zostać nietknięta.
 
+## Wersja na macOS
+
+- **Budowanie** na Windowsie z modułem Mac Build Support (Mono): `-executeMethod MineYourBusiness.Core.EditorTools.TestPlayerBuild.Build -buildMac -buildRelease -buildOut <folder>`. Wychodzi `Mine Your Business.app` na Apple silicon i Intela. Taki plik jeszcze się na Macu nie włączy, bo nie ma podpisu.
+- **Podpis, paczki i próba** są w GitHub Actions na prawdziwym Macu (`.github/workflows/mac.yml`, skrypty w `mac/`). Folder `.app` spakowany jako `MineYourBusiness-mac-unsigned.zip` trafia do szkicu wydania `mac-build`, a wracają tam `MineYourBusiness-mac.dmg` (dla gracza) i `MineYourBusiness-mac.zip` (dla przycisku UPDATE).
+- **Wydanie** z Makiem ma oba te pliki obok plików na Windows. Bez zipa na Maca gra na Macu po prostu nie proponuje aktualizacji. Nazwy plików na Windows się nie zmieniają.
+- **UPDATE na Macu** (`MacUpdate.cs`) podmienia całe `.app`. Gra włączona prosto z pobranych plików albo o zmienionej nazwie otwiera stronę pobierania: najpierw trzeba ją przeciągnąć do Aplikacji.
+- **Podpis jest bez konta Apple**, więc przy pierwszym uruchomieniu gracz musi zezwolić na grę w Ustawieniach systemowych > Prywatność i ochrona > Otwórz mimo to.
+- **Czego na Macu nie ma:** status na Discordzie i test rozpoznawania mowy `PolishCallReader`, oba są tylko na Windows.
+
 ## Tutorial z lektorem
 
 - **`Tutorial`** (World, na obiekcie `Game`, tylko gra sieciowa) mówi głosem z intro. Kwestie, napisy i czasy są w `TutorialPlan.cs`, nagrania w `Resources/CaveTest/Tutorial/*.mp3`. Bez nagrania zostaje sam napis.
