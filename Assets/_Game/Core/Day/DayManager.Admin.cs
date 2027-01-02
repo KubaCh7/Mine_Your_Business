@@ -1,5 +1,6 @@
 using System.Text;
 using MineYourBusiness.Economy;
+using MineYourBusiness.Player;
 using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
@@ -20,7 +21,9 @@ namespace MineYourBusiness.Core
         Speed,      // how fast the one who asks moves, in tenths: 10 = normal
         Go,         // TeamPlace
         GoTo,       // the player
-        Bring       // the player, to the one who asks
+        Bring,      // the player, to the one who asks
+        Dismiss,    // CaveMonster.Encounter that goes away, Random = all
+        Watch       // 1 = the one who asks looks at the player and cannot be hurt, 0 = no longer
     }
 
     // The ADMIN page of the team menu (TeamMenu): one person, who has the private key (AdminKey), and whoever that person
@@ -42,11 +45,14 @@ namespace MineYourBusiness.Core
             public ulong A, B, C;  // client id + 1 of those the admin has lent the rights to, 0 = nobody
 
             public byte Flying;    // one bit for each of the four, in this order
+            public byte Watching;  // like Flying
             public uint Speeds;    // one byte for each of the four: tenths of the normal speed, 0 = normal
 
             public readonly ulong At(int i) => i switch { 0 => Id, 1 => A, 2 => B, _ => C };
             public readonly int Find(ulong id) => id == 0 ? -1 : Id == id ? 0 : A == id ? 1 : B == id ? 2 : C == id ? 3 : -1;
             public readonly bool Flies(int i) => (Flying >> i & 1) != 0;
+            public readonly bool Watches(int i) => (Watching >> i & 1) != 0;
+            public void SetWatching(int i, bool on) => Watching = (byte)(on ? Watching | 1 << i : Watching & ~(1 << i));
             public readonly int Tenths(int i) => (int)(Speeds >> i * 8 & 255u);
             public void SetFlying(int i, bool on) => Flying = (byte)(on ? Flying | 1 << i : Flying & ~(1 << i));
             public void SetTenths(int i, int tenths) => Speeds = Speeds & ~(255u << i * 8) | (uint)tenths << i * 8;
@@ -55,6 +61,7 @@ namespace MineYourBusiness.Core
             public void Ground(int i)
             {
                 SetFlying(i, false);
+                SetWatching(i, false);
                 SetTenths(i, 0);
             }
 
@@ -108,12 +115,14 @@ namespace MineYourBusiness.Core
                 if (now.Id != before.Id)
                 {
                     now.A = now.B = now.C = 0;
-                    now.Flying = 0;
+                    now.Flying = now.Watching = 0;
                     now.Speeds = 0;
                 }
                 for (int i = 1; i < 4; i++)
                     if (now.At(i) != 0 && !NetworkManager.ConnectedClients.ContainsKey(now.At(i) - 1)) now.Take(now.At(i));
-                if (now.Question != before.Question || now.Id != before.Id || now.A != before.A || now.B != before.B || now.C != before.C) admin.Value = now;
+                // In the night everybody is in bed, and the last picture of a lost game is for all.
+                if (night.Value.Part != NightPart.None || day.Value.Phase == DayPhase.GameOver) now.Watching = 0;
+                if (now.Watching != before.Watching || now.Question != before.Question || now.Id != before.Id || now.A != before.A || now.B != before.B || now.C != before.C) admin.Value = now;
                 return;
             }
             if (now.Question == 0 || now.Id != 0 || Time.unscaledTime < adminAt || !AdminKey.Have) return;
@@ -124,7 +133,7 @@ namespace MineYourBusiness.Core
         // On every machine.
         private static void AdminChanged(Admin before, Admin now)
         {
-            for (int i = 0; i < 4; i++) TeamPerks.SetAdmin(i, now.At(i), now.Flies(i), now.Tenths(i) > 0 ? now.Tenths(i) * .1f : 1f);
+            for (int i = 0; i < 4; i++) TeamPerks.SetAdmin(i, now.At(i), now.Flies(i), now.Tenths(i) > 0 ? now.Tenths(i) * .1f : 1f, now.Watches(i));
         }
 
         // Host only. True when it was the other way before.
@@ -250,12 +259,54 @@ namespace MineYourBusiness.Core
                     if (act == AdminAct.GoTo && who == client) return false;
                     return TeamDo(act == AdminAct.Go ? TeamAct.Go : TeamAct.GoTo, number, who, client, self, out line);
                 }
+                case AdminAct.Dismiss:
+                {
+                    line = "THERE ARE NO MONSTERS HERE";
+                    if (!InShift || !TryGetComponent<CaveMonster>(out var lair)) return false;
+                    bool all = number == (int)CaveMonster.Encounter.Random, gone = lair.ServerDismiss((CaveMonster.Encounter)number);
+                    line = all ? gone ? "ALL MONSTERS ARE GONE" : line : gone ? "IT IS GONE" : "IT IS NOT HERE";
+                    return gone;
+                }
+                case AdminAct.Watch: return Watch(number != 0, who, client, out line);
                 case AdminAct.Bring: return BringOne(who, client, out line);
                 case AdminAct.CaveIn: return BringDown(number != 0, out line);
                 case AdminAct.Day: return SetDay(number, out line);
             }
             line = "UNKNOWN WISH";
             return false;
+        }
+
+        private bool Watch(bool on, ulong who, ulong client, out string line)
+        {
+            var now = admin.Value;
+            int at = now.Find(client + 1);
+            if (on)
+            {
+                line = "THAT IS YOU. PICK SOMEBODY IN THE FIRST ROW";
+                if (who == client) return false;
+                var other = PlayerOf(who);
+                line = "THAT PLAYER IS NOT THERE";
+                if (other == null || !other.Body) return false;
+                line = "THAT PLAYER IS DEAD";
+                if (!other.IsAlive) return false;
+                line = "NOT NOW";
+                if (night.Value.Part != NightPart.None || day.Value.Phase == DayPhase.GameOver) return false;
+                line = "GET UP FIRST";
+                if (BedOf(client) >= 0) return false;
+                line = "SOMETHING HAS YOU. NOT NOW";
+                if (PlayerOf(client) is PlayerHealth { IsAlive: true, Busy: true }) return false;
+            }
+            now.SetWatching(at, on);
+            admin.Value = now;
+            line = on ? "NOTHING CAN HURT YOU NOW" : "YOU ARE BACK";
+            return true;
+        }
+
+        // The train goes home: the bodies of admins who watch somebody ride along, wherever they stood.
+        private void SeatWatchers()
+        {
+            foreach (var player in new System.Collections.Generic.List<IPlayer>(PlayerRegistry.All))
+                if (player.IsAlive && TeamPerks.Watching(player.ClientId) && !InCarriage(player) && InTheTrain(out var seat)) Put(player, seat, 0f);
         }
 
         private bool BringOne(ulong who, ulong client, out string line)

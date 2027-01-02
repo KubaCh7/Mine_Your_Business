@@ -21,6 +21,18 @@ namespace MineYourBusiness.Player
         // The helmet lamp. The world of the owner switches it, everybody else sees it.
         private readonly NetworkVariable<bool> lamp = new(true, NetworkVariableReadPermission.Everyone,
             NetworkVariableWritePermission.Owner);
+        // How far down the owner looks, in degrees. Sent only while an admin watches somebody.
+        private readonly NetworkVariable<sbyte> gaze = new(0, NetworkVariableReadPermission.Everyone,
+            NetworkVariableWritePermission.Owner);
+        private float gazeAt;
+        internal float Gaze => gaze.Value;
+        private void SendGaze()
+        {
+            var down = (sbyte)Mathf.RoundToInt(Mathf.Clamp(view.Pitch, -89f, 89f));
+            if (!TeamPerks.AnyoneWatches || down == gaze.Value || Time.time < gazeAt) return;
+            gazeAt = Time.time + .05f;
+            gaze.Value = down;
+        }
         public bool LampOn
         {
             get => lamp.Value;
@@ -490,6 +502,7 @@ namespace MineYourBusiness.Player
             }
             if (Sleeping()) return;
             if (!body.enabled) return;
+            SendGaze();
             legs = Mathf.MoveTowards(legs, 1f, Time.deltaTime * .55f);
             Stamina = Mathf.Min(Stamina, MaxStamina);
             if (TeamPerks.Has(OwnerClientId, TeamPerk.Stamina))

@@ -59,7 +59,7 @@ namespace MineYourBusiness.Core
         private float nextRepeat, savedAt = -99f;
         private string saved = "";
         private int target, date = -1;
-        private int speed, spot;
+        private int speed, spot, gone;
         private bool downNow, inMine;
         // The message to everybody. The keyboard belongs to it while it is written.
         private Keyboard board;
@@ -274,6 +274,15 @@ namespace MineYourBusiness.Core
                     rows[rows.Count - 1].Paint = () => ore == 0 ? Stone.Cream : OreCatalog.ColorOf(all[ore - 1].rarity);
                     rows.Add(new Row { Name = "GO TO THE PLAYER", Value = () => Target == me ? "" : NameOf(Target), Go = () => day.AdminAsk(AdminAct.GoTo, 0, Target) });
                     rows.Add(new Row { Name = "BRING THE PLAYER", Value = () => Target == me ? "" : NameOf(Target), Go = () => day.AdminAsk(AdminAct.Bring, 0, Target) });
+                    rows.Add(new Row
+                    {
+                        Name = "WATCH THE PLAYER", Value = () => Target == me ? "" : NameOf(Target),
+                        Go = () =>
+                        {
+                            TeamPerks.WatchFirst = Target;
+                            day.AdminAsk(AdminAct.Watch, 1, Target);
+                        }
+                    });
                     var goals = inCave ? InMine : InLobby;
                     Choice("TELEPORT TO", goals.Length, () => spot % goals.Length, i => spot = i, () => goals[spot % goals.Length].name, () => day.AdminAsk(AdminAct.Go, (int)goals[spot % goals.Length].place));
                     rows.Add(new Row { Name = "FLY THROUGH WALLS", Value = () => OnOff(TeamPerks.Has(me, TeamPerk.Fly)), Go = () => day.AdminAsk(AdminAct.Fly, TeamPerks.Has(me, TeamPerk.Fly) ? 0 : 1) });
@@ -282,6 +291,8 @@ namespace MineYourBusiness.Core
                     Choice("MY SPEED", Tenths.Length, () => speed, i => day.AdminAsk(AdminAct.Speed, Tenths[speed = i]), () => SpeedNames[speed], null);
                     Choice("CALL MONSTER", Kinds.Length, () => kind, i => kind = i, () => KindNames[kind], () => day.AdminAsk(inMine ? AdminAct.Monster : AdminAct.MonsterHere, (int)Kinds[kind]));
                     Choice("MONSTER COMES", 2, () => inMine ? 1 : 0, i => inMine = i == 1, () => inMine ? "IN THE CAVE" : "IN FRONT OF ME", null);
+                    Choice("REMOVE MONSTER", Kinds.Length + 1, () => gone, i => gone = i, () => gone == 0 ? "ALL" : KindNames[gone - 1],
+                        () => day.AdminAsk(AdminAct.Dismiss, (int)(gone == 0 ? CaveMonster.Encounter.Random : Kinds[gone - 1])));
                     Choice("CAVE THE MINE IN", 2, () => downNow ? 1 : 0, i => downNow = i == 1, () => downNow ? "AT ONCE" : "WITH WARNING", () => day.AdminAsk(AdminAct.CaveIn, downNow ? 1 : 0));
                     Choice("SET THE DAY", DayManager.MostDay, () => date, i => date = i, () => "DAY " + (date + 1), () => day.AdminAsk(AdminAct.Day, date + 1));
                     if (day.IsKeyAdmin)
@@ -307,7 +318,7 @@ namespace MineYourBusiness.Core
 
         private static string OnOff(bool on) => on ? "ON" : "OFF";
 
-        private static string NameOf(ulong id)
+        internal static string NameOf(ulong id)
         {
             for (int place = 0; GameServices.Room != null && place < ConnectionManager.MaxPlayers; place++)
                 if (GameServices.Room.Seat(place, out ulong seated, out string name) && seated == id && !string.IsNullOrEmpty(name)) return name;

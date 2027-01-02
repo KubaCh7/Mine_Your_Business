@@ -22,6 +22,18 @@ namespace MineYourBusiness.Core
         private static readonly ulong[] AdminIds = new ulong[Places];
         private static readonly bool[] AdminFly = new bool[Places];
         private static readonly float[] AdminSpeed = new float[Places];
+        private static readonly bool[] AdminWatch = new bool[Places];
+
+        // An admin who watches somebody. Its own body stands where it was, and nothing can hurt, move or catch it.
+        public static bool Watching(ulong clientId)
+        {
+            int at = Array.IndexOf(AdminIds, clientId + 1);
+            return at >= 0 && AdminWatch[at];
+        }
+        public static bool AnyoneWatches => Array.IndexOf(AdminWatch, true) >= 0;
+        // Only on the admin's own computer: whom to watch first, and through whose eyes.
+        public static ulong WatchFirst { get; set; }
+        public static bool WatchAsThem { get; set; }
 
         // How many times faster than normal this player moves.
         public static float Speed(ulong clientId)
@@ -31,8 +43,9 @@ namespace MineYourBusiness.Core
             return at < 0 ? speed : Mathf.Max(speed, AdminSpeed[at]);
         }
 
-        public static void SetAdmin(int place, ulong idPlusOne, bool fly, float speed)
+        public static void SetAdmin(int place, ulong idPlusOne, bool fly, float speed, bool watch)
         {
+            AdminWatch[place] = watch && idPlusOne != 0;
             AdminIds[place] = idPlusOne;
             AdminFly[place] = fly;
             AdminSpeed[place] = speed;
@@ -67,6 +80,8 @@ namespace MineYourBusiness.Core
             Array.Clear(AdminIds, 0, Places);
             Array.Clear(AdminFly, 0, Places);
             Array.Clear(AdminSpeed, 0, Places);
+            Array.Clear(AdminWatch, 0, Places);
+            WatchAsThem = false;
         }
     }
 }

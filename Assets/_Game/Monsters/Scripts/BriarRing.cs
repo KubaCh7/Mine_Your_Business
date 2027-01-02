@@ -91,7 +91,7 @@ namespace MineYourBusiness.Monsters
             if (paint) Destroy(paint);
         }
 
-        private bool Eligible(IPlayer p) => p != null && p.Body && p.IsAlive &&
+        private bool Eligible(IPlayer p) => p != null && p.Body && p.IsAlive && p is not PlayerHealth { Watching: true } &&
             (!cave || Vector3.Distance(p.Body.position,cave.spawn) > rules.stationRadius);
 
         private IPlayer PlayerFor(int i, bool locked)

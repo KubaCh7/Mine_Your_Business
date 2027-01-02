@@ -300,6 +300,23 @@ namespace MineYourBusiness.Core
             return found;
         }
 
+        // For the admin page, host only: that one goes and does not come back in this shift by itself. Random: all of them,
+        // also those that have not come yet. False when there was nothing to take away.
+        internal bool ServerDismiss(Encounter wanted)
+        {
+            if (wanted != Encounter.Random && !Lives(wanted)) return false;
+            bool any = false;
+            foreach (var visit in visits)
+            {
+                if (wanted != Encounter.Random && visit.drawn != Draw(wanted)) continue;
+                any |= visit.monster || visit.moving != null || wanted == Encounter.Random && visit.due;
+                if (wanted != Encounter.Random && !visit.monster && visit.moving == null) continue;
+                visit.due = false;
+                Remove(visit);
+            }
+            return any;
+        }
+
         private bool Lives(Encounter wanted)
         {
             if (wanted == Encounter.Vesper) return true;

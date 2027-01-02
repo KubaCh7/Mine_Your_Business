@@ -162,7 +162,7 @@ namespace MineYourBusiness.Monsters
             // Nobody is pulled off a moving floor, off a rope, out of the rail cart or out of deep water.
             if (player.Body.TryGetComponent<PlatformRider>(out var rider) && rider.Platform != Platforms.None) return false;
             if (player.Body.TryGetComponent<IHolder>(out var holder) && holder.Holding.Kind is not (HoldKind.None or HoldKind.CartPush)) return false;
-            if (player is PlayerHealth hp) return !hp.Busy;
+            if (player is PlayerHealth hp) return !hp.Busy && !hp.Watching;
             return player is CaveEncounter cave && cave.InCave && cave.Miner.Free_ && !cave.Miner.locked;
         }
 
