@@ -18,11 +18,11 @@ ends() { # file, seconds
 }
 done_with() { sleep 5; pkill -f "$app/Contents/MacOS" ; sleep 2; }
 
-game menu host -menu; sleep 5; game menu client -menu
+game menu host -menu -gfx medium; sleep 5; game menu client -menu -gfx medium
 ends "$out/menu/host.txt" 400; ends "$out/menu/client.txt" 60; done_with
-game day host -day -nomonster -shift 60 -fps 30
+game day host -day -nomonster -shift 60 -fps 30 -gfx medium
 sleep 5
-game day client -day -nomonster -shift 60 -fps 30
+game day client -day -nomonster -shift 60 -fps 30 -gfx medium
 ends "$out/day/host.txt" 900; ends "$out/day/client.txt" 120; done_with
 # UPDATE, with the very zip of the release. The last run, because it replaces the game.
 game update host -update -updatezip "$zip"; ends "$out/update/host.txt" 300; ends "$out/update/client.txt" 180; done_with
