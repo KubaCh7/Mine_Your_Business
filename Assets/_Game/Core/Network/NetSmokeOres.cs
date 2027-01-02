@@ -279,7 +279,7 @@ namespace MineYourBusiness.Core
             yield return PickOnTheWay(TestOre(HostSeat + new Vector3(-1f, .6f, 0f), 90));
         }
 
-        // Client, day 2: the ore it still holds is put down in the moving train and picked up again.
+        // Client, day 2: going to bed took the ore out of its hands. It waited in the train, and is picked up on the way.
         private IEnumerator ClientOnTheWay()
         {
             while (!failed && !Stage(TrainStage.Leaving, true)) yield return null;
@@ -287,11 +287,8 @@ namespace MineYourBusiness.Core
             Seat(ClientSeat);
             yield return Wait(.8f);
             var thing = Thing(Read("client", "DUG " + (Digs - 1)));
-            Check(thing && thing.GetComponent<Player.OreItem>().IsCarried, "day 2 on the way: the client still holds its ore");
+            Check(thing && !thing.GetComponent<Player.OreItem>().IsCarried, "day 2 on the way: the ore the client held in the evening waited in the train");
             if (!thing) yield break;
-            LookAt(Self.position + Self.forward * .9f);
-            yield return Wait(.2f);
-            yield return LetGoOnTheWay(thing);
             yield return PickOnTheWay(thing);
         }
 

@@ -94,12 +94,35 @@ namespace MineYourBusiness.Core
             yield return Until(InMenu, 20f, step + ": back in the menu");
         }
 
+        // -saves -oldsave <file>: a copy of a save of an older version is opened from the menu. Nothing may be lost.
+        private IEnumerator OldSave(string file)
+        {
+            Directory.CreateDirectory(SaveFiles.Folder);
+            File.Copy(file, Path.Combine(SaveFiles.Folder, Path.GetFileName(file)), true);
+            var saves = SaveFiles.All();
+            Check(saves.Count == 1, "the old save can be read");
+            if (saves.Count != 1) yield break;
+            string before = Belongings(saves[0]);
+            Step("version " + saves[0].version + ": " + before);
+            yield return LoadNewest("old");
+            if (failed) yield break;
+            string after = Belongings(Saver.ServerTake());
+            // The trolley of the shop is newer than the save. It stands in every lobby.
+            if (!before.Contains("Trolley")) after = after.Replace(",Trolley 1", "");
+            Check(after == before, "everything of the old save is there: " + after);
+            int packs = FindObjectsByType<Backpack>(FindObjectsSortMode.None).Length;
+            Step("backpacks in the game: " + packs + ", on the player: " + OnMe(PlayerRegistry.All[0].Body.GetComponent<PlayerCarry>()));
+            yield return Snap("saves_old");
+        }
+
         private IEnumerator SavesHost()
         {
             Devices();
             SaveFiles.Folder = Path.Combine(folder, "Saves");
             if (Directory.Exists(SaveFiles.Folder)) foreach (string old in Directory.GetFiles(SaveFiles.Folder)) File.Delete(old);
             SaveFiles.Off = false;
+            string oldSave = Arg(System.Environment.GetCommandLineArgs(), "-oldsave");
+            if (oldSave != null) { yield return OldSave(oldSave); yield break; }
             yield return MenuReady();
             if (failed) yield break;
 

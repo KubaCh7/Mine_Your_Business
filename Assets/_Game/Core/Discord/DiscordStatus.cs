@@ -10,7 +10,7 @@ namespace MineYourBusiness.Core
     public sealed class DiscordStatus : MonoBehaviour
     {
         // The Application ID from the developer page. It is public, not a key. Empty = no status.
-        private const string AppId = "";
+        private const string AppId = "1588637968678265077";
         private const float Look = 1f;
 
         private DiscordPipe pipe;
@@ -53,7 +53,7 @@ namespace MineYourBusiness.Core
             pipe.Show(now);
         }
 
-        private static string Place()
+        internal static string Place()
         {
             if (GameServices.Room != null && GameServices.Room.Waiting) return "Waiting for the crew";
             var day = GameServices.Day;

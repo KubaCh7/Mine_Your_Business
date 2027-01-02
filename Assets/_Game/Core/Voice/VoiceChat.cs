@@ -210,6 +210,7 @@ namespace MineYourBusiness.Core
             State = Status.Connecting;
             string name = room;
             string number = manager.LocalClientId.ToString();
+            await AskForMicrophone();
             await OnlineServices.SignIn();
             var vivox = VivoxService.Instance;
             if (!initialized)
@@ -276,12 +277,23 @@ namespace MineYourBusiness.Core
 
         // ---------- the microphone ----------
 
+        // A Mac asks the player once, and a microphone opened before the answer stays silent. Without the permission, or
+        // without an answer for a minute, the voice goes on: the others are still heard.
+        private static async Task AskForMicrophone()
+        {
+            if (Application.platform != RuntimePlatform.OSXPlayer || Application.HasUserAuthorization(UserAuthorization.Microphone)) return;
+            var asked = Application.RequestUserAuthorization(UserAuthorization.Microphone);
+            float end = Time.realtimeSinceStartup + 60f;
+            while (!asked.isDone && Time.realtimeSinceStartup < end) await Task.Yield();
+            Debug.Log("Voice: microphone allowed: " + Application.HasUserAuthorization(UserAuthorization.Microphone));
+        }
+
         private void Microphone()
         {
             var keys = Keyboard.current;
             var key = keys?[CaveTest.Binds.Of(Key.V)];
             var body = GameServices.LocalBody;
-            bool typing = Hud.Hidden;
+            bool typing = Hud.Hidden || CaveTest.Inp.typing;
             if (key != null && key.wasPressedThisFrame && VoiceOptions.Mode == TalkMode.Open && State != Status.Idle && !typing &&
                 body is { InputLocked: false }) Muted = !Muted;
             bool open = VoiceOptions.Mode == TalkMode.Push ? key != null && key.isPressed && !typing : !Muted;

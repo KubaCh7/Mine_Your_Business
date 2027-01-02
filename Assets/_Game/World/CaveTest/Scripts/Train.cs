@@ -130,6 +130,12 @@ namespace CaveTest
         internal static float Soon { get { return Pulled ? Mathf.Min(Left, GameServices.Train.LeverLeft) : Left; } }
         /// Czy gracz stoi w srodku wagonu (nie w drzwiach)
         public bool Aboard { get { return Inside(game.player.transform.position); } }
+        /// The nearest place where a thing of that radius leaves the way of the train free. Only along the rails, not above the roof
+        public Vector3 Beside(Vector3 at, float radius)
+        {
+            var p = Local(at); float room = Half + .1f + radius; if (Mathf.Abs(p.z) >= room || p.x > Nose + radius || p.x < -Rear - RunUp || p.y < -3 || p.y > 4) return at;
+            p.z = p.z < 0 ? -room : room; return transform.TransformPoint(p);
+        }
         /// Czy punkt lezy w srodku wagonow
         public bool Inside(Vector3 at) { var p = Local(at); return p.y > .7f && p.y < 4 && Mathf.Abs(p.z) < Half - .1f && p.x < 4.2f && p.x > Floor0; }
         /// Czy punkt jest w srodku wagonu (na przedmioty)

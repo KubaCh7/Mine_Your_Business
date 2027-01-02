@@ -44,6 +44,7 @@ namespace MineYourBusiness.Core
         // The player has read the error and goes on in the menu.
         public void Dismiss() { if (State == Phase.Menu) Message = ""; }
         // What the other players type in: the host's address in the local network, or the code of an internet game.
+        // A guest knows only the code it typed in itself, and no address.
         public string JoinCode { get; private set; } = "";
         // True between Leave() and the moment Netcode has finished shutting down.
         public bool Busy => manager && manager.ShutdownInProgress;
@@ -245,6 +246,7 @@ namespace MineYourBusiness.Core
                 return Task.FromResult(false);
             }
             var result = Call(true);
+            JoinCode = code;
             Dial(code, turn);
             return result;
         }

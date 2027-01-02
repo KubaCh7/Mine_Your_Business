@@ -273,6 +273,7 @@ namespace MineYourBusiness.Player
             Measure(dt);
             Jump(dt);
             Walk(dt);
+            Climb(dt);
         }
 
         private void LateUpdate()
@@ -333,6 +334,9 @@ namespace MineYourBusiness.Player
                 reflection = MinerReflection.Create(miner, transform, GameServices.World != null);
                 if (reflection == null) return;
                 reflection.Miner.Apply(miner.Code);
+                // Before the mirror draws it for the first time: a face given later changes the mesh of eyes already drawn,
+                // and Unity leaves them out of that picture with an error.
+                mirrored = new MinerFace(reflection.Miner);
             }
             float dt = Mathf.Min(Time.deltaTime, .06f);
             var thing = carry.Occupied && !carry.Heavy ? carry.Right.Visual : null;
@@ -616,7 +620,7 @@ namespace MineYourBusiness.Player
             float amount = Mathf.SmoothStep(0f, 1f, lean);
             var stand = Quaternion.Euler(-87f * amount, 0f, 0f);
             // Flat on the back the head lies under the camera and the feet point ahead.
-            miner.transform.localPosition = Vector3.Lerp(new Vector3(0f, sole, BehindEyes - .2f * miner.pose.crouch),
+            miner.transform.localPosition = Vector3.Lerp(new Vector3(0f, sole + ClimbLift * climb.Weight, BehindEyes - .2f * miner.pose.crouch + ClimbShift * climb.Weight),
                 Vector3.up * .14f - stand * Vector3.up * 1.52f, amount);
             miner.transform.localRotation = stand;
             for (int i = 0; i < 2; i++)

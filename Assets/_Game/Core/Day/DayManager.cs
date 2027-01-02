@@ -200,6 +200,7 @@ namespace MineYourBusiness.Core
         public string Notice { get; private set; } = "";
         public bool NoticeBad { get; private set; }
         public float NoticeAt { get; private set; } = float.NegativeInfinity;   // Time.unscaledTime
+        public float NoticeSeconds { get; private set; }
 
         public override void OnNetworkSpawn()
         {
@@ -251,6 +252,7 @@ namespace MineYourBusiness.Core
         {
             if (!IsSpawned) return;
             TickTeam();
+            TickAdmin();
             if (!IsServer) return;
             // The first game starts as soon as everything in the lobby stands, so what the crew buys before its first
             // train is not wiped by the start of the game. The next one starts after the night of a GameOver.
@@ -678,8 +680,9 @@ namespace MineYourBusiness.Core
             else Say(line == SlowLoad ? "SLOW LOADING. THE TRAIN DID NOT WAIT" : "YOUR CAVE DIFFERS FROM THE HOST'S", true);
         }
 
-        private void Say(string line, bool bad)
+        private void Say(string line, bool bad, float seconds = 6f)
         {
+            NoticeSeconds = seconds;
             Notice = line;
             NoticeBad = bad;
             NoticeAt = Time.unscaledTime;

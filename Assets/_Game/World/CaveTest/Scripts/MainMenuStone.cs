@@ -22,7 +22,7 @@ namespace CaveTest
             {
                 case "PLAY": return Of("play"); case "HOST GAME": return Of("host"); case "JOIN GAME": return Of("join"); case "SETTINGS": return Of("settings"); case "EXIT": return Of("exit"); case "RESUME": return Of("resume"); case "MAIN MENU": return Of("mainmenu"); case "RESET THIS PAGE": return Of("reset");
                 case "BACK": return s == "BACK" ? Of("back") : Of("reset_plain", s, 19); case "SAVE": return Of("save", s, 30); /* dlugie napisy weszlyby na bryly rudy, wiec w trakcie pobierania jest gladka skala */ case "UPDATE": return Updater.State == Updater.Phase.Offer ? Of("save", s, 22) : new Look { art = "slab_gold", say = s, size = 22 }; case "ADDRESS": case "NAME": return new Look { art = "slab", say = s, size = r.name == "NAME" ? 24 : 30 };
-                case "START GAME": case "NEW GAME": return Of("host_plain", s, 36); case "JOIN": return Of("join_plain", s, 27); case "INTERNET": case "LOCAL": return Of("reset_plain", s, 24); default: return Of("host_plain", s, 27);
+                case "SEND": case "START GAME": case "NEW GAME": return Of("host_plain", s, 36); case "JOIN": return Of("join_plain", s, 27); case "REPORT A BUG": case "ERRORS": return Of("reset_plain", s, 21); case "INTERNET": case "LOCAL": return Of("reset_plain", s, 24); default: return Of("host_plain", s, 27);
             }
         }
         static Look Of(string art, string say = null, int size = 0) { return new Look { art = art, sheet = art + "_sheet", say = say, size = size }; }
@@ -34,7 +34,7 @@ namespace CaveTest
             var r = rows[pick]; if (r.Dead || r.act == null) return; if (r.save != null) { Do(Cmd.Enter); Knock(); return; } bool stone = page != Page.Settings || r.foot; if (!stone || r.name == "ADDRESS" || r.soon) { Do(Cmd.Enter); return; }
             if (r.side && Updater.State != Updater.Phase.Offer) { if (!UpdateBusy) Do(Cmd.Enter); return; }
             // drugie klikniecie w czasie dzwonienia albo otwierania linii nic nie robi, wiec skala tez stoi
-            if (r.name != "BACK" && (Calling || Opening) || r.name == "JOIN" && Address.Text == "") { Do(Cmd.Enter); return; }
+            if (r.name != "BACK" && (Calling || Opening) || r.name == "JOIN" && Address.Text == "" || r.name == "SEND" && !BugReport.Ready || r.name == "ERRORS") { Do(Cmd.Enter); return; }
             var at = r.at; string sheet = Art(r).sheet, name = r.name; bool quick = page == Page.Settings; Do(Cmd.Enter); if (!On) return;
             Crack(at, sheet, quick); grown = name; grownAt = Time.unscaledTime; Knock();
         }

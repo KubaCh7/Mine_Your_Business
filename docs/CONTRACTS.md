@@ -614,7 +614,9 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - Host ogłasza rzut wszystkim. Każdy komputer sam liczy, jak leci ciało (`MinerTumble.cs`), więc ręce i nogi mogą się trochę różnić. Miejsce wstania jest jedno i to samo u wszystkich.
 - **Każde zagrożenie** woła `Game.Hit(prędkość, obrażenia, czyMożeZabić, tekst)` na komputerze gracza, którego trafiło (na hoście `PlayerHealth.ServerHit`). Host odejmuje zdrowie i rzuca ciałem, także gdy to śmierć. Kto już leży, tego trafia tylko coś śmiertelnego. `Game.Struck` zostaje dla pociągów w lobby.
 - **Ciało po śmierci** zostaje do ożywienia gracza albo zmiany jaskini. Miejsce podaje host (`Remains`), więc u wszystkich leży tam samo. Dotyczy to też śmierci od potwora.
-- **Bezwładne ciało, które ma swoje miejsce** (`MinerLimp.cs`): zwisa za dłonie na linie i przy zjeździe, płynie w silnym prądzie, leży pod potworem.
+- **Bezwładne ciało, które ma swoje miejsce** (`MinerLimp.cs`): zwisa za dłonie na linie do huśtania, płynie w silnym prądzie, leży pod potworem.
+- **Wspinanie po linie w szybie** (`MinerClimb.cs`): ręka za ręką, dłoń stoi w miejscu na linie, a ciało ją mija, buty ściskają linę i są podciągane razem. Liczy się z ruchu ciała na każdym komputerze osobno, nic nie idzie przez sieć.
+- **Łapanie liny w locie:** E w skoku albo w spadaniu łapie linę na dowolnej wysokości. E można trzymać wcześniej, dłonie zamkną się, gdy lina będzie blisko (`CaveRig.Reach`). Kto leci już bezwładnie (`limpFall`), ten nie złapie.
 - **Po puszczeniu liny** gracz łapie równowagę klawiszami ruchu (`FlightDriver`, liczby w `BalanceSim.cs`). Przechył poniżej 40° to lądowanie na nogach, większy to ragdoll. Grzyb-sprężyna tylko kołysze.
 
 ## Menu główne i intro w scenie Main
@@ -638,6 +640,15 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **`Updater`** (`Core/Update`) pyta tylko repo `KubaCh7/Mine_Your_Business`. Działa wyłącznie w zbudowanej grze na Windows, nie w edytorze, nie w testach bez `-update` i nie w folderze Steam (`steamapps`).
 - **`UpdateFiles`** robi wszystko w folderze `_update` obok gry. Podmianę robi `swap.cmd`, gdy gra się zamknie: stare pliki idą do `old`, nowe na ich miejsce. Gdy coś się nie da ruszyć przez pół minuty, wszystko wraca i włącza się stara gra. `_update` znika przy następnym starcie. Podmieniane jest tylko to, co jest na górze zipa. Zapisy i ustawienia leżą gdzie indziej i zostają.
 - **Test** (jedno okno, bez internetu, na kopii builda): `-netsmoke host -update -updatezip <zip z tego samego kodu> -out <folder>`. Wynik w `host.txt`, a po podmianie nowa gra dopisuje `client.txt`. Z `-updatebad` suma się nie zgadza i gra ma zostać nietknięta.
+
+## Wersja na macOS
+
+- **Budowanie** na Windowsie z modułem Mac Build Support (Mono): `-executeMethod MineYourBusiness.Core.EditorTools.TestPlayerBuild.Build -buildMac -buildRelease -buildOut <folder>`. Wychodzi `Mine Your Business.app` na Apple silicon i Intela. Taki plik jeszcze się na Macu nie włączy, bo nie ma podpisu.
+- **Podpis, paczki i próba** są w GitHub Actions na prawdziwym Macu (`.github/workflows/mac.yml`, skrypty w `mac/`). Folder `.app` spakowany jako `MineYourBusiness-mac-unsigned.zip` trafia do szkicu wydania `mac-build`, a wracają tam `MineYourBusiness-mac.dmg` (dla gracza) i `MineYourBusiness-mac.zip` (dla przycisku UPDATE).
+- **Wydanie** z Makiem ma oba te pliki obok plików na Windows. Bez zipa na Maca gra na Macu po prostu nie proponuje aktualizacji. Nazwy plików na Windows się nie zmieniają.
+- **UPDATE na Macu** (`MacUpdate.cs`) podmienia całe `.app`. Gra włączona prosto z pobranych plików albo o zmienionej nazwie otwiera stronę pobierania: najpierw trzeba ją przeciągnąć do Aplikacji.
+- **Podpis jest bez konta Apple**, więc przy pierwszym uruchomieniu gracz musi zezwolić na grę w Ustawieniach systemowych > Prywatność i ochrona > Otwórz mimo to.
+- **Czego na Macu nie ma:** status na Discordzie i test rozpoznawania mowy `PolishCallReader`, oba są tylko na Windows.
 
 ## Tutorial z lektorem
 
@@ -795,6 +806,7 @@ Prefab `Economy/Prefabs/Upgrades.prefab` (tablica z kartami i mechanik), miejsce
 ## Gra przez internet i głos
 
 - **Dwa rodzaje gry.** `ConnectionManager.OpenLineAsync()` bierze miejsce na serwerze Unity Relay, a następne `HostAsync()` startuje na nim i `JoinCode` jest krótkim kodem. Samo `HostAsync()` to gra bezpośrednia, a `JoinCode` jest adresem IP. `JoinAsync` przyjmuje jedno i drugie: adres ma kropki, kod nigdy.
+- **Nowy kod za każdym razem.** Każdy start przez internet bierze nowe miejsce na Relay, więc kod jest nowy, a stary przestaje działać. Menu pamięta przy zapisie (PlayerPrefs `CaveTest.how.<id>`), jak ostatnio w niego grano: PLAY na zapisie granym przez internet od razu otwiera linię i poczekalnię z kodem. Przy zapisie bez tej informacji PLAY pyta: internet, sieć lokalna albo sam. W grze dla jednego menu pod Esc nie pokazuje adresu.
 - **Usługi Unity** (`OnlineServices`): logowanie bez konta rusza dopiero przy grze przez internet albo przy głosie. Gra lokalna działa bez internetu. Dwa okna na jednym komputerze to dwóch różnych graczy (pliki `playerN.lock`).
 - **Głos** (`Core/Voice/VoiceChat.cs`, Vivox) dokłada się sam do obiektu `NetworkManager`. Rusza od drugiego gracza, działa też w grze lokalnej, jeśli jest internet. Host losuje nazwę kanału i rozdaje ją tylko swojej ekipie.
 - **Odległości** są w `Core/Resources/VoiceSettings.asset` (tworzy go Build Main scene, bez niego obowiązują te same wartości z kodu). Głos niesie się na 18 m i cichnie szybko (4 m: 1/3, 8 m: 1/9 głośności). Ściany, stropy i skała między graczami (`VoiceWalls`) przyciszają go dodatkowo, w lobby i w jaskini.
@@ -827,12 +839,45 @@ Kod: `Core/Team/TeamKey.cs` (kto jest w ekipie), `Core/Team/TeamMenu.cs` (ekran)
 - **Kod w testach** gra czyta tylko z pliku, nigdy z linii poleceń, i nie pisze go do logu.
 - **Test na dwa okna:** `-netsmoke host|client -team -teamcodefile <plik z kodem>`, drugi raz klient bez kodu. Działa z `-batchmode`, klawisze menu sprawdza tylko z oknem.
 
+### Strona ADMIN (jedna osoba z kluczem i kto dostanie od niej prawa)
+
+Kod: `Core/Team/AdminKey.cs` (kto jest adminem), `Core/Day/DayManager.Admin.cs` (robi to host), strona `Admin` w `TeamMenu`.
+
+- **Kto:** ten, kto ma klucz prywatny. W repo jest tylko klucz publiczny, który umie sprawdzić podpis, ale nie umie go zrobić. **Klucza prywatnego nie wolno wpisać do repo, commita, logu ani linii poleceń.** Zgubiony albo skradziony: nowa para, nowy `Modulus` w `AdminKey`, nowa wersja gry.
+- **Wejście:** gra czyta plik `admin.key` z folderu z zapisami gry (`Application.persistentDataPath`). Bez pliku: skopiuj treść klucza i wciśnij F7 w grze, zapisze się sama, a schowek zostanie wyczyszczony. Inni nie widzą tej strony.
+- **Sieć:** działa w każdej grze tej samej wersji, także gdy host nie ma ani klucza, ani kodu ekipy. Klient podpisuje losowe pytanie hosta razem ze swoim numerem i kodem gry. Host sprawdza przy każdym życzeniu, kto prosi. Kto przerobi swoją kopię gry, może admina zignorować.
+- **Co umie:** kasa i ruda pod nogi wybranego gracza, wybrany potwór, zawał (z ostrzeżeniem albo od razu), ustawienie dnia 1-30, napis dla wszystkich (60 znaków, 12 s).
+- **Gdzie potwór:** wiersz `MONSTER COMES`. `IN FRONT OF ME`: około 7 m przed adminem (4-9 m), `IN THE CAVE`: jak dotąd, daleko od ekipy. Przed adminem tylko w kopalni i poza pociągiem. Kolonia dostaje listę miejsc w `ICaveColony.ServerEnter(..., ahead)` i stawia tam pierwszego (skrzaty całą grupę, pająki pierwszą norę). Stary potwór tego rodzaju znika dopiero, gdy nowy ma miejsce.
+- **Nadawanie praw:** wiersz `ADMIN RIGHTS` widzi tylko osoba z kluczem. Wybrany gracz (`TO PLAYER`) dostaje całą stronę ADMIN pod F7 oprócz tego wiersza, bez żadnego klucza. Prawa są na tę jedną grę: znikają po odebraniu, po wyjściu tego gracza albo osoby z kluczem.
+- **Zawał** to zwykły koniec zmiany: pociąg odjeżdża, kto nie jest w środku, ginie. Skraca zmianę, więc potwory i zdarzenia, które miały dopiero przyjść, przychodzą od razu.
+- **Dzień** zmienia się tylko w lobby. To poranek tego dnia z normą, która do niego należy, i nic z niej nie jest wpłacone. Rzeczy, gotówka i ulepszenia zostają. Autozapis zapisuje nowy dzień.
+- **Pisanie:** `CaveTest.Inp.typing` blokuje klawisze gracza, gdy ktoś wpisuje tekst.
+- **Test na dwa okna:** `-netsmoke host|client -admin -shift 240`, klient także z `-adminkeyfile <plik z kluczem>`.
+
 ## Status na Discordzie i ikona gry
 
 - **`DiscordStatus`** (`Core/Discord`) pokazuje na Discordzie „Mine Your Business”, miejsce (menu, lobby, nazwa jaskini), dzień i liczbę graczy. Działa bez logowania i bez żadnej biblioteki: `DiscordPipe` pisze do programu Discord na tym samym komputerze, na osobnym wątku. Bez Discorda nic się nie dzieje, gra próbuje znowu co 15 s. Kod gry nigdy nie jest wysyłany.
 - **`AppId`** w `DiscordStatus.cs` to Application ID z discord.com/developers. Jest jawny, to nie klucz. Pusty = status wyłączony. Nazwa i obrazek na Discordzie pochodzą z tamtej aplikacji, nie z gry.
 - Tylko zbudowana gra na Windows, nie edytor. W testach wyłączony, chyba że jest `-discord`. W logu szukaj `Discord: status is on`.
 - **Ikona:** `Core/Icon/GameIcon.png` (1024 x 1024), wpisana jako domyślna ikona w `ProjectSettings`. Unity wkłada ją do pliku exe. Ten sam plik wgraj do aplikacji na Discordzie.
+
+## Zgłaszanie błędów i licznik graczy
+
+- Kod: `Core/Hotline` (`Hotline` linia do serwera, `BugReport` zgłoszenie, `Headcount` licznik), strona `MainMenuReport.cs`, test `NetSmokeReport.cs`. Serwer leży w `server/`, ma swój README.
+- Gra zna tylko adres serwera. Żadnego klucza, webhooka ani tokena w repo i w exe.
+- Przycisk REPORT A BUG: prawy górny róg menu głównego i menu pod Esc. `BugReport.Prepare()` zbiera dane przy otwarciu strony, strona pokazuje je w całości i dokładnie to idzie na serwer. Nowe pole w zgłoszeniu: dopisz je w `Facts`, w `Paper` i w `server/lib/report.js`.
+- Błędy gry przechodzą przez `BugReport.Clean`: bez ścieżek, nazw użytkownika i komputera, imienia z poczekalni, adresów, kodów gry i kluczy.
+- Licznik: gra co 90 s mówi, że jest włączona, z losowym numerem nowym przy każdym starcie. Serwer oddaje liczbę i może poprosić o rzadsze pytanie (`next`). Zamknięta gra znika po 3,5 minuty. Liczba jest przybliżona, a bez odpowiedzi (`Headcount.Online` = -1) menu nic nie pokazuje.
+- Edytor, gra pod inną nazwą niż „Mine Your Business" i `-netsmoke` mówią do serwera jako test: nic się nie zapisuje i nikt nie jest liczony. W `-netsmoke` bez `-report` linii i przycisku nie ma wcale.
+
+## Znak „ALL ORE GOES ON THE TRAIN" w jaskini
+
+Kuba, 1.01.2027: pudełko z napisem ORE przy torach w Rusty Vein znika, a znak mówi, że rudy niesie się do pociągu.
+
+- **Jeden znak w każdej jaskini**, przy drodze z groty stacji w głąb, ze strzałką w stronę pociągu, czytelny z obu stron, z latarnią przy słupku. Liczy się tylko jako ozdoba: nic się z nim nie robi, kolizję ma sam słupek (warstwa 29).
+- **Miejsce** liczy `OreSignPlan.cs` (`CavePlan.signs`) po całym planie i bez losowania. W Rusty Vein znak bierze dokładnie miejsce dawnego pudełka (`rv_bin`), więc ten sam seed daje te same rzeczy i te same rudy. Nie usuwaj modelu `rv_bin` z `cave.bytes`: plan używa jego rozmiaru.
+- **Wygląd** rysuje kod w `OreSign.cs`, bez nowych plików modeli.
+- **Podgląd:** `-tour` robi zdjęcie znaku jako drugie w każdej jaskini.
 
 ## Nowy wygląd (stylized low poly)
 

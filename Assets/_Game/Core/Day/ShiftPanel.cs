@@ -10,8 +10,6 @@ namespace MineYourBusiness.Core
     [RequireComponent(typeof(DayManager))]
     public sealed class ShiftPanel : MonoBehaviour
     {
-        private const float NoticeSeconds = 6f;
-
         private DayManager day;
         private ShiftPage page;
         private NoticePage notice;
@@ -50,7 +48,7 @@ namespace MineYourBusiness.Core
             box.Open = show;
             box.Tick();
 
-            bool fresh = playing && day.Notice.Length > 0 && Time.unscaledTime - day.NoticeAt < NoticeSeconds;
+            bool fresh = playing && day.Notice.Length > 0 && Time.unscaledTime - day.NoticeAt < day.NoticeSeconds;
             if (fresh)
             {
                 notice.Text = day.Notice;

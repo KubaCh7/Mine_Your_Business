@@ -53,11 +53,18 @@ namespace MineYourBusiness.Monsters
         public void SetCave(CaveTest.World world) => cave = world;
         string ICaveColony.Encounter => "Briars";
         // The network game (CaveMonster). They come one by one near the crew, so there is no pace to keep.
-        bool ICaveColony.ServerEnter(IWorldService world, float every)
+        bool ICaveColony.ServerEnter(IWorldService world, float every, IReadOnlyList<Vector3> ahead)
         {
             SetCave(world is CaveTest.NetWorld net ? net.Cave : null);
-            return cave;
+            if (!cave || ahead == null) return cave;
+            if (PlayerFor(0,false) == null) return false;
+            foreach (var point in ahead)
+                if (Vector3.Distance(point,cave.spawn) > rules.stationRadius && Ground(point,1.3f,false,out var floor) &&
+                    !first.Exists(other => (other-floor).sqrMagnitude < .58f)) first.Add(floor);
+            return first.Count > 0;
         }
+        // Called by the admin: they start here, in front of that player.
+        private readonly List<Vector3> first = new();
         private void Awake() => pack = new NetworkList<Gnome>();
 
         public override void OnNetworkSpawn()
@@ -67,6 +74,12 @@ namespace MineYourBusiness.Monsters
             desired = Random.Range(rules.minCount, Mathf.Max(rules.minCount,rules.maxCount)+1);
             seed = Random.Range(1,100000000);
             last = Now;
+            foreach (var feet in first)
+            {
+                if (Count >= desired) break;
+                minds.Add(new Intent());
+                pack.Add(new Gnome { feet = feet, seed = seed+Count, start = last });
+            }
             GameEvents.NoiseMade += Noise;
         }
 

@@ -1,0 +1,4 @@
+*.ttf -filter -diff -merge -text
+*.png -filter -diff -merge -text
+*.ico binary
+app.manifest text eol=lf

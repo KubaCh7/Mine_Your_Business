@@ -33,6 +33,8 @@ namespace CaveTest
         static GfxLevel Guess()
         {
             int mb = SystemInfo.graphicsMemorySize; string n = SystemInfo.graphicsDeviceName.ToLowerInvariant();
+            // Mac z chipem Apple nie podaje w nazwie, ile ma pamieci dla obrazu, a pelny ekran Retina to duzo punktow: zwykly chip i Air dostaja srednie, Pro, Max i Ultra wysokie.
+            if (n.Contains("apple")) return n.Contains("pro") || n.Contains("max") || n.Contains("ultra") ? GfxLevel.High : GfxLevel.Medium;
             bool chip = n.Contains("intel") && !n.Contains("arc") || n.Contains("radeon(tm) graphics") || n.Contains("vega") && mb < 7000;
             return chip || mb < 3500 || SystemInfo.processorCount <= 4 ? GfxLevel.Low : mb < 7000 ? GfxLevel.Medium : GfxLevel.High;
         }

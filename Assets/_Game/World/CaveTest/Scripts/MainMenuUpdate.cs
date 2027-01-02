@@ -29,17 +29,18 @@ namespace CaveTest
             if (Updater.State != Updater.Phase.None && !rows.Exists(r => r.side)) UpdateRow();
             if (Updater.State == Updater.Phase.Ready && Updater.Eager) UpdateNow();
         }
+        static string ByHandHelp { get { return Application.platform == RuntimePlatform.OSXPlayer ? "Enter opens the download page. Put the new game into Applications." : "Enter opens the download page. Unpack the zip over the game."; } }
         void UpdateNow() { if (Updater.Restart()) Quit(); }
         /// Pod tabliczkami, gdy wybrany jest UPDATE
         void UpdateHelp(float foot)
         {
             string a, b; bool bad = Updater.Trouble != "" && Updater.State == Updater.Phase.Offer; string mb = " of " + Mathf.CeilToInt(Updater.Size / 1048576f) + " MB";
-            if (bad) { a = Updater.Trouble; b = Updater.ByHand ? "Enter opens the download page. Unpack the zip over the game." : "Nothing was changed. Enter tries again."; }
+            if (bad) { a = Updater.Trouble; b = Updater.ByHand ? ByHandHelp : "Nothing was changed. Enter tries again."; }
             else if (Updater.State == Updater.Phase.Downloading) { a = Mathf.FloorToInt(Updater.Progress * Updater.Size / 1048576f) + mb + ". The game restarts by itself."; b = "You can play in the meantime. Then it waits for you here."; }
             else if (Updater.State == Updater.Phase.Unpacking) { a = "Almost there. The game restarts by itself."; b = "Settings stay as they are."; }
             else if (Updater.State == Updater.Phase.Ready) { a = "Version " + Updater.Number + " is ready."; b = "The game closes and opens again."; }
             else if (Updater.State == Updater.Phase.Restarting) { a = "The game closes and opens again."; b = "Give it a few seconds."; }
-            else if (Updater.ByHand) { a = "Version " + Updater.Number + " is out."; b = "Enter opens the download page. Unpack the zip over the game."; }
+            else if (Updater.ByHand) { a = "Version " + Updater.Number + " is out."; b = ByHandHelp; }
             else { a = "One click: downloads it and restarts the game."; b = "The whole crew needs the same version."; }
             Txt(new Rect(74, foot - 2, 900, 28), a, text, bad ? Red : Cream); Txt(new Rect(74, foot + 24, 900, 28), b, text, Dim);
         }

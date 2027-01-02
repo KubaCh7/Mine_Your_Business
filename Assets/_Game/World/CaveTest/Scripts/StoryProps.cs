@@ -48,9 +48,9 @@ namespace CaveTest
             var s = new StoryProps(); var at = new Vector3(-19.15f, 0, 8.60f); float yaw = 287.6f; var q = Quaternion.Euler(0, yaw, 0);
             foreach (float k in new[] { -.95f, .95f }) { s.Box(at, q, new Vector3(k, 1.4f, .08f), new Vector3(.13f, 2.9f, .13f), M("brown")); s.Box(at, q, new Vector3(k, .12f, .08f), new Vector3(.5f, .24f, .5f), M("conc2"), .03f); }
             foreach (float k in new[] { -1.1f, 1.1f }) { s.Box(at, q, new Vector3(k, 4.03f, -.35f), new Vector3(.05f, .05f, .75f), M("iron")); s.Box(at, q * Quaternion.Euler(-20, 0, 0), Quaternion.Euler(20, 0, 0) * new Vector3(k, 3.99f, -.72f), new Vector3(.42f, .12f, .2f), M("n_flood"), .02f); }
-            s.Board(Bill, at + Vector3.up * 3, yaw, 2.7f, 1.69f, .10f, "yellow", .16f); s.Print(Bill, at + Vector3.up * 3 + q * new Vector3(0, 0, .172f), q * Quaternion.Euler(0, 180, 0), 2.7f, 1.69f, .16f); var g = s.Hang("Billboard", l.transform, true, 29);
+            s.Board(Bill, at + Vector3.up * 3, yaw, 2.7f, 1.69f, .04f, "yellow", .16f); s.Print(Bill, at + Vector3.up * 3 + q * new Vector3(0, 0, .172f), q * Quaternion.Euler(0, 180, 0), 2.7f, 1.69f, .16f); var g = s.Hang("Billboard", l.transform, true, 29);
             foreach (float k in new[] { -.95f, .95f }) { var c = new GameObject("Kolizja") { layer = 29 }; c.transform.SetParent(g.transform, false); c.transform.localPosition = at + q * new Vector3(k, 1.4f, .08f); c.transform.localRotation = q; c.AddComponent<BoxCollider>().size = new Vector3(.3f, 2.8f, .3f); }
-            Shine(l, at + Vector3.up * 4.1f + q * new Vector3(0, 0, -1.1f), new Color(1, .84f, .62f), 3.5f, 8);
+            Shine(l, at + Vector3.up * 4.1f + q * new Vector3(0, 0, -1.1f), new Color(1, .84f, .62f), 1.5f, 8);
 
             // the back wall of the bar, above the bottles and beside the neon of the bar
             s = new StoryProps(); var d = new Vector3(8.5f, 0, -7.5f).normalized; var side = new Vector3(-d.z, 0, d.x); var wall = new Vector3(14.5f, 0, -15.5f) + d * 10.7f; yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;

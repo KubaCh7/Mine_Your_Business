@@ -120,7 +120,7 @@ namespace CaveTest
     // The rope down a shaft.
     public sealed class DownRope : MonoBehaviour
     {
-        CaveRig rig; internal int Id; internal Vector3 Anchor, Rim, Bottom, In; internal float Depth; public RopeLine Line { get; private set; } float grab; const float Reach = 2.1f;
+        CaveRig rig; internal int Id; internal Vector3 Anchor, Rim, Bottom, In; internal float Depth; public RopeLine Line { get; private set; } float grab; const float Reach = 2.1f, Catch = 1.9f;
 
         internal void Setup(CaveRig r, int id, Vector3 anchor, Vector3 rim, Vector3 floor)
         {
@@ -134,6 +134,8 @@ namespace CaveTest
         internal string Offer(ILocalBody body, Vector3 p, out Action act, out float d)
         {
             act = null; d = 99; float top = new Vector2(p.x - Rim.x, p.z - Rim.z).magnitude, low = new Vector2(p.x - Anchor.x, p.z - Anchor.z).magnitude;
+            // jumped at it: the hands close on it at any height
+            if (low < Catch && p.y > Bottom.y + .4f && p.y < Anchor.y - 1.7f && CaveRig.InAir(body)) { d = low; act = () => { body.Driver = new DescentDriver(this, rig, body, Mathf.Max(0, Rim.y - p.y), true); }; return "[E] Grab the rope"; }
             if (Mathf.Abs(p.y - Rim.y) < 1.4f && top < Reach) { d = top; act = () => { body.Driver = new DescentDriver(this, rig, body, 0); }; return "[E] Go down the rope"; }
             if (Mathf.Abs(p.y - Bottom.y) < 1.6f && low < Reach) { d = low; act = () => { body.Driver = new DescentDriver(this, rig, body, Mathf.Max(0, Rim.y - p.y)); }; return "[E] Climb the rope"; }
             return null;
@@ -146,7 +148,7 @@ namespace CaveTest
             {
                 if (!m.Body) continue; if (m.Own) eye = m.Body.position; var h = m.Holds; var p = m.Body.position;
                 // with several people on it the rope is tight down to the lowest one
-                if (h.Kind == HoldKind.Descent && h.Id == Id && m.Player.IsAlive) { if (p.y < lowest) { lowest = p.y; hold = RigDriver.Front(m.Body, .34f); RigDriver.Tail(Line.Sim, m.Body); if (hold.Value.y > Anchor.y - .1f) hold = new Vector3(hold.Value.x, Anchor.y - .1f, hold.Value.z); } }
+                if (h.Kind == HoldKind.Descent && h.Id == Id && m.Player.IsAlive) { if (p.y < lowest) { lowest = p.y; hold = p + m.Body.forward * RigDriver.Climb + Vector3.up * .12f; if (hold.Value.y > Anchor.y - .1f) hold = new Vector3(hold.Value.x, Anchor.y - .1f, hold.Value.z); } }
                 else if (new Vector2(p.x - Anchor.x, p.z - Anchor.z).sqrMagnitude < 4) Line.Sim.Clear(p, 1.85f, .36f);
             }
             grab = hold.HasValue ? Mathf.MoveTowards(grab, 1, dt * 4) : 0; Line.Tick(dt, eye, hold, grab);
@@ -155,25 +157,34 @@ namespace CaveTest
 
     sealed class DescentDriver : RigDriver
     {
-        readonly DownRope rope; readonly CaveRig rig; readonly ILocalBody body; Descent d; Vector3 sway, swing, side; float into, outward; const float Blend = .45f; readonly bool fromTop;
-        public DescentDriver(DownRope r, CaveRig g, ILocalBody b, float at) { rope = r; rig = g; body = b; d.At = at; fromTop = at <= 0; side = r.In; }
+        readonly DownRope rope; readonly CaveRig rig; readonly ILocalBody body; Descent d; Vector3 sway, swing, side; float into, outward; const float Blend = .45f; readonly bool fromTop; bool hush;
+        public DescentDriver(DownRope r, CaveRig g, ILocalBody b, float at, bool caught = false)
+        {
+            rope = r; rig = g; body = b; d.At = at; fromTop = at <= 0 && !caught; side = r.In;
+            // whoever walks or jumps to the rope with W held does not climb straight back out: W counts once it was let go
+            hush = fromTop || caught; if (!caught) return;
+            // out of a jump: the body keeps its speed and swings on the rope, the hands brake the fall.
+            var v = b.Velocity; var off = b.Root.position - r.Place(at); off.y = 0; side = -b.Root.forward; side.y = 0; side = side.sqrMagnitude > 1e-4f ? side.normalized : r.In;
+            into = 1; sway = off - side * Climb; swing = Vector3.ClampMagnitude(new Vector3(v.x, 0, v.z) * .5f, 2.5f); d.Speed = Mathf.Clamp(-v.y * .7f, 0, Descent.Slide); caughtAt = sway.magnitude; above = Mathf.Max(0, b.Root.position.y - r.Rim.y);
+        }
+        float caughtAt, above;   // how far from its place on the rope the body still is, sideways and above the rim
         public override Hold Hold { get { return new Hold(HoldKind.Descent, rope.Id); } }
         public override string Text { get { return "[E] Let go   [W] Up   [S] Down   [SHIFT] Slide"; } }
 
         public override bool Drive(in BodyInput input, float dt, out Vector3 leave)
         {
-            leave = Vector3.zero; if (!rope) return false; var cc = body.Controller; into = Mathf.MoveTowards(into, 1, dt / Blend);
-            bool out_ = outward > 0 || !(fromTop && into < 1) && d.At <= .02f && input.Move.y > .1f && rope.Rim.y - body.Root.position.y < .5f;
+            leave = Vector3.zero; if (!rope) return false; var cc = body.Controller; into = Mathf.MoveTowards(into, 1, dt / Blend); float climb = input.Move.y; if (hush && climb > .1f) climb = 0; else hush = false;
+            bool out_ = outward > 0 || !(fromTop && into < 1) && d.At <= .02f && climb > .1f && rope.Rim.y - body.Root.position.y < .5f;
             if (out_)
             {
                 // over the edge and onto the floor above
                 outward += dt; var off = rope.Rim + Vector3.up * .08f - body.Root.position; var step = Vector3.ClampMagnitude(off, 3.6f * dt); if (off.y > .02f) step = Vector3.up * Mathf.Min(off.y, 3 * dt) + new Vector3(step.x, 0, step.z) * .25f; cc.Move(step);
                 var left = rope.Rim - body.Root.position; left.y = 0; return left.magnitude > .15f && outward < 1.6f && !drop;
             }
-            if (into >= 1) d.Tick(input.Move.y, input.Run, body.HandsFull ? .62f : 1, rope.Depth, dt);
-            Vector3 ahead, right; Flat(input.Look, out ahead, out right); float k = Mathf.Lerp(9, 3.2f, Mathf.Clamp01(d.At / 8)); swing += (right * (input.Move.x * 2.2f) - sway * k - swing * 1.1f) * dt; sway = Vector3.ClampMagnitude(sway + swing * dt, .9f);
+            if (into >= 1) d.Tick(climb, input.Run, body.HandsFull ? .62f : 1, rope.Depth, dt);
+            Vector3 ahead, right; Flat(input.Look, out ahead, out right); float k = Mathf.Lerp(9, 3.2f, Mathf.Clamp01(d.At / 8)); swing += (right * (input.Move.x * 2.2f) - sway * k - swing * 1.1f) * dt; caughtAt = Mathf.MoveTowards(caughtAt, 0, 3.5f * dt); above = Mathf.MoveTowards(above, 0, 3.5f * dt); sway = Vector3.ClampMagnitude(sway + swing * dt, Mathf.Max(.9f, caughtAt));
             // the body turns around the rope with the look, so the rope is always in front of it
-            side = Vector3.RotateTowards(side, -ahead, 5 * dt, 0); var want = rope.Place(d.At) + side * Ahead + sway * Mathf.Clamp01(d.At / 2.5f); var move = want - body.Root.position; move = Vector3.ClampMagnitude(move, (into < 1 ? 4.5f : Descent.Slide + 2) * dt); int n = Steps(dt);
+            side = Vector3.RotateTowards(side, -ahead, 14 * dt, 0); var want = rope.Place(d.At) + Vector3.up * above + side * Climb + sway * Mathf.Max(Mathf.Clamp01(d.At / 2.5f), Mathf.Clamp01(caughtAt)); var move = want - body.Root.position; move = Vector3.ClampMagnitude(move, (into < 1 ? 4.5f : Descent.Slide + 2) * dt); int n = Steps(dt);
             for (int i = 0; i < n; i++) if ((cc.Move(move / n) & CollisionFlags.Sides) != 0) swing *= -.35f;
             float under = body.Root.position.y - rope.Bottom.y; bool ground = into >= 1 && d.Speed > .05f && (cc.isGrounded && under < 1.2f || d.At >= rope.Depth - .03f);
             if (ground) { if (d.Speed > Descent.Hurts) { body.Hurt(Mathf.RoundToInt((d.Speed - Descent.Hurts) * 6), false); rig.Trip(body, ahead * 2.5f + Vector3.down * 2); } return false; }

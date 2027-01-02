@@ -67,9 +67,9 @@ namespace CaveTest
         public static CavePlan Of(Cave cave, Func<string, ModelSize> size)
         {
             var p = new CavePlan(cave, size);
-            if (cave.spec.type == CaveType.RustyVein) { p.Rusty(); p.Graves(); return p; }
-            if (cave.spec.type == CaveType.FloodedShaft) { p.Flooded(); p.Graves(); return p; }
-            if (cave.spec.type == CaveType.FungalHollow) { p.Fungal(); p.Graves(); return p; }
+            if (cave.spec.type == CaveType.RustyVein) { p.Rusty(); p.OreSign(); p.Graves(); return p; }
+            if (cave.spec.type == CaveType.FloodedShaft) { p.Flooded(); p.OreSign(); p.Graves(); return p; }
+            if (cave.spec.type == CaveType.FungalHollow) { p.Fungal(); p.OreSign(); p.Graves(); return p; }
             return null;
         }
 
@@ -79,7 +79,12 @@ namespace CaveTest
         /// Stands a thing on the floor. way = metres it keeps from every path. rough = how uneven the ground under it may be.
         public bool Stand(string model, Vector3 at, float yaw, float scale = 1, float way = .25f, float rough = .3f)
         {
-            Vector3 g; if (!c.Ground(at + Vector3.up * 1.6f, out g) || Mathf.Abs(g.y - at.y) > 1.6f) return false; var m = size(model); var s = Vector3.one * scale; var lot = Around(model, m, g, yaw, s);
+            Lot lot; Vector3 g; if (!Fits(model, size(model), at, yaw, scale, way, rough, out lot, out g)) return false; lots.Add(lot); Add(model, g, Quaternion.Euler(0, yaw, 0), Vector3.one * scale); return true;
+        }
+        /// Is there room on the floor for a thing of this size. g = where it stands.
+        bool Fits(string what, ModelSize m, Vector3 at, float yaw, float scale, float way, float rough, out Lot lot, out Vector3 g)
+        {
+            lot = new Lot(); if (!c.Ground(at + Vector3.up * 1.6f, out g) || Mathf.Abs(g.y - at.y) > 1.6f) return false; lot = Around(what, m, g, yaw, Vector3.one * scale);
             float low = g.y, high = g.y; Vector3 f;
             for (int u = -1; u <= 1; u++) for (int v = -1; v <= 1; v++)
                 {
@@ -88,7 +93,7 @@ namespace CaveTest
                     q.y = g.y + Mathf.Max(.35f, m.max.y * scale * .7f); if (c.Sample(q) < .02f) return false;
                 }
             if (high - low > rough) return false; g.y = low + .02f; lot.y0 = low; lot.y1 = g.y + m.max.y * scale; if (!c.Ceiling(g + Vector3.up * .5f, out f) || f.y < lot.y1 + .1f) return false;
-            if (!Clear(lot)) return false; lots.Add(lot); Add(model, g, Quaternion.Euler(0, yaw, 0), s); return true;
+            return Clear(lot);
         }
 
         /// Loose rock may lean on a wall: only its foot has to touch the ground

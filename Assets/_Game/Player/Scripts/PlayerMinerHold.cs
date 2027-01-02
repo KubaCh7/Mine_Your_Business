@@ -45,7 +45,7 @@ namespace MineYourBusiness.Player
                 // The owner's own view of the monster's knock-down stays what it is.
                 if (health.Down) return IsOwner ? MinerLimp.Way.None : MinerLimp.Way.Lie;
                 var hold = movement.Holding;
-                if (hold.Kind is HoldKind.Rope or HoldKind.Descent) return MinerLimp.Way.Hang;
+                if (hold.Kind == HoldKind.Rope) return MinerLimp.Way.Hang;
                 return hold.Kind == HoldKind.Swim && hold.Fast ? MinerLimp.Way.Drift : MinerLimp.Way.None;
             }
         }
@@ -81,6 +81,18 @@ namespace MineYourBusiness.Player
             Back();
         }
 
+        // ---------- climbing ----------
+
+        private readonly MinerClimb climb = new();
+        // Its own hands are drawn closer to the eyes' place than the rest of the time, or they would not reach the rope.
+        private const float ClimbShift = .14f;
+        // And the whole body hangs that much higher there: the eyes are so close to the rope that they would look over the fists.
+        private const float ClimbLift = .24f;
+        internal bool Climbs => climb.On;
+
+        private void Climb(float dt) => climb.Tick(movement.Holding, Holds == HoldKind.Descent && !health.OnBack && !health.Grabbed,
+            transform.position.y, velocity.y, carry.Occupied, dt);
+
         // After the pose of the arms is known. Each hand takes the point the thing offers it.
         private void HoldOn(Miner target, float dt, bool own)
         {
@@ -102,7 +114,8 @@ namespace MineYourBusiness.Player
                 var foot = transform.position + Vector3.up * sole;
                 body.SetPositionAndRotation(pivot + lean * (foot - pivot), lean * transform.rotation);
             }
-            GripMiss = 0f;
+            climb.Apply(target.pose, body, own, own ? ClimbLift * climb.Weight : 0f);
+            GripMiss = climb.Miss;
             var tip = movement.Holding.Lean;
             tilt = Vector2.Lerp(tilt, tip, 1f - Mathf.Exp(-14f * dt));
             if (tilt.sqrMagnitude > .0004f && !health.OnBack)

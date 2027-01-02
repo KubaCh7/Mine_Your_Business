@@ -124,17 +124,20 @@ float CaveEdge(float3 ws, float4 cs)
     int s = (int)clamp(round(_ScaledScreenParams.y * .0065 / max(w, .5)), 1, 3); int2 p = (int2)cs.xy, a = p + int2(s, 0), b = p - int2(s, 0), c = p + int2(0, s), d = p - int2(0, s);
     float4 z = float4(LinearEyeDepth(LoadSceneDepth(a), _ZBufferParams), LinearEyeDepth(LoadSceneDepth(b), _ZBufferParams), LinearEyeDepth(LoadSceneDepth(c), _ZBufferParams), LinearEyeDepth(LoadSceneDepth(d), _ZBufferParams));
     float gap = max(abs(z.x + z.y - 2 * w), abs(z.z + z.w - 2 * w)); if (gap > w * .10) return 0;
-    float e = dot(LoadSceneNormals(a) - LoadSceneNormals(b), UNITY_MATRIX_V[0].xyz) * way.x + dot(LoadSceneNormals(c) - LoadSceneNormals(d), UNITY_MATRIX_V[1].xyz) * way.y;
+    // the stronger of across and up, not their sum: a corner of two soft edges would otherwise shine as a dot
+    float2 g = float2(dot(LoadSceneNormals(a) - LoadSceneNormals(b), UNITY_MATRIX_V[0].xyz) * way.x, dot(LoadSceneNormals(c) - LoadSceneNormals(d), UNITY_MATRIX_V[1].xyz) * way.y);
+    float e = abs(g.x) > abs(g.y) ? g.x : g.y;
     e = clamp(e, -1, 1) * smoothstep(.10, .02, gap / w) * smoothstep(26, 8, w); return e * smoothstep(.36, .80, abs(e));
 #else
     return 0;
 #endif
 }
+static float CaveWet = .10;      // how brightly a lamp mirrors in something that is not metal. Water and puddles raise it before they are shaded
 void CaveStepLight(Light l, float3 n, float3 v, float3 c, float size, float shine, float metal, inout float3 sum)
 {
     // right at a lamp the light grows slower than in nature, otherwise every wall beside one turns white
     float3 r = CaveSatur(l.color, 1.15) * (l.distanceAttenuation / (1 + .9 * l.distanceAttenuation)); float nd = dot(n, l.direction), p = pow(saturate(dot(n, normalize(l.direction + v))), size);
-    sum += r * (c * (CaveSteps(nd) * l.shadowAttenuation + .05) + lerp(.10, c * 1.6 + .1, metal) * (l.shadowAttenuation * step(0, nd) * smoothstep(.35, .60, p) * shine));
+    sum += r * (c * (CaveSteps(nd) * l.shadowAttenuation + .05) + lerp(CaveWet, c * 1.6 + .1, metal) * (l.shadowAttenuation * step(0, nd) * smoothstep(.35, .60, p) * shine));
 }
 // c = colour already painted with CavePaint
 half4 CaveShadeNew(float3 ws, float4 cs, float3 n, float3 c, float metal, float smooth, float occ, float3 emission)
@@ -152,8 +155,8 @@ half4 CaveShadeNew(float3 ws, float4 cs, float3 n, float3 c, float metal, float 
     float f = pow(1 - saturate(dot(n, v)), 3); sum += (_CaveAmbTop.rgb * 1.1 + float3(.002, .006, .010)) * (f * (.35 + .65 * saturate(n.y * .5 + .5)) * occ) * (.5 + c);
     sum *= 1 + max(edge, 0) * .85 - max(-edge, 0) * .40; sum += max(edge, 0) * _CaveAmbTop.rgb * .10;
     sum *= lerp(float3(.33, .22, .50), 1, GetScreenSpaceAmbientOcclusion(inputData.normalizedScreenSpaceUV).indirectAmbientOcclusion);
-    // lit things stay below real sources of light
-    float top = max(sum.r, max(sum.g, sum.b)); if (top > .9) sum *= (.9 + .7 * (1 - exp(-(top - .9) / .9))) / top;
+    // lit things stay below real sources of light and never run into plain yellow or white: strong light is rolled off softly and bleaches the colour a little
+    float top = max(sum.r, max(sum.g, sum.b)); if (top > .5) { sum *= (.5 + .4 * (1 - exp(-(top - .5) / .7))) / top; sum = CaveSatur(sum, 1 - .22 * smoothstep(.5, 1.8, top)); }
     return half4(CaveAir(sum + emission, ws, 1), 1);
 }
 

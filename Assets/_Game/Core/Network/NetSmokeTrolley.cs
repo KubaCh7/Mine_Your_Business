@@ -138,6 +138,8 @@ namespace MineYourBusiness.Core
             // ---------- down the lift and into the intake ----------
             Check(Bill.Open, "boss: the intake is open");
             Trolley.ServerTeleport(new Vector3(0f, GameServices.World.LiftLevel + .2f, 0f));
+            // Somebody rides along: an empty platform turns back when everybody is upstairs.
+            GameServices.LocalBody.Teleport(new Vector3(-2f, GameServices.World.LiftLevel + .2f, 0f), 90f);
             yield return Wait(.6f);
             GameServices.Lift.Send(LiftBottom);
             yield return Wait(1f);
