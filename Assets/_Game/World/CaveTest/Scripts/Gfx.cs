@@ -35,8 +35,8 @@ namespace CaveTest
             int mb = SystemInfo.graphicsMemorySize; string n = SystemInfo.graphicsDeviceName.ToLowerInvariant();
             // Mac z chipem Apple nie podaje w nazwie, ile ma pamieci dla obrazu, a pelny ekran Retina to duzo punktow: zwykly chip i Air dostaja srednie, Pro, Max i Ultra wysokie.
             if (n.Contains("apple")) return n.Contains("pro") || n.Contains("max") || n.Contains("ultra") ? GfxLevel.High : GfxLevel.Medium;
-            bool chip = n.Contains("intel") && !n.Contains("arc") || n.Contains("radeon(tm) graphics") || n.Contains("vega") && mb < 7000;
-            return chip || mb < 3500 || SystemInfo.processorCount <= 4 ? GfxLevel.Low : mb < 7000 ? GfxLevel.Medium : GfxLevel.High;
+            bool weak = n.Contains("intel") && !n.Contains("arc") || n.Contains("radeon(tm) graphics") || n.Contains("vega") && mb < 7000;
+            return weak || mb < 3500 || SystemInfo.processorCount <= 4 ? GfxLevel.Low : mb < 7000 ? GfxLevel.Medium : GfxLevel.High;
         }
         // ---------- rowne tempo klatek ----------
         // Bez ograniczenia mocna karta robi setki nierownych klatek na sekunde, wiec obraz szarpie, a smieci w pamieci rosna szybciej.
@@ -65,7 +65,7 @@ namespace CaveTest
         /// Ile lamp ma poswiate w kurzu
         public static int Halos { get { return 16; } }
         /// Ile lamp, oprocz latarki gracza, rzuca cienie. Druga gasnie dopiero, gdy slaby komputer mimo wszystko nie wyrabia
-        public static int Shadows { get { return Level == GfxLevel.Low && strain >= Scale.Length - 1 ? 1 : 2; } }
+        public static int Shadows { get { return Trial == "no lamp shadows" ? 0 : Level == GfxLevel.Low && scale <= Floor + .01f && Floor < Top ? 1 : 2; } }
         /// Mnoznik ilosci czastek
         public static float Haze { get { return 1; } }
         /// Kazdy przedmiot z Props.Put trafia tutaj, zeby w oddali mogl dostac prostsza siatke
@@ -79,28 +79,58 @@ namespace CaveTest
             r += 2 + (p - c.transform.position).magnitude * .2f; for (int i = 0; i < 4; i++) if (me.planes[i].GetDistanceToPoint(p) < -r) return false; return true;
         }
 
-        // ---------- rozdzielczosc: spada tylko wtedy, gdy komputer nie wyrabia ----------
-        static readonly float[] LowScale = { 1, .88f, .77f, .70f, .70f }, MediumScale = { 1, .92f, .85f }, HighScale = { 1 };
-        static float[] Scale { get { return Pick(LowScale, MediumScale, HighScale); } }
-        /// Ktory stopien oszczedzania dziala teraz (0 = pelna rozdzielczosc) i czy test trzyma go na sztywno
-        static int strain; public static bool hold; public static int Steps { get { return Scale.Length; } } public static float Sharpness { get { return Scale[strain]; } }
-        public static void Force(int step) { strain = Mathf.Clamp(step, 0, Scale.Length - 1); if (me) me.Resize(); }
-        const float Slow = 20, Fine = 17.6f, Window = 2; float sum, from, last, rest, good; int count; bool tried;
+        // ---------- render scale: how many pixels the world is drawn with. Menus and the HUD always use the full window ----------
+        const string RenderKey = "CaveTest.render";
+        /// The player's own choice in percent; 0 = auto: the scale follows the window and the speed of the graphics card
+        public static int Render { get { return PlayerPrefs.GetInt(RenderKey, 0); } set { PlayerPrefs.SetInt(RenderKey, value); if (me) me.Fresh(); } }
+        /// 0 = not asked yet, 1 = other card, 2 = ordinary Apple chip, 3 = Apple Pro, Max or Ultra
+        static int chip; static bool Apple { get { return Chip > 1; } } static bool BigApple { get { return Chip > 2; } }
+        static int Chip { get { if (chip == 0) { string n = SystemInfo.graphicsDeviceName.ToLowerInvariant(); chip = !n.Contains("apple") ? 1 : n.Contains("pro") || n.Contains("max") || n.Contains("ultra") ? 3 : 2; } return chip; } }
+        /// Most pixels worth drawing, in millions. A Retina screen has 4 to 8 million of them, far more than the eye can tell apart in a moving picture
+        static float Budget { get { return Apple ? BigApple ? Pick(2.1f, 3.7f, 5) : Pick(1.6f, 2.3f, 3) : Pick(2.1f, 3.7f, 1000); } }
+        /// Auto begins here ...
+        static float Auto { get { return Mathf.Clamp(Mathf.Sqrt(Budget * 1e6f / Mathf.Max(1, (float)Screen.width * Screen.height)), .5f, 1); } }
+        static float Top { get { return Render > 0 ? Mathf.Clamp(Render / 100f, .5f, 1) : Auto; } }
+        /// ... and goes no lower than this: never under 720 lines, unless the window itself is smaller
+        static float Floor { get { return Render > 0 ? Top : Mathf.Min(Top, Mathf.Max(Pick(.5f, .58f, .67f), 720f / Mathf.Max(1, Screen.height))); } }
+        static float scale = 1; /// A test holds the scale where it is
+        public static bool hold; public static int Steps { get { return 2; } } public static float Sharpness { get { return scale; } }
+        /// For tests: 0 = where auto begins, 1 = the lowest
+        public static void Force(int step) { scale = step > 0 ? Floor : Top; if (me) me.Resize(); }
+        /// For the test "-netsmoke frames -probe": one part of the picture switched off or made cheaper
+        public static string Trial = "";
+        /// For the test "-load 2": so many times more pixels across and down than the scale says, which makes a strong card behave like a weak one
+        public static float Load = 1;
+        // 60 frames a second leave 16.7 ms. With VSync a frame that misses it by a hair waits for the next picture of the monitor, so 60 falls to 30 at once:
+        // the time of a frame says little then, and the graphics card is asked for its own time.
+        const float Window = 1; float sum, from, cardSum; int count, cards, wide, high; readonly ScalePilot pilot = new ScalePilot(); readonly FrameTiming[] card = new FrameTiming[1];
 
-        /// Co 2 sekundy: za wolno = stopien nizej; jesli to nic nie dalo, winny jest procesor i ostrosc wraca
+        /// Every second: too slow because of the graphics card = fewer pixels. If that did not help, the processor is to blame and the sharpness comes back
         void Adapt()
         {
-            if (hold || Level == GfxLevel.High || !Application.isFocused || game && game.busy || Time.timeSinceLevelLoad < 5) { Clean(); return; }
+            if (Screen.width != wide || Screen.height != high) Fresh();
+            if (hold || Forced > 0 || Render > 0 || !Application.isFocused && Load == 1 || game && game.busy || Time.timeSinceLevelLoad < 5) { Clean(); return; }
+            FrameTimingManager.CaptureFrameTimings(); if (FrameTimingManager.GetLatestTimings(1, card) > 0 && card[0].gpuFrameTime > .1) { cardSum += (float)card[0].gpuFrameTime; cards++; }
             float now = Time.unscaledTime; if (now < from) return; sum += Time.unscaledDeltaTime * 1000; count++; if (now < from + Window) return;
-            float ms = sum / count; Clean();
-            if (tried) { tried = false; if (ms > last * .97f) { strain--; Resize(); rest = now + 60; return; } }
-            if (ms > Slow) { good = now; if (strain < Scale.Length - 1 && now > rest) { last = ms; tried = true; strain++; Resize(); } }
-            else if (ms > Fine) good = now; else if (strain > 0 && now > good + 40) { good = now + 80; strain--; Resize(); }
+            // Metal counts two overlapping frames, so its number is 1.2 to 1.7 times the real cost (measured on an M4 Pro)
+            // a limit the player has chosen is not slowness, and neither is a monitor of 50 Hz
+            float hz = (float)Screen.currentResolution.refreshRateRatio.value, ms = sum / count, gpu = cards * 2 > count ? cardSum / cards * (Apple ? .8f : 1) : 0, slow = Mathf.Max(18.5f, VSync ? hz > 30 ? 1150f / hz : 0 : Cap > 0 ? 1150f / Cap : 0); Clean();
+            float to = pilot.Next(now, scale, Top, Floor, ms, gpu, slow); if (to != scale) { scale = to; Resize(); }
         }
-        void Clean() { sum = 0; count = 0; from = Time.unscaledTime + .5f; }
+        void Clean() { sum = cardSum = 0; count = cards = 0; from = Time.unscaledTime + .4f; }
+        void Fresh() { wide = Screen.width; high = Screen.height; scale = Top; pilot.Reset(); Clean(); Resize(); }
         void Resize()
         {
-            if (!copy) return; float s = Scale[strain]; copy.renderScale = s; copy.upscalingFilter = s < 1 ? UpscalingFilterSelection.FSR : source.upscalingFilter;
+            if (!copy) return; copy.renderScale = scale * Load; copy.upscalingFilter = scale * Load < 1 ? UpscalingFilterSelection.FSR : source.upscalingFilter;
+        }
+        /// See Trial. Names that this method does not know leave the picture as it is
+        public static void Try(string what)
+        {
+            Trial = what; if (!me || !me.copy) return; me.Apply(); hold = true; if (what == "lowest scale") Force(1); else if (what == "full window" || what == "as before") { scale = 1; me.Resize(); }
+            foreach (var f in me.ssao) if (f) f.SetActive(what != "no corner shade"); if (what == "half corner shade") me.Occlusion(true); if (what == "as before") me.Occlusion(Level == GfxLevel.Low); if (what == "no edges") Shader.SetGlobalFloat("_CaveLow", 1);
+            if (me.view) { me.view.renderPostProcessing = what != "no effects"; me.view.renderShadows = what != "no shadows"; if (what == "no smoothing") me.view.antialiasing = AntialiasingMode.None; }
+            foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l.shadows == LightShadows.Soft) { if (what == "cheap soft shadows") l.GetUniversalAdditionalLightData().softShadowQuality = SoftShadowQuality.Low; else Soft(l); }
+            if (me.copy.scriptableRenderer is UniversalRenderer u) u.depthPrimingMode = what == "depth first" ? DepthPrimingMode.Forced : DepthPrimingMode.Disabled;
         }
 
         static Gfx me; Game game; Player player; Camera cam; Camera Eye { get { return player ? player.cam : cam; } } UniversalAdditionalCameraData view; UniversalRenderPipelineAsset copy, source; RenderPipelineAsset before; int fps, sync, seen = -1; readonly Plane[] planes = new Plane[6];
@@ -121,7 +151,7 @@ namespace CaveTest
             x.detail = Detail.Create(o, cam); x.meter = o.AddComponent<FrameMeter>(); x.meter.enabled = Counter; if (g && (Application.isEditor || Debug.isDebugBuild)) g.gameObject.AddComponent<FrameLog>().game = g; x.Pace(); x.Apply(); return x;
         }
         /// Pierwszy widok kazdego materialu przycina gre, bo karta dopiero go przygotowuje. Dlatego na starcie ogladamy wazne miejsca w malym, niewidocznym obrazku
-        IEnumerator Start() { if (!player) yield break; yield return null; yield return Warm(Lobby.Spawn + Vector3.up * 1.6f, new Vector3(0, 1.8f, 0), new Vector3(28, 1.8f, 3), new Vector3(0, 6, 0)); }
+        IEnumerator Start() { if (!player) yield break; yield return null; yield return Warm(Lobby.Spawn + Vector3.up * 1.6f, new Vector3(0, 1.8f, 0), new Vector3(28, 1.8f, 3), new Vector3(0, 6, 0)); var m = FindAnyObjectByType<Mirrors>(); if (m) m.Warm(); }
         public static IEnumerator Warm(params Vector3[] at)
         {
             foreach (var p in at) for (int i = 0; i < 4; i++)
@@ -139,7 +169,7 @@ namespace CaveTest
         {
             // wszystko, co wspolne z reszta projektu, wraca na swoje miejsce
             Occlusion(false, true); if (copy) { if (QualitySettings.renderPipeline == copy) QualitySettings.renderPipeline = before; Destroy(copy); }
-            Application.targetFrameRate = fps; QualitySettings.vSyncCount = sync; Shader.SetGlobalFloat("_CaveLow", 0); hold = false; strain = 0; if (me == this) me = null;
+            Application.targetFrameRate = fps; QualitySettings.vSyncCount = sync; Shader.SetGlobalFloat("_CaveLow", 0); hold = false; scale = 1; if (me == this) me = null;
         }
         void Update()
         {
@@ -152,9 +182,32 @@ namespace CaveTest
         {
             bool low = Level == GfxLevel.Low, high = Level == GfxLevel.High; Shader.SetGlobalFloat("_CaveLow", low ? 1 : 0);
             // zaden shader w grze nie czyta kopii obrazu, wiec nie robimy jej na zadnym poziomie
-            if (copy) copy.supportsCameraOpaqueTexture = false; strain = 0; tried = false; rest = good = 0; Clean(); Resize();
-            Occlusion(low); Smooth();
+            if (copy) copy.supportsCameraOpaqueTexture = false; Fresh();
+            Occlusion(!high); Smooth();
             if (player) Soft(player.lamp); if (!high) Merge.Use(false); detail.Use(!high); if (high) Merge.Use(true);
+        }
+    }
+
+    /// Decides once a second with what share of the pixels the world is drawn. Plain numbers in, one number out, so a test can feed it any computer
+    public class ScalePilot
+    {
+        const float Goal = 13; float last, before, rest, good, climbed = -99, patience = 20, pause = 60; bool tried;
+        public void Reset() { tried = false; rest = good = 0; climbed = -99; patience = 20; pause = 60; }
+        /// ms = time of a frame, gpu = what the graphics card needed for it (0 = it does not say), slow = from here on a frame is too slow
+        public float Next(float now, float scale, float top, float floor, float ms, float gpu, float slow)
+        {
+            float cost = gpu > 0 ? gpu : ms;
+            if (tried) { tried = false; if (ms > slow && cost > last * .95f) { rest = now + pause; pause = Mathf.Min(pause * 3, 600); good = now; return before; } }
+            if (ms > slow)
+            {
+                // climbing back was a mistake: wait longer before the next try
+                if (now - climbed < 5) { patience = Mathf.Min(patience * 3, 600); climbed = -99; }
+                good = now; if (now < rest || scale <= floor + .01f || gpu > 0 && gpu < Goal) return scale;
+                last = cost; before = scale; tried = true; return Mathf.Max(floor, gpu > 0 ? Mathf.Min(scale * Mathf.Sqrt(Goal / gpu), scale * .94f) : floor);
+            }
+            if (scale >= top || now <= good + patience) return scale;
+            float up = Mathf.Min(top, scale + .08f); if (gpu > 0 && gpu * up * up / (scale * scale) > Goal) { good = now; return scale; }
+            good = climbed = now; return up;
         }
     }
 

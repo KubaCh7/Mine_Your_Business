@@ -115,7 +115,7 @@ namespace CaveTest
         /// Network mode, every frame: pass the lock on to the body, keep the lamp key, and copy from the body what the world asks about (speed, being in the air, landing)
         void Linked(float dt)
         {
-            net.InputLocked = locked || Inp.shut || Inp.typing; if (Inp.Lamp && !locked) lamp.enabled = spill.enabled = !lamp.enabled; var own = net as ILamp; if (own != null && own.LampOn != lamp.enabled) own.LampOn = lamp.enabled; var v = net.Velocity; vel = new Vector3(v.x, 0, v.z); vy = v.y;
+            net.InputLocked = locked || Inp.shut || Inp.typing || Inp.watching; if (Inp.Lamp && !locked) lamp.enabled = spill.enabled = !lamp.enabled; var own = net as ILamp; if (own != null && own.LampOn != lamp.enabled) own.LampOn = lamp.enabled; var v = net.Velocity; vel = new Vector3(v.x, 0, v.z); vy = v.y;
             float w = game.WaterAt(transform.position); underwater = cam.transform.position.y + .04f < w; swimming = net.Driver != null && net.Driver.Hold.Kind == MineYourBusiness.Core.HoldKind.Swim;
             bool g = cc.isGrounded; if (g) { if (!ground) { hit = -vy; hitAt = Time.time; } airT = 0; } else airT += dt; ground = g;
         }

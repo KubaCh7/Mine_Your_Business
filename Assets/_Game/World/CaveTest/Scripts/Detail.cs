@@ -37,7 +37,7 @@ namespace CaveTest
 
         void LateUpdate()
         {
-            if (!active || !cam) return; Finish(); var eye = cam.transform.position; float sharp = Mathf.Max(.8f, Screen.height / 1080f);
+            if (!active || !cam) return; Finish(); var eye = cam.transform.position; float sharp = Mathf.Max(.8f, Screen.height * Gfx.Sharpness / 1080f);
             if (++slice >= Slices) { slice = 0; items.RemoveAll(a => !a.r); }
             for (int i = slice; i < items.Count; i += Slices) if (items[i].r) Look(items[i], eye, sharp);
         }

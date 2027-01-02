@@ -279,7 +279,8 @@ namespace MineYourBusiness.Player
         }
 
         // all: the slots are emptied too (death, leaving the game). Otherwise only the hands open.
-        internal void ServerReleaseCargo(bool all = false)
+        // keepCash: money stays in the hand that holds it (going to bed).
+        internal void ServerReleaseCargo(bool all = false, bool keepCash = false)
         {
             if (!IsServer || !NetworkManager || NetworkManager.ShutdownInProgress) return;
             if (Cart && Cart.IsSpawned) Cart.ServerLetGo();
@@ -288,7 +289,7 @@ namespace MineYourBusiness.Player
             int nth = 0;
             foreach (var item in carried.ToArray())
             {
-                if (!item.NetworkObject.IsSpawned || !all && SlotOf(item) >= 0) continue;
+                if (!item.NetworkObject.IsSpawned || !all && SlotOf(item) >= 0 || keepCash && item is OreItem { Amount: > 0 }) continue;
                 // Several things at once must not start inside one another.
                 var at = ReleasePoint(WorldGrip + transform.right * (item == Left ? -.3f : 0f) + Vector3.up * (.22f * nth++), 1.08f);
                 switch (item)

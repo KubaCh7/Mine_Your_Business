@@ -38,11 +38,11 @@ namespace CaveTest
             switch (s)
             {
                 // znad lady: wielkie biurko, wielki czlowiek i dwa male stosiki
-                case PaidShot.Pile: return Move(V(1.9f, 4.3f, 28.7f), V(.95f, 4.0f, 30.0f), V(-.15f, 3.8f, 33.6f), V(-.15f, 3.75f, 33.4f), 44, 40, k);
+                case PaidShot.Pile: return Move(V(1.9f, 4.3f, 28.7f), V(.95f, 4.0f, 30.0f), V(-.15f, 3.9f, 33.6f), V(-.15f, 3.95f, 33.4f), 44, 40, k);
                 case PaidShot.Smell: return Move(V(-1.25f, 4.45f, 31.2f), V(-1.0f, 4.45f, 31.55f), V(.05f, 4.1f, 33.5f), V(.05f, 4.3f, 33.5f), 42, 38, k);
                 case PaidShot.Alive: return Move(V(.25f, 3.95f, 30.4f), V(.15f, 4.05f, 31.2f), V(0, 4.35f, 33.8f), V(0, 4.4f, 33.8f), 36, 32, k);
                 case PaidShot.Sleep: return LossPlan.Camera(LossShot.Sleep, t);
-                default: return Move(V(.9f, 3.3f, 28.6f), V(.75f, 3.4f, 29.1f), V(.1f, 4.0f, 33.9f), V(.1f, 4.1f, 33.9f), 42, 42, k);
+                default: return Move(V(.9f, 3.3f, 28.6f), V(.75f, 3.4f, 29.1f), V(.1f, 4.3f, 33.9f), V(.1f, 4.4f, 33.9f), 42, 42, k);
             }
         }
         /// 0 = widac, 1 = czern. Przed zmiana miejsca i zaraz po niej jest ciemno: pokoj pracodawcy budzi sie dopiero, gdy kamera w nim stoi

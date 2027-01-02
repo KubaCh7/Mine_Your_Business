@@ -278,7 +278,7 @@ namespace MineYourBusiness.Monsters
         // Away from the train, on its feet and in nobody's grip.
         private bool Hunted(IPlayer player)
         {
-            if (!player.IsAlive || !player.Body || player is PlayerHealth { Grabbed: true } or PlayerHealth { Down: true }) return false;
+            if (!player.IsAlive || !player.Body || player is PlayerHealth { Grabbed: true } or PlayerHealth { Down: true } or PlayerHealth { Watching: true }) return false;
             var at = player.Body.position;
             var train = Platforms.Get(Platforms.Train);
             return !world.InTrain(at) && (!train || Vector3.Distance(train.position, at) > rules.trainRadius);

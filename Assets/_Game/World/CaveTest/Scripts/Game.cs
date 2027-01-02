@@ -165,7 +165,7 @@ namespace CaveTest
                 if (net == null) { int k = Inp.Num; if (k > 0) world.events.Fire(k - 1); if (Inp.Dynamite) world.Plant(); if (Inp.New) Go(world.cave.spec.type, Random.Range(1, 99999)); if (Inp.Home) { Hub(); return; } }
                 if (Inp.Map) { map = !map; if (map) view.Auto(); } if (map && Inp.Floor) view.Switch();
             }
-            if (!live) { act = null; hint = null; menu = map = false; }
+            if (!live || Inp.watching) { act = null; hint = null; menu = map = false; }
             if (abed) { var n = GameServices.Night; bool up = n.Part == NightPart.None; menu = map = false; act = null; hint = null; if (up) { act = n.GetUp; hint = "[E] Get up      IN BED " + n.InBed + "/" + PlayerRegistry.All.Count + (n.Countdown >= 0 ? "      NIGHT IN " + Mathf.CeilToInt(n.Countdown) + " S" : ""); } }
             if (net != null) { net.UseTaken = act != null; net.ClickTaken = world ? world.hand : lobby.life.hand; net.ThrowTaken = map; } if (Inp.Use && act != null) act(); if (world) Mist(); ca.colorFilter.Override(tint); vig.intensity.Override(.42f + .30f * (1 - player.health / 100));
         }

@@ -92,7 +92,7 @@ namespace MineYourBusiness.Monsters
         }
 
         // The train is longer than the station radius, so its rear cars count on their own.
-        private bool Eligible(IPlayer p) => p != null && p.Body && p.IsAlive && !Aboard(p) &&
+        private bool Eligible(IPlayer p) => p != null && p.Body && p.IsAlive && !Aboard(p) && p is not PlayerHealth { Watching: true } &&
             (!cave || Vector3.Distance(p.Body.position,cave.spawn) > rules.stationRadius);
 
         private static bool Aboard(IPlayer p) => p != null && p.Body && p.IsAlive &&

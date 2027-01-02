@@ -211,8 +211,12 @@ namespace MineYourBusiness.Player
             Still();
         }
 
+        // An admin looks out of this head, on the admin's computer only.
+        internal bool LookedThrough { get; set; }
+
         private void ShowHead(bool on)
         {
+            on &= !LookedThrough;
             if (on == !headless) return;
             headless = !on;
             foreach (var part in heads) part.forceRenderingOff = headless || !visible;
@@ -298,6 +302,8 @@ namespace MineYourBusiness.Player
             {
                 Show(true);
                 ShowHead(!IsOwner);
+                Clutch(0, carry.Right as OreItem);
+                Clutch(1, carry.Left as OreItem);
                 if (IsOwner) Rest();
                 return;
             }

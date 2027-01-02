@@ -137,14 +137,14 @@ namespace CaveTest
         void OnGUI()
         {
             if (ended || Event.current.type != EventType.Repaint) return; float k = Screen.height / 900f, W = Screen.width / k; const float H = 900; var scale = Matrix4x4.Scale(new Vector3(k, k, 1)); GUI.matrix = scale;
-            if (say == null) { var a = Resources.Load<Font>("CaveTest/MapFont"); var b = Resources.Load<Font>("CaveTest/MapTitle"); say = new GUIStyle(GUI.skin.label) { font = a, fontSize = 27, alignment = TextAnchor.MiddleCenter, wordWrap = false }; small = new GUIStyle(say) { fontSize = 17, alignment = TextAnchor.MiddleRight }; head = new GUIStyle(say) { font = b, fontSize = 96, clipping = TextClipping.Overflow }; sum = new GUIStyle(say) { fontSize = 34 }; }
+            if (say == null) { var a = Resources.Load<Font>("CaveTest/MapFont"); var b = Resources.Load<Font>("CaveTest/MapTitle"); say = new GUIStyle(GUI.skin.label) { font = a, fontSize = 27, alignment = TextAnchor.MiddleCenter, wordWrap = false }; small = new GUIStyle(say) { fontSize = 17, alignment = TextAnchor.MiddleRight }; head = new GUIStyle(say) { font = b, fontSize = 96, clipping = TextClipping.Overflow }; sum = new GUIStyle(say) { fontSize = 40 }; }
             float dark = !Ready || age < PaidPlan.Lead ? 1 : Mathf.Max(PaidPlan.Dark(shot, t), leaveAt / .35f); if (dark > .003f) LossFilm.Box(new Rect(0, 0, W, H), new Color(0, 0, 0, Mathf.Clamp01(dark))); LossFilm.Box(new Rect(0, 0, W, Bars), Color.black); LossFilm.Box(new Rect(0, H - Bars, W, Bars), Color.black); if (leaveAt >= 0) return;
             if (Ready && shot == PaidShot.Double && t > PaidPlan.Stamp)
             {
                 // przybite jak pieczatka: najpierw duze, potem na swoim miejscu
                 float q = t - PaidPlan.Stamp, big = .8f + 1.2f * Mathf.Pow(1 - Mathf.Clamp01(q / .09f), 2), x = Mathf.Sin(q * 60) * 5 * Mathf.Exp(-q * 14); var c = Green; c.a = 1 - dark; const string word = "QUOTA PAID"; GUI.matrix = scale * Matrix4x4.TRS(new Vector3(W / 2 + x, 150, 0), Quaternion.Euler(0, 0, -2), new Vector3(big, big, 1)); LossFilm.Put(new Rect(-500, -60, 1000, 120), word, head, c);
                 float half = head.CalcSize(new GUIContent(word)).x / 2 + 30; foreach (float y in new[] { -66f, 60f }) LossFilm.Box(new Rect(-half, y, half * 2, 6), c); LossFilm.Box(new Rect(-half, -66, 6, 132), c); LossFilm.Box(new Rect(half - 6, -66, 6, 132), c); GUI.matrix = scale;
-                float w = t - PaidPlan.Next; if (w > 0 && next > 0) { var d = Parlor.Amber; d.a *= (1 - dark) * Mathf.Clamp01(w / .2f); LossFilm.Put(new Rect(0, 226, W, 50), "Next quota: $" + next, sum, d); }
+                float w = t - PaidPlan.Next; if (w > 0 && next > 0) { var d = Parlor.Amber; d.a *= (1 - dark) * Mathf.Clamp01(w / .2f); LossFilm.Put(new Rect(0, 690, W, 50), "Next quota: $" + next, sum, d); }
             }
             if (Speaks) LossFilm.Put(new Rect(0, H - Bars - 62, W, 44), PaidPlan.Voice[talk].text, say, Parlor.Cream); if (!Ready) return;
             if (!Free) { if (hold > .15f) { /* gorny pas: na dolnym stoja napisy */ small.fontSize = 24; LossFilm.Put(new Rect(W - 630, 12, 600, 38), Cutscenes.Locked, small, Parlor.Cream); small.fontSize = 17; } return; }

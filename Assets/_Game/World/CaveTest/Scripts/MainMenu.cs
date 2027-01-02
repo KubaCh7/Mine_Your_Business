@@ -94,6 +94,7 @@ namespace CaveTest
             {
                 Choice("QUALITY", "Low looks almost the same and runs much faster. Also on F9.", new[] { "LOW", "MEDIUM", "HIGH" }, () => (int)Gfx.Level, i => Gfx.Set((GfxLevel)i));
                 Screens();
+                Choice("RENDER SCALE", "How sharp the world is drawn. Lower is faster, the menu stays sharp. Auto keeps the game smooth.", Scales.Select(n => n == 0 ? "AUTO" : n + "%").ToArray(), () => Mathf.Max(0, Array.IndexOf(Scales, Gfx.Render)), i => Gfx.Render = Scales[i]);
                 Toggle("VSYNC", "Frames match your monitor: smoothest picture, no tearing.", () => Gfx.VSync, v => Gfx.VSync = v);
                 Choice("FPS LIMIT", "A limit keeps the computer cooler and quieter. Works when VSync is off.", Limits.Select(n => n == 0 ? "OFF" : n.ToString()).ToArray(), () => Mathf.Max(0, Array.IndexOf(Limits, Gfx.Cap)), i => Gfx.Cap = Limits[i], () => Gfx.VSync);
                 Slider("BRIGHTNESS", "Turn it up if the caves are too dark to read.", -1, 1, .1f, () => Options.Bright, v => Options.Bright = v, v => (100 + v * 50).ToString("0") + "%");
@@ -117,6 +118,7 @@ namespace CaveTest
             rows.Add(new Row { name = "RESET THIS PAGE", foot = true, help = tab == 1 ? "Back to the original settings on this page. Quality stays as you chose it." : "Back to the original settings on this page.", act = () => { Options.Reset(tab); want = null; int at = pick; Show(page); pick = at; } });
             rows.Add(new Row { name = "BACK", foot = true, help = "", act = Back });
         }
+        static readonly int[] Scales = { 0, 100, 85, 75, 65, 50 };
         static readonly int[] Limits = { 0, 30, 60, 90, 120, 144, 165, 240 };
         void Button(string n, Action a) { rows.Add(new Row { name = n, act = a }); }
         /// Gra przez siec: przycisk juz jest, ale na razie tylko mowi, ze to bedzie. Pozniej wystarczy tu podpiac hosta i dolaczanie
@@ -176,7 +178,7 @@ namespace CaveTest
 
         void Update()
         {
-            Options.Hear(); if (net && !title && !Playing) { if (On) Show(Page.None); Inp.shut = false; return; } if (entering) Settle(); for (int i = 0; i < rows.Count; i++) rows[i].lit = Mathf.MoveTowards(rows[i].lit, i == pick ? 1 : 0, Time.unscaledDeltaTime * 7); if (!On) { if (Inp.shut) Inp.shut = false; var k = Keyboard.current; if (k != null && k.escapeKey.wasPressedThisFrame && !Inp.typing) Pause(); return; }
+            Options.Hear(); if (net && !title && !Playing) { if (On) Show(Page.None); Inp.shut = false; return; } if (entering) Settle(); for (int i = 0; i < rows.Count; i++) rows[i].lit = Mathf.MoveTowards(rows[i].lit, i == pick ? 1 : 0, Time.unscaledDeltaTime * 7); if (!On) { if (Inp.shut) Inp.shut = false; var k = Keyboard.current; if (k != null && k.escapeKey.wasPressedThisFrame && !Inp.Kept) Pause(); return; }
             // testy z menu Szyb 09 zaczynaja od razu w lobby
             if (title && !net && (Inp.test || Time.unscaledTime - shown < 5 && FindAnyObjectByType<AutoTest>())) { Leave(false); return; }
             if (leave >= 0) { if (Time.unscaledTime - leave > FadeOut) Leave(true); return; }
