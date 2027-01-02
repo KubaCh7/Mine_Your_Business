@@ -87,11 +87,11 @@ namespace MineYourBusiness.Core
             return pack;
         }
 
-        // From both sides and both ends, close to it and a step away. From too far away it falls on the floor.
+        // From both sides and from the handle, close to it and a step away. From too far away it falls on the floor.
         private IEnumerator PourBeside()
         {
             var home = Trolley.transform;
-            var spots = new[] { new Vector3(.8f, 0f, 0f), new Vector3(1.1f, 0f, .2f), new Vector3(1.45f, 0f, 0f), new Vector3(-.95f, 0f, -.2f), new Vector3(0f, 0f, 1.5f), new Vector3(2.7f, 0f, 0f) };
+            var spots = new[] { new Vector3(.8f, 0f, 0f), new Vector3(1.1f, 0f, .2f), new Vector3(1.45f, 0f, 0f), new Vector3(-.95f, 0f, -.2f), new Vector3(0f, 0f, -1.6f), new Vector3(2.7f, 0f, 0f) };
             var pack = FullPack(spots.Length + 1);
             foreach (var spot in spots)
             {
