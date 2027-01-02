@@ -6,6 +6,7 @@ on:
   push:
     branches: [main, 'kuba/mac']
     paths: ['mac/**', 'Assets/_Game/Core/Update/**', '.github/workflows/mac.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
