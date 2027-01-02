@@ -198,6 +198,8 @@ namespace MineYourBusiness.Core
             Check(gameId.Length > 0 && Day.GameId == gameId, "it is still the same game for the tutorial: " + Day.GameId);
             var after = Saver.ServerTake();
             Check(Belongings(after) == Belongings(before), "after:  " + Belongings(after));
+            var bigOnes = Spawned<ICrystal>();
+            Check(bigOnes.Count == 1 && !bigOnes[0].Buried && ((Component)bigOnes[0]).GetComponent<ICargo>().Value == OreCatalog.Main.ValueOf(5, 40f, 1f), "the big crystal comes back dug out, with its value");
             me = FindFirstObjectByType<PlayerCarry>();
             Check(OnMe(me) == mine, "the player has on them what they had: " + OnMe(me) + ", before " + mine);
             // With nothing in the hands it goes on to bed.
