@@ -19,7 +19,7 @@ Zmiana kontraktu wymaga zgody Kuby, bo psuje kod innym.
 2. **Expedition:** 15 minut. Potem pociąg wraca z graczami i urobkiem, które są w `TrainZone`.
 3. **Settlement:** gracze oddają urobek i idą spać do kwater. Pociąg jedzie raz dziennie, dzień kończy dopiero sen (sekcja „Sen i noc”).
 4. Po powrocie pociągu DayManager ożywia martwych przez `IPlayer.ServerRevive`, a gdy ekipa zaśnie, zgłasza `DayEnded`. Kod Player usuwa na `DayEnded` urobek pozostawiony w kopalni, a na `DayStarted` odnawia złoża.
-5. Po 3. dniu normy QuotaManager w odpowiedzi na `DayEnded` od razu zgłasza `QuotaMet` albo `RunFailed`.
+5. Po 3. dniu normy, po rozliczeniu u pracodawcy, QuotaManager w odpowiedzi na `DayEnded` od razu zgłasza `QuotaMet` albo `RunFailed`.
 6. `RunFailed` → `GameOver` → cutscenka przegranej → `RunStarted` i nowa gra od zera, bez zamawiania pociągu.
 
 ## Kto zgłasza, kto słucha (host)
@@ -728,20 +728,21 @@ Prośba Kuby z 1.01: zniszczony wózek ze starej cywilizacji stoi w lobby i pozw
 
 ## Sen i noc
 
-Decyzja Kuby z 30.12: jeden przejazd pociągiem dziennie, potem wszyscy śpią w kwaterach nad barem, a kto nie spłacił kwoty do końca 3. dnia, ginie w nocy z 3. na 4. dzień.
+Decyzja Kuby z 30.12: jeden przejazd pociągiem dziennie, potem wszyscy śpią w kwaterach nad barem, a kto nie spłacił kwoty do końca 3. dnia, ginie w nocy z 3. na 4. dzień. Od 02.01 (decyzja Kuby): najpierw rozliczenie z pracodawcą, dopiero potem sen.
 
 - Kod: `Core/Day/DayManager.Night.cs`, dostęp przez `GameServices.Night` (`INight`). O nocy decyduje host.
 - **Łóżko:** E przy łóżku w kwaterze (`IWorldService.GetBed`), tylko w `Settlement`. Każde łóżko mieści jedną osobę. E jeszcze raz: wstajesz, dopóki noc nie zapadła. To, co było w rękach, spada na podłogę, sloty zostają.
 - **Zdrowie:** po nocy każdy budzi się z pełnym HP (100, z ulepszeniem więcej) i bez ran, także położony przez zegar (decyzja Kuby z 31.12). Robi to `PlayerHealth` na `DayEnded`. Bandaże zostają w kieszeni.
 - **Kiedy zapada noc:** gdy leżą wszyscy w grze. Gdy leży co najmniej połowa, reszta ma `DaySettings.sleepWaitSeconds` (90 s) i potem host sam kładzie ją do wolnych łóżek. Kto wyszedł z gry, nie liczy się.
-- Zegar stoi, dopóki kwota jest do spłaty i ekipa ma na nią dość rudy. Nikt nie przegra przez kolegę, który poszedł spać za wcześnie. Gdy położą się wszyscy, noc zapada mimo to.
-- **Części nocy (`NightPart`):** `Falling` (oczy się zamykają, 4,5 s), potem `DayEnded`, potem `Rising` (pobudka, 3,2 s) albo `Loss`, albo `Win`, albo `Paid`.
+- **Najpierw kwota:** dopóki jest do spłaty (`IQuotaState.Open`), żadne łóżko nikogo nie przyjmie, pilnuje tego host (`MustSettle`). Przy szufladzie E płaci (`Settle`) albo, gdy rudy jest za mało, rozlicza się z tym, co jest (`HandOver`), także z niczym, żeby gra nigdy nie utknęła. Za małe rozliczenie trzeba potwierdzić drugim E.
+- **Za mało:** `HandOver` kończy dzień od razu (`ServerShort`: `DayEnded`, `RunFailed`, zapis zaczyna się od nowa) i włącza część `Short`: trwa `DaySettings.shortSeconds` (równe `ShortPlan.Seconds`), wszyscy stoją tam, gdzie byli, i widzą krótką scenę u pracodawcy (`ShortPlan.cs`, `ShortFilm.cs`). Potem host kładzie ekipę do łóżek za czarnym ekranem i od razu leci `Loss`. Test: `-netsmoke host -short -shots <folder>`, całość na dwa okna `-sleep -cutscene`.
+- **Części nocy (`NightPart`):** `Falling` (oczy się zamykają, 4,5 s), potem `DayEnded`, potem `Rising` (pobudka, 3,2 s) albo `Win`, albo `Paid`. Przegrana idzie inną drogą: `Short`, potem `Loss`, potem `Rising`.
 - **Przegrana:** `Loss` trwa `DaySettings.lossSeconds`, potem nowa gra i `Rising`. Cutscenkę wpina się w `Game.Loss`. Czas liczy się z `INight.LossAge`, żeby wszyscy widzieli to samo. Bez cutscenki jest czarny ekran z GAME OVER.
 - **Cutscenka przegranej:** `CaveTest/Scripts/LossPlan.cs` (ujęcia, kwestie, dźwięki, same liczby) i `LossFilm.cs` (odtwarzanie). `LossPlan.Seconds` i `DaySettings.lossSeconds` muszą być równe. Lektor: `Resources/CaveTest/Loss/<clip>.mp3`, zmiana nagrania = nowa długość w `LossPlan.Voice`. Przytrzymana spacja pomija film tylko u tego gracza i tylko, gdy już raz go obejrzał. Test: `-netsmoke host -loss -shots <folder>`, na dwa okna `-sleep -cutscene`.
 - **Wygrana:** po spłacie kwoty numer `QuotaSettings.winAfter` (5, 0 = nigdy) QuotaManager w odpowiedzi na `DayEnded` zgłasza `RunWon`. Noc ma wtedy część `Win`: trwa `DaySettings.winSeconds` (równe `LossPlan.Seconds` + `WinPlan.More`), ta sama cutscenka z innym końcem (`WinPlan.cs`, `WinDancer.cs`, odtwarza ją `LossFilm` z `Won`), a potem `Rising` i ta sama gra trwa dalej. Test: `-netsmoke host -win -shots <folder>`.
 - **Pierwsza norma:** po spłacie kwoty numer 1 QuotaManager w odpowiedzi na `DayEnded` zgłasza `FirstQuotaPaid`. Noc ma wtedy część `Paid`: trwa `DaySettings.paidSeconds` (równe `PaidPlan.Seconds`), leci krótka cutscenka z pracodawcą (`PaidPlan.cs` same liczby, `PaidFilm.cs` odtwarzanie, uruchamia ją `LossFilm.Play`), a potem `Rising` i ta sama gra trwa dalej. Gra prawdziwy pracodawca z `BossRoom`, film oddaje mu na koniec twarz i ręce. Test: `-netsmoke host -firstquota -shots <folder>`.
 - W nocy nikt nie dołączy do gry („Crew is asleep”).
-- Test na dwa okna: `-netsmoke host|client -sleep`. Inne testy mają włączone `DayManager.SleepOnOrder`: zamówienie po wyprawie robi krótką noc i dopiero potem woła pociąg. W prawdziwej grze jest zawsze wyłączone.
+- Test na dwa okna: `-netsmoke host|client -sleep`. Inne testy mają włączone `DayManager.SleepOnOrder` (omija łóżka, więc niespłacona kwota przegrywa tam w nocy, bez `Short`): zamówienie po wyprawie robi krótką noc i dopiero potem woła pociąg. W prawdziwej grze jest zawsze wyłączone.
 
 ## Zapisy gry
 

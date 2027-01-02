@@ -39,6 +39,8 @@ namespace CaveTest
         {
             var n = GameServices.Night; bool real = n != null && (n.Part == NightPart.Loss || n.Part == NightPart.Win);
             // testy innych rzeczy skracaja noc do kilku sekund: na film nie ma tam czasu
+            // zawsze przed nowym filmem: poprzedni oddaje graczowi kamere
+            ShortFilm.Close(); if (n != null && n.Part == NightPart.Short) { ShortFilm.Play(g, done); return; }
             if (n != null && n.Part == NightPart.Paid) { PaidFilm.Play(g, done); return; }
             if (Now || g.world || !g.lobby || real && n.LossSeconds < LossPlan.Seconds * .5f) { done(); return; }
             var x = new GameObject("Film przegranej").AddComponent<LossFilm>(); Now = x; x.g = g; x.done = done; x.pl = g.player; x.lobby = g.lobby; x.night = real; x.Won = real ? n.Part == NightPart.Win : Test; x.crew = Crew; Heard = Played = Frames = Still = 0; x.transform.SetParent(g.lobby.transform, false); var q = GameServices.Quota; if (q != null) { x.target = q.Target; x.paid = q.Earned; } x.Begin();

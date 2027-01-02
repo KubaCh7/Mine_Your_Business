@@ -14,7 +14,7 @@ namespace CaveTest
         public const float Floor = -52;
         const string Boss = "Eyes_Angry,Mouth_Grumpy,Hair_Balding,Beard_Mustache,,,Top_Suit,,Bottom_TrackPants,Shoes_DressShoes,,,,Neck_GoldChain;B9BDC2;E2A27C;0.5||0";
         public Miner boss; public BossPlan plan; Lobby lobby; Volume post; Material solid, mirror, glass, pane; Transform holo, holo2, lid; GameObject under; readonly List<Transform> heads = new List<Transform>(); readonly List<Lamp> lamps = new List<Lamp>(); readonly List<Lamp> shaft = new List<Lamp>(); readonly List<Object> made = new List<Object>(); ParticleSystem mist;
-        class Screen_ { public string name; public Canvas c; public Material m; public Vector3 p; public float next; } readonly List<Screen_> screens = new List<Screen_>(); bool on = true, tinted, met; float gaze, nod;
+        class Screen_ { public string name; public Canvas c; public Material m; public Vector3 p; public float next; } readonly List<Screen_> screens = new List<Screen_>(); bool on = true, tinted, met; float gaze, nod, asked = -99;
         /// Czy pracodawca wodzi glowa za kamera. Film wylacza to, gdy on patrzy na cos innego; po wlaczeniu podnosi wzrok powoli
         public bool Stare = true;
 
@@ -75,7 +75,13 @@ namespace CaveTest
         public string Hint(out System.Action act)
         {
             act = null; var q = MineYourBusiness.Core.GameServices.Quota; if (q == null || !q.Open) return null; var pl = lobby.game.player; var d = transform.TransformPoint(BossPlan.Tray) - pl.cam.transform.position; if (new Vector2(d.x, d.z).sqrMagnitude > 5 || Mathf.Abs(d.y) > 2.2f || Vector3.Dot(pl.cam.transform.forward, d.normalized) < .6f) return null;
-            if (q.Earned < q.Target) return "$" + (q.Target - q.Earned) + " short. Drop ore into the intake"; act = q.Settle; return "[E] Pay the quota" + (q.Earned > q.Target ? "  (change $" + (q.Earned - q.Target) + ")" : "");
+            if (q.Earned < q.Target)
+            {
+                // za malo: pierwsze E tylko pyta, drugie konczy gre calej ekipie, wiec chwile po pierwszym jeszcze nie dziala
+                int miss = q.Target - q.Earned; float since = Time.time - asked; if (since > 6) { act = () => asked = Time.time; return "$" + miss + " short. Drop ore into the intake, or [E] settle with what is there"; }
+                act = () => { if (Time.time - asked < .6f) return; asked = -99; q.HandOver(); }; return q.Stash >= miss ? "There is still enough ore in the lobby!  [E] Settle anyway and LOSE" : "$" + miss + " short means GAME OVER.  [E] Settle anyway";
+            }
+            act = q.Settle; return "[E] Pay the quota" + (q.Earned > q.Target ? "  (change $" + (q.Earned - q.Target) + ")" : "");
         }
         /// Czy ten punkt jest w pokoju (albo w czarnym szybie nad nim)
         public static bool Inside(Vector3 p) { return p.y < Floor + BossPlan.Top && p.y > Floor - 4 && Mathf.Abs(p.x) < BossPlan.X + 1 && p.z > BossPlan.Z0 - 1 && p.z < BossPlan.Z1 + 1; }

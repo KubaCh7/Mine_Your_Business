@@ -47,7 +47,7 @@ namespace CaveTest
             Bed(i, out var bed, out _); var to = bed - eyes.position; if (new Vector2(bed.x - p.x, bed.z - p.z).magnitude > 2.4f || Vector3.Angle(eyes.forward, to) > 38) return null;
             if (!night.Tired) return "You are not tired. One ride with the train first";
             foreach (var o in PlayerRegistry.All) if (night.BedOf(o.ClientId) == i) return "This bed is taken";
-            var bill = GameServices.Quota; act = () => night.LieDown(i); return bill != null && bill.Open ? "[E] Go to sleep  (QUOTA NOT PAID: YOU WILL NOT WAKE UP)" : "[E] Go to sleep";
+            if (GameServices.Quota is { Open: true }) return "The quota is due. Settle with the boss first, then sleep"; act = () => night.LieDown(i); return "[E] Go to sleep";
         }
         /// Is it a thing in a quarter (not its walls or its way in), and in which one
         public static int Holds(string model, Vector3 middle) { return model.StartsWith(Shell) || model == Entry || model.StartsWith("L_N9.Okna") || model.StartsWith("L_Dom_") || model.StartsWith("L_Klin_") || model.StartsWith("L_Naroznik_") ? None : At(middle); }

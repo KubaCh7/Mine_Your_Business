@@ -12,13 +12,15 @@ namespace MineYourBusiness.Core
     // Trip 2: only the host goes to bed, the client is put there when the clock runs out.
     // Every morning one more cave is open, and in the new game only the first one again. The ride to the second cave
     // and the one to the third are paid out of one stack of cash that is just enough for both.
-    // Trip 3: the quota is not paid. The crew sleeps, the cutscene runs, a new game starts and everybody lives.
+    // Trip 3: the quota is due, no bed takes anybody. The host settles with nothing in the intake, the boss looks at it,
+    // the cutscene runs, a new game starts and everybody lives.
     public sealed partial class NetSmoke
     {
         private const float TestWait = 8f;
         private bool sleepRun, realLoss;
         // -cutscene: the real film runs in the third night instead of a counter.
         private float TestLoss => realLoss ? CaveTest.LossPlan.Seconds : 5f;
+        private float TestShort => realLoss ? CaveTest.ShortPlan.Seconds : 3f;
 
         private static INight Night => GameServices.Night;
         private static ulong OtherId => Other().ClientId;
@@ -49,6 +51,16 @@ namespace MineYourBusiness.Core
             GameServices.World.GetBed(room, out var bed, out _);
             Check(Flat(Self.position, bed) < .3f && !Self.GetComponent<CharacterController>().enabled, step + ": the body lies there, " + Text(Self.position));
             Check(Vector3.Distance(GameServices.LocalBody.Eyes.transform.position, bed) < .8f, step + ": the eyes look from the pillow");
+        }
+
+        // A quota is due: the bed says so and the host refuses too.
+        private IEnumerator NoBed(int room)
+        {
+            yield return StandAtBed(room);
+            Check(!GameServices.LocalBody.UseTaken, "day 3: the bed offers no E while the quota is due");
+            Night.LieDown(room);
+            yield return Wait(.7f);
+            Check(Night.Tired && Night.BedOf(OwnId) < 0, "day 3: nobody goes to bed before the boss is settled with");
         }
 
         // The caves that sell tickets on this machine on that day, and an order for the first one that does not.
@@ -136,6 +148,7 @@ namespace MineYourBusiness.Core
             var settings = Settings;
             settings.sleepWaitSeconds = TestWait;
             settings.lossSeconds = TestLoss;
+            settings.shortSeconds = TestShort;
 
             // ---------- before the trip nobody is tired ----------
             yield return OpenCaves(1);
@@ -193,11 +206,23 @@ namespace MineYourBusiness.Core
             var cutscene = CaveTest.Game.Loss;
             CaveTest.Game.Loss = (game, done) => { films++; if (realLoss) cutscene(game, done); };
             Mark("bed3");
-            yield return GoToBed(0, "night 3");
-            yield return Until(() => Night.Part == NightPart.Loss, TestWait + 10f, "night 3: the crew does not wake up");
+            yield return NoBed(0);
+            yield return Until(() => Marked("client", "nobed"), 20f, "day 3: the client found no bed either");
+            yield return AtIntake();
+            Check(GameServices.LocalBody.UseTaken, "day 3: the intake offers to settle with nothing");
+            yield return Tap(Key.E);
+            yield return Wait(1f);
+            Check(Night.Part == NightPart.None && missed == 0, "day 3: the first E only asks");
+            yield return Tap(Key.E);
+            yield return Until(() => Night.Part == NightPart.Short, 3f, "day 3: the second E settles, the boss looks at it");
+            if (failed) yield break;
+            yield return Wait(.2f);
+            Check(missed == 1 && ended == 3 && Day.Phase == DayPhase.GameOver && GameServices.LocalBody.InputLocked, "day 3: the game is lost at once and nobody walks (" + missed + "):" + DayText);
+            yield return Until(() => Night.Part == NightPart.Loss, TestShort + 3f, "night 3: the crew does not wake up");
+            Check(Night.InBed == 2, "night 3: both lie in bed for the cutscene (" + Night.InBed + ")");
             float began = Time.realtimeSinceStartup;
             yield return Wait(.5f);
-            Check(missed == 1 && ended == 3 && films == 1 && Day.Phase == DayPhase.GameOver, "night 3: RunFailed once, the cutscene was called once (" + missed + ", " + films + "):" + DayText);
+            Check(missed == 1 && ended == 3 && films == 2 && Day.Phase == DayPhase.GameOver, "night 3: RunFailed once, the boss and the cutscene were called once each (" + missed + ", " + films + "):" + DayText);
             Line.Order(0);
             yield return Wait(.5f);
             Check(Stage(TrainStage.Waiting, false) && runs == 1, "night 3: no order and no new game during the cutscene");
@@ -253,10 +278,11 @@ namespace MineYourBusiness.Core
             CaveTest.Game.Loss = (game, done) => { films++; if (realLoss) cutscene(game, done); else done(); };
             yield return SleepTrip(3);
             yield return Until(() => Marked("host", "bed3"), 20f, "night 3: the host goes to bed");
-            yield return GoToBed(1, "night 3");
-            yield return Until(() => Night.Part == NightPart.Loss, TestWait + 10f, "night 3: the client does not wake up");
+            yield return NoBed(1);
+            Mark("nobed");
+            yield return Until(() => Night.Part == NightPart.Loss, 50f, "night 3: the client does not wake up");
             yield return Wait(1f);
-            Check(films == 1 && Night.LossAge > .5f && GameServices.LocalBody.InputLocked, "night 3: the cutscene was called once here too (" + films + ")");
+            Check(films == 2 && Night.LossAge > .5f && GameServices.LocalBody.InputLocked, "night 3: the boss and the cutscene were called once each here too (" + films + ")");
             if (realLoss) yield return WatchLoss("client");
             yield return Morning(1, 1);
             yield return OpenCaves(1);

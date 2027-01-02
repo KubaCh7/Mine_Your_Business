@@ -55,7 +55,7 @@ namespace CaveTest
             string s = "$" + sum; int z = TermCanvas.Wide(s, 5) <= 150 ? 5 : TermCanvas.Wide(s, 4) <= 150 ? 4 : 3; c.Center(158, 26 + (35 - 7 * z) / 2, s, main, z); c.Center(158, 70, "OF $" + q.Target, Pale, 2);
             float k = shown / Mathf.Max(1, q.Target); int pc = Mathf.FloorToInt(k * 100 + .001f); c.Center(279, 44, (pc > 999 ? 999 : pc) + "%", main, 3);
             c.Frame(8, 92, PW - 16, 14, Dim); int cells = Mathf.Clamp(Mathf.FloorToInt(k * 50 + .001f), 0, 50); for (int i = 0; i < 50; i++) c.Box(10 + i * 6, 94, 5, 10, i < cells ? main : Faint);
-            string line; var tone = Pale; if (due) { line = enough ? "TAKE THE ORE TO THE BOSS" : "PAY BEFORE YOU SLEEP"; tone = blink ? enough ? Green : Amber : Dim; } else if (q.Paid) { line = q.Change > 0 ? "PAID. CASH IS ON THE LIFT" : "PAID. NEXT QUOTA IS UP"; tone = Green; } else line = "ONE TRIP IS ONE DAY"; c.Mid(110, line, tone, 2);
+            string line; var tone = Pale; if (due) { line = enough ? "TAKE THE ORE TO THE BOSS" : "SETTLE WITH THE BOSS"; tone = blink ? enough ? Green : Amber : Dim; } else if (q.Paid) { line = q.Change > 0 ? "PAID. CASH IS ON THE LIFT" : "PAID. NEXT QUOTA IS UP"; tone = Green; } else line = "ONE TRIP IS ONE DAY"; c.Mid(110, line, tone, 2);
         }
     }
 }

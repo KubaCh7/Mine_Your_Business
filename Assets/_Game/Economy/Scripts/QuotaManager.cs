@@ -12,7 +12,8 @@ namespace MineYourBusiness.Economy
     // The ore the crew brings home stays in the lobby and Stash is its value right now. After the last trip the intake
     // in the boss's room opens and takes every ore that is let go of over it. Once enough is in, somebody pays with
     // Settle: the rest comes out of the pipe over the lift as stacks of cash, and the next quota starts with the next
-    // train. Whoever orders that train without paying ends the game (RunFailed), and a new game clears the lobby.
+    // train. Until then nobody can sleep. A crew that has not got enough hands over what there is (HandOver), and that
+    // ends the game (RunFailed). A new game clears the lobby.
     //
     // The room, the intake, the pipe and the screen on the square are the world's (IWorldService, QuotaBoard).
     // Sits on the DayManager prefab. "-noquota" on the host's command line never asks for a payment, for tests.
@@ -122,7 +123,7 @@ namespace MineYourBusiness.Economy
             for (int change = game.change; change > 0; change -= settings.stack) stacks.Enqueue(Mathf.Min(change, settings.stack));
         }
 
-        // Somebody ordered the next train. DayManager waits for the answer to this very event.
+        // The day is over: the crew slept, or it handed over too little. DayManager waits for the answer to this very event.
         private void EndDay(DayInfo info)
         {
             if (!info.IsQuotaDay) return;
@@ -189,6 +190,23 @@ namespace MineYourBusiness.Economy
             var world = GameServices.World;
             if (!Open || b.Earned < b.Target || world == null || !Near(rpc.Receive.SenderClientId, world.Intake)) return;
             Pay(b);
+        }
+
+        public void HandOver()
+        {
+            if (IsSpawned) HandOverRpc();
+        }
+
+        [Rpc(SendTo.Server)]
+        private void HandOverRpc(RpcParams rpc = default)
+        {
+            var world = GameServices.World;
+            if (Off || !Open || world == null || !Near(rpc.Receive.SenderClientId, world.Intake)) return;
+            // An ore may have dropped in since the last look.
+            Look();
+            var b = bill.Value;
+            if (b.Earned >= b.Target) Pay(b);
+            else day.ServerShort();
         }
 
         // For the team menu, host only: the boss forgets this quota, on any day. Ore that was already handed in counts as

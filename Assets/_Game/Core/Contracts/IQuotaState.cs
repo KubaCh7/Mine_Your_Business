@@ -13,6 +13,7 @@ namespace MineYourBusiness.Core
         bool Paid { get; }            // paid, the next train starts the next quota
         int Change { get; }           // cash the pipe still has to give out
         void Settle();                // pays the quota, from any machine; ignored while Earned < Target
+        void HandOver();              // settles with whatever is in the intake. Less than Target: the crew has lost
     }
 
     // A stack of money. It is carried and thrown like ore (ICargo with a value of 0), but it never counts as ore.

@@ -273,7 +273,9 @@ namespace MineYourBusiness.Core
             yield return SameBill("after trip 3 the intake opens", null);
             yield return Until(() => Marked("host", "tryshort"), 30f, "the host wants the client to pay too early");
             yield return AtIntake();
-            Check(!GameServices.LocalBody.UseTaken, "intake: E does nothing while money is short");
+            Check(GameServices.LocalBody.UseTaken, "intake: E offers to settle with too little");
+            yield return Tap(Key.E);
+            Check(Day.Phase == DayPhase.Settlement, "intake: the first E only asks");
             Bill.Settle();
             yield return Wait(1f);
             Check(!Bill.Paid, "intake: the host refuses a payment that is too small");

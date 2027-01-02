@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using MineYourBusiness.Economy;
 using MineYourBusiness.Player;
 using Unity.Netcode;
 using UnityEngine;
@@ -13,8 +14,8 @@ namespace MineYourBusiness.Core
     // the next morning, after the last quota with the cutscene of the winners before it (Win), after the first one with
     // a short one about the boss (Paid). Either way everybody wakes up in bed and stands beside it a moment later.
     //
-    // While the crew holds enough ore for a quota that is due, the clock does not run: the last one may still be on the
-    // way to the boss with it, and nobody can be made to lose by a friend who goes to bed early.
+    // While a quota is due no bed takes anybody. The crew settles with the boss first: enough, and it may sleep; too
+    // little (ServerShort), and the boss looks at it (Short). Then the crew is in bed behind a black screen and Loss runs.
     public sealed partial class DayManager
     {
         private const float Fall = 4.5f, Rise = 3.2f, BedReach = 4f;
@@ -59,10 +60,10 @@ namespace MineYourBusiness.Core
         public float PartAge => IsSpawned && Part != NightPart.None ? Mathf.Max(0f, (float)(Now - night.Value.Start)) : 0f;
         public bool Tired => IsSpawned && Part == NightPart.None && day.Value.Phase == DayPhase.Settlement;
         public float FallSeconds => SleepOnOrder ? QuickNight : Fall;
-        public float LossSeconds => SleepOnOrder ? QuickLoss : Part == NightPart.Win ? settings.winSeconds : Part == NightPart.Paid ? settings.paidSeconds : settings.lossSeconds;
+        public float LossSeconds => SleepOnOrder ? QuickLoss : Part == NightPart.Win ? settings.winSeconds : Part == NightPart.Paid ? settings.paidSeconds : Part == NightPart.Short ? settings.shortSeconds : settings.lossSeconds;
         /// How long the cutscene after the first quota lasts. For the test.
         public float PaidSeconds => settings.paidSeconds;
-        public float LossAge => Part is NightPart.Loss or NightPart.Win or NightPart.Paid ? PartAge : 0f;
+        public float LossAge => Part is NightPart.Loss or NightPart.Win or NightPart.Paid or NightPart.Short ? PartAge : 0f;
         public float Countdown => Tired && night.Value.Due > 0d ? Mathf.Max(0f, (float)(night.Value.Due - Now)) : -1f;
 
         public int InBed
@@ -103,7 +104,7 @@ namespace MineYourBusiness.Core
         {
             var world = GameServices.World;
             var player = PlayerOf(rpc.Receive.SenderClientId);
-            if (!Tired || room < 0 || room >= Beds || world == null || player == null || !player.IsAlive || !player.Body) return;
+            if (!Tired || MustSettle || room < 0 || room >= Beds || world == null || player == null || !player.IsAlive || !player.Body) return;
             var rest = night.Value;
             world.GetBed(room, out var bed, out _);
             if (rest[room] != 0 || BedIn(rest, player.ClientId) >= 0 || Vector3.Distance(player.Body.position, bed) > BedReach) return;
@@ -151,6 +152,12 @@ namespace MineYourBusiness.Core
                     EndDay();
                     Go(won ? NightPart.Win : firstPaid && !SleepOnOrder ? NightPart.Paid : NightPart.Rising, NightPart.Loss, day.Value.Phase == DayPhase.GameOver);
                     break;
+                case NightPart.Short:
+                    if (PartAge < LossSeconds) break;
+                    ReviveAll();
+                    night.Value = Asleep(rest);
+                    Go(NightPart.Loss);
+                    break;
                 case NightPart.Win:
                 case NightPart.Paid:
                     if (PartAge >= LossSeconds) Go(NightPart.Rising);
@@ -197,7 +204,7 @@ namespace MineYourBusiness.Core
                 else lying++;
             }
             bool all = lying > 0 && lying == crew;
-            bool wait = lying > 0 && lying * 2 >= crew && !all && !CanStillPay();
+            bool wait = lying > 0 && lying * 2 >= crew && !all;
             if (!wait) rest.Due = 0d;
             else if (rest.Due <= 0d) rest.Due = Now + settings.sleepWaitSeconds;
             // The dead come back by themselves (Awaken). The night waits for that.
@@ -209,8 +216,17 @@ namespace MineYourBusiness.Core
         private static bool Same(Rest a, Rest b) => a.Part == b.Part && a.Start == b.Start && a.Due == b.Due &&
             a.Bed0 == b.Bed0 && a.Bed1 == b.Bed1 && a.Bed2 == b.Bed2 && a.Bed3 == b.Bed3;
 
-        // The quota is due and there is enough ore for it at home.
-        private static bool CanStillPay() => GameServices.Quota is { Open: true } bill && bill.Stash + bill.Earned >= bill.Target;
+        // The quota is due: first the boss, then the bed.
+        private static bool MustSettle => !QuotaManager.Off && GameServices.Quota is { Open: true };
+
+        // Host: the crew settled with the boss and it was not enough. The day ends here and the game is lost, also for the
+        // save, before anybody sees the film.
+        internal void ServerShort()
+        {
+            if (!Tired) return;
+            EndDay();
+            if (lost) Go(NightPart.Short);
+        }
 
         // Everybody who is still up gets a free bed, the own quarter first.
         private Rest Asleep(Rest rest)
@@ -238,6 +254,7 @@ namespace MineYourBusiness.Core
         // For tests: the crew sleeps now, wherever it is. The host calls this during the settlement.
         internal void ServerSleepNow() => SleepThenOrder(-1);
 
+        // It goes past the beds, so a quota that is due is lost in this night, without the boss.
         private void SleepThenOrder(int caveType)
         {
             if (!Tired) return;

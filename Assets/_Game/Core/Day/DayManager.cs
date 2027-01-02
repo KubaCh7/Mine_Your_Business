@@ -657,8 +657,8 @@ namespace MineYourBusiness.Core
             DayNumber = d.Number, DayInQuota = d.InQuota, IsQuotaDay = d.InQuota >= settings.daysPerQuota
         };
 
-        // The quota manager answers DayEnded with this, in the night (EndDay). Should it ever come at another time, the
-        // crew does not survive its next night.
+        // The quota manager answers DayEnded with this (EndDay). Should it ever come at another time, the crew does not
+        // survive its next night.
         private void OnRunFailed(QuotaResultInfo result)
         {
             lost = true;
