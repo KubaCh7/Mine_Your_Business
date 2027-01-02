@@ -750,6 +750,13 @@ Prośba Kuby z 31.12: gra zapisuje się sama, a pod PLAY są wszystkie zapisy.
 - **Przegrana:** `RunFailed` od razu zamienia zapis na nową grę od dnia 1. Wyjście w trakcie cutscenki nic nie cofa.
 - **Menu:** `MainMenuSaves.cs`, strona `Page.Saves`. PLAY i HOST GAME pokazują tę samą listę i NEW GAME. Bez zapisów strony nie ma i gra rusza od razu. Wczytana gra nie puszcza intra. Usuwanie: Delete albo X, dwa razy.
 - Menu ustawia `ConnectionManager.Save` tuż przed `HostAsync`. Bez tego gra się nie zapisuje, więc samo `HostAsync()` z testu niczego nie tworzy. `-netsmoke` ma `SaveFiles.Off` i nie widzi zapisów gracza.
+- **Po aktualizacji nic nie ginie** (prośba Kuby z 2.01):
+  - Zanim nowa wersja pierwszy raz zapisze starą grę, `SaveFiles.Keep` odkłada plik sprzed aktualizacji jako `<id>.json.<stara wersja>.old` (trzy ostatnie). Uszkodzony zapis czyta się z `.bak`, a potem z tych kopii.
+  - Czego ta wersja nie zna albo nie umie odłożyć, zostaje w zapisie (`strange`) i czeka na wersję, która umie. Błąd przy jednej rzeczy nie przerywa wczytywania reszty.
+  - Gdy nie da się wczytać dnia, pieniędzy albo regałów, gra mówi o tym i w ogóle nie rusza pliku.
+  - Rzecz, która po aktualizacji byłaby w nowej ścianie albo bez podłogi pod sobą, ląduje obok starego wózka.
+  - Norma, nad którą ekipa pracuje, zostaje z zapisu, nawet gdy aktualizacja zmienia normy. Następna jest już nowa.
+  - `SaveRules` (Editor) zatrzymuje budowanie, gdy ktoś zmieni nazwę firmy lub gry, kolejność rud, `SavedKind`, `SavedHold` albo `Upgrade`. Nowe rzeczy dopisuj na końcu, tu i tam.
 - **Nowa rzecz, którą ekipa posiada:** dopisz ją do `ServerTake` i `ServerRestore` w `DayManager.Save.cs`. Nowe pole w `SaveGame` ze starego pliku ma wartość domyślną. Zmiana znaczenia starego pola: podnieś `SaveGame.Newest`. Numerów rud i `ItemId` nie przestawiaj.
 - Test na jedno okno: `-netsmoke host -saves -nomonster -shift 60`.
 

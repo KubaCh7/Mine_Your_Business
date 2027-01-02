@@ -115,7 +115,8 @@ namespace MineYourBusiness.Core
             yield return Snap("saves_old");
         }
 
-        private const int OldTrolley = 18;
+        private const int OldTrolley = 18, NotKnown = 200;
+        private const float NoFloor = 900f;
 
         // The save the way 0.13 wrote it: a heap of ore where the ore bay stood, and the trolley full with its 18.
         private static SaveGame Older(Vector3 bay)
@@ -134,7 +135,15 @@ namespace MineYourBusiness.Core
                 trolley.loads.Add(Gold(200 + trolley.loads.Count));
                 old.ore += each;
             }
+            // What only another version knows: an ore, goods and a kind of thing. And an ore where no floor is any more.
+            old.things.Add(new SavedThing { kind = SavedKind.Ore, moved = true, loads = { new SavedLoad { kind = NotKnown, seed = 1, kg = 1f, condition = 1f } } });
+            old.things.Add(new SavedThing { kind = SavedKind.Goods, moved = true, item = NotKnown });
+            old.things.Add(new SavedThing { kind = (SavedKind)NotKnown, moved = true });
+            old.things.Add(new SavedThing { kind = SavedKind.Ore, at = new Vector3(NoFloor, 50f, 0f), turn = Quaternion.identity, loads = { Gold(300) } });
+            old.ore += each;
             SaveFiles.Write(old);
+            string file = Path.Combine(SaveFiles.Folder, old.id + ".json"), version = "\"version\":\"";
+            File.WriteAllText(file, File.ReadAllText(file).Replace(version + Application.version + "\"", version + "0.0.1\""));
             return old;
         }
 
@@ -198,12 +207,16 @@ namespace MineYourBusiness.Core
             Check(gameId.Length > 0 && Day.GameId == gameId, "it is still the same game for the tutorial: " + Day.GameId);
             var after = Saver.ServerTake();
             Check(Belongings(after) == Belongings(before), "after:  " + Belongings(after));
+            Check(after.things.Count(t => t.item == NotKnown || t.kind == (SavedKind)NotKnown || t.loads.Any(l => l.kind == NotKnown)) == 3, "what this version does not know stays in the save");
+            Check(after.things.All(t => t.at.x < NoFloor - 100f), "nothing is left where there is no floor");
+            string copy = Path.Combine(SaveFiles.Folder, before.id + ".json.0.0.1.old");
+            Check(File.Exists(copy) && File.ReadAllText(copy).Contains("\"version\":\"0.0.1\""), "the save from before the update is kept beside the new one");
             me = FindFirstObjectByType<PlayerCarry>();
             Check(OnMe(me) == mine, "the player has on them what they had: " + OnMe(me) + ", before " + mine);
             // With nothing in the hands it goes on to bed.
             me.ServerReleaseCargo(true);
             float far = 0f;
-            foreach (var thing in before.things.Where(t => !t.moved && t.hold == SavedHold.Floor)) far = Mathf.Max(far, after.things.Where(t => t.kind == thing.kind).Min(t => Vector3.Distance(t.at, thing.at)));
+            foreach (var thing in before.things.Where(t => !t.moved && t.hold == SavedHold.Floor && t.at.x < NoFloor)) far = Mathf.Max(far, after.things.Where(t => t.kind == thing.kind).Min(t => Vector3.Distance(t.at, thing.at)));
             Check(far < .5f, "everything lies where it lay, at most " + far.ToString("0.00", Plain) + " m away");
             Check(Night.Tired, "the crew still has to sleep");
             Check(Trolley && TrolleyCount == 1 && Trolley.Count == OldTrolley, "there is one old trolley, with its ores in it (" + TrolleyCount + ")");
@@ -248,6 +261,7 @@ namespace MineYourBusiness.Core
             yield return Tap(Key.Delete);
             yield return Wait(.3f);
             Check(SaveFiles.All().Count == 0 && front.page == CaveTest.MainMenu.Page.Title, "the second one deletes, no save is left, page " + front.page);
+            Check(Directory.GetFiles(SaveFiles.Folder).Length == 0, "nor a copy of it");
         }
     }
 }

@@ -115,7 +115,8 @@ namespace MineYourBusiness.Economy
         {
             bill.Value = new Bill
             {
-                Round = game.round, Target = settings.TargetOf(game.round), Earned = Mathf.Max(0, game.earned), Change = Mathf.Max(0, game.change), Paid = game.paid
+                // The quota this crew is working on stays what it was, also when an update changes the quotas.
+                Round = game.round, Target = game.target > 0 ? game.target : settings.TargetOf(game.round), Earned = Mathf.Max(0, game.earned), Change = Mathf.Max(0, game.change), Paid = game.paid
             };
             // What has not come out of the pipe yet.
             stacks.Clear();

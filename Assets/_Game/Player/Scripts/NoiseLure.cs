@@ -163,6 +163,8 @@ namespace MineYourBusiness.Player
         private ulong lastHolder = Goods.Nobody;
 
         internal static int IdOf(Kind value) => (int)value + 1;
+        // False for goods of another version of the game.
+        internal static bool Knows(int itemId) => itemId is >= 1 and <= 255 && System.Enum.IsDefined(typeof(Kind), (Kind)(itemId - 1)) && itemId != Goods.Pickaxe;
         public int ItemId => IdOf(kind.Value);
         public bool IsPaid => paid.Value;
         public bool IsCarried => state.Value < Falling;

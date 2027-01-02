@@ -35,6 +35,7 @@ namespace MineYourBusiness.Core.EditorTools
             if (folder.StartsWith(Path.GetFullPath(project), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("The build folder must be outside the project folder: " + folder);
 
+            SaveRules.Check();
             bool mac = Array.IndexOf(Environment.GetCommandLineArgs(), "-buildMac") >= 0;
             if (mac && !BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone, BuildTarget.StandaloneOSX))
             {

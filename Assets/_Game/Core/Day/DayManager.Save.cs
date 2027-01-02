@@ -19,6 +19,10 @@ namespace MineYourBusiness.Core
     // stack of cash, pickaxe and paid thing where it was: on the floor, on the lift, on its rack, or with whoever had it in
     // a hand, a slot, a pocket or on the back (HandOver). What lay in the train comes back beside the old trolley, because the train
     // is away. Not: who stood where, mugs and stools that were moved, a train that was only ordered.
+    //
+    // A save of an older version: SaveFiles.Keep puts a copy aside first. What this version does not know or cannot put
+    // back stays in the save (strange) until a version comes that can. What would lie in a new wall or over no floor comes back
+    // beside the old trolley. If the day, the money or the racks cannot be put back, the file is not written at all.
     public sealed partial class DayManager
     {
         private SaveGame save;
@@ -47,7 +51,9 @@ namespace MineYourBusiness.Core
         private readonly List<Owned> waiting = new();
         private readonly Dictionary<ulong, string> keys = new();   // who the friends are, by client id
         private float handAt;
-        private bool tellTrain;
+        private string tell = "";       // said as soon as the lobby is open
+        private readonly List<SavedThing> strange = new();
+        private GameObject putting;     // the thing PutBack is making
 
         // This game is kept on this computer, and when that was done last ("" = not yet).
         public bool Saves => save != null;
@@ -66,8 +72,11 @@ namespace MineYourBusiness.Core
             waiting.Clear();
             keys.Clear();
             handAt = 0f;
-            tellTrain = false;
-            if (save != null) Application.wantsToQuit += Quitting;
+            tell = "";
+            strange.Clear();
+            if (save == null) return;
+            if (!SaveFiles.Keep(save)) tell = "NO BACKUP OF YOUR OLD SAVE. IS THE DISK FULL?";
+            Application.wantsToQuit += Quitting;
         }
 
         private void CloseSave()
@@ -90,21 +99,27 @@ namespace MineYourBusiness.Core
         // Every frame, after the start of the run: that one clears the lobby.
         private void TickSave()
         {
+            if (tell != "" && restored && !room.Value.Open)
+            {
+                Say(tell, save == null, save == null ? 15f : 6f);
+                tell = "";
+            }
             if (save == null) return;
             if (!restored)
             {
                 if (!LobbyStands) return;
                 restored = true;
-                if (!save.fresh) ServerRestore(save);
+                if (!save.fresh && !ServerRestore(save))
+                {
+                    // Half a game must not be written over a whole one.
+                    tell = "THIS SAVE DID NOT LOAD WELL. THE FILE IS SAFE, BUT NOTHING NEW IS SAVED";
+                    CloseSave();
+                    return;
+                }
                 savedDay = day.Value.Number;
                 saveAt = Time.unscaledTime + settings.autosaveSeconds;
             }
             HandOver();
-            if (tellTrain && !room.Value.Open)
-            {
-                tellTrain = false;
-                Say("THINGS FROM THE TRAIN LIE BESIDE THE TROLLEY", false);
-            }
             if (!CanSave)
             {
                 saveAt = 0f;
@@ -137,6 +152,7 @@ namespace MineYourBusiness.Core
             if (save == null || !SaveFiles.Exists(save.id)) return;
             save.lost++;
             written = "";
+            strange.Clear();
             SaveFiles.Write(new SaveGame { id = save.id, lost = save.lost, target = GameServices.Quota is QuotaManager quota ? quota.FirstTarget : 0, daysLeft = settings.daysPerQuota });
         }
 
@@ -256,6 +272,8 @@ namespace MineYourBusiness.Core
                 foreach (var load in kept.loads) game.cash += load.dollars;
             }
             game.goods.Sort();
+            // Not counted in cash and ore: the crew cannot get at it in this version.
+            game.things.AddRange(strange);
             game.cash += game.tab + game.chips + game.workshop + game.till + game.change;
             return game;
         }
@@ -351,40 +369,122 @@ namespace MineYourBusiness.Core
             waiting.Add(new Owned { Thing = thing, Owner = kept.owner, Hold = kept.hold, Drawn = kept.drawn, At = thing.transform.position, Since = Time.unscaledTime });
         }
 
-        private void ServerRestore(SaveGame game)
+        // False: something the whole game hangs on failed, so this must not be saved.
+        private bool ServerRestore(SaveGame game)
+        {
+            try
+            {
+                RestoreAll(game);
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                return false;
+            }
+        }
+
+        private void RestoreAll(SaveGame game)
         {
             day.Value = new Day { Phase = game.home ? DayPhase.Settlement : DayPhase.Lobby, Number = game.day, InQuota = Mathf.Min(game.inQuota, settings.daysPerQuota) };
             TryGetComponent<QuotaManager>(out var quota);
-            if (quota) quota.ServerRestore(game);
             StorageRack rack = null;
+            bool bar = false, casino = false, workshop = false, store = false;
             foreach (var thing in new List<NetworkObject>(NetworkManager.SpawnManager.SpawnedObjectsList))
             {
                 if (thing.TryGetComponent<StorageRack>(out var found)) rack = found;
-                if (thing.TryGetComponent<Shop>(out var shop)) shop.ServerRestore(game.till);
+                if (thing.TryGetComponent<Shop>(out var shop))
+                {
+                    shop.ServerRestore(game.till);
+                    store = true;
+                }
                 if (!thing.TryGetComponent<CashDesk>(out var desk)) continue;
                 desk.ServerRestore(desk is Bar ? game.tab : desk is UpgradeDesk ? game.workshop : game.chips);
                 if (desk is UpgradeDesk upgrades) upgrades.Levels = (uint)game.upgrades;
+                if (desk is Bar) bar = true;
+                else if (desk is UpgradeDesk) workshop = true;
+                else casino = true;
             }
-            if (rack) rack.ServerRestore(game.goods);
+            if (!rack || !quota || !workshop && game.upgrades != 0) throw new InvalidOperationException("DayManager: the lobby has no rack, no quota or no workshop");
+            // Money at a desk this version does not have comes out of the cash pipe.
+            game.change += (bar ? 0 : game.tab) + (casino ? 0 : game.chips) + (workshop ? 0 : game.workshop) + (store ? 0 : game.till);
+            quota.ServerRestore(game);
+            var known = game.goods.FindAll(NoiseLure.Knows);
+            foreach (int item in game.goods)
+                if (!NoiseLure.Knows(item)) strange.Add(new SavedThing { kind = SavedKind.Goods, item = item, moved = true });
+            rack.ServerRestore(known);
             if (TryGetComponent<LooseKeeper>(out var keeper))
                 foreach (var pickaxe in keeper.ServerRestore(game.pickaxes))
-                    if (rack) rack.ServerHandover(0, pickaxe);
-            int missing = 0;
+                    rack.ServerHandover(0, pickaxe);
+            bool updated = game.version != Application.version, train = false, blocked = false;
             foreach (var kept in game.things)
             {
-                if (!PutBack(kept, quota, rack)) missing++;
-                else if (kept.moved && (string.IsNullOrEmpty(kept.owner) || kept.hold == SavedHold.Floor)) tellTrain = true;
+                bool nobodys = string.IsNullOrEmpty(kept.owner) || kept.hold == SavedHold.Floor, was = kept.moved;
+                SetAside(kept);
+                if (updated && !kept.moved && !kept.lift && !HasRoom(kept.at)) kept.moved = true;
+                bool back = false;
+                putting = null;
+                try
+                {
+                    back = PutBack(kept, quota, rack);
+                }
+                catch (Exception e)
+                {
+                    Debug.LogException(e);
+                    // It must not be in the lobby and in the save.
+                    if (putting && putting.TryGetComponent<NetworkObject>(out var half) && half.IsSpawned) half.Despawn();
+                    else if (putting) Destroy(putting);
+                }
+                if (!back)
+                {
+                    kept.moved = was;
+                    strange.Add(kept);
+                }
+                else if (kept.moved && nobodys)
+                {
+                    train |= was;
+                    blocked |= !was;
+                }
             }
+            putting = null;
+            if (blocked) tell = "SOME THINGS LIE BESIDE THE TROLLEY NOW";
+            else if (train) tell = "THINGS FROM THE TRAIN LIE BESIDE THE TROLLEY";
             Debug.Log("DayManager: the saved game goes on, day " + game.day + ", quota " + (game.round + 1) + ", " + game.things.Count + " things, " +
                       game.goods.Count + " goods, " + game.pickaxes + " pickaxes on the rack, " + waiting.Count + " of the things were with somebody, $" + game.cash + " in cash, ore worth $" + game.ore);
-            if (missing > 0) Debug.LogWarning("DayManager: " + missing + " saved things could not be put back");
+            if (strange.Count > 0) Debug.LogWarning("DayManager: " + strange.Count + " saved things could not be put back. They stay in the save");
+        }
+
+        private static bool Knows(SavedLoad load) => load.dollars > 0 || load.kind >= 1 && load.kind <= OreCatalog.Main.types.Length;
+
+        // Ores this version does not know stay in the save, each on its own. The cart or the backpack comes back without them.
+        private void SetAside(SavedThing kept)
+        {
+            if (kept.kind is SavedKind.Ore or SavedKind.Crystal) return;
+            foreach (var load in kept.loads)
+                if (!Knows(load)) strange.Add(new SavedThing { kind = SavedKind.Ore, moved = true, loads = { load } });
+            kept.loads.RemoveAll(load => !Knows(load));
+        }
+
+        // An update may have built something where a thing lay, or taken the floor away. Other loose things do not count.
+        private static bool HasRoom(Vector3 at)
+        {
+            var point = at + Vector3.up * .12f;
+            foreach (var hit in Physics.OverlapSphere(point, .03f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                var thing = hit.GetComponentInParent<NetworkObject>();
+                if (!hit.attachedRigidbody && !(thing && (thing.IsPlayerObject || thing.TryGetComponent<ICargo>(out _) || thing.TryGetComponent<IGoods>(out _)))) return false;
+            }
+            return Physics.Raycast(point, Vector3.down, 30f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        }
+
+        private T Making<T>(T thing) where T : Component
+        {
+            putting = thing.gameObject;
+            return thing;
         }
 
         private bool PutBack(SavedThing kept, QuotaManager quota, StorageRack rack)
         {
-            var catalog = OreCatalog.Main;
-            // An ore this version does not know any more.
-            kept.loads.RemoveAll(load => load.dollars <= 0 && (load.kind < 1 || load.kind > catalog.types.Length));
             var at = kept.moved ? BesideTheTrolley() : kept.lift ? kept.at + Vector3.up * GameServices.World.LiftLevel : kept.at;
             var turn = kept.moved ? Quaternion.identity : kept.turn;
             switch (kept.kind)
@@ -395,8 +495,8 @@ namespace MineYourBusiness.Core
                     NetworkObject prefab = null;
                     if (kept.kind == SavedKind.Ore) prefab = quota && quota.CashPrefab ? quota.CashPrefab.GetComponent<NetworkObject>() : null;
                     else if (TryGetComponent<CaveOres>(out var ores)) prefab = ores.CrystalPrefab;
-                    if (!prefab || kept.loads.Count == 0) return false;
-                    var ore = Instantiate(prefab, kept.moved ? at + Vector3.up * .6f : at, turn).GetComponent<OreItem>();
+                    if (!prefab || kept.loads.Count == 0 || !Knows(kept.loads[0])) return false;
+                    var ore = Making(Instantiate(prefab, kept.moved ? at + Vector3.up * .6f : at, turn)).GetComponent<OreItem>();
                     ore.ServerUnpack(new CartLoad(kept.loads[0]));
                     ore.NetworkObject.Spawn(true);
                     ore.ServerSettle();
@@ -408,7 +508,7 @@ namespace MineYourBusiness.Core
                 {
                     var prefab = PrefabOf<Cart>();
                     if (!prefab) return false;
-                    var cart = Instantiate(prefab, at, turn);
+                    var cart = Making(Instantiate(prefab, at, turn));
                     cart.NetworkObject.Spawn(true);
                     cart.ServerFill(kept.loads);
                     return true;
@@ -425,7 +525,7 @@ namespace MineYourBusiness.Core
                 {
                     var prefab = PrefabOf<Backpack>();
                     if (!prefab) return false;
-                    var pack = Instantiate(prefab, at, turn);
+                    var pack = Making(Instantiate(prefab, at, turn));
                     pack.NetworkObject.Spawn(true);
                     pack.ServerFill(kept.loads);
                     Await(kept, pack.NetworkObject);
@@ -442,7 +542,7 @@ namespace MineYourBusiness.Core
                         Await(kept, keeper.ServerSpawnPickaxe(at + Vector3.up * (flat ? .1f : 0f), flat ? Quaternion.Euler(0f, yaw, 90f) : turn).NetworkObject);
                         return true;
                     }
-                    if (!rack || kept.item < 1) return false;
+                    if (!rack || !NoiseLure.Knows(kept.item)) return false;
                     var surface = Physics.Raycast(at + Vector3.up * .15f, Vector3.down, out var ground, 4f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ? ground.point : at;
                     if (rack.ServerSpawn(kept.item, surface, Quaternion.identity) is not NoiseLure lure) return false;
                     lure.ServerStand(surface, yaw);
