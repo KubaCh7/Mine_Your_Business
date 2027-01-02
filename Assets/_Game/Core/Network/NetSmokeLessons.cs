@@ -9,7 +9,8 @@ namespace MineYourBusiness.Core
     // -lessons: one window, -netsmoke host -tutorial -lessons -nomonster -shift 310. The tutorial from step 9 on.
     // The first eight steps count as heard. Then one quota is played the way the lines ask for it: ore into the backpack
     // on the platform, back at the train four minutes before it leaves, the ore bay, the bed, a new day, and on the evening
-    // of the third day the payment. Every step has to come at its moment, and the last one ends the tutorial.
+    // of the third day the payment. Every step has to come at its moment, and after the last one it stays
+    // on for the next game.
     public sealed partial class NetSmoke
     {
         private bool lessonsRun;
@@ -44,7 +45,7 @@ namespace MineYourBusiness.Core
         {
             Devices();
             var hosting = connection.HostAsync();
-            yield return Until(() => hosting.IsCompleted && Tut, 60f, "the game runs and has a tutorial");
+            yield return Until(() => hosting.IsCompleted && Tut && Tut.Of != null, 60f, "the game runs and has a tutorial");
             if (failed) yield break;
             CaveTest.Options.Lessons = (1 << (int)CaveTest.Lesson.Load) - 1;
             yield return Until(() => InLobby() && Players == 1 && Day != null && Line != null && Bill != null, 60f, "the host stands in the lobby");
@@ -160,10 +161,10 @@ namespace MineYourBusiness.Core
             if (failed) yield break;
             yield return Goes(CaveTest.Lesson.Pay, 10f);
             yield return Comes(CaveTest.Lesson.End, 6f);
-            yield return Until(() => !CaveTest.Options.Tutorial, 14f, "the last line ends the tutorial");
+            yield return Goes(CaveTest.Lesson.End, 14f);
             Check(Tut.Heard == 8 && Tut.Mute == 0 && CaveTest.Options.Lessons == CaveTest.TutorialPlan.All, "eight steps were shown (" + Tut.Heard + "), no recording is missing (" + Tut.Mute + ")");
             yield return Wait(3f);
-            Check(Tut.At < 0, "and nothing comes after it");
+            Check(Tut.At < 0 && CaveTest.Options.Tutorial, "nothing comes after it, and the tutorial stays on for the next game");
         }
     }
 }

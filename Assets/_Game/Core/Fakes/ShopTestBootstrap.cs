@@ -28,6 +28,7 @@ namespace MineYourBusiness.Core.Fakes
         public DayPhase Phase { get; private set; } = DayPhase.Lobby;
         public int DayNumber => day;
         public int DayInQuota => (day - 1) % 3 + 1;
+        public string GameId => "";
         public float SecondsLeft => 0;
 
         private void Start()
