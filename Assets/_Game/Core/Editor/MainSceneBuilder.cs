@@ -55,7 +55,6 @@ namespace MineYourBusiness.Core.EditorTools
             ("Assets/_Game/Economy/Prefabs/Shop.prefab", LobbyPlaces.Shop),
             ("Assets/_Game/Economy/Prefabs/StorageRack.prefab", LobbyPlaces.StorageRack),
             ("Assets/_Game/Economy/Prefabs/Upgrades.prefab", LobbyPlaces.Upgrades),
-            ("Assets/_Game/Economy/Prefabs/OreBay.prefab", LobbyPlaces.OreBay),
             ("Assets/_Game/Economy/Prefabs/Bar.prefab", LobbyPlaces.Bar),
             ("Assets/_Game/Economy/Prefabs/Roulette.prefab", LobbyPlaces.Casino)
         };

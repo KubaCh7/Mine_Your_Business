@@ -42,7 +42,7 @@ namespace MineYourBusiness.Core
         private static readonly (string name, TeamPlace place)[] InLobby =
         {
             ("TRAIN", TeamPlace.Train), ("SQUARE", TeamPlace.Square), ("LIFT", TeamPlace.Lift), ("QUARTERS", TeamPlace.Quarters), ("SHOP", TeamPlace.Shop),
-            ("WORKSHOP", TeamPlace.Workshop), ("BAR", TeamPlace.Bar), ("CASINO", TeamPlace.Casino), ("ORE BAY", TeamPlace.OreBay), ("BOSS", TeamPlace.Boss)
+            ("WORKSHOP", TeamPlace.Workshop), ("BAR", TeamPlace.Bar), ("CASINO", TeamPlace.Casino), ("BOSS", TeamPlace.Boss)
         };
         private static readonly (string name, TeamPlace place)[] InMine =
         {
@@ -235,7 +235,6 @@ namespace MineYourBusiness.Core
                         Do("WORKSHOP", TeamAct.Go, (int)TeamPlace.Workshop);
                         Do("BAR", TeamAct.Go, (int)TeamPlace.Bar);
                         Do("CASINO", TeamAct.Go, (int)TeamPlace.Casino);
-                        Do("ORE BAY", TeamAct.Go, (int)TeamPlace.OreBay);
                         Do("BOSS", TeamAct.Go, (int)TeamPlace.Boss);
                     }
                     foreach (var player in PlayerRegistry.All)

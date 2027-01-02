@@ -154,7 +154,7 @@ namespace MineYourBusiness.Core
         private IEnumerator AdminMoves(ulong host)
         {
             ulong me = NetworkManager.Singleton.LocalClientId;
-            foreach (var place in new[] { TeamPlace.Square, TeamPlace.Lift, TeamPlace.Quarters, TeamPlace.Shop, TeamPlace.Workshop, TeamPlace.Bar, TeamPlace.Casino, TeamPlace.OreBay, TeamPlace.Boss })
+            foreach (var place in new[] { TeamPlace.Square, TeamPlace.Lift, TeamPlace.Quarters, TeamPlace.Shop, TeamPlace.Workshop, TeamPlace.Bar, TeamPlace.Casino, TeamPlace.Boss })
             {
                 var was = Self.position;
                 yield return Order("go to " + place, AdminAct.Go, (int)place);

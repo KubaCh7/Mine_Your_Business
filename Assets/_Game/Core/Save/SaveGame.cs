@@ -24,7 +24,7 @@ namespace MineYourBusiness.Core
     public sealed class SavedThing
     {
         public SavedKind kind;
-        // It was in the train, which is away when the game goes on: the thing comes back in the ore bay or in front of it.
+        // It was in the train, which is away when the game goes on: the thing comes back on the floor beside the old trolley.
         // Format 1 says this of everything that was carried or lay on the lift, too.
         public bool moved;
         public bool lift;                     // it was on the lift: at is measured from the platform

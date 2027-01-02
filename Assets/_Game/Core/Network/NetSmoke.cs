@@ -243,7 +243,6 @@ namespace MineYourBusiness.Core
             smoke.cartRun = Array.IndexOf(args, "-cart") >= 0;
             smoke.trolleyRun = Array.IndexOf(args, "-trolley") >= 0;
             smoke.packRun = Array.IndexOf(args, "-pack") >= 0;
-            smoke.bayRun = Array.IndexOf(args, "-bay") >= 0;
             smoke.teamRun = Array.IndexOf(args, "-team") >= 0;
             smoke.adminRun = Array.IndexOf(args, "-admin") >= 0;
             smoke.leaveRun = Array.IndexOf(args, "-leave") >= 0;
@@ -331,7 +330,6 @@ namespace MineYourBusiness.Core
                     recording = false;
                 }
                 else if (voyageRun) yield return Host ? VoyageHost() : VoyageClient();
-                else if (bayRun) yield return Host ? BayHost() : BayClient();
                 else if (teamRun) yield return Host ? TeamHost() : TeamClient();
                 else if (adminRun) yield return Host ? AdminHost() : AdminClient();
                 else if (leaveRun) yield return Host ? LeaveHost() : LeaveClient();

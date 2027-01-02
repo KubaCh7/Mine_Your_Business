@@ -1,4 +1,5 @@
 using MineYourBusiness.Player;
+using Unity.Netcode;
 using UnityEngine;
 
 namespace MineYourBusiness.Core
@@ -31,6 +32,33 @@ namespace MineYourBusiness.Core
             trolley.ServerMakeOld();
             trolley.NetworkObject.Spawn(true);
             return trolley;
+        }
+
+        // ---------- what fell out of the lobby ----------
+
+        // Host: it fell off the platform or down the shaft. True: it lies on the floor beside the trolley now, so it
+        // must not be removed. In a cave, and while the lobby does not stand, nothing is brought back.
+        internal bool ServerRescue(ICargo thing)
+        {
+            if (!IsSpawned || !IsServer || thing is not NetworkBehaviour { IsSpawned: true } item || !item || thing.IsCarried ||
+                GameServices.World is not { Ready: true, CaveReady: false } world || !CrewInLobby && Stage != TrainStage.Boarding ||
+                !world.GetLobbyPlace(LobbyPlaces.LostOre, out var middle, out float yaw)) return false;
+            // Several can come back in one frame, and physics has not seen the first of them yet.
+            Physics.SyncTransforms();
+            thing.ServerTeleport(LostSpot(middle, Quaternion.Euler(0f, yaw, 0f)));
+            return true;
+        }
+
+        // Over the floor where nothing lies. Everything taken: on top of the others.
+        private static Vector3 LostSpot(Vector3 middle, Quaternion turn)
+        {
+            for (int row = 0; row < 3; row++)
+                for (int i = 0; i < 6; i++)
+                {
+                    var spot = middle + turn * new Vector3((i - 2.5f) * .85f, .7f, (1 - row) * .8f);
+                    if (!Physics.CheckSphere(spot + Vector3.down * .25f, .35f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return spot;
+                }
+            return middle + turn * new Vector3(Random.Range(-2f, 2f), 1.5f, Random.Range(-.8f, .8f));
         }
     }
 }
