@@ -14,6 +14,8 @@ namespace CaveTest
         /// How far a piece may stick out where a miner walks by
         const float Out = .15f;
 
+        /// Worked out ahead by World.Ahead: where everything stands, and the broken surface. rock = its meshes from World.Bake. ready = worked out, also when this cave has no plan
+        public CavePlan things; public ChunkMesh[] crust; public Mesh[] rock; public bool ready;
         /// One mesh for every chunk of rock (null = nothing there). free: may a piece of this size be here, or does something hang on the wall
         public ChunkMesh[] Crust(Func<Vector3, float, bool> free)
         {

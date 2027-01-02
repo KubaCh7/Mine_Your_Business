@@ -97,7 +97,7 @@ namespace CaveTest
         {
             // network mode: the host decides and every machine hears about it through the timetable
             if (game.Net) { var l = Line; if (l != null) l.Order((int)t); return; }
-            if (stage != Stage.Away && stage != Stage.Open) return; goal = t; hasGoal = true; seed = Random.Range(1, 99999); int sd = seed; job = Task.Run(() => Cave.Make(t, sd)); inside = 0;
+            if (stage != Stage.Away && stage != Stage.Open) return; goal = t; hasGoal = true; seed = Random.Range(1, 99999); int sd = seed; job = World.Ahead(t, sd); inside = 0;
             if (stage == Stage.Away) { stage = Stage.Ordered; timer = Wait; }
         }
         /// Network mode: only some caves sell tickets
@@ -283,7 +283,7 @@ namespace CaveTest
             if (!any) far = inCave ? 4.2f - (mouthBack - 1) : mouthFront + 1; far = Mathf.Max(0, far); float t1 = Top / Pace, d1 = .5f * Pace * t1 * t1; return (far < d1 ? Mathf.Sqrt(2 * far / Pace) : t1 + (far - d1) / Top) + 3.5f;
         }
         /// The cave the train is heading for is counted in the background from the moment of the order, so the loading screen stays short
-        public Task<Cave> Job(CaveType t, int sd) { if (job == null || seed != sd || jobType != t) { seed = sd; jobType = t; job = Task.Run(() => Cave.Make(t, sd)); } return job; }
+        public Task<Cave> Job(CaveType t, int sd) { if (job == null || seed != sd || jobType != t) { seed = sd; jobType = t; job = World.Ahead(t, sd); } return job; }
         void Ticket(ITrain line) { goal = (CaveType)line.CaveType; hasGoal = true; Job(goal, line.Seed); }
         /// Does the player stand on a door step, half in and half out
         bool Doorway(Player p) { var q = Local(p.transform.position); if (q.y < .5f || q.y > 4 || Mathf.Abs(q.z) > Half + .4f) return false; foreach (var d in all) if (d.use && Mathf.Abs(d.x - q.x) < d.w / 2) return true; return false; }

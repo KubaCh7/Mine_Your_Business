@@ -151,13 +151,16 @@ namespace CaveTest
             x.detail = Detail.Create(o, cam); x.meter = o.AddComponent<FrameMeter>(); x.meter.enabled = Counter; if (g && (Application.isEditor || Debug.isDebugBuild)) g.gameObject.AddComponent<FrameLog>().game = g; x.Pace(); x.Apply(); return x;
         }
         /// Pierwszy widok kazdego materialu przycina gre, bo karta dopiero go przygotowuje. Dlatego na starcie ogladamy wazne miejsca w malym, niewidocznym obrazku
-        IEnumerator Start() { if (!player) yield break; yield return null; yield return Warm(Lobby.Spawn + Vector3.up * 1.6f, new Vector3(0, 1.8f, 0), new Vector3(28, 1.8f, 3), new Vector3(0, 6, 0)); var m = FindAnyObjectByType<Mirrors>(); if (m) m.Warm(); }
+        IEnumerator Start() { if (!player) yield break; yield return null; yield return Warm(Lobby.Spawn + Vector3.up * 1.6f, new Vector3(0, 1.8f, 0), new Vector3(28, 1.8f, 3), new Vector3(0, 6, 0)); var m = FindAnyObjectByType<Mirrors>(); if (m) yield return m.Warm(); }
+        /// How far the unseen pictures reach, one after another. Everything new in one picture is prepared in one go, so the first place is looked at a bit further each time: several short waits instead of a long one
+        public static readonly float[] Reach = { 2.5f, 5, 9, 16, 1e5f };
         public static IEnumerator Warm(params Vector3[] at)
         {
-            foreach (var p in at) for (int i = 0; i < 4; i++)
+            for (int n = 0; n < at.Length; n++) for (int i = 0; i < 4; i++) for (int j = n == 0 ? 0 : Reach.Length - 1; j < Reach.Length; j++)
                 {
+                    var p = at[n];
                     if (!me || !me.player) yield break; var c = me.player.cam; var t = c.transform; var p0 = t.localPosition; var q0 = t.localRotation; var old = c.targetTexture; var rt = RenderTexture.GetTemporary(480, 270, 24, RenderTextureFormat.ARGB32);
-                    t.SetPositionAndRotation(p, Quaternion.Euler(8, i * 90, 0)); c.targetTexture = rt; c.Render(); c.targetTexture = old; t.localPosition = p0; t.localRotation = q0; RenderTexture.ReleaseTemporary(rt); yield return null;
+                    t.SetPositionAndRotation(p, Quaternion.Euler(8, i * 90, 0)); c.targetTexture = rt; float far = c.farClipPlane; c.farClipPlane = Mathf.Min(far, Reach[j]); c.Render(); c.farClipPlane = far; c.targetTexture = old; t.localPosition = p0; t.localRotation = q0; RenderTexture.ReleaseTemporary(rt); yield return null;
                 }
         }
         /// Film ma w grze sieciowej wlasna kamere: na ten czas dostaje te sama jakosc i to od niej licza sie dalekie przedmioty

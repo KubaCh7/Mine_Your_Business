@@ -1,4 +1,8 @@
+using System.Collections;
 using System.Collections.Generic;
+using System.Threading.Tasks;
+using Unity.Collections;
+using Unity.Jobs;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -18,7 +22,7 @@ namespace CaveTest
 
         public static World Create(Game g, Cave c)
         {
-            Props.Load(); Models(); CavePlan plan = CavePlan.Of(c, SizeOf); Look.Dirt(plan != null ? 0 : 1); Dye(c.spec); CaveModels.Dye(c.spec); var o = new GameObject("Cave " + c.spec.type + " #" + c.seed); var w = o.AddComponent<World>(); w.game = g; w.cave = c; w.plan = plan; w.look.dim = .55f; w.look.Apply(c.spec); Look.Water(-999); Props.stone = Props.Rock(c.spec, true); w.skin = Props.Rock(c.spec, false);
+            Props.Load(); Models(); CavePlan plan = c.ready ? c.things : CavePlan.Of(c, SizeOf); Look.Dirt(plan != null ? 0 : 1); Dye(c.spec); CaveModels.Dye(c.spec); var o = new GameObject("Cave " + c.spec.type + " #" + c.seed); var w = o.AddComponent<World>(); w.game = g; w.cave = c; w.plan = plan; w.look.dim = .55f; w.look.Apply(c.spec); Look.Water(-999); Props.stone = Props.Rock(c.spec, true); w.skin = Props.Rock(c.spec, false);
             w.shell = new GameObject("Skala").transform; w.shell.SetParent(o.transform, false); w.deco = new GameObject("Dekoracje").transform; w.deco.SetParent(o.transform, false); for (int i = 0; i < c.chunks.Length; i++) w.Piece(i); if (plan != null) w.Crust();
             CaveRig.Open(o.transform, c.seed);
             if (plan != null) w.Planned(); else { w.WaterLevel(); w.Station(); w.Landmark(); w.Hurdles(); w.Machines(); w.Furnish(); w.Hideouts(); w.Extras(); w.Pebbles(); w.wires.Flush(w.deco); w.Junk(); }
@@ -31,7 +35,31 @@ namespace CaveTest
         {
             GameObject g; pieces.TryGetValue(i, out g); var c = cave.chunks[i]; if (c == null || c.t.Count == 0) { if (g) g.SetActive(false); return; }
             if (!g) { g = new GameObject("Kawalek " + i); g.transform.SetParent(shell, false); g.AddComponent<MeshFilter>(); g.AddComponent<MeshRenderer>().sharedMaterial = skin; g.AddComponent<MeshCollider>(); pieces[i] = g; }
-            g.SetActive(true); var old = g.GetComponent<MeshFilter>().sharedMesh; var m = Props.Build("skala", c.v, c.n, null, c.t.ToArray()); m.SetUVs(0, c.uv); m.SetColors(c.look); g.GetComponent<MeshFilter>().sharedMesh = m; g.GetComponent<MeshCollider>().sharedMesh = Firm(c) ? m : null; Mend(g.GetComponent<MeshFilter>()); if (old) Destroy(old);
+            g.SetActive(true); var old = g.GetComponent<MeshFilter>().sharedMesh; var m = Ready(i) ?? Rock(c); g.GetComponent<MeshFilter>().sharedMesh = m; g.GetComponent<MeshCollider>().sharedMesh = Firm(c) ? m : null; Mend(g.GetComponent<MeshFilter>()); if (old) Destroy(old);
+        }
+        static Mesh Rock(ChunkMesh c) { var m = Props.Build("skala", c.v, c.n, null, c.t.ToArray()); m.SetUVs(0, c.uv); m.SetColors(c.look); return m; }
+        /// A piece that Bake has prepared. It is given out once: after a blast the piece is made anew
+        Mesh Ready(int i) { var m = cave.rock != null ? cave.rock[i] : null; if (m) cave.rock[i] = null; return m ? m : null; }
+
+        // ---------- what can be worked out before the cave is built, so that the loading screen does not stand still ----------
+        /// The rock, where everything goes and the broken surface of the walls: plain numbers, worked out beside the game while the train still waits. Call it on the main thread
+        public static Task<Cave> Ahead(CaveType t, int seed)
+        {
+            // the sizes are read here: models belong to Unity, and Unity's things may be touched on the main thread only
+            var sizes = new Dictionary<string, ModelSize>(); foreach (var n in CaveModels.Names) sizes[n] = SizeOf(n);
+            return Task.Run(() => { var c = Cave.Make(t, seed); c.things = CavePlan.Of(c, n => { ModelSize z; if (!sizes.TryGetValue(n, out z)) Debug.LogError("CaveTest: brak modelu jaskini " + n); return z; }); if (c.things != null) c.crust = c.Crust(c.things.Bare); c.ready = true; return c; });
+        }
+        struct Cook : IJobParallelFor { public NativeArray<EntityId> all; public void Execute(int i) { Physics.BakeMesh(all[i], false); } }
+        /// The meshes of the rock a few at a time, and what physics needs of them on the other cores
+        public static IEnumerator Bake(Cave c)
+        {
+            var w = System.Diagnostics.Stopwatch.StartNew(); c.rock = new Mesh[c.chunks.Length]; var firm = new List<EntityId>();
+            for (int i = 0; i < c.chunks.Length; i++)
+            {
+                var k = c.chunks[i]; if (k == null || k.t.Count == 0) continue; c.rock[i] = Rock(k); if (Firm(k)) firm.Add(c.rock[i].GetEntityId()); if (w.ElapsedMilliseconds > 8) { yield return null; w.Restart(); }
+            }
+            var job = new Cook { all = new NativeArray<EntityId>(firm.ToArray(), Allocator.Persistent) }; var run = job.Schedule(firm.Count, 1); JobHandle.ScheduleBatchedJobs();
+            try { while (!run.IsCompleted) yield return null; } finally { run.Complete(); job.all.Dispose(); }
         }
         /// Physics refuses a mesh whose triangles are all crumbs and reports an error. A piece of rock that small (3 mm across) needs no collision
         static bool Firm(ChunkMesh c)
@@ -42,13 +70,13 @@ namespace CaveTest
         /// The broken surface of the walls: only for the eye, without collisions (see CaveCrust). It throws no shadow, the rock behind it does
         void Crust()
         {
-            var all = cave.Crust(plan.Bare); for (int i = 0; i < all.Length; i++)
+            var all = cave.crust ?? cave.Crust(plan.Bare); cave.crust = null; for (int i = 0; i < all.Length; i++)
             {
                 var c = all[i]; GameObject on; if (c == null || c.t.Count == 0 || !pieces.TryGetValue(i, out on)) continue; var g = new GameObject("Crust"); g.transform.SetParent(on.transform, false); var m = Props.Build("crust", c.v, c.n, null, c.t.ToArray()); m.SetUVs(0, c.uv); m.SetColors(c.look);
                 g.AddComponent<MeshFilter>().sharedMesh = m; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = skin; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; merged.Add(m);
             }
         }
-        void OnDestroy() { foreach (var x in merged) if (x) Destroy(x); Look.Dirt(0); Look.Weak(null, Vector3.zero); foreach (var g in pieces.Values) if (g) { var m = g.GetComponent<MeshFilter>(); if (m && m.sharedMesh) Destroy(m.sharedMesh); } }
+        void OnDestroy() { foreach (var x in merged) if (x) Destroy(x); Look.Dirt(0); Look.Weak(null, Vector3.zero); foreach (var g in pieces.Values) if (g) { var m = g.GetComponent<MeshFilter>(); if (m && m.sharedMesh) Destroy(m.sharedMesh); } if (cave != null && cave.rock != null) foreach (var m in cave.rock) if (m) Destroy(m); }
 
         // ---------- pomocnicze ----------
         public static Color Hex(string h) { return new Color(System.Convert.ToInt32(h.Substring(0, 2), 16) / 255f, System.Convert.ToInt32(h.Substring(2, 2), 16) / 255f, System.Convert.ToInt32(h.Substring(4, 2), 16) / 255f); }
