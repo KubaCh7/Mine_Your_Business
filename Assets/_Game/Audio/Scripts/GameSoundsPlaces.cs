@@ -17,8 +17,7 @@ namespace MineYourBusiness.Audio
         private int liftWay, twinWay;
         private Transform twin;
         private float twinY, twinAt;
-        private float nextWhisper, nextFar, streamAt;
-        private string lastFar;
+        private float nextWhisper, streamAt;
         private Vector3 stream;
         private bool streaming;
         private readonly List<Lamp> fires = new List<Lamp>();
@@ -192,33 +191,6 @@ namespace MineYourBusiness.Audio
             var side = Random.insideUnitCircle.normalized * Random.Range(6f, 15f);
             // From somewhere around, picked on this machine only: it belongs to the air and tells nothing.
             Once(sound, Ear + new Vector3(side.x, Random.Range(1f, 5f), side.y), sound == "beams" ? .20f : .26f, 40, 1, .1f, 3, false);
-        }
-
-        private static readonly string[] RustyFar = { "far_groan", "far_knock", "far_iron", "far_boom", "far_wind", "beams" },
-            FungalFar = { "far_choir", "far_groan", "far_wind", "far_boom" },
-            FloodedFar = { "far_deep", "far_iron", "far_boom", "far_groan", "beams" };
-
-        // Now and then something far away, also when nothing happens. Like the small sounds of the air it is picked on
-        // this machine only, the monster does not hear it and it says nothing about where anything is.
-        private void TickFar(bool wet, bool soft)
-        {
-            if (nextFar <= 0) nextFar = Time.time + Random.Range(18f, 35f);
-            if (Time.time < nextFar) return;
-            nextFar = Time.time + Random.Range(25f, 70f);
-            var list = wet ? FloodedFar : soft ? FungalFar : RustyFar;
-            int pick = Random.Range(0, list.Length);
-            if (list[pick] == lastFar) pick = (pick + 1) % list.Length;
-            lastFar = list[pick];
-            FarAway(lastFar, .9f);
-            // sometimes another knock answers the first one, from somewhere else
-            if (lastFar == "far_knock" && Random.value < .35f)
-                After(Random.Range(5f, 9f), () => { if (InCave && !Under) FarAway("far_knock", .6f); });
-        }
-
-        private void FarAway(string sound, float volume)
-        {
-            var side = Random.insideUnitCircle.normalized * Random.Range(24f, 42f);
-            Once(sound, Ear + new Vector3(side.x, Random.Range(-6f, 8f), side.y), volume, 110, 1, .06f, 11, false);
         }
 
         private void TickFires()
