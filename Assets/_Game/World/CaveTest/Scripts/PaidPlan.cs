@@ -44,15 +44,17 @@ namespace CaveTest
                 case PaidShot.Smell: return Move(V(-1.25f, 4.45f, 31.2f), V(-1.0f, 4.45f, 31.55f), V(.05f, 4.1f, 33.5f), V(.05f, 4.3f, 33.5f), 42, 38, k);
                 case PaidShot.Alive: return Move(V(.25f, 3.95f, 30.4f), V(.15f, 4.05f, 31.2f), V(0, 4.35f, 33.8f), V(0, 4.4f, 33.8f), 36, 32, k);
                 case PaidShot.Sleep: return LossPlan.Camera(LossShot.Sleep, t);
-                case PaidShot.Shop: return Before(21.85f, 21.85f, 45, V(-1.7f, 1.8f, -4.7f), V(-.9f, 1.7f, -3.9f), V(-.1f, 1.4f, 0), 54, 52, k);
-                case PaidShot.Workshop: return Before(4.8f, 29.24f, 0, V(-1.15f, 1.7f, -2.35f), V(-1.75f, 1.75f, -2.5f), V(.2f, 1.35f, 0), 64, 66, k);
+                // wzdluz polek, z bliska, zeby bylo widac towar, i do sprzedawcy
+                case PaidShot.Shop: return Before(21.85f, 21.85f, 45, V(-2.3f, 1.66f, -.95f), V(-.85f, 1.75f, -2.6f), V(-2.05f, 1.22f, 1.2f), V(.05f, 1.42f, .8f), 50, 58, k);
+                // od ikonek STAMINA i SECOND WIND do calej tablicy i mechanika
+                case PaidShot.Workshop: return Before(4.8f, 29.24f, 0, V(-1.35f, 1.58f, -1.4f), V(-.95f, 1.7f, -2.5f), V(-1.35f, 1.42f, .3f), V(.1f, 1.4f, .2f), 52, 64, k);
                 default: return Move(V(.9f, 3.3f, 28.6f), V(.75f, 3.4f, 29.1f), V(.1f, 4.3f, 33.9f), V(.1f, 4.4f, 33.9f), 42, 42, k);
             }
         }
         /// Widok na miejsce w lobby (Lobby.Kept): x = w prawo, patrzac na nie, z = w glab
-        static IntroPlan.View Before(float x, float z, float yaw, Vector3 p0, Vector3 p1, Vector3 at, float f0, float f1, float k)
+        static IntroPlan.View Before(float x, float z, float yaw, Vector3 p0, Vector3 p1, Vector3 a0, Vector3 a1, float f0, float f1, float k)
         {
-            float a = yaw * Mathf.Deg2Rad, c = Mathf.Cos(a), s = Mathf.Sin(a); var v = Move(p0, p1, at, at, f0, f1, k); v.p = V(x + v.p.x * c + v.p.z * s, v.p.y, z + v.p.z * c - v.p.x * s); v.at = V(x + v.at.x * c + v.at.z * s, v.at.y, z + v.at.z * c - v.at.x * s); return v;
+            float a = yaw * Mathf.Deg2Rad, c = Mathf.Cos(a), s = Mathf.Sin(a); var v = Move(p0, p1, a0, a1, f0, f1, k); v.p = V(x + v.p.x * c + v.p.z * s, v.p.y, z + v.p.z * c - v.p.x * s); v.at = V(x + v.at.x * c + v.at.z * s, v.at.y, z + v.at.z * c - v.at.x * s); return v;
         }
         /// 0 = widac, 1 = czern. Przed zmiana miejsca i zaraz po niej jest ciemno: pokoj pracodawcy budzi sie dopiero, gdy kamera w nim stoi
         public static float Dark(PaidShot s, float t)
