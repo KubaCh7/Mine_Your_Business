@@ -60,7 +60,7 @@ namespace CaveTest
         /// Chlodniejszy, szary obraz i czystsze powietrze tylko tu na dole
         void Post()
         {
-            var o = new GameObject("Post"); o.transform.SetParent(transform, false); post = o.AddComponent<Volume>(); post.isGlobal = true; post.priority = 60; post.weight = 0; var p = Keep(ScriptableObject.CreateInstance<VolumeProfile>()); post.profile = p; var a = p.Add<ColorAdjustments>(false); a.saturation.Override(-22); a.contrast.Override(16); a.postExposure.Override(.28f); var b = p.Add<Bloom>(false); b.intensity.Override(.75f); b.threshold.Override(.95f); var g = p.Add<FilmGrain>(false); g.intensity.Override(.05f);
+            var o = new GameObject("Post"); o.transform.SetParent(transform, false); post = o.AddComponent<Volume>(); post.isGlobal = true; post.priority = 60; post.weight = 0; var p = Keep(ScriptableObject.CreateInstance<VolumeProfile>()); post.profile = p; var a = p.Add<ColorAdjustments>(false); bool st = Look.Stylized; a.saturation.Override(st ? -10 : -22); a.contrast.Override(st ? 2 : 16); a.postExposure.Override(st ? .82f : .28f); var b = p.Add<Bloom>(false); b.intensity.Override(st ? 1.15f : .75f); b.threshold.Override(st ? .86f : .95f); var g = p.Add<FilmGrain>(false); g.intensity.Override(.05f);
         }
         void OnDestroy() { foreach (var x in made) if (x) Destroy(x); }
 
@@ -95,8 +95,8 @@ namespace CaveTest
         /// k: 0 = powietrze lobby, 1 = powietrze pokoju
         void Air(float k)
         {
-            if (k <= 0) { if (!tinted) return; tinted = false; lobby.look.Apply(lobby.spec); lobby.game.player.cam.backgroundColor = lobby.spec.fog; Dim(0); return; }
-            tinted = true; var s = lobby.spec; var fog = Color.Lerp(s.fog, new Color(.010f, .011f, .013f), k); Look.Air(fog, Color.Lerp(s.ambTop, new Color(.115f, .120f, .128f), k), Color.Lerp(s.ambLow, new Color(.050f, .053f, .058f), k), Mathf.Lerp(s.fogDensity, .0045f, k), Color.Lerp(World.Hex(s.rock[3]), new Color(.30f, .31f, .33f), k)); Shader.SetGlobalVector("_CaveAmbSide", Vector4.Lerp(s.ambSide, new Vector4(.010f, .006f, .002f, 0), k)); lobby.game.player.cam.backgroundColor = fog; Dim(k);
+            if (k <= 0) { if (!tinted) return; tinted = false; lobby.look.Apply(lobby.spec); lobby.game.player.cam.backgroundColor = Look.Back(lobby.spec.fog); Dim(0); return; }
+            tinted = true; var s = lobby.spec; var fog = Color.Lerp(s.fog, new Color(.010f, .011f, .013f), k); Look.Air(fog, Color.Lerp(s.ambTop, new Color(.115f, .120f, .128f), k), Color.Lerp(s.ambLow, new Color(.050f, .053f, .058f), k), Mathf.Lerp(s.fogDensity, .0045f, k), Color.Lerp(World.Hex(s.rock[3]), new Color(.30f, .31f, .33f), k)); Shader.SetGlobalVector("_CaveAmbSide", Vector4.Lerp(s.ambSide, new Vector4(.010f, .006f, .002f, 0), k)); lobby.game.player.cam.backgroundColor = Look.Back(fog); Dim(k);
         }
         /// Cieple lampy i mgielka z szybu nie zagladaja do pokoju
         void Dim(float k) { foreach (var a in shaft) a.on = k < .5f; if (mist) { var e = mist.emission; if (e.enabled != k < .3f) { e.enabled = k < .3f; if (k >= .3f) mist.Clear(); } } }

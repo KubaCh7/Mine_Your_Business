@@ -641,6 +641,15 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **`UpdateFiles`** robi wszystko w folderze `_update` obok gry. Podmianę robi `swap.cmd`, gdy gra się zamknie: stare pliki idą do `old`, nowe na ich miejsce. Gdy coś się nie da ruszyć przez pół minuty, wszystko wraca i włącza się stara gra. `_update` znika przy następnym starcie. Podmieniane jest tylko to, co jest na górze zipa. Zapisy i ustawienia leżą gdzie indziej i zostają.
 - **Test** (jedno okno, bez internetu, na kopii builda): `-netsmoke host -update -updatezip <zip z tego samego kodu> -out <folder>`. Wynik w `host.txt`, a po podmianie nowa gra dopisuje `client.txt`. Z `-updatebad` suma się nie zgadza i gra ma zostać nietknięta.
 
+## Wersja na macOS
+
+- **Budowanie** na Windowsie z modułem Mac Build Support (Mono): `-executeMethod MineYourBusiness.Core.EditorTools.TestPlayerBuild.Build -buildMac -buildRelease -buildOut <folder>`. Wychodzi `Mine Your Business.app` na Apple silicon i Intela. Taki plik jeszcze się na Macu nie włączy, bo nie ma podpisu.
+- **Podpis, paczki i próba** są w GitHub Actions na prawdziwym Macu (`.github/workflows/mac.yml`, skrypty w `mac/`). Folder `.app` spakowany jako `MineYourBusiness-mac-unsigned.zip` trafia do szkicu wydania `mac-build`, a wracają tam `MineYourBusiness-mac.dmg` (dla gracza) i `MineYourBusiness-mac.zip` (dla przycisku UPDATE).
+- **Wydanie** z Makiem ma oba te pliki obok plików na Windows. Bez zipa na Maca gra na Macu po prostu nie proponuje aktualizacji. Nazwy plików na Windows się nie zmieniają.
+- **UPDATE na Macu** (`MacUpdate.cs`) podmienia całe `.app`. Gra włączona prosto z pobranych plików albo o zmienionej nazwie otwiera stronę pobierania: najpierw trzeba ją przeciągnąć do Aplikacji.
+- **Podpis jest bez konta Apple**, więc przy pierwszym uruchomieniu gracz musi zezwolić na grę w Ustawieniach systemowych > Prywatność i ochrona > Otwórz mimo to.
+- **Czego na Macu nie ma:** status na Discordzie i test rozpoznawania mowy `PolishCallReader`, oba są tylko na Windows.
+
 ## Tutorial z lektorem
 
 - **`Tutorial`** (World, na obiekcie `Game`, tylko gra sieciowa) mówi głosem z intro. Kwestie, napisy i czasy są w `TutorialPlan.cs`, nagrania w `Resources/CaveTest/Tutorial/*.mp3`. Bez nagrania zostaje sam napis.
@@ -830,7 +839,7 @@ Kod: `Core/Team/TeamKey.cs` (kto jest w ekipie), `Core/Team/TeamMenu.cs` (ekran)
 - **Kod w testach** gra czyta tylko z pliku, nigdy z linii poleceń, i nie pisze go do logu.
 - **Test na dwa okna:** `-netsmoke host|client -team -teamcodefile <plik z kodem>`, drugi raz klient bez kodu. Działa z `-batchmode`, klawisze menu sprawdza tylko z oknem.
 
-### Strona ADMIN (tylko jedna osoba)
+### Strona ADMIN (jedna osoba z kluczem i kto dostanie od niej prawa)
 
 Kod: `Core/Team/AdminKey.cs` (kto jest adminem), `Core/Day/DayManager.Admin.cs` (robi to host), strona `Admin` w `TeamMenu`.
 
@@ -838,6 +847,8 @@ Kod: `Core/Team/AdminKey.cs` (kto jest adminem), `Core/Day/DayManager.Admin.cs` 
 - **Wejście:** gra czyta plik `admin.key` z folderu z zapisami gry (`Application.persistentDataPath`). Bez pliku: skopiuj treść klucza i wciśnij F7 w grze, zapisze się sama, a schowek zostanie wyczyszczony. Inni nie widzą tej strony.
 - **Sieć:** działa w każdej grze tej samej wersji, także gdy host nie ma ani klucza, ani kodu ekipy. Klient podpisuje losowe pytanie hosta razem ze swoim numerem i kodem gry. Host sprawdza przy każdym życzeniu, kto prosi. Kto przerobi swoją kopię gry, może admina zignorować.
 - **Co umie:** kasa i ruda pod nogi wybranego gracza, wybrany potwór, zawał (z ostrzeżeniem albo od razu), ustawienie dnia 1-30, napis dla wszystkich (60 znaków, 12 s).
+- **Gdzie potwór:** wiersz `MONSTER COMES`. `IN FRONT OF ME`: około 7 m przed adminem (4-9 m), `IN THE CAVE`: jak dotąd, daleko od ekipy. Przed adminem tylko w kopalni i poza pociągiem. Kolonia dostaje listę miejsc w `ICaveColony.ServerEnter(..., ahead)` i stawia tam pierwszego (skrzaty całą grupę, pająki pierwszą norę). Stary potwór tego rodzaju znika dopiero, gdy nowy ma miejsce.
+- **Nadawanie praw:** wiersz `ADMIN RIGHTS` widzi tylko osoba z kluczem. Wybrany gracz (`TO PLAYER`) dostaje całą stronę ADMIN pod F7 oprócz tego wiersza, bez żadnego klucza. Prawa są na tę jedną grę: znikają po odebraniu, po wyjściu tego gracza albo osoby z kluczem.
 - **Zawał** to zwykły koniec zmiany: pociąg odjeżdża, kto nie jest w środku, ginie. Skraca zmianę, więc potwory i zdarzenia, które miały dopiero przyjść, przychodzą od razu.
 - **Dzień** zmienia się tylko w lobby. To poranek tego dnia z normą, która do niego należy, i nic z niej nie jest wpłacone. Rzeczy, gotówka i ulepszenia zostają. Autozapis zapisuje nowy dzień.
 - **Pisanie:** `CaveTest.Inp.typing` blokuje klawisze gracza, gdy ktoś wpisuje tekst.
@@ -867,3 +878,12 @@ Kuba, 1.01.2027: pudełko z napisem ORE przy torach w Rusty Vein znika, a znak m
 - **Miejsce** liczy `OreSignPlan.cs` (`CavePlan.signs`) po całym planie i bez losowania. W Rusty Vein znak bierze dokładnie miejsce dawnego pudełka (`rv_bin`), więc ten sam seed daje te same rzeczy i te same rudy. Nie usuwaj modelu `rv_bin` z `cave.bytes`: plan używa jego rozmiaru.
 - **Wygląd** rysuje kod w `OreSign.cs`, bez nowych plików modeli.
 - **Podgląd:** `-tour` robi zdjęcie znaku jako drugie w każdej jaskini.
+
+## Nowy wygląd (stylized low poly)
+
+- Cała gra ma jeden styl: jeden odcień na ściankę, jaśniejsze krawędzie, fioletowe cienie, mocne kolory, bez ziarna i brudu. Złoto = firma i dług, zielony = ekrany, czerwień = zagrożenie, fiolet = głębia.
+- Kod stylu: `CaveStyle.hlsl` i `CaveCommon.hlsl` (`CaveShadeNew`). Własny shader w tym świecie woła `CaveShade`, wtedy dostaje styl sam. Nie ma dodatkowego przejścia po całym ekranie: krawędzie liczą same obiekty z głębi i normalnych, które robi SSAO (bez SSAO, czyli na Low, krawędzi nie ma).
+- Argument startowy `-oldlook` włącza stary wygląd (światło, shadery, kolory). Służy do porównań obrazu i FPS na jednym buildzie.
+- `Look.MineLight` (0 do 1) mówi, o ile jaśniejsze są kopalnie niż w starym wyglądzie.
+- Obrazki (bilbord, plakaty, numery grobów) to jeden plik `posters.bytes`, własny rysunek. Stawia je `StoryProps.cs`.
+- Cmentarz górników 4801 do 4812 jest w każdej jaskini: miejsce liczy `GravesPlan.cs` z typu i seeda, z własnym losowaniem. Nie ma kolizji, rudy i złoża go omijają. Ile krzyży się zmieści, zależy od jaskini (w próbach od 7 do 12).

@@ -29,6 +29,7 @@ namespace CaveTest
         {
             var plan = new TrainInsidePlan(Props.Uv, Canvas.Lit); var strap = Keep(Props.Build("Strap", plan.strap.v, plan.strap.n, plan.strap.uv, plan.strap.t.ToArray()));
             screen = new TermCanvas("Train display", PW, PH); var picture = Keep(Props.New("BossScreen", screen.tex));
+            if (cars.Count > 0) StoryProps.Train(cars[0]);
             for (int i = 0; i < cars.Count && i < plan.cars.Length; i++)
             {
                 var car = plan.cars[i]; var root = cars[i]; Show("Inside", root, Glue(car, "Inside " + (i + 1)), Props.mat);

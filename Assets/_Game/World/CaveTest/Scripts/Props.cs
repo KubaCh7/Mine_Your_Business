@@ -31,6 +31,8 @@ namespace CaveTest
             t.wrapMode = tile ? TextureWrapMode.Repeat : TextureWrapMode.Clamp; t.filterMode = tile ? FilterMode.Trilinear : FilterMode.Bilinear; t.anisoLevel = tile ? 8 : 1; return t;
         }
         public static Texture2D Photo(string n) { return Image(n, false, false); }
+        /// A picture hung somewhere in the world: seen from afar and from the side, so with mipmaps, and packed on the graphics card
+        public static Texture2D Print(string n) { var t = Image(n, false, true); t.Compress(true); return t; }
         static Shader Find(string n) { var s = Resources.Load<Shader>("CaveTest/" + n); if (s == null) s = Shader.Find("CaveTest/" + n); if (s == null) Debug.LogError("CaveTest: brak shadera " + n); return s; }
         public static Material New(string shader, Texture2D tex) { var m = new Material(Find(shader)) { name = "CaveTest " + shader }; if (tex) m.SetTexture("_Tex", tex); return m; }
         public static Texture2D Strip(Color[] c, bool linear, string name) { var t = new Texture2D(c.Length, 1, TextureFormat.RGBA32, false, linear) { name = name, filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp }; t.SetPixels(c); t.Apply(); return t; }

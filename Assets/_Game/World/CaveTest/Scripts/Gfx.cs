@@ -33,6 +33,8 @@ namespace CaveTest
         static GfxLevel Guess()
         {
             int mb = SystemInfo.graphicsMemorySize; string n = SystemInfo.graphicsDeviceName.ToLowerInvariant();
+            // Mac z chipem Apple nie podaje w nazwie, ile ma pamieci dla obrazu, a pelny ekran Retina to duzo punktow: zwykly chip i Air dostaja srednie, Pro, Max i Ultra wysokie.
+            if (n.Contains("apple")) return n.Contains("pro") || n.Contains("max") || n.Contains("ultra") ? GfxLevel.High : GfxLevel.Medium;
             bool chip = n.Contains("intel") && !n.Contains("arc") || n.Contains("radeon(tm) graphics") || n.Contains("vega") && mb < 7000;
             return chip || mb < 3500 || SystemInfo.processorCount <= 4 ? GfxLevel.Low : mb < 7000 ? GfxLevel.Medium : GfxLevel.High;
         }
@@ -132,7 +134,7 @@ namespace CaveTest
         public static void Watch(Camera c) { if (!me) return; me.view = c.GetUniversalAdditionalCameraData(); me.detail.Watch(c); me.Smooth(); }
         void Smooth() { if (view) { view.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing; view.antialiasingQuality = Pick(AntialiasingQuality.Low, AntialiasingQuality.Medium, AntialiasingQuality.High); } }
         /// back = give the project its own numbers again. In the game the corners are a bit darker and softer, so that things stand on the ground instead of floating
-        void Occlusion(bool half, bool back = false) { for (int i = 0; i < ssao.Count; i++) if (ssao[i]) { JsonUtility.FromJsonOverwrite(ssaoWas[i], ssao[i]); if (!back) JsonUtility.FromJsonOverwrite("{\"m_Settings\":{\"Intensity\":0.5,\"Radius\":0.3" + (half ? ",\"Downsample\":true" : "") + "}}", ssao[i]); } }
+        void Occlusion(bool half, bool back = false) { for (int i = 0; i < ssao.Count; i++) if (ssao[i]) { JsonUtility.FromJsonOverwrite(ssaoWas[i], ssao[i]); if (!back) JsonUtility.FromJsonOverwrite("{\"m_Settings\":{" + (Look.Stylized ? "\"Intensity\":0.9,\"Radius\":0.45" : "\"Intensity\":0.5,\"Radius\":0.3") + (half ? ",\"Downsample\":true" : "") + "}}", ssao[i]); } }
         void OnDestroy()
         {
             // wszystko, co wspolne z reszta projektu, wraca na swoje miejsce

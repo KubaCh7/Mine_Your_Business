@@ -46,13 +46,16 @@ namespace CaveTest
         {
             var v = new GameObject("Post").AddComponent<Volume>(); if (parent) v.transform.SetParent(parent, false); v.isGlobal = true; v.priority = 50; var p = ScriptableObject.CreateInstance<VolumeProfile>(); v.profile = p;
             var bloom = p.Add<Bloom>(true); bloom.intensity.Override(.75f); bloom.threshold.Override(.95f); bloom.tint.Override(new Color(1, .93f, .84f)); bloom.scatter.Override(.72f); var tm = p.Add<Tonemapping>(true); tm.mode.Override(TonemappingMode.Neutral); var vig = p.Add<Vignette>(true); vig.intensity.Override(.42f); vig.smoothness.Override(.45f);
-            var ca = p.Add<ColorAdjustments>(true); ca.postExposure.Override(.20f); ca.contrast.Override(14); ca.saturation.Override(-6); var st = p.Add<SplitToning>(true); st.shadows.Override(new Color(.42f, .50f, .60f)); st.highlights.Override(new Color(.56f, .50f, .43f)); st.balance.Override(-20); /* cold shadows, warm light */ var fg = p.Add<FilmGrain>(true); fg.type.Override(FilmGrainLookup.Medium2); fg.intensity.Override(.18f); fg.response.Override(.75f); p.Add<ChromaticAberration>(true).intensity.Override(.05f); p.Add<MotionBlur>(true).intensity.Override(0); return p;
+            var ca = p.Add<ColorAdjustments>(true); ca.postExposure.Override(.20f); ca.contrast.Override(14); ca.saturation.Override(-6); var st = p.Add<SplitToning>(true); st.shadows.Override(new Color(.42f, .50f, .60f)); st.highlights.Override(new Color(.56f, .50f, .43f)); st.balance.Override(-20); /* cold shadows, warm light */ var fg = p.Add<FilmGrain>(true); fg.type.Override(FilmGrainLookup.Medium2); fg.intensity.Override(.18f); fg.response.Override(.75f); p.Add<ChromaticAberration>(true).intensity.Override(.05f); p.Add<MotionBlur>(true).intensity.Override(0);
+            // the stylized look: more glow, violet shadows, warm light. The numbers were fitted so that the picture comes out like the preview Kuba accepted
+            if (Look.Stylized) { bloom.intensity.Override(1.15f); bloom.threshold.Override(.86f); ca.postExposure.Override(.77f); ca.contrast.Override(-1.3f); ca.saturation.Override(15); st.shadows.Override(new Color(.156f, .044f, .207f)); st.highlights.Override(new Color(.50f, .60f, .49f)); st.balance.Override(5.8f); fg.intensity.Override(.05f); }
+            return p;
         }
         public static void Lock(bool on) { Cursor.lockState = on ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !on; }
 
         // ---------- lobby ----------
         public void Hub() { StopAllCoroutines(); busy = false; fade = 0; Clear(); Home(); train.Away(); player.Teleport(home, homeYaw); player.locked = false; }
-        void Home() { lobby.gameObject.SetActive(true); lobby.look.Apply(lobby.spec); Look.Water(-999); player.cam.backgroundColor = lobby.spec.fog; tint = Color.white; menu = map = false; lobby.look.Tick(player.cam.transform.position, true); }
+        void Home() { lobby.gameObject.SetActive(true); lobby.look.Apply(lobby.spec); Look.Water(-999); player.cam.backgroundColor = Look.Back(lobby.spec.fog); tint = Color.white; menu = map = false; lobby.look.Tick(player.cam.transform.position, true); }
         public void Clear() { if (world) { world.gameObject.SetActive(false); Destroy(world.gameObject); world = null; } if (view != null) { view.Free(); view = null; } haze = 0; }
 
         // ---------- przejscia ----------
@@ -96,7 +99,7 @@ namespace CaveTest
             // liczenie jaskini idzie w tle, wiec ekran ladowania nie zamarza
             busy = true; loadType = t; loadHome = false; loadT = Time.unscaledTime; menu = map = false; player.locked = true; yield return null; var sw = System.Diagnostics.Stopwatch.StartNew(); if (job == null) job = Task.Run(() => Cave.Make(t, s)); while (!job.IsCompleted || ride && Time.unscaledTime - loadT < 2.6f) yield return null;
             if (job.IsFaulted) { Debug.LogError("CaveTest: nie udalo sie zbudowac jaskini " + job.Exception); Hub(); yield break; }
-            long gen = sw.ElapsedMilliseconds; Clear(); yield return null; lobby.gameObject.SetActive(false); sw.Restart(); seed = s; runs++; sticks = 3; world = World.Create(this, job.Result); view = new MapView(world); var c = world.cave.spec; tint = c.tint; player.cam.backgroundColor = c.fog;
+            long gen = sw.ElapsedMilliseconds; Clear(); yield return null; lobby.gameObject.SetActive(false); sw.Restart(); seed = s; runs++; sticks = 3; world = World.Create(this, job.Result); view = new MapView(world); var c = world.cave.spec; tint = c.tint; player.cam.backgroundColor = Look.Back(c.fog);
             if (ride) train.Move(() => train.Station(world, true)); else { train.Away(); train.Station(world, false); player.Teleport(world.spawn, world.spawnYaw); } Physics.SyncTransforms(); yield return null; Resources.UnloadUnusedAssets(); yield return null; yield return Gfx.Warm(player.cam.transform.position); player.locked = false; busy = false; if (!ride) fade = 0; Note(c.title + "   #" + s, 5);
             Debug.Log("CaveTest: " + t + " seed " + s + " skala " + gen + " ms + wystroj " + sw.ElapsedMilliseconds + " ms, komory " + world.cave.rooms.Count + ", tunele " + world.cave.tunnels.Count + ", ukryte " + world.cave.secrets.Count + ", trojkaty skaly " + world.cave.triangles + ", rzeczy " + world.props + ", lampy " + world.look.lamps.Count + ", zadania " + world.uses.Count);
         }
@@ -123,7 +126,7 @@ namespace CaveTest
         {
             busy = true; loadType = t; loadHome = false; loadT = Time.unscaledTime; CloseScreens(); player.locked = true; yield return Word(); var sw = System.Diagnostics.Stopwatch.StartNew(); var job = train.Job(t, s); while (!job.IsCompleted) yield return null;
             if (job.IsFaulted) { Debug.LogError("CaveTest: nie udalo sie zbudowac jaskini " + job.Exception); broken = s; var l = GameServices.Train; if (l != null) l.WorldReady(-1); while (Held(true)) yield return null; player.locked = false; busy = false; yield break; }
-            long gen = sw.ElapsedMilliseconds; Clear(); yield return null; lobby.gameObject.SetActive(false); sw.Restart(); seed = s; runs++; world = World.Create(this, job.Result); view = new MapView(world); var c = world.cave.spec; tint = c.tint; player.cam.backgroundColor = c.fog;
+            long gen = sw.ElapsedMilliseconds; Clear(); yield return null; lobby.gameObject.SetActive(false); sw.Restart(); seed = s; runs++; world = World.Create(this, job.Result); view = new MapView(world); var c = world.cave.spec; tint = c.tint; player.cam.backgroundColor = Look.Back(c.fog);
             // riders keep their place in the car; anybody else alive is put on the platform, the dead stay where they are
             bool live = Alive, ride = live && train.Aboard; train.Move(() => train.Station(world, true), ride); if (live && !ride) player.Teleport(world.spawn, world.spawnYaw); Physics.SyncTransforms(); yield return null; Resources.UnloadUnusedAssets(); yield return null; yield return Gfx.Warm(player.cam.transform.position);
             Debug.Log("CaveTest: " + t + " seed " + s + " skala " + gen + " ms + wystroj " + sw.ElapsedMilliseconds + " ms, komory " + world.cave.rooms.Count + ", tunele " + world.cave.tunnels.Count + ", trojkaty skaly " + world.cave.triangles + ", rzeczy " + world.props + ", lampy " + world.look.lamps.Count + ", " + world.Walk + ", miejsca " + world.Spots.Count + ", suma " + world.cave.Checksum() + ", wczytywanie " + (Time.unscaledTime - loadT).ToString("0.0") + " s");
@@ -189,7 +192,7 @@ namespace CaveTest
         void Mist()
         {
             var c = world.cave.spec; bool u = player.underwater; float d = u ? .085f : Mathf.Lerp(c.fogDensity, .11f, haze); var f = u ? Murk : Color.Lerp(c.fog, new Color(.07f, .11f, .04f), haze);
-            Look.Air(f, c.ambTop, c.ambLow, d, World.Hex(c.rock[3])); player.cam.backgroundColor = f; tint = u ? new Color(.5f, .85f, 1) : Color.Lerp(c.tint, new Color(.8f, 1, .65f), haze);
+            Look.Air(f, c.ambTop, c.ambLow, d, World.Hex(c.rock[3])); player.cam.backgroundColor = Look.Back(f); tint = u ? new Color(.5f, .85f, 1) : Color.Lerp(c.tint, new Color(.8f, 1, .65f), haze);
         }
 
         // ---------- ekran ----------

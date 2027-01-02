@@ -67,9 +67,9 @@ namespace CaveTest
         public static CavePlan Of(Cave cave, Func<string, ModelSize> size)
         {
             var p = new CavePlan(cave, size);
-            if (cave.spec.type == CaveType.RustyVein) { p.Rusty(); p.OreSign(); return p; }
-            if (cave.spec.type == CaveType.FloodedShaft) { p.Flooded(); p.OreSign(); return p; }
-            if (cave.spec.type == CaveType.FungalHollow) { p.Fungal(); p.OreSign(); return p; }
+            if (cave.spec.type == CaveType.RustyVein) { p.Rusty(); p.OreSign(); p.Graves(); return p; }
+            if (cave.spec.type == CaveType.FloodedShaft) { p.Flooded(); p.OreSign(); p.Graves(); return p; }
+            if (cave.spec.type == CaveType.FungalHollow) { p.Fungal(); p.OreSign(); p.Graves(); return p; }
             return null;
         }
 
