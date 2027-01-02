@@ -43,6 +43,7 @@ namespace MineYourBusiness.Player
             exhausted = false;
             pickaxe.Stow();
             interactor.TickOwner(false, default);
+            interactor.KeepCash();
             return true;
         }
     }

@@ -727,7 +727,7 @@ Prośba Kuby z 1.01: zniszczony wózek ze starej cywilizacji stoi w lobby i pozw
 Decyzja Kuby z 30.12: jeden przejazd pociągiem dziennie, potem wszyscy śpią w kwaterach nad barem, a kto nie spłacił kwoty do końca 3. dnia, ginie w nocy z 3. na 4. dzień.
 
 - Kod: `Core/Day/DayManager.Night.cs`, dostęp przez `GameServices.Night` (`INight`). O nocy decyduje host.
-- **Łóżko:** E przy łóżku w kwaterze (`IWorldService.GetBed`), tylko w `Settlement`. Każde łóżko mieści jedną osobę. E jeszcze raz: wstajesz, dopóki noc nie zapadła. To, co było w rękach, spada na podłogę, sloty zostają.
+- **Łóżko:** E przy łóżku w kwaterze (`IWorldService.GetBed`), tylko w `Settlement`. Każde łóżko mieści jedną osobę. E jeszcze raz: wstajesz, dopóki noc nie zapadła. To, co było w rękach, spada na podłogę, sloty zostają. Gotówka (w prawej i lewej ręce) nie wypada: leży na brzuchu pod dłonią, a rano dalej jest w ręce, aż gracz pierwszy raz wciśnie i puści prawy przycisk (decyzja Kuby z 2.01).
 - **Zdrowie:** po nocy każdy budzi się z pełnym HP (100, z ulepszeniem więcej) i bez ran, także położony przez zegar (decyzja Kuby z 31.12). Robi to `PlayerHealth` na `DayEnded`. Bandaże zostają w kieszeni.
 - **Kiedy zapada noc:** gdy leżą wszyscy w grze. Gdy leży co najmniej połowa, reszta ma `DaySettings.sleepWaitSeconds` (90 s) i potem host sam kładzie ją do wolnych łóżek. Kto wyszedł z gry, nie liczy się.
 - Zegar stoi, dopóki kwota jest do spłaty i ekipa ma na nią dość rudy. Nikt nie przegra przez kolegę, który poszedł spać za wcześnie. Gdy położą się wszyscy, noc zapada mimo to.

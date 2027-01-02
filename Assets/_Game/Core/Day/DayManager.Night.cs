@@ -127,10 +127,10 @@ namespace MineYourBusiness.Core
             return null;
         }
 
-        // Whatever the hands hold stays where the player stood. The slots are kept.
+        // Whatever the hands hold stays where the player stood, except money. The slots are kept.
         private static void PutToBed(ref Rest rest, IPlayer player, int room)
         {
-            if (player.Body && player.Body.TryGetComponent<PlayerCarry>(out var carry)) carry.ServerReleaseCargo();
+            if (player.Body && player.Body.TryGetComponent<PlayerCarry>(out var carry)) carry.ServerReleaseCargo(keepCash: true);
             rest[room] = player.ClientId + 1;
         }
 

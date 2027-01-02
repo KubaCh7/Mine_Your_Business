@@ -93,6 +93,8 @@ namespace CaveTest
 
         /// Jak daleko za srodkiem ciala koncza sie plecy w ubraniu (metry). Dla plecaka na rudy
         public float BackDepth { get { return Mathf.Max(g[2], g[5]); } }
+        /// To samo z przodu. Dla gotowki, ktora lezy na brzuchu spiacego
+        public float FrontDepth { get { return Mathf.Max(g[1], g[4]); } }
         void Measure()
         {
             for (int k = 0; k < 10; k++) g[k] = 0; g[6] = .09f; g[7] = .07f; g[8] = .055f; g[9] = .09f;
