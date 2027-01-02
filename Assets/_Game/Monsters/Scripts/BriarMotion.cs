@@ -45,7 +45,9 @@ namespace MineYourBusiness.Monsters
             var old = root.position;
             root.position = Vector3.Distance(old,g.feet)>2 ? g.feet : Vector3.Lerp(old,g.feet,1-Exp(-23*dt));
             root.rotation = Quaternion.Slerp(root.rotation,Quaternion.Euler(0,g.yaw,0),1-Exp(-18*dt));
-            root.localScale = Vector3.one*scale;
+            // Everybody is in the train: they pop out of sight.
+            float gone = g.phase==Phase.Leave ? Ease(0,rules.leaveSeconds*.85f,t) : 0;
+            root.localScale = Vector3.one*Max(.001f,scale*(1-gone));
             var delta = root.InverseTransformDirection(root.position-old);
             float distance = Min(delta.magnitude,8*dt);
             pace = Lerp(pace,Clamp01(distance/Max(.001f,dt*1.1f)),1-Exp(-16*dt));

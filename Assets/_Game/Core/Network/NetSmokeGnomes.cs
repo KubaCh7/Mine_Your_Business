@@ -9,12 +9,13 @@ namespace MineYourBusiness.Core
 {
     // The ring of mushroom gnomes in the network game: one trip to Fungal Hollow.
     //     -netsmoke host|client -day -gnomes -cave 1 [-shift <seconds>] [-port <n>] [-out <folder>] [-shots <folder>] [-film <folder>]
-    // Nothing comes near the train. Away from it both see the same gnomes. The client hits one with the pickaxe: the
+    // Nothing comes near the train, and who goes into it is left alone at once. Away from it both see the same gnomes. The client hits one with the pickaxe: the
     // whole ring turns against it, grows behind its back and hurts it, on both screens. Then the train goes home and
     // the ring stays behind.
     public sealed partial class NetSmoke
     {
         private bool gnomeRun;
+        private static readonly Vector3 RearSeat = new Vector3(-18f, 1.13f, 0f);   // farther from the platform than stationRadius
 
         private static BriarRing Ring => Spawned<BriarRing>().FirstOrDefault();
 
@@ -61,6 +62,8 @@ namespace MineYourBusiness.Core
             Check(Ring.Count == 0, "gnomes: none comes to the train (" + Ring.Count + ")");
 
             var place = Clearing();
+            yield return GnomesLeave(place);
+            if (failed) yield break;
             Write("CLEARING " + Numbers(place));
             StandAt(place + Vector3.right * .01f, place + Vector3.forward);
             yield return Until(() => Ring.Count >= Ring.rules.minCount, 40f, "gnomes: they came to the crew");
@@ -96,6 +99,24 @@ namespace MineYourBusiness.Core
             Step("the host quits now");
         }
 
+        // The client is still in the train. The host meets them and goes back in: they go too, at both ends of the train.
+        private IEnumerator GnomesLeave(Vector3 place)
+        {
+            foreach (var seat in new[] { HostSeat, RearSeat })
+            {
+                StandAt(place + Vector3.right * .01f, place + Vector3.forward);
+                yield return Until(() => Ring.Count >= Ring.rules.minCount, 40f, "gnomes: they came before the host went into the train");
+                if (failed) yield break;
+                Check(Seat(seat), "gnomes: the host is in the train, " + seat.x.ToString("0", Plain) + " m");
+                yield return Wait(.3f);
+                Check(GameServices.World.InTrain(Self.position), "gnomes: the world knows that the host is in the train");
+                yield return Until(() => Ring.Count == 0, 5f, "gnomes: all of them disappeared");
+                if (failed) yield break;
+                yield return Wait(4f);
+                Check(Ring.Count == 0, "gnomes: none waits at the train (" + Ring.Count + ")");
+            }
+        }
+
         private IEnumerator GnomeClient()
         {
             yield return Join("join");
@@ -103,7 +124,7 @@ namespace MineYourBusiness.Core
             yield return Until(() => InLobby() && Players == 2 && Day != null && Line != null, 30f, "the client stands in the lobby and sees 2 players");
             yield return Until(() => Stage(TrainStage.Waiting, true) && Day.Phase == DayPhase.Expedition && GameServices.World.CaveReady, 200f, "the client rode to the cave");
             if (failed) yield break;
-            yield return Until(() => Read("host", "CLEARING") != null, 40f, "gnomes: the host says where");
+            yield return Until(() => Read("host", "CLEARING") != null, 130f, "gnomes: the host says where");
             if (failed) yield break;
             var place = Parse(Read("host", "CLEARING"));
             Vector3 stand = place;
