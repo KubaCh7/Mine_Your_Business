@@ -1,3 +1,4 @@
+using MineYourBusiness.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -146,7 +147,10 @@ namespace MineYourBusiness.Player
             view.transform.rotation = Quaternion.Slerp(initialLook, gaze, progress);
         }
 
-        internal void SetSpectating(bool active)
+        // Degrees down, for an admin who looks through these eyes.
+        internal float Pitch => pitch;
+
+        internal void SetSpectating(bool active, IPlayer self = null)
         {
             if (active == (spectator != null)) return;
             falling = false;
@@ -158,7 +162,7 @@ namespace MineYourBusiness.Player
             if (active)
             {
                 if (firstPerson) firstPerson.gameObject.SetActive(false);
-                spectator = new SpectatorCamera(view.transform);
+                spectator = new SpectatorCamera(view.transform, self);
             }
             else
             {

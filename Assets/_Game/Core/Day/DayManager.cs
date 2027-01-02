@@ -291,6 +291,7 @@ namespace MineYourBusiness.Core
                     // Nobody starts a shift dead.
                     if (!Everyone()) ReviveAll();
                     fare = 0;
+                    SeatWatchers();
                     Go(TrainStage.Closing);
                     break;
                 case TrainStage.Closing:
@@ -518,6 +519,7 @@ namespace MineYourBusiness.Core
             day.Value = d;
             if (d.CaveIn) CaveInRpc();
             leverEnd.Value = 0d;
+            SeatWatchers();
             var r = rail.Value;
             r.ToCave = false;
             rail.Value = r;
@@ -532,7 +534,10 @@ namespace MineYourBusiness.Core
         }
 
         // The owner of each player says which moving floor it stands on (PlatformRider).
-        private static bool Aboard(IPlayer player) =>
+        // An admin who watches somebody never misses the train (SeatWatchers), so nobody waits for one.
+        private static bool Aboard(IPlayer player) => TeamPerks.Watching(player.ClientId) || InCarriage(player);
+
+        private static bool InCarriage(IPlayer player) =>
             player.Body && player.Body.TryGetComponent<PlatformRider>(out var rider) && rider.Platform == Platforms.Train;
 
         private static bool AnyoneAlive()

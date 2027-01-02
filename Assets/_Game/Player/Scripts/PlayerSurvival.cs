@@ -45,7 +45,7 @@ namespace MineYourBusiness.Player
         internal bool Busy => Down || Grabbed || Wrapping || Tumbling || InBed;
         // The player lies in a bed of the crew quarters.
         internal bool InBed => IsSpawned && GameServices.Night != null && GameServices.Night.BedOf(OwnerClientId) >= 0;
-        internal bool CanSweep => IsAlive && !Down && !Grabbed && !Tumbling && Time.time >= safeUntil;
+        internal bool CanSweep => IsAlive && !Watching && !Down && !Grabbed && !Tumbling && Time.time >= safeUntil;
         internal bool FallenBy(ulong id) => Down && fall.Value.Attacker == id;
         internal float DownAge => Since(fall.Value.Start);
         internal int Taps => fall.Value.Taps;
@@ -80,7 +80,7 @@ namespace MineYourBusiness.Player
 
         internal bool Pierce(Zone part)
         {
-            if (!IsServer || !IsAlive || Grabbed || Down || part < Zone.Head || part > Zone.RightLeg) return false;
+            if (!IsServer || !IsAlive || Watching || Grabbed || Down || part < Zone.Head || part > Zone.RightLeg) return false;
             wrapping.Value = -1;
             safeUntil = Time.time + 3.8f;
             ServerTakeDamage(30, DeathCause.Monster);

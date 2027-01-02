@@ -229,7 +229,7 @@ namespace MineYourBusiness.Player
         internal void ServerGrab(ulong monster, Vector3 mouth, float reach, float lift, Finish kind = Finish.Ceiling, float apex = 0,
             Monsters.PitTiming pit = default)
         {
-            if (!IsServer || !IsAlive || Grabbed) return;
+            if (!IsServer || !IsAlive || Watching || Grabbed) return;
             wrapping.Value = -1;
             thrown.Value = default;
             grip.Value = new Grip { Kind = kind, Pit = pit, Apex = apex, Monster = monster, Began = NetworkManager.ServerTime.Time,
@@ -340,6 +340,7 @@ namespace MineYourBusiness.Player
         {
             // One player leaves while the game goes on: whoever keeps the crew's things can still empty the pockets.
             if (IsServer && !NetworkManager.ShutdownInProgress) GameEvents.RaisePlayerLeaving(this);
+            if (IsOwner) CaveTest.Inp.watching = false;
             handsPlate?.Free();
             handsPlate = null;
             if (stainRoot) Destroy(stainRoot);
@@ -368,14 +369,14 @@ namespace MineYourBusiness.Player
             {
                 GetComponent<CharacterController>().enabled = value > 0 && !Grabbed && !Tumbling;
                 if (value == 0) GetComponent<Pickaxe>().Stow();
-                if (value > 0) GetComponent<PlayerLook>().SetSpectating(false);
+                if (value > 0 && !Watching) GetComponent<PlayerLook>().SetSpectating(false);
             }
             else transform.Find("Miner").gameObject.SetActive(value > 0);
         }
 
         void IVaultReceiver.ServerPush(Vector3 push, float seconds, float pitch)
         {
-            if (IsServer && IsAlive) VaultPushRpc(push, seconds, pitch);
+            if (IsServer && IsAlive && !Watching) VaultPushRpc(push, seconds, pitch);
         }
 
         [Rpc(SendTo.Owner, InvokePermission = RpcInvokePermission.Server)]
@@ -414,7 +415,9 @@ namespace MineYourBusiness.Player
         private void DeathRpc(Vector3 point) => LocalSounds.Play(SoundId.PlayerDeath, point);
 
         // ---------- the team menu, host only ----------
-        private bool Immortal => TeamPerks.Has(OwnerClientId, TeamPerk.God);
+        private bool Immortal => TeamPerks.Has(OwnerClientId, TeamPerk.God) || Watching;
+        // The admin page: this player looks at somebody else just now.
+        internal bool Watching => TeamPerks.Watching(OwnerClientId);
 
         // What would have killed lets go. Who was held stands where it was caught.
         private void Spare()

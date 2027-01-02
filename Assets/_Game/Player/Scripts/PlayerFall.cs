@@ -66,7 +66,7 @@ namespace MineYourBusiness.Player
         // Host: the one way in which something dangerous hits a player. Physics takes the body, dead or alive.
         internal bool ServerHit(Vector3 velocity, int damage, DeathCause cause, bool canKill = true)
         {
-            if (!IsServer || !IsAlive || float.IsNaN(velocity.sqrMagnitude)) return false;
+            if (!IsServer || !IsAlive || Watching || float.IsNaN(velocity.sqrMagnitude)) return false;
             // Whoever lies already is only hit again by something deadly.
             if ((Down || Grabbed || Tumbling) && (!canKill || damage < Health)) return false;
             velocity = Vector3.ClampMagnitude(velocity, HardestThrow);
@@ -93,7 +93,7 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         internal void KnockoutRpc(Vector3 velocity)
         {
-            if (!IsAlive || Grabbed || Tumbling || float.IsNaN(velocity.sqrMagnitude)) return;
+            if (!IsAlive || Watching || Grabbed || Tumbling || float.IsNaN(velocity.sqrMagnitude)) return;
             fall.Value = default;
             ServerThrow(Vector3.ClampMagnitude(velocity, HardestThrow), ThrowKind.Knockout);
         }
@@ -102,7 +102,7 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         internal void TumbleRpc(Vector3 velocity)
         {
-            if (!IsAlive || Down || Grabbed || Tumbling || float.IsNaN(velocity.sqrMagnitude)) return;
+            if (!IsAlive || Watching || Down || Grabbed || Tumbling || float.IsNaN(velocity.sqrMagnitude)) return;
             ServerThrow(Vector3.ClampMagnitude(velocity, HardestThrow), ThrowKind.Fall);
         }
 
@@ -127,7 +127,9 @@ namespace MineYourBusiness.Player
         // The eyes of the owner stay in the falling body until they close. Then it watches the others.
         private void ShowSpectator()
         {
-            if (IsOwner) GetComponent<PlayerLook>().SetSpectating(!IsAlive && !(figure && figure.Dying));
+            if (!IsOwner) return;
+            CaveTest.Inp.watching = Watching;
+            GetComponent<PlayerLook>().SetSpectating(Watching || !IsAlive && !(figure && figure.Dying), this);
         }
     }
 }
