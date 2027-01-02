@@ -526,8 +526,8 @@ namespace MineYourBusiness.Player
             }
             GUI.color = color;
             healthBox?.Draw();
-            if (healthBox != null)
-                StanceFigure.Draw(under.x, under.y - TraumaView.PocketTall(this) * Stone.Unit, movement.Lowness, healthBox.Shown);
+            if (healthBox != null && figure)
+                figure.Stance?.Draw(under.x, under.y - TraumaView.PocketTall(this) * Stone.Unit, healthBox.Shown);
         }
     }
 }
