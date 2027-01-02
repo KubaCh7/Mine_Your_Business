@@ -308,6 +308,6 @@ Gdy nazwa jest też w tabeli wyżej, gra nagranie, a dźwięk z kodu jest tylko 
 | Sklep i kłota | `scan`, `cash`, `sale`, `clerk`, `ore_paid`, `pipe`, `quota_paid`, `game_over` |
 | Ekrany | `screen_on`, `screen_off` |
 | Tło | `lobby`, `fire`, `cave_rusty`, `cave_fungal`, `cave_flooded`, `drip`, `pebbles`, `beams`, `spores`, `bubbles` |
-| Daleko w jaskini (co 25-70 s, tylko dla uszu gracza) | `far_groan`, `far_boom`, `far_knock`, `far_wind`, `far_iron`, `far_choir`, `far_deep` |
+| Daleko w jaskini (w losowych chwilach, z losowego korytarza, `GameSoundsFar.cs`) | `far_groan`, `far_boom`, `far_knock`, `far_wind`, `far_iron`, `far_choir`, `far_deep` |
 
 Gdy dojdzie prawdziwe nagranie, dopisz tu plik, autora, link i licencję. Licencja musi pozwalać na sprzedaż gry.
