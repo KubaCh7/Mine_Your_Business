@@ -18,7 +18,7 @@ namespace CaveTest
                 bool order = s.text.Length == s.from.Length && s.from[0] == 0; for (int k = 1; k < s.from.Length && order; k++) order = s.from[k] > s.from[k - 1] && s.from[k] < s.length; Ok(order, s.clip + ": the subtitles follow each other");
             }
             var bounds = new Bounds(new Vector3(0, 5, 0), new Vector3(100, 40, 100));
-            foreach (var l in new[] { Lesson.Pickaxe, Lesson.Quota, Lesson.Train, Lesson.Bay }) { Vector3 p; bool there = tut.Where(l, out p); Ok(there && bounds.Contains(p), "the mark for " + l + " is in the lobby: " + p); }
+            foreach (var l in new[] { Lesson.Pickaxe, Lesson.Quota, Lesson.Train }) { Vector3 p; bool there = tut.Where(l, out p); Ok(there && bounds.Contains(p), "the mark for " + l + " is in the lobby: " + p); }
             Ok(LocalHands.Mine != null, "the player tells what it carries");
             string all = ""; for (int i = 0; i < 50; i++) all = Options.With(all, "game-" + i, i); all = Options.With(all, "game-20", 7);
             Ok(Options.HeardIn(all, "game-20") == 7 && Options.HeardIn(all, "game-49") == 49 && Options.HeardIn(all, "game-4") == 0 && Options.HeardIn("", "game-1") == 0 && all.Split(';').Length == 40, "every game keeps its own steps, the oldest drop out");

@@ -62,8 +62,6 @@ namespace MineYourBusiness.Core
     //         a day with the cart is played for the camera: see NetSmokeCartFilm.cs.
     //     -netsmoke host|client -pack -nomonster -shift 130
     //         The ore backpack: taken in the mine, filled, ridden home, poured out, left by a death: see NetSmokePack.cs.
-    //     -netsmoke host|client -bay
-    //         The ore bay in the lobby: see NetSmokeBay.cs.
     //     -netsmoke host|client -leave
     //         The host quits while both stand in the cave: see NetSmokeLeave.cs.
     //     -netsmoke host|client -day -spiders [-shift <seconds>]
@@ -111,8 +109,8 @@ namespace MineYourBusiness.Core
     //     -netsmoke host|client -crew <2 to 4> -nomonster -shift 60 [-seat <1 to 3>] [-out <folder>] [-shots <folder>]
     //         Up to four windows: friends join a saved game, one of them pays for the train, and the host saves between the
     //         payment and the departure (NetSmokeCrew.cs).
-    //     -netsmoke host -tutorial -lessons -nomonster -shift 310 [-out <folder>] [-shots <folder>]
-    //         One window: steps 9 to 16 of the tutorial, over three days (NetSmokeLessons.cs).
+    //     -netsmoke host -tutorial -lessons -nomonster -shift 380 [-out <folder>] [-shots <folder>]
+    //         One window: the tutorial from the backpack on, over three days (NetSmokeLessons.cs).
     //     -netsmoke host -skins -shots <folder> [-out <folder>]
     //         One window: the kitchen of the intro in seven outfits, ten frames in a row each (NetSmokeSkins.cs).
     //     -fps <n>   with any of the runs above
@@ -243,7 +241,6 @@ namespace MineYourBusiness.Core
             smoke.cartRun = Array.IndexOf(args, "-cart") >= 0;
             smoke.trolleyRun = Array.IndexOf(args, "-trolley") >= 0;
             smoke.packRun = Array.IndexOf(args, "-pack") >= 0;
-            smoke.bayRun = Array.IndexOf(args, "-bay") >= 0;
             smoke.teamRun = Array.IndexOf(args, "-team") >= 0;
             smoke.adminRun = Array.IndexOf(args, "-admin") >= 0;
             smoke.leaveRun = Array.IndexOf(args, "-leave") >= 0;
@@ -331,7 +328,6 @@ namespace MineYourBusiness.Core
                     recording = false;
                 }
                 else if (voyageRun) yield return Host ? VoyageHost() : VoyageClient();
-                else if (bayRun) yield return Host ? BayHost() : BayClient();
                 else if (teamRun) yield return Host ? TeamHost() : TeamClient();
                 else if (adminRun) yield return Host ? AdminHost() : AdminClient();
                 else if (leaveRun) yield return Host ? LeaveHost() : LeaveClient();

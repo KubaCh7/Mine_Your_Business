@@ -19,8 +19,6 @@ namespace MineYourBusiness.Core
         public static ICrewRoom Room { get; set; }
         // Breaks stone off the cave walls. Null while no DayManager has spawned.
         public static IWallDigger Digger { get; set; }
-        // The safe place for ore in the lobby. Null until it has spawned.
-        public static IOreBay OreBay { get; set; }
 
         // The local player's body. Player sets it when the owner spawns and clears it when the owner despawns.
         public static ILocalBody LocalBody
@@ -51,7 +49,6 @@ namespace MineYourBusiness.Core
             Night = null;
             Room = null;
             Digger = null;
-            OreBay = null;
             localBody = null;
             LocalBodyChanged = null;
         }

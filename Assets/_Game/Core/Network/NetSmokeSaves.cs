@@ -115,6 +115,29 @@ namespace MineYourBusiness.Core
             yield return Snap("saves_old");
         }
 
+        private const int OldTrolley = 18;
+
+        // The save the way 0.13 wrote it: a heap of ore where the ore bay stood, and the trolley full with its 18.
+        private static SaveGame Older(Vector3 bay)
+        {
+            var old = SaveFiles.All()[0];
+            SavedLoad Gold(int seed) => new() { kind = GoldType, seed = seed, kg = 2f, condition = 1f };
+            int each = OreCatalog.Main.ValueOf(GoldType, 2f);
+            for (int i = 0; i < 12; i++)
+            {
+                old.things.Add(new SavedThing { kind = SavedKind.Ore, at = bay + new Vector3((i % 4 - 1.5f) * .3f, .2f + i / 8 * .28f, (i / 4 % 2) * .3f), turn = Quaternion.identity, loads = { Gold(100 + i) } });
+                old.ore += each;
+            }
+            var trolley = old.things.First(t => t.kind == SavedKind.Trolley);
+            while (trolley.loads.Count < OldTrolley)
+            {
+                trolley.loads.Add(Gold(200 + trolley.loads.Count));
+                old.ore += each;
+            }
+            SaveFiles.Write(old);
+            return old;
+        }
+
         private IEnumerator SavesHost()
         {
             Devices();
@@ -145,7 +168,10 @@ namespace MineYourBusiness.Core
             Lay(quota.CashPrefab.GetComponent<Unity.Netcode.NetworkObject>(), new CartLoad { Kind = 3, Seed = 77, Kg = 5f, Condition = .8f }, Place(1) + Vector3.up * .4f);
             Lay(caveOres.CrystalPrefab, new CartLoad { Kind = 5, Seed = 78, Kg = 40f, Condition = 1f }, Place(2) + Vector3.up * .8f);
             Check(Trolley && Trolley.ServerLoad(PutOre(GoldType, 2f, Trolley.transform.position + Vector3.up * 1.4f).GetComponent<OreItem>()), "an ore lies in the old trolley");
+            var fallen = PutOre(GoldType, 2f, new Vector3(-31f, LiftBottom - 20f, 30f)).GetComponent<OreItem>();
+            GameServices.World.GetLobbyPlace(LobbyPlaces.LostOre, out var lostPlace, out _);
             yield return Wait(3f);
+            Check(fallen && fallen.IsSpawned && !fallen.Broken && Flat(fallen.transform.position, lostPlace) < 4f, "an ore that fell out of the lobby lies beside the trolley, whole");
 
             // ---------- a trip, then home ----------
             yield return SleepTrip(1);
@@ -166,6 +192,7 @@ namespace MineYourBusiness.Core
             Check(before.home && before.goods.Count >= 3 && before.upgrades == 17 && before.things.Any(t => t.kind == SavedKind.Crystal), "before: " + Belongings(before));
             string gameId = Day.GameId;
             yield return LeaveGame("evening");
+            before = Older(lostPlace);
             yield return LoadNewest("evening");
             if (failed) yield break;
             Check(gameId.Length > 0 && Day.GameId == gameId, "it is still the same game for the tutorial: " + Day.GameId);
@@ -179,7 +206,7 @@ namespace MineYourBusiness.Core
             foreach (var thing in before.things.Where(t => !t.moved && t.hold == SavedHold.Floor)) far = Mathf.Max(far, after.things.Where(t => t.kind == thing.kind).Min(t => Vector3.Distance(t.at, thing.at)));
             Check(far < .5f, "everything lies where it lay, at most " + far.ToString("0.00", Plain) + " m away");
             Check(Night.Tired, "the crew still has to sleep");
-            Check(Trolley && TrolleyCount == 1 && Trolley.Count == 1, "there is one old trolley, with its ore in it (" + TrolleyCount + ")");
+            Check(Trolley && TrolleyCount == 1 && Trolley.Count == OldTrolley, "there is one old trolley, with its ores in it (" + TrolleyCount + ")");
             yield return Snap("saves_loaded");
 
             // ---------- the night, then away in the middle of a trip ----------

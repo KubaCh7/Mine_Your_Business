@@ -31,7 +31,7 @@ namespace CaveTest
         public int Mute { get; private set; }
 
         readonly AudioClip[] clips = new AudioClip[TutorialPlan.Count]; readonly List<string> goal = new List<string>();
-        AudioSource voice; bool ready, trial, done, near, ore, let; float t, rest = Gap, doneAt, held, shown, walked, down, look; Vector3 last, spot, lump; int stamp = -1, floored = -1; string goalSaid;
+        AudioSource voice; bool ready, trial, done, near, ore, let, cart, pushes; float t, rest = Gap, doneAt, held, shown, walked, down, look; Vector3 last, spot, lump, cartAt; int stamp = -1, floored = -1, cartOres; string goalSaid;
 
         static ITrain Line { get { return GameServices.Train; } }
         static ILocalHands Hands { get { return LocalHands.Mine; } }
@@ -82,10 +82,14 @@ namespace CaveTest
                 case Lesson.Pack: return Cave && Aboard && Line != null && Line.Stage == TrainStage.Waiting && !Hands.HasPack && Backpacks.Hanging > 0 && day != null && day.SecondsLeft > Late;
                 case Lesson.Dig: return Digging && Hands.HasPickaxe && !Hands.HoldsOre;
                 case Lesson.Carry: return Digging && (Hands.HoldsOre || ore);
+                case Lesson.Left: return Hands.LeftBusy;
                 case Lesson.Load: return Digging && Hands.HasPack && Hands.HoldsOre;
+                case Lesson.Full: return Cave && Line != null && Line.Stage == TrainStage.Waiting && day != null && day.SecondsLeft > Late && Hands.PackFull;
                 case Lesson.Noise: return Digging && (Has(Lesson.Carry) || down > 90);
                 case Lesson.Back: return Cave && Line != null && Line.Stage == TrainStage.Waiting && day != null && day.SecondsLeft > 0 && day.SecondsLeft <= Late && !Aboard;
-                case Lesson.Bay: return Home;
+                case Lesson.Trolley: return Home && cart;
+                // once the player has nothing more to put into it
+                case Lesson.Lift: return Home && cartOres > 0 && Hands.PackedOres == 0 && !Hands.HoldsOre;
                 case Lesson.Sleep: return Home && night != null && night.Tired && (bill == null || !bill.Open);
                 case Lesson.Morning: return Free && day.DayNumber >= 2;
                 case Lesson.Pay: return Home && bill != null && bill.Open;
@@ -104,14 +108,18 @@ namespace CaveTest
                 case Lesson.Pack: return Hands.HasPack;
                 case Lesson.Dig: return Hands.HoldsOre || ore;
                 case Lesson.Carry: return Hands.HoldsOre;
+                case Lesson.Left: return !Hands.LeftBusy;
                 case Lesson.Load: return Hands.PackedOres > 0 || floored > 0;
+                case Lesson.Full: return Hands.PackedOres == 0 && floored <= 0;
+                case Lesson.Trolley: return cartOres > 0 && Hands.PackedOres == 0 && !Hands.HoldsOre;
+                case Lesson.Lift: return cartOres == 0;
                 case Lesson.Sleep: { var n = GameServices.Night; var me = Me; return n != null && me != null && n.BedOf(me.ClientId) >= 0; }
                 case Lesson.Pay: { var b = GameServices.Quota; return b != null && b.Paid; }
                 default: return false;
             }
         }
         /// Does the step still make sense. Digging and loading go on while the hands fill and empty, which is no longer their first moment.
-        bool Holds(Lesson l) { return l == Lesson.Dig || l == Lesson.Carry ? Digging : l == Lesson.Load ? Digging && (Hands.HasPack || floored >= 0) : When(l); }
+        bool Holds(Lesson l) { return l == Lesson.Dig || l == Lesson.Carry ? Digging : l == Lesson.Load ? Digging && (Hands.HasPack || floored >= 0) : l == Lesson.Full ? Cave && Line != null && Line.Stage == TrainStage.Waiting && GameServices.Day.SecondsLeft > Late : l == Lesson.Lift ? Home : When(l); }
         IPlayer Me { get { foreach (var p in PlayerRegistry.All) if (p.Body == game.player.transform) return p; return null; } }
 
         // ---------- time ----------
@@ -125,7 +133,7 @@ namespace CaveTest
             // a loading screen ends the step: what it was about lies behind it
             if (Off) { if (voice.isPlaying) voice.Pause(); rest = Mathf.Max(rest, Gap); shown = 0; held = 0; if (!game.Alive) Quiet(); else if (game.busy && At >= 0) { if (t > TutorialPlan.Steps[At].length * .6f) Learn(); Quiet(); } return; }
             float dt = Time.deltaTime; Read(); voice.volume = Options.Effects; var p = game.player.transform.position; if ((p - last).magnitude < 1) walked += Flat(p - last).magnitude; last = p; down = Digging ? down + dt : game.world ? down : 0;
-            look -= dt; if (look <= 0) { look = .4f; ore = game.world && Hands.OreOnFloor(4, out lump); floored = game.world ? Hands.OresInPackNear(4) : -1; if (At >= 0) near = Spot((Lesson)At, out spot); }
+            look -= dt; if (look <= 0) { look = .4f; ore = game.world && Hands.OreOnFloor(4, out lump); floored = game.world ? Hands.OresInPackNear(4) : -1; cart = Hands.Trolley(out cartAt, out cartOres, out pushes) && !game.world; if (!cart) cartOres = 0; if (At >= 0) near = Spot((Lesson)At, out spot); }
             var body = GameServices.LocalBody; bool typing = body == null || body.InputLocked; // one press skips one step
             if (!Inp.Skip) let = false; held = At >= 0 && !typing && !let && Inp.Skip ? held + dt : 0; if (held > Hold) { Skip(); return; }
             if (At < 0) { shown = 0; rest -= dt; if (rest <= 0) Next(); return; }
@@ -180,9 +188,12 @@ namespace CaveTest
                 case Lesson.Dig: return "Hold LEFT MOUSE on the stone around an ore";
                 case Lesson.Carry: return "Hold RIGHT MOUSE to pick up the ore";
                 case Lesson.Load: return "Empty hands: " + K(Key.G) + " backpack off, " + K(Key.Q) + " put it down. Then drop ore into it";
+                case Lesson.Left: return "Hold " + K(Key.F) + ", press " + K(Key.Q) + " and let it go";
+                case Lesson.Full: return "In the train: " + K(Key.G) + " backpack off, hold LEFT MOUSE to pour";
                 case Lesson.Noise: return "Crouch with " + K(Key.LeftCtrl) + " to be quiet";
                 case Lesson.Back: return "Get back on the train";
-                case Lesson.Bay: return "Put the ore into the ORE BAY";
+                case Lesson.Trolley: return "Backpack off with " + K(Key.G) + ", hold LEFT MOUSE over the trolley";
+                case Lesson.Lift: return "Hold RIGHT MOUSE to push, LEFT MOUSE to tip it out";
                 case Lesson.Sleep: return "Lie down in a free bed with " + K(Key.E);
                 case Lesson.Pay: return "Drop ore into the intake until it is enough, then pay";
                 default: return null;
@@ -196,12 +207,14 @@ namespace CaveTest
             {
                 case Lesson.Pickaxe: if (!Lobby.Place(LobbyPlaces.PickaxeRack, out p, out yaw, out size, out front)) return false; p.y += 1.5f; return true;
                 case Lesson.Quota: if (!Lobby.Place(LobbyPlaces.QuotaBoard, out p, out yaw, out size, out front)) return false; p.y += 2.9f; return true;
-                case Lesson.Bay: if (!Lobby.Place(LobbyPlaces.OreBay, out p, out yaw, out size, out front)) return false; p.y += 1.6f; return true;
+                case Lesson.Trolley: p = cartAt + Vector3.up * 1.4f; return cart;
+                // the trolley, and with it in the hands the middle of the lift
+                case Lesson.Lift: p = pushes ? Vector3.up * (1.2f + (world == null ? 0 : world.LiftLevel)) : cartAt + Vector3.up * 1.4f; return cart;
                 case Lesson.Train: p = Lobby.Desk + Vector3.up * 1.4f; return true;
                 case Lesson.Pack: p = game.train.PackHooks; return true;
                 case Lesson.Dig: return Hands.OreInWall(45, out p);
                 case Lesson.Carry: p = lump + Vector3.up * .3f; return ore && !Hands.HoldsOre;
-                case Lesson.Back: p = game.train.LeverAt; return p != Vector3.zero;
+                case Lesson.Full: case Lesson.Back: p = game.train.LeverAt; return p != Vector3.zero;
                 case Lesson.Pay: if (world == null) return false; p = world.Intake; return true;
                 case Lesson.Sleep: return Bed(world, out p);
                 default: return false;

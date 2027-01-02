@@ -656,11 +656,12 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **`Tutorial`** (World, na obiekcie `Game`, tylko gra sieciowa) mówi głosem z intro. Kwestie, napisy i czasy są w `TutorialPlan.cs`, nagrania w `Resources/CaveTest/Tutorial/*.mp3`. Bez nagrania zostaje sam napis.
 - **Każdy ma swój.** Nic nie idzie przez sieć, nikt na nikogo nie czeka, potwór lektora nie słyszy.
 - **Krok włącza się, gdy pasuje do chwili** (`When`), i kończy, gdy gracz zrobi swoje (`Did`), chwila minie albo skończy się cierpliwość (`Step.wait`). Kwestia raz powiedziana albo pominięta nie wraca w tej samej grze (`Options.Lessons`, jeden bit na krok, dlatego nowe kroki dopisuj na końcu). Ostatnie 4 minuty zmiany należą do powrotu do pociągu.
+- **Urobek** (prośba Kuby z 2.01): pełny plecak to powrót do pociągu i wysypanie rud na podłogę (`Full`), w lobby rudy idą do starego wózka (`Trolley`), a z wózka na windę (`Lift`). Coś w lewej ręce: lektor raz mówi, jak to wyrzucić (`Left`).
 - **W każdej nowej grze leci od początku** (decyzja Kuby z 2.01). Którą grę gra ekipa, mówi `IDayState.GameId`: wczytany zapis ma tę samą nazwę, gra po przegranej nową. Każdy komputer pamięta w PlayerPrefs kroki z ostatnich 40 gier, więc po wczytaniu zapisu tutorial idzie dalej, także u kolegi, który znów dołączy.
 - **Pomijanie:** przytrzymane N pomija tylko krok z ekranu, następne dalej przychodzą. Jedno naciśnięcie to jeden krok. Cały tutorial wyłącza TUTORIAL w ustawieniach (GAME), a wyłączony i włączony zaczyna w tej grze od początku.
 - **Klawiszy lektor nie nazywa**, bo gracz może je zmienić. Są w bursztynowej linijce na karcie (`Tutorial.Goal`, przez `Binds.Name`).
 - **`ILocalHands`** (`LocalHands.Mine`, robi to `PlayerCarry`) mówi, co lokalny gracz ma przy sobie i gdzie jest najbliższa ruda.
-- **Testy:** `-netsmoke` wyłącza tutorial, chyba że jest `-tutorial` (wtedy zaczyna od zera i nie zapisuje kroków). Kroki 9 do 16: `-netsmoke host -tutorial -lessons -nomonster -shift 310`. Sprawdzian nagrań, napisów i znaczników: `-netsmoke world -selftest tutorial -tutorial`.
+- **Testy:** `-netsmoke` wyłącza tutorial, chyba że jest `-tutorial` (wtedy zaczyna od zera i nie zapisuje kroków). Kroki od plecaka do końca: `-netsmoke host -tutorial -lessons -nomonster -shift 380`. Sprawdzian nagrań, napisów i znaczników: `-netsmoke world -selftest tutorial -tutorial`.
 
 ## Ręka, rzut i sloty
 
@@ -689,11 +690,13 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 Prośba Kuby z 1.01: zniszczony wózek ze starej cywilizacji stoi w lobby i pozwala szybciej wozić rudy do sprzedaży.
 
 - To ten sam `Cart.cs` i ten sam prefab, tylko z `Cart.Old` (`ServerMakeOld` przed `Spawn`). Wygląd robi kod: `CaveTest/Scripts/ShopTrolley.cs`.
-- Jest zawsze jeden i za darmo. Pilnuje go `Core/Day/DayManager.Trolley.cs`, miejsce: `LobbyPlaces.Trolley` obok zagrody na rudy. Nowa gra daje pusty.
-- Mieści 18 rud albo stosów (kupny 6). Można z nim biec.
+- Jest zawsze jeden i za darmo. Pilnuje go `Core/Day/DayManager.Trolley.cs`, miejsce: `LobbyPlaces.Trolley` przy drodze z pociągu na plac. Nowa gra daje pusty.
+- Mieści 25 rud albo stosów (kupny 6, decyzja Kuby z 2.01). Można z nim biec.
+- **Plecak nad wózkiem:** kto stoi przed wózkiem (do 1,5 m) i wysypuje plecak, temu każda ruda trafia prosto do kosza (`Cart.Before`, `ServerPour`), nie przez fizykę. Pełny wózek nic nie bierze, reszta zostaje w plecaku. Tak samo działa wózek ze sklepu. Przy wózku na torach decyduje `CaveRig.IntoCart`.
 - **Wysypywanie:** podczas pchania przytrzymany lewy przycisk przechyla go i rudy wypadają przodem jedna po drugiej (`ServerTip`). Przy szufladzie szefa wpadają prosto do niej.
 - **Nie jedzie do kopalni.** Wepchnięty do pociągu albo zrzucony w przepaść wraca z ładunkiem na swoje miejsce. Do kopalni jest wózek ze sklepu.
-- Zapis: `SavedKind.Trolley`, z ładunkiem. Zagroda na rudy go nie pilnuje.
+- Zapis: `SavedKind.Trolley`, z ładunkiem.
+- **Zagrody ORE BAY już nie ma** (decyzja Kuby z 2.01). Wolna podłoga po niej to `LobbyPlaces.LostOre`: tam ląduje ruda i wózek, które wypadły poza lobby (`DayManager.ServerRescue`), oraz rzeczy z pociągu po wczytaniu zapisu. Ruda, która w starym zapisie leżała w zagrodzie, leży dalej w tym samym miejscu na podłodze.
 - Test na dwa okna: `-netsmoke host|client -trolley -nomonster -shift 60`.
 
 ## Plecak na rudy
@@ -705,15 +708,6 @@ Prośba Kuby z 1.01: zniszczony wózek ze starej cywilizacji stoi w lobby i pozw
 - **Na plecach** to `PlayerCarry.Pack`, w rękach `PlayerCarry.HeldPack`. Waga liczy się do `LoadKg`, ale zwalnia osobno i lekko: do 20 kg wcale, przy 60 kg do 80% prędkości (`PlayerSettings.packSpeedMultiplier`, `PlayerMovement.Burden`). Rzecz w rękach zwalnia dodatkowo.
 - **Śmierć:** plecak zostaje obok ciała z rudami i może go wziąć ktoś inny. Przewrócenie zabiera go tylko z rąk.
 - Test na dwa okna: `-netsmoke host|client -pack -nomonster -shift 130`.
-## Zagroda na rudy (ORE BAY)
-
-- Otwarta zagroda 6 x 3 m przy drodze z pociągu na plac (`LobbyPlaces.OreBay`). Kod: `Economy/Scripts/OreBay.cs`, prefab buduje Mine Your Business > Build ore bay, potem Build Main scene. Inni widzą ją przez `GameServices.OreBay` (`IOreBay`).
-- Ruda leży w niej normalnie, na kupie, i każdy może ją wyjąć ręką. Ekran pokazuje wartość i liczbę sztuk w zagrodzie. Do kłoty liczy się tak jak każda ruda w lobby (`Stash`).
-- **Nic się tam nie niszczy:** `OreItem` nie liczy uszkodzeń, gdy `Holds` mówi, że leży w zagrodzie.
-- **Nic stamtąd nie ucieka:** co w niej leżało, wychodzi tylko w czyichś rękach. Gdy się wyturla, host odkłada je z powrotem.
-- **Ruda, która wypadła poza lobby** (peron, szyb windy), nie znika, tylko wraca do zagrody (`ServerRescue`). Wózek też.
-- W czasie wyprawy pilnuje jej `CargoKeeper`, jak wszystkiego w lobby. Nowa gra po przegranej dalej zabiera wszystkie rudy.
-- Test na dwa okna: `-netsmoke host|client -bay` (host z `-nomonster`).
 
 ## Kłota (norma)
 
@@ -750,8 +744,8 @@ Prośba Kuby z 31.12: gra zapisuje się sama, a pod PLAY są wszystkie zapisy.
 
 - **Pliki:** `Core/Save/SaveGame.cs` (`SaveGame` = co zapisujemy, `SaveFiles` = pliki). Jeden zapis to jeden `.json` w `Application.persistentDataPath/Saves`, obok leży poprzednia wersja `.bak`. Zapis ma tylko host. Kto dołącza, gra w grze hosta.
 - **Kiedy** (`Core/Day/DayManager.Save.cs`): gdy ekipa jest w lobby i nie śpi. Rano, po powrocie z wyprawy, tuż przed odjazdem, co `DaySettings.autosaveSeconds` i przy wyjściu hosta. Na wyprawie i w nocy nic się nie zapisuje: kto wtedy wyjdzie, wraca do lobby sprzed odjazdu. Nowa gra dostaje plik przy pierwszym zamówieniu pociągu.
-- **Co wraca:** dzień, norma, ulepszenia, rudy, kryształ, wózek i plecak z ładunkiem, gotówka, pieniądze przy ladach, zapłacone towary i kilofy. Wszystko wraca tam, gdzie było: na podłogę, na windę (która po wczytaniu stoi na górze), na regał i stojak. Tylko rzecz z pociągu ląduje w zagrodzie na rudy lub przed nią, bo pociągu wtedy nie ma, i gra o tym mówi.
-- **Co gracz miał przy sobie** (obie ręce, trzy sloty, plecy, bandaże), wraca do niego: `SavedThing.owner` i `hold`, oddaje `HandOver`. Host to zawsze `host`, kolegę poznajemy po losowym kluczu jego komputera (`PlayerPrefs`, `KeyRpc`). Dopóki kolegi nie ma, jego rzeczy leżą na podłodze tam, gdzie stał. Gdy ktoś je weźmie, są jego. Rzecz w prawej ręce zostaje w niej, aż gracz pierwszy raz wciśnie prawy przycisk (`PlayerCarry.Given`). Dużego kryształu nikt nie dostaje do rąk, leży obok. Zapis z 0.11 (format 1) nie wie, kto co miał, więc rzeczy z rąk i z windy są wtedy przy zagrodzie.
+- **Co wraca:** dzień, norma, ulepszenia, rudy, kryształ, wózek i plecak z ładunkiem, gotówka, pieniądze przy ladach, zapłacone towary i kilofy. Wszystko wraca tam, gdzie było: na podłogę, na windę (która po wczytaniu stoi na górze), na regał i stojak. Tylko rzecz z pociągu ląduje na podłodze obok starego wózka (`LobbyPlaces.LostOre`), bo pociągu wtedy nie ma, i gra o tym mówi.
+- **Co gracz miał przy sobie** (obie ręce, trzy sloty, plecy, bandaże), wraca do niego: `SavedThing.owner` i `hold`, oddaje `HandOver`. Host to zawsze `host`, kolegę poznajemy po losowym kluczu jego komputera (`PlayerPrefs`, `KeyRpc`). Dopóki kolegi nie ma, jego rzeczy leżą na podłodze tam, gdzie stał. Gdy ktoś je weźmie, są jego. Rzecz w prawej ręce zostaje w niej, aż gracz pierwszy raz wciśnie prawy przycisk (`PlayerCarry.Given`). Dużego kryształu nikt nie dostaje do rąk, leży obok. Zapis z 0.11 (format 1) nie wie, kto co miał, więc rzeczy z rąk i z windy są wtedy obok starego wózka.
 - **Bilet** na pociąg, który jeszcze nie odjechał, wraca jako gotówka z rury.
 - **Przegrana:** `RunFailed` od razu zamienia zapis na nową grę od dnia 1. Wyjście w trakcie cutscenki nic nie cofa.
 - **Menu:** `MainMenuSaves.cs`, strona `Page.Saves`. PLAY i HOST GAME pokazują tę samą listę i NEW GAME. Bez zapisów strony nie ma i gra rusza od razu. Wczytana gra nie puszcza intra. Usuwanie: Delete albo X, dwa razy.

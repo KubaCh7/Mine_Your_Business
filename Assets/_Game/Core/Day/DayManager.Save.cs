@@ -17,7 +17,7 @@ namespace MineYourBusiness.Core
     //
     // What comes back: the day, the quota, the upgrades, money left at the desks, and every ore, crystal, cart, backpack,
     // stack of cash, pickaxe and paid thing where it was: on the floor, on the lift, on its rack, or with whoever had it in
-    // a hand, a slot, a pocket or on the back (HandOver). What lay in the train comes back at the ore bay, because the train
+    // a hand, a slot, a pocket or on the back (HandOver). What lay in the train comes back beside the old trolley, because the train
     // is away. Not: who stood where, mugs and stools that were moved, a train that was only ordered.
     public sealed partial class DayManager
     {
@@ -47,7 +47,7 @@ namespace MineYourBusiness.Core
         private readonly List<Owned> waiting = new();
         private readonly Dictionary<ulong, string> keys = new();   // who the friends are, by client id
         private float handAt;
-        private bool tellBay;
+        private bool tellTrain;
 
         // This game is kept on this computer, and when that was done last ("" = not yet).
         public bool Saves => save != null;
@@ -66,7 +66,7 @@ namespace MineYourBusiness.Core
             waiting.Clear();
             keys.Clear();
             handAt = 0f;
-            tellBay = false;
+            tellTrain = false;
             if (save != null) Application.wantsToQuit += Quitting;
         }
 
@@ -100,10 +100,10 @@ namespace MineYourBusiness.Core
                 saveAt = Time.unscaledTime + settings.autosaveSeconds;
             }
             HandOver();
-            if (tellBay && !room.Value.Open)
+            if (tellTrain && !room.Value.Open)
             {
-                tellBay = false;
-                Say("THINGS FROM THE TRAIN ARE AT THE ORE BAY", false);
+                tellTrain = false;
+                Say("THINGS FROM THE TRAIN LIE BESIDE THE TROLLEY", false);
             }
             if (!CanSave)
             {
@@ -373,7 +373,7 @@ namespace MineYourBusiness.Core
             foreach (var kept in game.things)
             {
                 if (!PutBack(kept, quota, rack)) missing++;
-                else if (kept.moved && (string.IsNullOrEmpty(kept.owner) || kept.hold == SavedHold.Floor)) tellBay = true;
+                else if (kept.moved && (string.IsNullOrEmpty(kept.owner) || kept.hold == SavedHold.Floor)) tellTrain = true;
             }
             Debug.Log("DayManager: the saved game goes on, day " + game.day + ", quota " + (game.round + 1) + ", " + game.things.Count + " things, " +
                       game.goods.Count + " goods, " + game.pickaxes + " pickaxes on the rack, " + waiting.Count + " of the things were with somebody, $" + game.cash + " in cash, ore worth $" + game.ore);
@@ -385,7 +385,7 @@ namespace MineYourBusiness.Core
             var catalog = OreCatalog.Main;
             // An ore this version does not know any more.
             kept.loads.RemoveAll(load => load.dollars <= 0 && (load.kind < 1 || load.kind > catalog.types.Length));
-            var at = kept.moved ? BeforeTheBay() : kept.lift ? kept.at + Vector3.up * GameServices.World.LiftLevel : kept.at;
+            var at = kept.moved ? BesideTheTrolley() : kept.lift ? kept.at + Vector3.up * GameServices.World.LiftLevel : kept.at;
             var turn = kept.moved ? Quaternion.identity : kept.turn;
             switch (kept.kind)
             {
@@ -400,7 +400,7 @@ namespace MineYourBusiness.Core
                     ore.ServerUnpack(new CartLoad(kept.loads[0]));
                     ore.NetworkObject.Spawn(true);
                     ore.ServerSettle();
-                    if (kept.moved) GameServices.OreBay?.ServerRescue(ore);
+                    if (kept.moved) ServerRescue(ore);
                     Await(kept, ore.NetworkObject);
                     return true;
                 }
@@ -453,11 +453,11 @@ namespace MineYourBusiness.Core
             return false;
         }
 
-        // Free floor on the open side of the ore bay, for each thing another place.
-        private static Vector3 BeforeTheBay()
+        // Free floor by the way from the train, for each thing another place.
+        private static Vector3 BesideTheTrolley()
         {
             var world = GameServices.World;
-            if (InFront(world, LobbyPlaces.OreBay, 1.5f, out var feet, out _)) return feet;
+            if (InFront(world, LobbyPlaces.LostOre, 1.5f, out var feet, out _)) return feet;
             world.GetLobbySpawn(3, out feet, out _);
             return feet;
         }

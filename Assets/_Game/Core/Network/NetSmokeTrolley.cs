@@ -9,12 +9,13 @@ namespace MineYourBusiness.Core
 {
     // The test of the old shopping trolley:
     //     -netsmoke host|client -trolley -nomonster -shift 60 [-shots <folder>]
-    // It stands empty in a new lobby and takes eighteen ores, a nineteenth stays outside. The client runs with it and tips it
+    // It stands empty in a new lobby. A backpack poured out beside it goes into it from everywhere within reach. It takes
+    // twenty-five ores, one more stays outside and in the backpack. The client runs with it and tips it
     // out over the square. It does not go on the train, stays at home with its load during three trips, rides the
     // lift, and the client tips everything into the intake of the boss. After a lost game an empty one stands there again.
     public sealed partial class NetSmoke
     {
-        private const int TrolleyRoom = 18;
+        private const int TrolleyRoom = 25;
         private const float TrolleyKg = 1f;
         private bool trolleyRun;
 
@@ -73,6 +74,44 @@ namespace MineYourBusiness.Core
             }
         }
 
+        // In the hands of this player.
+        private Backpack FullPack(int pieces)
+        {
+            Backpack prefab = null;
+            foreach (var entry in Unity.Netcode.NetworkManager.Singleton.NetworkConfig.Prefabs.Prefabs)
+                if (entry.Prefab && entry.Prefab.TryGetComponent<Backpack>(out var found)) prefab = found;
+            var pack = Instantiate(prefab, Self.position + Vector3.up, Quaternion.identity);
+            pack.NetworkObject.Spawn(true);
+            pack.ServerFill(Enumerable.Range(1, pieces).Select(i => new SavedLoad { kind = GoldType, seed = i, kg = TrolleyKg, condition = 1f }).ToList());
+            pack.ServerGive(Hands(Self), false);
+            return pack;
+        }
+
+        // From both sides and from the handle, close to it and a step away. From too far away it falls on the floor.
+        private IEnumerator PourBeside()
+        {
+            var home = Trolley.transform;
+            var spots = new[] { new Vector3(.8f, 0f, 0f), new Vector3(1.1f, 0f, .2f), new Vector3(1.45f, 0f, 0f), new Vector3(-.95f, 0f, -.2f), new Vector3(0f, 0f, -1.6f), new Vector3(2.7f, 0f, 0f) };
+            var pack = FullPack(spots.Length + 1);
+            foreach (var spot in spots)
+            {
+                bool far = spot.x > 2f;
+                int inside = Trolley.Count, left = pack.Count, want = far ? inside : inside + 1;
+                Stand(home.TransformPoint(spot), home.position);
+                yield return Wait(.5f);
+                pack.ServerPour(true);
+                yield return Until(() => pack.Count < left, 3f, "pour: an ore leaves the backpack at " + Text(spot));
+                pack.ServerPour(false);
+                yield return Wait(.8f);
+                Check(Trolley.Count == want && OresOnNetwork == (far ? 1 : 0), "pour: from " + Text(spot) + (far ? " it falls on the floor" : " it is in the trolley") + " (" + Trolley.Load + ")");
+                if (failed) yield break;
+            }
+            yield return Snap("trolley_poured");
+            pack.NetworkObject.Despawn();
+            foreach (var ore in Spawned<OreItem>().Where(o => o.Amount == 0).ToList()) ore.NetworkObject.Despawn();
+            yield return Wait(.3f);
+        }
+
         // ---------- the host ----------
 
         private IEnumerator TrolleyHost()
@@ -93,16 +132,27 @@ namespace MineYourBusiness.Core
             yield return Wait(.6f);
             yield return Snap("trolley_new");
 
-            // ---------- full ----------
+            // ---------- out of the backpack ----------
             int stash = Bill.Stash;
-            yield return FillTrolley(TrolleyRoom);
+            yield return PourBeside();
+            if (failed) yield break;
+
+            // ---------- full ----------
+            yield return FillTrolley(TrolleyRoom - Trolley.Count);
             if (failed) yield break;
             int worth = Trolley.Value;
             yield return Until(() => Bill.Stash == stash + worth, 3f, "full: the board counts what lies in it ($" + worth + ")");
             var extra = PutOre(GoldType, TrolleyKg, Trolley.transform.TransformPoint(0f, 1.7f, 0f));
             yield return Wait(1.5f);
-            Check(extra && extra.IsSpawned && Trolley.Count == TrolleyRoom, "full: a nineteenth stays outside");
+            Check(extra && extra.IsSpawned && Trolley.Count == TrolleyRoom, "full: one more stays outside");
             if (extra) extra.Despawn();
+            var spare = FullPack(1);
+            Stand(home.TransformPoint(.95f, 0f, 0f), home.position);
+            yield return Wait(.4f);
+            spare.ServerPour(true);
+            yield return Wait(1.5f);
+            Check(spare.Count == 1 && Trolley.Count == TrolleyRoom && OresOnNetwork == 0, "full: what is poured over it stays in the backpack");
+            spare.NetworkObject.Despawn();
             yield return Wait(.3f);
             yield return Snap("trolley_full");
             yield return SameTrolley("full", TrolleyRoom);

@@ -16,7 +16,7 @@ namespace CaveTest
         static readonly Dictionary<string, float[]> Kept = new Dictionary<string, float[]> {
             { MineYourBusiness.Core.LobbyPlaces.Shop, new[] { 21.85f, .05f, 21.85f, 45f, 6.3f, 1.9f, 2.9f, 1.6f } },
             { MineYourBusiness.Core.LobbyPlaces.Upgrades, new[] { 4.8f, .05f, 29.24f, 0f, 4.5f, 1.08f, 2.45f, 1.1f } },
-            { MineYourBusiness.Core.LobbyPlaces.OreBay, new[] { -24.75f, .02f, 4.7f, 0f, 6f, 3f, 2.7f, 1.6f } },
+            { MineYourBusiness.Core.LobbyPlaces.LostOre, new[] { -24.75f, .02f, 4.7f, 0f, 6f, 3f, 2.7f, 1.6f } },
             { MineYourBusiness.Core.LobbyPlaces.PickaxeRack, new[] { -11f, .06f, 3.2f, 0f, 3.1f, .45f, 2.1f, 1.4f } },
             { MineYourBusiness.Core.LobbyPlaces.Trolley, new[] { -20.3f, .02f, 4.5f, 12f, .8f, 1.45f, 1.35f, 1.6f } },
             { MineYourBusiness.Core.LobbyPlaces.QuotaBoard, new[] { 19.1f, 8.45f, 0f, 90f, 13.8f, .3f, 5.8f, 2f } },
