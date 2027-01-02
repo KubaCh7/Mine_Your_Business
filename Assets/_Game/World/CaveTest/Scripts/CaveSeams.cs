@@ -23,6 +23,8 @@ namespace CaveTest
         bool Mossy(Vector3 c, Vector3 n, float shade) { float mo; Look(c, out mo); return Mossy(mo, n, shade, Noise(c.x * .045f, c.y * .06f + 20, c.z * .045f)); }
         static bool Mossy(float mo, Vector3 n, float shade, float big) { return mo * 1.3f + shade * .30f + n.y * .24f + big * .3f > .62f; }
 
+        /// Film only: "-oldcave" gives the caves and the ore of version 0.7 (no signs, no graves, the places of the ore as they were), to shoot an old scene again
+        public static readonly bool Old = Array.IndexOf(Environment.GetCommandLineArgs(), "-oldcave") >= 0;
         /// Places in the walls of the rooms and passages. walk: metres from the train to each room, -1 = nobody gets there
         public List<Seam> Seams(float[] walk, Func<Vector3, float, bool> bare, Func<Vector3, float, bool> vacant)
         {
@@ -45,8 +47,8 @@ namespace CaveTest
         }
         void Search(Room a, int id, float walk, System.Random r, Func<Vector3, float, bool> bare, Func<Vector3, float, bool> vacant, List<Seam> list)
         {
-            int want = Mathf.Clamp((int)(a.R * 1.5f), 4, 16), got = 0; // a room with hardly any place is searched longer, so that every room can have its ore
-            for (int k = 0; k < (got < 3 ? want * 60 : want * 12) && got < want; k++)
+            int want = Mathf.Clamp((int)(a.R * 1.5f), Old ? 3 : 4, 16), got = 0; // a room with hardly any place is searched longer, so that every room can have its ore
+            for (int k = 0; k < (Old ? want * 9 : got < 3 ? want * 60 : want * 12) && got < want; k++)
             {
                 float an = (float)r.NextDouble() * 6.283f; Vector3 g; Seam s; var from = a.At(an, .30f + .45f * (float)r.NextDouble()); if (!Ground(from + Vector3.up * 2.4f, out g) || Mathf.Abs(g.y - a.pos.y) > 3.2f) continue;
                 float turn = an + ((float)r.NextDouble() - .5f) * 1.6f; if (!SeamAt(g, new Vector3(Mathf.Cos(turn), 0, Mathf.Sin(turn)), a.R + 4, r, bare, vacant, list, out s)) continue; s.room = id; s.walk = walk + D2(s.at, a.pos); list.Add(s); got++;

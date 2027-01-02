@@ -111,7 +111,7 @@ namespace MineYourBusiness.Core
             if (!IsServer) return;
             if (!day.ToCave) prepared = false;
             // Behind closed doors: building a hundred rocks when they open made the first steps in the cave stutter.
-            if (!prepared && day.ToCave && day.Stage == TrainStage.Arriving && day.Now - day.StageStart > RollingFor &&
+            if (!prepared && !CaveTest.Cave.Old && day.ToCave && day.Stage == TrainStage.Arriving && day.Now - day.StageStart > RollingFor &&
                 GameServices.World is { CaveReady: true }) Prepare();
             if (!sweep) return;
             // Everything stays while the shift runs and until the train is in the tunnel: the crew looks out of it.
@@ -140,6 +140,7 @@ namespace MineYourBusiness.Core
             sweep = true;
             var world = GameServices.World;
             if (Off || !prefab || !settings || world == null || !world.CaveReady) return;
+            if (CaveTest.Cave.Old) OldPrices();
             var catalog = OreCatalog.Main;
             float multiplier = world.CaveMultiplier;
             Pool = Mathf.RoundToInt(catalog.PoolFor(multiplier));
@@ -223,6 +224,11 @@ namespace MineYourBusiness.Core
             System.Random random, Vector3? monster, List<Place> into, float taken = 0f)
         {
             into.Clear();
+            if (CaveTest.Cave.Old)
+            {
+                OldPlan(catalog, settings, spots, multiplier, random, monster, into, taken);
+                return;
+            }
             float better = catalog.QualityOf(multiplier), whole = catalog.PoolFor(multiplier), pool = whole - taken;
             Choose(settings, spots, random, monster, Mathf.FloorToInt(whole / settings.averageValue),
                 Mathf.Lerp(settings.farthestInWorst, settings.farthestInBest, better), into);
@@ -261,7 +267,7 @@ namespace MineYourBusiness.Core
             for (int i = 0; i < spots.Count; i++)
             {
                 var spot = spots[(first + i) % spots.Count];
-                if (spot.Distance < settings.crystalNearest || spot.Distance > settings.crystalFarthest || spot.Normal.y < .9f ||
+                if (spot.Distance < (CaveTest.Cave.Old ? 60f : settings.crystalNearest) || spot.Distance > (CaveTest.Cave.Old ? 150f : settings.crystalFarthest) || spot.Normal.y < .9f ||
                     monster.HasValue && Vector3.Distance(monster.Value, spot.Position) < MonsterRoom ||
                     Physics.CheckSphere(spot.Position + Vector3.up * (CrystalLift + .2f), CrystalRadius + .1f, Layers, QueryTriggerInteraction.Ignore) ||
                     InTheWay(spot.Position) || !Facing(spot, spot.Position, out var way, out var stand)) continue;

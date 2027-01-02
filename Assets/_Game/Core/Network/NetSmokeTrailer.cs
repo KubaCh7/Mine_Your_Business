@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using CaveTest;
@@ -114,13 +115,14 @@ namespace MineYourBusiness.Core
                 .Any(h => !h.collider.GetComponentInParent<PlayerMovement>());
 
         // A straight, level and wide way through the cave: the points of its floor, about a metre apart.
-        private List<Vector3> Lane(IEnumerable<Vector3> starts, float length, float half, bool tell = true)
+        private List<Vector3> Lane(IEnumerable<Vector3> starts, float length, float half, bool tell = true, int only = -1)
         {
             List<Vector3> best = null;
             float score = 0f;
             foreach (var start in starts)
                 for (int i = 0; i < 24; i++)
                 {
+                    if (only >= 0 && i != only) continue;
                     var way = Quaternion.Euler(0f, i * 15f, 0f) * Vector3.forward;
                     var side = new Vector3(way.z, 0f, -way.x) * half;
                     var points = new List<Vector3> { start };
@@ -994,9 +996,10 @@ namespace MineYourBusiness.Core
             for (int take = 0; take < 2; take++)
             {
                 var near = GameServices.World.CaveSpots.OrderBy(s => Vector3.Distance(s.Position, body())).Take(160).Where((s, i) => i % 3 == 0).Select(s => s.Position);
-                var lane = Lane(near, 14f, 1.4f);
+                var at = LaneAt(take == 0 ? "-laneat" : "-laneat2", 14f, 1.4f);
+                var lane = at ?? Lane(near, 14f, 1.4f);
                 if (lane == null) { Step("NOT: trailer: no way near the monster"); yield break; }
-                if (Vector3.Distance(lane[0], body()) < Vector3.Distance(lane[lane.Count - 1], body())) lane.Reverse();
+                if (at == null && Vector3.Distance(lane[0], body()) < Vector3.Distance(lane[lane.Count - 1], body())) lane.Reverse();
                 var way = (lane[lane.Count - 1] - lane[0]).normalized;
                 var side = new Vector3(way.z, 0f, -way.x);
                 float yaw = Quaternion.LookRotation(-way).eulerAngles.y;
@@ -1100,6 +1103,20 @@ namespace MineYourBusiness.Core
         // ---------- eaten ----------
 
         // Vesper takes one of the crew by the leg, throws him up, catches him with the maw and swallows him. Seen from outside.
+        // "-eatenat 67.6;-8.4;-11;90": the way that starts at this place and goes this way (degrees), to shoot an old scene
+        // again where it was. Null without the argument, and then the monster's lair decides, which is different every time.
+        private List<Vector3> LaneAt(string argument, float length, float half)
+        {
+            string text = Arg(Environment.GetCommandLineArgs(), argument);
+            if (text == null) return null;
+            var n = text.Split(';').Select(part => float.Parse(part, NumberStyles.Float, Plain)).ToArray();
+            var at = new Vector3(n[0], n[1], n[2]);
+            if (TrailerActor.Ground(at, 1.5f, out var floor)) at = floor;
+            var lane = Lane(new[] { at }, length, half, true, Mathf.RoundToInt(n[3] / 15f));
+            Step((lane == null ? "NOT: " : "") + "trailer: " + argument + " " + text);
+            return lane;
+        }
+
         private IEnumerator SceneEaten()
         {
             studio.Reach = 18f;
@@ -1149,6 +1166,7 @@ namespace MineYourBusiness.Core
             {
                 var lane = ways[0].lane;
                 if (take > 1) lane = ways.Select(w => w.lane).FirstOrDefault(l => Vector3.Distance(l[0], ways[0].lane[0]) > 6f) ?? lane;
+                lane = LaneAt(take < 2 ? "-eatenat" : "-caughtat", 11f, 1.4f) ?? lane;
                 var way = (lane[lane.Count - 1] - lane[0]).normalized;
                 var side = new Vector3(way.z, 0f, -way.x);
                 TrailerMeal meal = null;

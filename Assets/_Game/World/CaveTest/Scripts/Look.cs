@@ -30,7 +30,9 @@ namespace CaveTest
         /// The stylized look (CaveStyle.hlsl): clean facets, light in steps, violet shadows, glowing ore. The game started with -oldlook shows the painted look from before, for comparing pictures and frame rate in one build.
         public static readonly bool Stylized = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-oldlook") < 0;
         /// How far the mines leave the almost black look from before. 0 = as dark as it was, 1 = as light as the lobby
-        public const float MineLight = .5f;
+        public static readonly float MineLight = Mines();
+        /// Film only: "-minelight 0.1" shoots a scene as dark as the old one
+        static float Mines() { var a = System.Environment.GetCommandLineArgs(); int i = System.Array.IndexOf(a, "-minelight"); float v; return i >= 0 && i + 1 < a.Length && float.TryParse(a[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) ? v : .5f; }
         static float cave, ground; static bool grounded;
         static float Lum(Color c) { return c.r * .30f + c.g * .59f + c.b * .11f; }
         /// Brightness l in the violet, blue or plum tone of the style, mixed with the own tone of the place

@@ -52,7 +52,7 @@ namespace CaveTest
             }
             var first = Flat(l[1] - l[0]); var last = Flat(l[l.Count - 1] - l[l.Count - 2]); End(l[0], first); End(l[l.Count - 1], -last);
             // the sign beside the track, where the train waits. An ore bin stood here once: the sign keeps the room the bin took, so the seeds still give the same caves and ore
-            for (int i = 3; i < 14; i++) { var d = Flat(l[i + 1] - l[i]); bool ok = false; for (int k = -1; k <= 1 && !ok; k += 2) { Lot lot; Vector3 g; if (ok = Fits("ore sign", size("rv_bin"), l[i] + Side(d) * (k * 2.3f), Facing(Side(d) * -k), 1, -9, .6f, out lot, out g)) { lots.Add(lot); Point(g, -d, Side(d) * -k); } } if (ok) break; }
+            for (int i = 3; i < 14; i++) { var d = Flat(l[i + 1] - l[i]); bool ok = false; for (int k = -1; k <= 1 && !ok; k += 2) { Lot lot; Vector3 g; if (Cave.Old) ok = Stand("rv_bin", l[i] + Side(d) * (k * 2.3f), Facing(Side(d) * -k), 1, -9, .6f); else if (ok = Fits("ore sign", size("rv_bin"), l[i] + Side(d) * (k * 2.3f), Facing(Side(d) * -k), 1, -9, .6f, out lot, out g)) { lots.Add(lot); Point(g, -d, Side(d) * -k); } } if (ok) break; }
         }
         /// Buffer stop: the front of the model looks along the track
         void End(Vector3 p, Vector3 along) { var q = p - along * .3f; float yaw = Facing(along); lots.Add(Around("rv_track_end", size("rv_track_end"), q, yaw, Vector3.one)); Add("rv_track_end", q, Quaternion.Euler(0, yaw, 0), Vector3.one); }
