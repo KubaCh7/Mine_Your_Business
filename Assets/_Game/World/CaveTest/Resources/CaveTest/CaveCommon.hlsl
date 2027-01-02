@@ -124,7 +124,9 @@ float CaveEdge(float3 ws, float4 cs)
     int s = (int)clamp(round(_ScaledScreenParams.y * .0065 / max(w, .5)), 1, 3); int2 p = (int2)cs.xy, a = p + int2(s, 0), b = p - int2(s, 0), c = p + int2(0, s), d = p - int2(0, s);
     float4 z = float4(LinearEyeDepth(LoadSceneDepth(a), _ZBufferParams), LinearEyeDepth(LoadSceneDepth(b), _ZBufferParams), LinearEyeDepth(LoadSceneDepth(c), _ZBufferParams), LinearEyeDepth(LoadSceneDepth(d), _ZBufferParams));
     float gap = max(abs(z.x + z.y - 2 * w), abs(z.z + z.w - 2 * w)); if (gap > w * .10) return 0;
-    float e = dot(LoadSceneNormals(a) - LoadSceneNormals(b), UNITY_MATRIX_V[0].xyz) * way.x + dot(LoadSceneNormals(c) - LoadSceneNormals(d), UNITY_MATRIX_V[1].xyz) * way.y;
+    // the stronger of across and up, not their sum: a corner of two soft edges would otherwise shine as a dot
+    float2 g = float2(dot(LoadSceneNormals(a) - LoadSceneNormals(b), UNITY_MATRIX_V[0].xyz) * way.x, dot(LoadSceneNormals(c) - LoadSceneNormals(d), UNITY_MATRIX_V[1].xyz) * way.y);
+    float e = abs(g.x) > abs(g.y) ? g.x : g.y;
     e = clamp(e, -1, 1) * smoothstep(.10, .02, gap / w) * smoothstep(26, 8, w); return e * smoothstep(.36, .80, abs(e));
 #else
     return 0;
