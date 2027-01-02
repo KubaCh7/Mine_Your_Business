@@ -42,7 +42,7 @@ namespace MineYourBusiness.Player
     // The old shopping trolley of the lobby (Old) is the same thing with another look: DayManager.Trolley.cs keeps one, for
     // free. It holds more, one can run with it and tip it out with the left button, but it never leaves the lobby.
     [RequireComponent(typeof(NetworkObject), typeof(Rigidbody), typeof(NetworkTransform))]
-    public sealed class Cart : NetworkBehaviour, ICargo, IInteractable, IOreInfo
+    public sealed class Cart : NetworkBehaviour, ICargo, IInteractable, IOreInfo, ICashMark
     {
         private const int SmallRoom = 6, OldRoom = 25;
         private const ulong Free = ulong.MaxValue;
@@ -126,6 +126,10 @@ namespace MineYourBusiness.Player
             }
         }
 
+        // Money that lies in it is on the map too. Hidden with everything the crew is not with right now (CargoKeeper).
+        Vector3 ICashMark.Point => transform.position;
+        bool ICashMark.Shown => IsSpawned && Dollars > 0 && Array.Exists(solids, s => s && s.enabled);
+
         bool IOreInfo.HasInfo => IsSpawned && Count > 0;
         float IOreInfo.Condition => 1f;
         Vector3 IOreInfo.LabelPoint => transform.position + Vector3.up * (Old ? 1.3f : 1.15f);
@@ -151,6 +155,7 @@ namespace MineYourBusiness.Player
             Draw();
             OreHologram.Ensure();
             All.Add(this);
+            CashMarks.Add(this);
         }
 
         public override void OnNetworkDespawn()
@@ -158,6 +163,7 @@ namespace MineYourBusiness.Player
             pusher.OnValueChanged -= Changed;
             loads.OnListChanged -= Filled;
             All.Remove(this);
+            CashMarks.Remove(this);
             Detach();
             Clean();
         }
@@ -635,7 +641,7 @@ namespace MineYourBusiness.Player
                 thing.transform.localScale = Vector3.one * fit;
                 float drawnSize = size * fit;
                 float across = cash ? .13f : Mathf.Min(.15f, .29f - .78f * drawnSize), along = cash ? .29f : Mathf.Min(.29f, .455f - .7f * drawnSize);
-                thing.transform.localPosition = new Vector3(i % 2 == 0 ? -across : across, cash ? .08f : drawnSize, (i / 2 - 1) * along);
+                thing.transform.localPosition = new Vector3(i % 2 == 0 ? -across : across, cash ? Mathf.Max(.08f, CashStack.Height(load.Dollars) * .5f * fit) : drawnSize, (i / 2 - 1) * along);
                 thing.transform.localRotation = Quaternion.Euler(0f, cash ? 90f : load.Seed % 360, 0f);
                 thing.AddComponent<MeshFilter>().sharedMesh = mesh;
                 thing.AddComponent<MeshRenderer>().sharedMaterials = paint;

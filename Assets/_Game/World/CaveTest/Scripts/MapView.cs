@@ -7,7 +7,7 @@ namespace CaveTest
     public class MapView
     {
         const float Cell = .5f; const int Px = 4; // dokladnosc pola odleglosci i liczba pikseli na metr
-        static readonly Color Back = World.Hex("33281F"), Rock = World.Hex("574536"), Floor = World.Hex("E2CFA8"), Wet = World.Hex("7FAFC0"), Ink = World.Hex("1A1310"), Route = World.Hex("E5281C"), Deep_ = World.Hex("2F3040"), Hatch = World.Hex("3C3F54"), Plank = World.Hex("BE8E54"), Line = World.Hex("6A4427");
+        internal static readonly Color Back = World.Hex("33281F"), Rock = World.Hex("574536"), Floor = World.Hex("E2CFA8"), Wet = World.Hex("7FAFC0"), Ink = World.Hex("1A1310"), Route = World.Hex("E5281C"), Deep_ = World.Hex("2F3040"), Hatch = World.Hex("3C3F54"), Plank = World.Hex("BE8E54"), Line = World.Hex("6A4427");
         World w; Cave c; Color River { get { return Color.Lerp(c.spec.river, World.Hex("8FA09A"), .35f); } } Texture2D tex; float[] d, h, v, b, bk, lv; int nx, ny; Vector2 org; float wetAt = -9999, pathT; bool dirty = true;
         // dwa pietra: 0 gora (wyspy i mosty), 1 dno przepasci. Kazde ma wlasny obrazek.
         int floor; readonly bool[] stale = { true, true }; readonly Texture2D[] texs = new Texture2D[2]; readonly float[] wets = { -9999, -9999 }; readonly float[][][] keep_ = new float[2][][]; readonly List<bool> low = new List<bool>(); readonly List<Vector2> path = new List<Vector2>(); GUIStyle label, title, note;
@@ -112,9 +112,9 @@ namespace CaveTest
         static Rect Uv(string icon) { int i = System.Array.IndexOf(Icons, icon); return new Rect((i % 4) * .25f, 1 - (i / 4 + 1) * .25f, .25f, .25f); }
         public static void Icon(string n, Rect r) { GUI.DrawTextureWithTexCoords(r, Props.icons, Uv(n)); }
         /// Obrot wokol punktu w jednostkach GUI (gotowa funkcja Unity liczy w pikselach ekranu i psuje sie przy skalowaniu)
-        static void Spin(float angle, Vector2 p) { GUI.matrix = GUI.matrix * Matrix4x4.TRS(p, Quaternion.Euler(0, 0, angle), Vector3.one) * Matrix4x4.TRS(-p, Quaternion.identity, Vector3.one); }
-        static void Fill(Rect r, Color k) { GUI.color = k; GUI.DrawTexture(r, Texture2D.whiteTexture); GUI.color = Color.white; }
-        void Text(Rect r, string s, GUIStyle g, Color ink, Color halo)
+        internal static void Spin(float angle, Vector2 p) { GUI.matrix = GUI.matrix * Matrix4x4.TRS(p, Quaternion.Euler(0, 0, angle), Vector3.one) * Matrix4x4.TRS(-p, Quaternion.identity, Vector3.one); }
+        internal static void Fill(Rect r, Color k) { GUI.color = k; GUI.DrawTexture(r, Texture2D.whiteTexture); GUI.color = Color.white; }
+        internal static void Text(Rect r, string s, GUIStyle g, Color ink, Color halo)
         {
             g.normal.textColor = halo; for (int i = 0; i < 8; i++) { float a = i * .785f; GUI.Label(new Rect(r.x + Mathf.Cos(a) * 1.7f, r.y + Mathf.Sin(a) * 1.7f, r.width, r.height), s, g); } g.normal.textColor = ink; GUI.Label(r, s, g);
         }
@@ -131,11 +131,12 @@ namespace CaveTest
             // ikony i nazwy
             var rects = new List<Rect>(); bool top = floor == 0; if (!top) Bottoms(M); if (top) foreach (var r in c.rooms) Place(r, M, rects); if (top) foreach (var k in c.secrets) if (k.open) Place(k.room, M, rects); else if (k.seen) { var q = M(new Vector2(k.wall.x, k.wall.z)); Icon("crack", new Rect(q.x - 11, q.y - 11, 22, 22)); }
             if (top) foreach (var t in c.tunnels) { string ic = t.blocked ? "caved" : t.shut ? "hazard" : t.bar == Bar.Gap || t.bar == Bar.Raft ? "swing" : t.bar == Bar.Caps || t.bar == Bar.Spring ? "bounce" : t.bar == Bar.Climb ? "ladder" : t.bar == Bar.Sump ? "drop" : null; if (ic == null) continue; var q = t.blocked ? t.pts[t.pts.Count / 2] : t.mid; var m = M(new Vector2(q.x, q.z)); Icon(ic, new Rect(m.x - 12, m.y - 12, 24, 24)); }
-            Crew(M, box, pl);
+            System.Func<Vector3, bool> here_ = q => Deep(q) == (floor == 1); System.Func<Vector3, string> level = q => Deep(q) ? "BOTTOM" : "UPPER LEVEL"; tags.Clear(); Cash(M, box, label, tags, here_, level); Crew(M, box, pl, label, tags, here_, level);
             { bool here = Deep(pl.position) != top; var m = M(new Vector2(pl.position.x, pl.position.z)); if (!here) GUI.color = new Color(1, 1, 1, .4f); Spin(pl.rotation.eulerAngles.y, m); Icon("you", new Rect(m.x - 14, m.y - 14, 28, 28)); GUI.matrix = keep; GUI.color = Color.white; Tabs(box, top == here ? 0 : 1); }
             // legenda i skala
             float lx = pl0, ly = box.yMax + 18; var seen = new List<string> { "you" }; foreach (var u in w.uses) if (!u.gone && !u.hidden && u.icon != "caved" && !seen.Contains(u.icon) && (u.room == null || c.rooms.Contains(u.room))) seen.Add(u.icon); if (w.bouncers.Count > 0) seen.Add("bounce"); foreach (var k in c.secrets) if (!k.open && k.seen) { seen.Add("crack"); break; } foreach (var t in c.tunnels) if (t.blocked) { seen.Add("caved"); break; } if (w.water > -900) seen.Add("drop");
             foreach (var n in seen) { string q = n == "valve" && c.spec.type == CaveType.FungalHollow ? "glowing bulb" : Name(n); float tw = note.CalcSize(new GUIContent(q)).x; if (lx + tw + 36 > pr0) { lx = pl0; ly += 28; } Icon(n, new Rect(lx, ly, 24, 24)); Text(new Rect(lx + 29, ly - 2, tw + 12, 28), q, note, new Color(.96f, .92f, .84f), Back); lx += tw + 46; }
+            if (AnyCash) { float tw = note.CalcSize(new GUIContent("cash")).x; if (lx + tw + 36 > pr0) { lx = pl0; ly += 28; } Dot(new Vector2(lx + 12, ly + 12), 20, 1); Text(new Rect(lx + 29, ly - 2, tw + 12, 28), "cash", note, new Color(.96f, .92f, .84f), Back); }
             ly = box.y - 26; float bar = 50 * s; Fill(new Rect(pr0 - bar, ly + 12, bar, 2), World.Hex("FFD9A0")); Fill(new Rect(pr0 - bar, ly + 7, 2, 12), World.Hex("FFD9A0")); Fill(new Rect(pr0 - 2, ly + 7, 2, 12), World.Hex("FFD9A0")); note.alignment = TextAnchor.MiddleRight; Text(new Rect(pr0 - bar - 70, ly - 2, 62, 28), "50 m", note, World.Hex("FFD9A0"), Back); note.alignment = TextAnchor.MiddleLeft;
         }
         bool Riding { get { return w.game.train && w.game.train.Aboard; } }
@@ -146,25 +147,57 @@ namespace CaveTest
         static readonly Color CrewBack = new Color(.07f, .055f, .045f, .9f);
         static Texture2D arrow, cross; readonly List<Rect> tags = new List<Rect>();
 
-        /// Every other player: an arrow in their own colour with the name below. Somebody on the other level is faint and says which level
-        void Crew(System.Func<Vector2, Vector2> M, Rect box, Transform self)
+        /// Every other player: an arrow in their own colour with the name below. Somebody on another level is faint and says which level.
+        /// here = is that point on the level the map shows, level = the name of the level a point is on. Shared with the map of the lobby (LobbyMap)
+        internal static void Crew(System.Func<Vector2, Vector2> M, Rect box, Transform self, GUIStyle label, List<Rect> tags, System.Func<Vector3, bool> here, System.Func<Vector3, string> level)
         {
             var all = MineYourBusiness.Core.PlayerRegistry.All; if (all.Count < 2) return;
             if (!arrow) arrow = Sign(false); if (!cross) cross = Sign(true);
-            var keep = GUI.matrix; tags.Clear();
+            var keep = GUI.matrix;
             for (int i = 0; i < all.Count; i++)
             {
                 var p = all[i]; if (!p.Body || p.Body == self) continue;
                 // the colour goes by the order of ids, so it is the same on every computer and never used twice
                 int rank = 0; for (int k = 0; k < all.Count; k++) if (all[k].ClientId < p.ClientId) rank++;
-                var at = p.Body.position; bool deep = Deep(at), here = deep == (floor == 1); var ink = CrewInks[rank % CrewInks.Length]; float a = here ? 1 : .65f;
-                var m = M(new Vector2(at.x, at.z)); m = new Vector2(Mathf.Clamp(m.x, box.x, box.xMax), Mathf.Clamp(m.y, box.y, box.yMax));
+                var at = p.Body.position; bool near = here(at); var ink = CrewInks[rank % CrewInks.Length]; float a = near ? 1 : .65f; var m = Inside(M(new Vector2(at.x, at.z)), box);
                 if (p.IsAlive) Spin(p.Body.eulerAngles.y, m); GUI.color = new Color(ink.r, ink.g, ink.b, a); GUI.DrawTexture(new Rect(m.x - 14, m.y - 14, 28, 28), p.IsAlive ? arrow : cross); GUI.matrix = keep; GUI.color = Color.white;
-                string s = NameOf(p.ClientId) + (p.IsAlive ? "" : "  DEAD") + (here ? "" : deep ? "  BOTTOM" : "  UPPER LEVEL"); float tw = label.CalcSize(new GUIContent(s)).x + 12; var q = new Rect(m.x - tw * .5f, m.y + 15, tw, 21);
-                // a crew that stands together: the names go one under another
-                for (int k = 0; k < tags.Count; k++) if (tags[k].Overlaps(q)) { q.y = tags[k].yMax + 1; k = -1; } tags.Add(q);
-                Fill(q, CrewBack); label.normal.textColor = new Color(ink.r, ink.g, ink.b, here ? 1 : .85f); GUI.Label(new Rect(q.x, q.y, q.width, q.height), s, label);
+                Tag(m, 15, NameOf(p.ClientId) + (p.IsAlive ? "" : "  DEAD") + (near ? "" : "  " + level(at)), new Color(ink.r, ink.g, ink.b, near ? 1 : .85f), label, tags);
             }
+        }
+        static Vector2 Inside(Vector2 m, Rect box) { return new Vector2(Mathf.Clamp(m.x, box.x, box.xMax), Mathf.Clamp(m.y, box.y, box.yMax)); }
+        /// Words on a dark plate under a sign. Signs that stand together: the plates go one under another
+        static void Tag(Vector2 m, float below, string s, Color ink, GUIStyle label, List<Rect> tags)
+        {
+            float tw = label.CalcSize(new GUIContent(s)).x + 12; var q = new Rect(m.x - tw * .5f, m.y + below, tw, 21);
+            for (int k = 0; k < tags.Count; k++) if (tags[k].Overlaps(q)) { q.y = tags[k].yMax + 1; k = -1; } tags.Add(q);
+            Fill(q, CrewBack); label.normal.textColor = ink; GUI.Label(new Rect(q.x, q.y, q.width, q.height), s, label);
+        }
+
+        // ---------- cash ----------
+        internal static readonly Color Gold = World.Hex("FFDC1F"); static Texture2D dot; const float Near = 20;
+        class Pile { public Vector2 sum; public int n, dollars; public bool here; public string level; public Vector2 Mid { get { return sum / n; } } }
+        static readonly List<Pile> piles = new List<Pile>();
+        /// A yellow dot with the amount for all money that lies around or in a cart. Stacks that lie together are one dot with their sum
+        internal static void Cash(System.Func<Vector2, Vector2> M, Rect box, GUIStyle label, List<Rect> tags, System.Func<Vector3, bool> here, System.Func<Vector3, string> level)
+        {
+            var all = MineYourBusiness.Core.CashMarks.All; piles.Clear();
+            for (int i = 0; i < all.Count; i++)
+            {
+                var c = all[i]; if (!c.Shown) continue; var at = c.Point; bool near = here(at); string on = near ? null : level(at); var m = Inside(M(new Vector2(at.x, at.z)), box); Pile p = null;
+                foreach (var o in piles) if (o.here == near && o.level == on && (o.Mid - m).sqrMagnitude < Near * Near) { p = o; break; }
+                if (p == null) piles.Add(p = new Pile { here = near, level = on }); p.sum += m; p.n++; p.dollars += c.Dollars;
+            }
+            foreach (var p in piles) { var m = p.Mid; Dot(m, 20, p.here ? 1 : .6f); Tag(m, 11, "$" + p.dollars + (p.here ? "" : "  " + p.level), new Color(Gold.r, Gold.g, Gold.b, p.here ? 1 : .85f), label, tags); }
+        }
+        internal static bool AnyCash { get { return piles.Count > 0; } }
+        internal static void Dot(Vector2 m, float size, float a)
+        {
+            if (!dot)
+            {
+                const int N = 48; var px = new Color32[N * N]; for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) { float x = (i + .5f) / N * 2 - 1, y = (j + .5f) / N * 2 - 1, r = Mathf.Sqrt(x * x + y * y), c = Mathf.Lerp(.06f, 1, Mathf.Clamp01(.5f - (r - .74f) * N * .5f)); px[i + j * N] = new Color(c, c, c, Mathf.Clamp01(.5f - (r - .95f) * N * .5f)); }
+                dot = new Texture2D(N, N, TextureFormat.RGBA32, false) { name = "cash dot", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave }; dot.SetPixels32(px); dot.Apply(false);
+            }
+            GUI.color = new Color(Gold.r, Gold.g, Gold.b, a); GUI.DrawTexture(new Rect(m.x - size / 2, m.y - size / 2, size, size), dot); GUI.color = Color.white;
         }
         /// The name from the waiting room
         static string NameOf(ulong id)

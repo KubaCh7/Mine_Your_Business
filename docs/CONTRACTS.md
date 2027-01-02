@@ -717,6 +717,10 @@ Prośba Kuby z 1.01: zniszczony wózek ze starej cywilizacji stoi w lobby i pozw
 - **Szuflada u szefa** (`IWorldService.Intake`, `InIntake`) bierze upuszczone rudy tylko po trzecim wyjeździe (`Open`). Każda wywołuje `OreDelivered`. E przy szufladzie woła `Settle()`, a host sprawdza kwotę i odległość gracza.
 - **Reszta** wypada z rury (`GetCashPipe`) na windę, gdy platforma stoi na dole: stosy po 500 $ i jeden mniejszy.
 - **Stos gotówki** to `OreItem` z `ICash.Amount` > 0. Nosi się go i rzuca jak rudę, ale `ICargo.Value` = 0 i nic go nie niszczy.
+- **Łączenie** (decyzja Kuby z 2.01): z gotówką w ręce E na leżącym stosie dokłada go do tego w ręce, a gdy gotówka jest w obu rękach, E łączy obie. Liczy host (`OreItem.ServerJoin`): jeden stos znika w tej samej chwili, w której drugi rośnie. Limitu nie ma, powyżej 500 $ pliki stoją w dwóch kolumnach, a powyżej 2000 $ stos już nie rośnie z wyglądu.
+- **Na mapie** (M) każda leżąca gotówka, także w wózku, to żółta kropka z kwotą (`ICashMark`, `CashMarks`). Stosy obok siebie to jedna kropka z sumą, a z innego piętra są blade i z nazwą piętra. Kropki nie ma przy gotówce w ręku ani tam, gdzie ekipy teraz nie ma (lobby albo jaskinia).
+- **Mapa lobby** (`LobbyMap.cs`): ten sam klawisz M, piętra SQUARE, UPSTAIRS i BOSS przełącza Q. Plan mierzy fizyka przy pierwszym otwarciu, po kilka rzędów na klatkę, więc zmiana lobby sama trafia na mapę.
+- Test łączenia i mapy na dwa okna: `-netsmoke host|client -join -nomonster`.
 - **Sklep** przyjmuje te same stosy (`ICashReceiver`), zasady są w "Sklep i magazyn".
 - **Koniec gry.** Sen bez spłaty po trzecim wyjeździe wywołuje `RunFailed`. Nowa gra usuwa z lobby rudy i gotówkę.
 - Miejsce ekranu: `LobbyPlaces.QuotaBoard` w `Lobby.cs`. Ekran wisi nad balkonem baru, a punkt to środek jego dolnej krawędzi, nie podłoga.

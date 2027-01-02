@@ -22,7 +22,7 @@ namespace CaveTest
         /// Cutscene of a crew that did not pay the quota, or that paid the last one (NightPart.Win). Called once on every machine, with a black screen and the player in bed. The function given to it ends it on this machine alone; the new game starts for all at once (INight.LossSeconds). Empty: a black screen that says GAME OVER
         public static System.Action<Game, System.Action> Loss;
         public int seed = 1, runs, sticks = 3, cash;
-        public Lobby lobby; public Train train; public FreightTrain freight; public float fade; CaveType loadType; bool loadHome; string note = ""; float noteT; Bloom bloom; ColorAdjustments ca; Vignette vig; MapView view; Color tint = Color.white; Font font, big;
+        public Lobby lobby; public Train train; public FreightTrain freight; public float fade; CaveType loadType; bool loadHome; string note = ""; float noteT; Bloom bloom; ColorAdjustments ca; Vignette vig; MapView view; LobbyMap plan; Color tint = Color.white; Font font, big;
         public float WaterY { get { return world ? world.water : -999; } }
         /// Woda w tym miejscu: osobne zbiorniki z CaveRig, a poza nimi wspolne lustro jaskini
         public float WaterAt(Vector3 p) { return CaveRig.WaterAt(p, world ? world.water : -999); }
@@ -56,7 +56,7 @@ namespace CaveTest
         // ---------- lobby ----------
         public void Hub() { StopAllCoroutines(); busy = false; fade = 0; Clear(); Home(); train.Away(); player.Teleport(home, homeYaw); player.locked = false; }
         void Home() { lobby.gameObject.SetActive(true); lobby.look.Apply(lobby.spec); Look.Water(-999); player.cam.backgroundColor = Look.Back(lobby.spec.fog); tint = Color.white; menu = map = false; lobby.look.Tick(player.cam.transform.position, true); }
-        public void Clear() { if (world) { world.gameObject.SetActive(false); Destroy(world.gameObject); world = null; } if (view != null) { view.Free(); view = null; } haze = 0; }
+        public void Clear() { if (world) { world.gameObject.SetActive(false); Destroy(world.gameObject); world = null; } if (view != null) { view.Free(); view = null; } if (plan != null) plan.Free(); haze = 0; }
 
         // ---------- przejscia ----------
         public void Faint(string why = null) { if (net == null) Respawn(why); else if (!busy) Rescue(why ?? "You passed out. The crew dragged you back."); }
@@ -90,6 +90,8 @@ namespace CaveTest
         public void Note(string s, float t) { note = s; noteT = Time.time + t; }
         public void MapChanged() { if (view != null) view.Changed(); }
         public MapView View { get { return view; } }
+        /// The map of the lobby, null until somebody has opened it
+        public LobbyMap Plan { get { return plan; } }
         /// Skok prosto do jaskini, bez jazdy (klawisz R i testy). Pociag juz czeka na stacji.
         public void Go(CaveType t, int s) { if (!busy) StartCoroutine(Load(t, s, null, false)); }
         /// Zmiana sceny w tunelu: gracz siedzi w pociagu, a pod oslona ekranu wczytywania podmieniamy swiat
@@ -157,6 +159,8 @@ namespace CaveTest
                 if (act == null && !menu) { System.Action rig; string y = CaveRig.Hint(p, out rig); if (y != null) { hint = y; act = rig; } }
                 if (menu) { act = null; hint = null; int k = lobby.screens.Keys(); if (k >= 0 && train.CanOrder((CaveType)k) && train.CanPay((CaveType)k)) { menu = false; train.Order((CaveType)k); } }
                 if (act == null && !menu && train.Aboard) { string y = train.Hint(p, out act) ?? lobby.life.Hint(out act); if (y != null) hint = y; }
+                // the same key opens a map here too: cash lies in the lobby most of the time
+                if (!live || abed || menu || lobby.screens.dress || lobby.lift && lobby.lift.Busy || lobby.parlor && lobby.parlor.Busy) map = false; else { if (Inp.Map) { map = !map; if (plan == null) plan = new LobbyMap(this); if (map) plan.Auto(); } if (map) { if (Inp.Floor) plan.Switch(); plan.Tick(); } }
             }
             else
             {
@@ -206,7 +210,7 @@ namespace CaveTest
             if (busy) { Loading(W, H, cream, dim); return; } if (!world && (lobby.screens.Gui(W, H) || lobby.lift && lobby.lift.Gui(W, H))) return; if (fade > .003f) Box(new Rect(0, 0, W, H), new Color(0, 0, 0, fade));
             if (sleep.Draw(W, H)) { if (losing && Loss == null && GameServices.Night is { Part: NightPart.Loss }) { Txt(new Rect(0, H / 2 - 60, W, 60), "GAME OVER", title, new Color(1, .42f, .30f)); Txt(new Rect(0, H / 2, W, 40), "The quota was not paid.", mid, cream); } return; }
             if (lobby.body && lobby.body.lids.Draw(W, H)) return;
-            if (map && view != null) { view.Draw(W, H, font, big); return; } if (net != null && !Alive) return;
+            if (map && view != null) { view.Draw(W, H, font, big); return; } if (map && !world && plan != null) { plan.Draw(W, H, font, big); return; } if (net != null && !Alive) return;
             Box(new Rect(W / 2 - 1.5f, H / 2 - 1.5f, 3, 3), new Color(1, 1, 1, .6f)); if (hint != null && !menu) { hint = Binds.Fix(hint); if (Thin) Line(H - 232, hint, 13, Color.white); else { float w = Wide(hint) + 44; MineYourBusiness.Core.Stone.Slab(new Rect(W / 2 - w / 2 - 12, H - 216, w + 24, 48)); Txt(new Rect(W / 2 - w / 2, H - 214, w, 44), hint, mid, cream); } } if (Time.time < noteT) if (Thin) Line(H - 290, note, 13, Color.white); else Txt(new Rect(0, H - 290, W, 50), note, mid, cream);
             float hints = Thin ? Mathf.Min(620, W / 2 - 60) : Gfx.Counter ? Mathf.Min(900, W / 2 - 150) : 900; // podpowiedzi zawijaja sie przed licznikiem FPS
             string st = net == null ? train.Status : null; if (st != null && !menu) if (Thin) Line(58, st, 13, MineYourBusiness.Core.Sketch.Amber); else Txt(new Rect(0, 58, W, 40), st, mid, new Color(1, .80f, .46f)); if (!world) { if (Options.Hints) { Keys(); if (Thin) Few(34, hints, keysHome, 9.5f); else Txt(new Rect(26, 22, hints, 120), keysHome, small, dim); } return; }
@@ -255,7 +259,7 @@ namespace CaveTest
         void Keys()
         {
             if (keysFor == Binds.Stamp) return; keysFor = Binds.Stamp; string a = Binds.Name(Key.W), b = Binds.Name(Key.A), c = Binds.Name(Key.S), d = Binds.Name(Key.D), gap = (a + b + c + d).Length > 4 ? " " : "";
-            keysHome = "<b>DEBT HOLE</b>\n" + a + gap + b + gap + c + gap + d + " walk   " + Binds.Name(Key.LeftShift) + " run   " + Binds.Name(Key.Space) + " jump   " + Binds.Name(Key.T) + " lamp   " + Binds.Name(Key.E) + " use, pick up   ESC menu"; if (Net) { string hands = "RMB hold   " + Binds.Name(Key.Q) + " throw   " + Binds.Name(Key.Digit1) + " " + Binds.Name(Key.Digit2) + " " + Binds.Name(Key.Digit3) + " tools   " + Binds.Name(Key.F) + " left hand"; keysHome = keysHome.Replace(" run   ", " run   " + Binds.Name(Key.LeftCtrl) + " crouch   ").Replace(" use, pick up   ", " use   " + hands + "   "); keysCave = "<b>" + Binds.Name(Key.M) + "</b> map   <b>" + Binds.Name(Key.T) + "</b> lamp   <b>RMB</b> hold   <b>" + Binds.Name(Key.Q) + "</b> throw   <b>ESC</b> menu"; return; }
+            keysHome = "<b>DEBT HOLE</b>\n" + a + gap + b + gap + c + gap + d + " walk   " + Binds.Name(Key.LeftShift) + " run   " + Binds.Name(Key.Space) + " jump   " + Binds.Name(Key.T) + " lamp   " + Binds.Name(Key.M) + " map   " + Binds.Name(Key.E) + " use, pick up   ESC menu"; if (Net) { string hands = "RMB hold   " + Binds.Name(Key.Q) + " throw   " + Binds.Name(Key.Digit1) + " " + Binds.Name(Key.Digit2) + " " + Binds.Name(Key.Digit3) + " tools   " + Binds.Name(Key.F) + " left hand"; keysHome = keysHome.Replace(" run   ", " run   " + Binds.Name(Key.LeftCtrl) + " crouch   ").Replace(" use, pick up   ", " use   " + hands + "   "); keysCave = "<b>" + Binds.Name(Key.M) + "</b> map   <b>" + Binds.Name(Key.T) + "</b> lamp   <b>RMB</b> hold   <b>" + Binds.Name(Key.Q) + "</b> throw   <b>ESC</b> menu"; return; }
             keysCave = "<b>" + Binds.Name(Key.M) + "</b> map   <b>" + Binds.Name(Key.G) + "</b> dynamite   <b>" + Binds.Name(Key.T) + "</b> lamp   <b>" + Binds.Name(Key.R) + "</b> new cave   <b>" + Binds.Name(Key.H) + "</b> leave   <b>" + Binds.Name(Key.V) + "</b> fly   <b>ESC</b> menu";
         }
         void Txt(Rect r, string s, GUIStyle st, Color c) { GUI.color = new Color(0, 0, 0, .75f * c.a); GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), s, st); GUI.color = c; GUI.Label(r, s, st); GUI.color = Color.white; }

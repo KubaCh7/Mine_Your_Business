@@ -241,11 +241,12 @@ namespace MineYourBusiness.Core
             smoke.cartRun = Array.IndexOf(args, "-cart") >= 0;
             smoke.trolleyRun = Array.IndexOf(args, "-trolley") >= 0;
             smoke.packRun = Array.IndexOf(args, "-pack") >= 0;
+            smoke.joinRun = Array.IndexOf(args, "-join") >= 0;
             smoke.teamRun = Array.IndexOf(args, "-team") >= 0;
             smoke.adminRun = Array.IndexOf(args, "-admin") >= 0;
             smoke.leaveRun = Array.IndexOf(args, "-leave") >= 0;
             smoke.voyageRun = Array.IndexOf(args, "-voyage") >= 0;
-            if (!smoke.quotaRun && !smoke.billRun && !smoke.cartRun && !smoke.packRun && !smoke.trolleyRun && !smoke.sleepRun && !smoke.savesRun && !smoke.crewRun && !smoke.lessonsRun && !smoke.teamRun && !smoke.adminRun && role != "manual") QuotaManager.Off = true;
+            if (!smoke.quotaRun && !smoke.billRun && !smoke.cartRun && !smoke.packRun && !smoke.joinRun && !smoke.trolleyRun && !smoke.sleepRun && !smoke.savesRun && !smoke.crewRun && !smoke.lessonsRun && !smoke.teamRun && !smoke.adminRun && role != "manual") QuotaManager.Off = true;
             // The sums in these runs were made for ore at five times the price: a few pieces pay a whole quota.
             if (smoke.quotaRun || smoke.billRun)
                 for (int i = 0; i < OreCatalog.Main.types.Length; i++) OreCatalog.Main.types[i].pricePerKg *= 5f;
@@ -341,6 +342,7 @@ namespace MineYourBusiness.Core
                     recording = false;
                 }
                 else if (trolleyRun) yield return Host ? TrolleyHost() : TrolleyClient();
+                else if (joinRun) yield return Host ? JoinHost() : JoinClient();
                 else if (packRun) yield return Host ? PackHost() : PackClient();
                 else if (quartersRun) yield return Host ? QuartersHost() : QuartersClient();
                 else if (homeRun) yield return Host ? HomeHost() : HomeClient();

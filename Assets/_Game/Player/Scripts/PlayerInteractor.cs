@@ -137,6 +137,13 @@ namespace MineYourBusiness.Player
                 prompt = "Take off backpack";
                 return;
             }
+            if (Cash && target && target.TryGetComponent<OreItem>(out var more) && more.Amount > 0 && more.CanGrab)
+            {
+                prompt = JoinText(Cash, more) + (carry.Loose ? "" : "  /  RMB: Pick up cash");
+                if (input.Use) JoinRpc(Cash.NetworkObjectId, more.NetworkObjectId, eyes.forward);
+                else if (input.Grab && !carry.Loose) InteractRpc(more.NetworkObjectId, eyes.forward);
+                return;
+            }
             if (Cash && spot is ICashReceiver { CashPrompt: not null } till)
             {
                 prompt = till.CashPrompt;
@@ -179,6 +186,12 @@ namespace MineYourBusiness.Player
             {
                 key = "RMB";
                 prompt = "Let go to put it in the cart";
+                return;
+            }
+            if (CarriesCash && spot == null && carry.Left is OreItem { Amount: > 0 } second)
+            {
+                prompt = JoinText(carry.Held, second) + "  /  Q: Throw";
+                if (input.Use) JoinRpc(carry.Held.NetworkObjectId, second.NetworkObjectId, eyes.forward);
                 return;
             }
             string pass = carry.CanPass ? "  /  F: Left hand" : "";
@@ -519,6 +532,25 @@ namespace MineYourBusiness.Player
         private void CashRpc(ulong expectedId, Vector3 direction)
         {
             if (Cash && Cash.NetworkObjectId == expectedId && HandsFree) ServerPayIn(Cash, direction);
+        }
+
+        private static string JoinText(OreItem one, OreItem two) =>
+            "Join cash  $" + one.Amount + " + $" + two.Amount + " = $" + ((long)one.Amount + two.Amount);
+
+        // The stack in the hand takes another one: the one in the other hand, or the one that lies under the crosshair.
+        [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
+        private void JoinRpc(ulong intoId, ulong otherId, Vector3 direction)
+        {
+            var into = Cash;
+            if (!HandsFree || health.InBed || carry.Cart || !into || into.NetworkObjectId != intoId) return;
+            if (carry.Left is OreItem second && second != into && second.NetworkObjectId == otherId)
+            {
+                into.ServerJoin(second);
+                return;
+            }
+            if (!Mathf.Approximately(direction.sqrMagnitude, 1f) || Vector3.Dot(direction, transform.forward) < 0f) return;
+            var target = Target(direction, out _);
+            if (target && target.NetworkObjectId == otherId && target.TryGetComponent<OreItem>(out var lying) && lying.CanGrab) into.ServerJoin(lying);
         }
 
         // Gives the carried stack to the counter or the cashier the player looks at.

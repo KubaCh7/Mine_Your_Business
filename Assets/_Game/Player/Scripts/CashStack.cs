@@ -6,9 +6,11 @@ using UnityEngine;
 namespace MineYourBusiness.Player
 {
     // The look of a stack of cash: one bundle of notes for every $100, the last one thinner. Built in code like the ores.
+    // Over $500 the bundles stand in two columns. Over $2000 the stack grows no more, its amount is in the hologram.
     internal static class CashStack
     {
         private const float Width = .32f, Depth = .15f, Bundle = .034f, Thinnest = .009f;
+        private const int OneColumn = 500, MostShown = 2000;
         private static Material[] paint;
 
         internal static Material[] Materials(Material template)
@@ -23,8 +25,12 @@ namespace MineYourBusiness.Player
             return paint;
         }
 
-        private static float Height(int amount)
+        // Of the two columns the first one is never lower.
+        private static int FirstColumn(int amount) => amount <= OneColumn ? amount : (amount + 199) / 200 * 100;
+
+        internal static float Height(int amount)
         {
+            amount = FirstColumn(Mathf.Min(amount, MostShown));
             float height = amount / 100 * Bundle;
             return amount % 100 == 0 ? height : height + Mathf.Max(Thinnest, Bundle * (amount % 100) / 100f);
         }
@@ -33,13 +39,21 @@ namespace MineYourBusiness.Player
         {
             var random = new System.Random(amount);
             var draft = new Draft();
-            float low = -Height(amount) * .5f;
+            int shown = Mathf.Min(amount, MostShown), first = FirstColumn(shown);
+            float apart = first < shown ? Depth * .5f + .004f : 0f;
+            Column(draft, random, first, -Height(amount) * .5f, -apart);
+            if (first < shown) Column(draft, random, shown - first, -Height(amount) * .5f, apart);
+            return draft.Finish("Cash $" + amount, 3);
+        }
+
+        private static void Column(Draft draft, System.Random random, int amount, float low, float aside)
+        {
             for (int left = amount; left > 0; left -= 100)
             {
                 float thick = left >= 100 ? Bundle : Mathf.Max(Thinnest, Bundle * left / 100f);
                 float Loose(float by) => ((float)random.NextDouble() - .5f) * by;
                 var turn = Quaternion.Euler(0f, Loose(5f), 0f);
-                var middle = new Vector3(Loose(.012f), low + thick * .5f, Loose(.01f));
+                var middle = new Vector3(Loose(.012f), low + thick * .5f, aside + Loose(.01f));
                 // A thin gap between two bundles, so they can be counted.
                 float notes = thick - .003f;
                 draft.Box(0, middle, turn, new Vector3(Width, notes, Depth));
@@ -54,14 +68,13 @@ namespace MineYourBusiness.Player
                 }
                 low += thick;
             }
-            return draft.Finish("Cash $" + amount, 3);
         }
 
         // Simple convex shape for physics.
         internal static Mesh Hull(int amount)
         {
             var draft = new Draft();
-            draft.Box(0, Vector3.zero, Quaternion.identity, new Vector3(Width, Mathf.Max(.02f, Height(amount)), Depth));
+            draft.Box(0, Vector3.zero, Quaternion.identity, new Vector3(Width, Mathf.Max(.02f, Height(amount)), amount > OneColumn ? Depth * 2f + .008f : Depth));
             return draft.Finish("Cash hull", 1);
         }
 
@@ -103,7 +116,7 @@ namespace MineYourBusiness.Player
 
     // A stack of cash is carried, thrown and kept like an ore, so it is an OreItem of a kind of its own.
     // It has no value as ore, does not break, and says its amount through ICash.
-    public sealed partial class OreItem : ICash
+    public sealed partial class OreItem : ICash, ICashMark
     {
         private const byte CashKind = byte.MaxValue;
         private readonly NetworkVariable<int> amount = new();
@@ -136,12 +149,34 @@ namespace MineYourBusiness.Player
             if (!IsCarried) body.WakeUp();
         }
 
+        // Host only: another stack is put on this one. What one gains the other one is gone with, so no dollar is lost.
+        internal bool ServerJoin(OreItem other)
+        {
+            if (!IsServer || !IsSpawned || !other || other == this || !other.IsSpawned || Amount <= 0 || other.Amount <= 0 ||
+                Amount > int.MaxValue - other.Amount) return false;
+            int sum = Amount + other.Amount;
+            other.ServerTake();
+            amount.Value = sum;
+            weight.Value = KgOf(sum);
+            PickupRpc(IsCarried && carrier ? carrier.WorldGrip : transform.position);
+            return true;
+        }
+
+        // On the map: money that lies somewhere. What the crew is not with right now is hidden (CargoKeeper), and so is its dot.
+        int ICashMark.Dollars => amount.Value;
+        Vector3 ICashMark.Point => transform.position;
+        bool ICashMark.Shown => IsSpawned && amount.Value > 0 && !IsCarried && model.enabled;
+
         private static float KgOf(int dollars) => .4f + dollars * .001f;
 
         private void AmountChanged(int before, int now)
         {
             Dress(true);
-            if (before > now && now > 0) OrePopup.Show(((IOreInfo)this).LabelPoint, "-$" + (before - now), new Color(1f, .36f, .26f), 1f);
+            if (before <= 0 || now <= 0) return;
+            // In a hand the collider is off and has no place of its own.
+            var at = IsCarried ? Visual.position + Vector3.up * .25f : ((IOreInfo)this).LabelPoint;
+            if (before > now) OrePopup.Show(at, "-$" + (before - now), new Color(1f, .36f, .26f), 1f);
+            else OrePopup.Show(at, "+$" + (now - before) + "  =  $" + now, GameFont.Green, 1f);
         }
 
         private void DressCash(bool withCollider)

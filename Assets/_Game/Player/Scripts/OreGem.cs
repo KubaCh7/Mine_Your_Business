@@ -109,12 +109,14 @@ namespace MineYourBusiness.Player
             condition.OnValueChanged += Damaged;
             broken.OnValueChanged += Shattered;
             Dress(true);
+            if (IsCash) CashMarks.Add(this);
             if (broken.Value) Hide();
             OreHologram.Ensure();
         }
 
         private void DespawnGem()
         {
+            CashMarks.Remove(this);
             kind.OnValueChanged -= KindChanged;
             amount.OnValueChanged -= AmountChanged;
             condition.OnValueChanged -= Damaged;
