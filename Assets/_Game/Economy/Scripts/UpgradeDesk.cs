@@ -78,16 +78,18 @@ namespace MineYourBusiness.Economy
             c.Clear(ice.Back);
             c.Box(0, 0, c.W, 13, level > 0 ? ice.Dark : ice.Deep);
             c.Mid(3, offer.name, ice.Pale);
-            UpgradeIcons.Draw(c, 6, 18, kind, level > 0 ? ice.Pale : ice.Ink);
-            c.Text(36, 19, "LEVEL " + level + "/" + top, ice.Ink);
+            // The picture stands on a darker field, so that its colours are seen from across the hall.
+            c.Box(2, 15, UpgradeIcons.Side + 4, UpgradeIcons.Side + 1, ice.Dark);
+            UpgradeIcons.Draw(c, 4, 16, kind);
+            c.Text(40, 20, "LEVEL " + level + "/" + top, ice.Ink);
             for (int i = 0; i < top; i++)
             {
-                c.Frame(36 + i * 18, 31, 16, 7, ice.Mid);
-                if (i < level) c.Box(38 + i * 18, 33, 12, 3, ice.Pale);
+                c.Frame(40 + i * 18, 33, 16, 8, ice.Mid);
+                if (i < level) c.Box(42 + i * 18, 35, 12, 4, ice.Pale);
             }
-            c.Mid(46, offer.effect, ice.Mid);
-            if (price > 0) c.Mid(58, "$" + price, affordable ? ice.Pale : ice.Ink, 2);
-            else c.Mid(58, "MAX", ice.Mid, 2);
+            c.Mid(51, offer.effect, ice.Mid);
+            if (price > 0) c.Mid(60, "$" + price, affordable ? ice.Pale : ice.Warn, 2);
+            else c.Mid(60, "MAX", ice.Mid, 2);
             c.Frame(0, 0, c.W, c.H, affordable ? ice.Pale : ice.Mid);
             plate.Show();
         }
