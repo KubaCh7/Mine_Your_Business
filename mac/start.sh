@@ -18,7 +18,8 @@ ends() { # file, seconds
 }
 done_with() { sleep 5; pkill -f "$app/Contents/MacOS" ; sleep 2; }
 
-game menu host -menu; ends "$out/menu/host.txt" 400; done_with
+game menu host -menu; sleep 5; game menu client -menu
+ends "$out/menu/host.txt" 400; ends "$out/menu/client.txt" 60; done_with
 game day host -day -nomonster -shift 60 -fps 30
 sleep 5
 game day client -day -nomonster -shift 60 -fps 30
@@ -28,4 +29,9 @@ game update host -update -updatezip "$zip"; ends "$out/update/host.txt" 300; end
 
 echo "== Errors in the logs"
 grep -hiE "shader.*(error|not supported)|Metal: .*error|Exception|DllNotFound" -r "$out" --include='*.log' | sort | uniq -c | sort -rn | head -40
+echo "== The first exceptions, with where they came from"
+for log in $(find "$out" -name '*.log'); do
+  n=$(grep -nm1 Exception "$log" | cut -d: -f1); [ -n "$n" ] && { echo "-- $log"; sed -n "$((n > 15 ? n - 15 : 1)),$((n + 25))p" "$log"; }
+done
+echo "== The end of the menu run"; tail -n 25 "$out"/menu/*.txt
 exit $bad
