@@ -92,7 +92,7 @@ namespace CaveTest
         static float Auto { get { return Mathf.Clamp(Mathf.Sqrt(Budget * 1e6f / Mathf.Max(1, (float)Screen.width * Screen.height)), .5f, 1); } }
         static float Top { get { return Render > 0 ? Mathf.Clamp(Render / 100f, .5f, 1) : Auto; } }
         /// ... and goes no lower than this: never under 720 lines, unless the window itself is smaller
-        static float Floor { get { return Render > 0 ? Top : Mathf.Min(Top, Mathf.Max(Pick(.5f, .58f, .67f), 720f / Mathf.Max(1, Screen.height))); } }
+        static float Floor { get { return Render > 0 ? Top : Mathf.Min(Top, Mathf.Max(.5f, 720f / Mathf.Max(1, Screen.height))); } }
         static float scale = 1; /// A test holds the scale where it is
         public static bool hold; public static int Steps { get { return 2; } } public static float Sharpness { get { return scale; } }
         /// For tests: 0 = where auto begins, 1 = the lowest
