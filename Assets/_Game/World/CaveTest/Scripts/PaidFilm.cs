@@ -21,19 +21,21 @@ namespace CaveTest
         public static PaidFilm Now { get; private set; } public PaidShot shot { get; private set; } public float t { get; private set; } public bool Ready { get; private set; } public Camera Eye => cam;
         /// Ile kwestii i efektow zagralo w ostatnim filmie. Dla testu
         public static int Heard { get; private set; } public static int Played { get; private set; }
+        /// Klatki calego filmu i najdluzsza z nich po czerni z poczatku, w sekundach. Dla testu
+        public static int Frames { get; private set; } public static float Longest { get; private set; }
 
         Game g; Action done; Player pl; Lobby lobby; BossRoom room; Camera real, cam; Miner sleeper; LossSleeper lying; MinerFace face, bossFace; GameObject held, rest; readonly GameObject[] lids = new GameObject[2];
         readonly List<UnityEngine.Object> made = new List<UnityEngine.Object>(); readonly List<Lamp> mine = new List<Lamp>(), out_ = new List<Lamp>(); readonly List<LossPlan.Bulb> bulbs = new List<LossPlan.Bulb>(); readonly List<Renderer> veiled = new List<Renderer>(), all = new List<Renderer>();
         AudioSource voice, ear, office, clock; AudioClip[] says, hits; int cue, hit, talk = -1, next; float said, age, hold, from = -1, leaveAt = -1; bool ended, night, lamp, spill;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        static void Hook() { Now = null; Heard = Played = 0; }
+        static void Hook() { Now = null; Heard = Played = Frames = 0; Longest = 0; }
         /// done oddaje ta maszyne grze i jest wolane najwyzej raz
         public static void Play(Game g, Action done)
         {
             var n = GameServices.Night; bool real = n != null && n.Part == NightPart.Paid; var lift = g.lobby ? g.lobby.lift : null;
             if (Now || g.world || !lift || !lift.room || !lift.room.boss || real && n.LossSeconds < PaidPlan.Seconds * .5f) { done(); return; }
-            var x = new GameObject("Film po normie").AddComponent<PaidFilm>(); Now = x; x.g = g; x.done = done; x.pl = g.player; x.lobby = g.lobby; x.room = lift.room; x.night = real; Heard = Played = 0; x.transform.SetParent(g.lobby.transform, false); var q = GameServices.Quota; if (q != null) x.next = q.Target; x.Begin();
+            var x = new GameObject("Film po normie").AddComponent<PaidFilm>(); Now = x; x.g = g; x.done = done; x.pl = g.player; x.lobby = g.lobby; x.room = lift.room; x.night = real; Heard = Played = Frames = 0; Longest = 0; x.transform.SetParent(g.lobby.transform, false); var q = GameServices.Quota; if (q != null) x.next = q.Target; x.Begin();
         }
 
         // ---------- przygotowanie ----------
@@ -73,6 +75,8 @@ namespace CaveTest
         {
             voice = Source(false); ear = Source(false); office = Source(true); clock = Source(true); office.clip = LossFilm.Load("Intro/fx_office"); clock.clip = LossFilm.Load("Intro/fx_clock");
             says = new AudioClip[PaidPlan.Voice.Length]; for (int i = 0; i < says.Length; i++) says[i] = LossFilm.Load("Loss/" + PaidPlan.Voice[i].clip); hits = new AudioClip[PaidPlan.Sounds.Length]; for (int i = 0; i < hits.Length; i++) hits[i] = LossFilm.Load("Intro/fx_" + PaidPlan.Sounds[i].clip);
+            // te pliki laduja sie dopiero przy pierwszym Play i zacinaja wtedy obraz: wszystkie naraz teraz, pod czernia
+            foreach (var c in says) if (c) c.LoadAudioData(); foreach (var c in hits) if (c) c.LoadAudioData(); if (office.clip) office.clip.LoadAudioData(); if (clock.clip) clock.clip.LoadAudioData();
         }
         AudioSource Source(bool loop) { var a = gameObject.AddComponent<AudioSource>(); a.spatialBlend = 0; a.playOnAwake = false; a.loop = loop; a.volume = 0; return a; }
 
@@ -85,15 +89,18 @@ namespace CaveTest
             if (ended) return; float dt = Time.deltaTime; var n = GameServices.Night;
             // host skonczyl noc, swiat sie zmienil albo gra odebrala nam ekran
             if (night && (n == null || n.Part != NightPart.Paid) || g.world || !g.cut || !room.boss) { Finish(); return; }
-            age = night ? n.LossAge : age + dt; PaidShot s; float now; bool on = PaidPlan.At(age, out s, out now); if (Ready && from < 0) from = age;
+            age = night ? Clock(age, dt, n.LossAge) : age + dt; Frames++; if (dt > Longest && age > PaidPlan.Lead) Longest = dt; PaidShot s; float now; bool on = PaidPlan.At(age, out s, out now); if (Ready && from < 0) from = age;
             // obejrzany: od pierwszego ujecia do ostatniej sekundy (sam koniec moze uciac host)
             if (from >= 0 && from < PaidPlan.Start(PaidShot.Smell) && leaveAt < 0 && age > PaidPlan.Seconds - 1) Cutscenes.Done(Cutscenes.Paid);
             if (!on) { Finish(); return; } shot = s; t = now;
             hold = Inp.Jump ? hold + dt : 0; if (hold > Hold && Free) Skip(); if (leaveAt >= 0) { leaveAt += dt; if (leaveAt > .45f) { Finish(); return; } }
             Listen(dt); if (!Ready) return; Shoot(); Faces(dt);
             // pokoj pracodawcy zapala sie dopiero klatke po wejsciu kamery, wiec lampy trzeba wybrac od nowa jeszcze chwile po cieciu
-            if (t < .35f) lobby.look.Tick(cam.transform.position, true);
+            // Zwykle lobby dostaje po pokoju pracodawcy z powrotem swoje powietrze
+            if (t < .35f) { if (PaidPlan.InLobby(shot)) lobby.look.Apply(lobby.spec); lobby.look.Tick(cam.transform.position, true); }
         }
+        /// Zegar hosta dochodzi z sieci i u klienta potrafi na klatke stanac albo skoczyc, a wtedy obraz szarpie. Film idzie wiec wlasnym, rownym zegarem i tylko powoli dogania hosta. Duza roznica (zacinka, pozne wejscie) = od razu na miejsce
+        public static float Clock(float age, float dt, float host) { age += dt; float gap = host - age; return Mathf.Abs(gap) > .4f ? host : age + Mathf.Clamp(gap * 2 * dt, -.3f * dt, .3f * dt); }
         bool Speaks { get { return talk >= 0 && said < PaidPlan.Voice[talk].length; } }
         void Listen(float dt)
         {
@@ -109,11 +116,12 @@ namespace CaveTest
         static readonly Color Fog = new Color(.008f, .014f, .017f), Top = new Color(.050f, .072f, .082f), Low = new Color(.030f, .034f, .038f);
         void Shoot()
         {
-            bool office_ = PaidPlan.InOffice(shot); var v = PaidPlan.Camera(shot, t); var zero = office_ ? room.transform : lobby.transform; cam.fieldOfView = v.fov; cam.transform.position = zero.TransformPoint(v.p); cam.transform.rotation = zero.rotation * Quaternion.LookRotation(v.at - v.p);
-            for (int i = 0; i < mine.Count; i++) { mine[i].on = !office_; mine[i].i = bulbs[i].i; }
-            foreach (var r in sleeper.parts) r.forceRenderingOff = office_; foreach (var l in lids) if (l.activeSelf == office_) l.SetActive(!office_);
+            bool office_ = PaidPlan.InOffice(shot), bed = shot == PaidShot.Sleep; var v = PaidPlan.Camera(shot, t); var zero = office_ ? room.transform : lobby.transform; cam.fieldOfView = v.fov; cam.transform.position = zero.TransformPoint(v.p); cam.transform.rotation = zero.rotation * Quaternion.LookRotation(v.at - v.p);
+            for (int i = 0; i < mine.Count; i++) { mine[i].on = bed; mine[i].i = bulbs[i].i; }
+            foreach (var r in sleeper.parts) r.forceRenderingOff = !bed; foreach (var l in lids) if (l.activeSelf != bed) l.SetActive(bed);
             room.Stare = PaidPlan.Stares(shot, t); held.SetActive(office_); rest.SetActive(office_);
-            if (!office_) { lying.Pose(LossShot.Sleep, t); Look.Air(Fog, Top, Low, .012f, new Color(.2f, .2f, .2f)); Shader.SetGlobalVector("_CaveAmbSide", Vector4.zero); cam.backgroundColor = Look.Back(Fog); return; }
+            if (PaidPlan.InLobby(shot)) { cam.backgroundColor = Look.Back(lobby.spec.fog); return; }
+            if (bed) { lying.Pose(LossShot.Sleep, t); Look.Air(Fog, Top, Low, .012f, new Color(.2f, .2f, .2f)); Shader.SetGlobalVector("_CaveAmbSide", Vector4.zero); cam.backgroundColor = Look.Back(Fog); return; }
             // tuz po cieciu pokoj jeszcze spi, jest wtedy czarno
             if (!room.boss.gameObject.activeInHierarchy) return; IntroFilm.Act(room.boss, PaidPlan.Boss(shot, t)); held.transform.localPosition = PaidPlan.Held(shot, t); held.transform.localRotation = Quaternion.Euler(PaidPlan.Tilt(shot, t), 0, 0);
         }

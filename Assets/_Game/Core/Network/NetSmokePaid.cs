@@ -21,7 +21,7 @@ namespace MineYourBusiness.Core
             yield return Until(() => PaidNow && PaidNow.Ready, 5f, "paid: the actors stand");
             if (failed) yield break;
             Check(Camera.allCameras.Count(c => c.targetTexture == null) == 1, "paid: one camera draws the film");
-            for (var shot = CaveTest.PaidShot.Pile; shot <= CaveTest.PaidShot.Double && !failed; shot++)
+            for (var shot = CaveTest.PaidShot.Pile; shot <= CaveTest.PaidShot.Workshop && !failed; shot++)
             {
                 float length = CaveTest.PaidPlan.Length(shot);
                 yield return Until(() => PaidNow && PaidNow.shot == shot, 12f, "paid: " + shot);
@@ -35,7 +35,11 @@ namespace MineYourBusiness.Core
             int lines = CaveTest.PaidPlan.Voice.Length, sounds = CaveTest.PaidPlan.Sounds.Length;
             Check(CaveTest.PaidFilm.Heard == lines, "paid: every line was said (" + CaveTest.PaidFilm.Heard + " of " + lines + ")");
             Check(CaveTest.PaidFilm.Played == sounds, "paid: every sound was played (" + CaveTest.PaidFilm.Played + " of " + sounds + ")");
+            // A picture that stands for a moment is a film that stutters. The screenshots above cost a frame each, so the limit holds for the real night.
+            Step("paid: " + Smooth());
         }
+
+        private static string Smooth() => CaveTest.PaidFilm.Frames + " frames, " + (CaveTest.PaidFilm.Frames / CaveTest.PaidPlan.Seconds).ToString("0", Plain) + " a second, the longest " + (CaveTest.PaidFilm.Longest * 1000f).ToString("0", Plain) + " ms";
 
         private IEnumerator PaidRun()
         {
@@ -95,6 +99,7 @@ namespace MineYourBusiness.Core
             yield return Until(() => PaidNow && PaidNow.Ready, 5f, "paid: the film runs");
             yield return Until(() => GameServices.Night.Part == NightPart.Rising, CaveTest.PaidPlan.Seconds + 4f, "paid: the night goes on after the film");
             Check(Mathf.Abs(Time.realtimeSinceStartup - began - CaveTest.PaidPlan.Seconds) < 1.5f, "paid: it lasted " + (Time.realtimeSinceStartup - began).ToString("0.0", Plain) + " s");
+            Check(CaveTest.PaidFilm.Longest < .05f, "paid: no frame took longer than 50 ms, " + Smooth());
             yield return Until(() => GameServices.Night.Part == NightPart.None, 8f, "paid: morning");
             Check(films == 1 && runs == 0 && Day.Phase == DayPhase.Lobby && Day.DayNumber == 2, "paid: the same game goes on, films " + films + ", new games " + runs + ":" + DayText);
             Check(!PaidNow && game.player.cam == eyes && eyes.enabled, "paid: the player has the own camera again");
