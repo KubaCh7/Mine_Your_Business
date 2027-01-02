@@ -18,14 +18,20 @@ ends() { # file, seconds
 }
 done_with() { sleep 5; pkill -f "$app/Contents/MacOS" ; sleep 2; }
 
-game menu host -menu; ends "$out/menu/host.txt" 400; done_with
-game day host -day -nomonster -shift 60 -fps 30
+game menu host -menu -gfx medium; sleep 5; game menu client -menu -gfx medium
+ends "$out/menu/host.txt" 400; ends "$out/menu/client.txt" 60; done_with
+game day host -day -nomonster -shift 60 -fps 30 -gfx medium
 sleep 5
-game day client -day -nomonster -shift 60 -fps 30
+game day client -day -nomonster -shift 60 -fps 30 -gfx medium
 ends "$out/day/host.txt" 900; ends "$out/day/client.txt" 120; done_with
 # UPDATE, with the very zip of the release. The last run, because it replaces the game.
 game update host -update -updatezip "$zip"; ends "$out/update/host.txt" 300; ends "$out/update/client.txt" 180; done_with
 
 echo "== Errors in the logs"
 grep -hiE "shader.*(error|not supported)|Metal: .*error|Exception|DllNotFound" -r "$out" --include='*.log' | sort | uniq -c | sort -rn | head -40
+echo "== The first exceptions, with where they came from"
+for log in $(find "$out" -name '*.log'); do
+  n=$(grep -nm1 Exception "$log" | cut -d: -f1); [ -n "$n" ] && { echo "-- $log"; sed -n "$((n > 15 ? n - 15 : 1)),$((n + 25))p" "$log"; }
+done
+echo "== The end of the menu run"; tail -n 25 "$out"/menu/*.txt
 exit $bad

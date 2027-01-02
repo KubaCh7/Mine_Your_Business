@@ -24,9 +24,10 @@ namespace CaveTest
         public static Detail Create(GameObject g, Camera c) { var d = g.AddComponent<Detail>(); d.cam = c; return d; }
         public void Watch(Camera c) { cam = c; }
         public void Use(bool on) { if (active && !on) foreach (var a in items) if (a.r) Restore(a); active = on; }
+        /// Zbyt prosty model nie ma wersji na daleko i w Set stoi on sam. Nalezy do Props, wiec go nie usuwamy: bez niego nie powstanie menu ani kopalnia
         void OnDestroy()
         {
-            foreach (var a in items) if (a.r) Restore(a); items.Clear(); foreach (var s in sets.Values) { if (s.near) Destroy(s.near); if (s.far && s.far != s.near) Destroy(s.far); } sets.Clear();
+            foreach (var a in items) if (a.r) Restore(a); items.Clear(); foreach (var k in sets) { var full = k.Key; var s = k.Value; if (s.near && s.near != full) Destroy(s.near); if (s.far && s.far != s.near && s.far != full) Destroy(s.far); } sets.Clear();
         }
         static void Restore(Item a)
         {
