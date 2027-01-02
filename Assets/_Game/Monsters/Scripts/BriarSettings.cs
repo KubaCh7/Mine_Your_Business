@@ -9,6 +9,7 @@ namespace MineYourBusiness.Monsters
         [Min(.2f)] public float minWait = 3, maxWait = 9;
         [Min(.1f)] public float unseenSeconds = .45f;
         [Min(.5f)] public float riseSeconds = 2.25f, huntSeconds = 16, shrinkSeconds = 1.65f;
+        [Min(.1f)] public float leaveSeconds = .6f;
         [Min(.4f)] public float swingSeconds = 1.35f;
         [Range(.4f,.8f)] public float contact = .58f;
         [Min(1)] public int damage = 38;

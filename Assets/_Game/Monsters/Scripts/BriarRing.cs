@@ -10,7 +10,7 @@ namespace MineYourBusiness.Monsters
     [DefaultExecutionOrder(155)]
     public sealed class BriarRing : NetworkBehaviour, ICaveColony
     {
-        public enum Phase : byte { Tease, Grudge, Stalk, Guard, Lure, Dead, Rise, Hunt, Slash, Shrink }
+        public enum Phase : byte { Tease, Grudge, Stalk, Guard, Lure, Dead, Rise, Hunt, Slash, Shrink, Leave }
         public struct Gnome : INetworkSerializeByMemcpy, System.IEquatable<Gnome>
         {
             public Vector3 feet;
@@ -42,8 +42,8 @@ namespace MineYourBusiness.Monsters
         private int desired, seed, angry = -1;
         private CaveTest.World cave;
         private int helper = -1, striker;
-        private bool rolled;
-        private double huntEnd, nextSwing, lureEnd, release;
+        private bool rolled, leaving;
+        private double huntEnd, nextSwing, lureEnd, release, leaveEnd;
         private Vector3 escape;
         private bool Distracted(double now) => helper >= 0 &&
             (pack[helper].phase==Phase.Lure || now<release);
@@ -91,8 +91,43 @@ namespace MineYourBusiness.Monsters
             if (paint) Destroy(paint);
         }
 
-        private bool Eligible(IPlayer p) => p != null && p.Body && p.IsAlive && p is not PlayerHealth { Watching: true } &&
+        // The train is longer than the station radius, so its rear cars count on their own.
+        private bool Eligible(IPlayer p) => p != null && p.Body && p.IsAlive && !Aboard(p) && p is not PlayerHealth { Watching: true } &&
             (!cave || Vector3.Distance(p.Body.position,cave.spawn) > rules.stationRadius);
+
+        private static bool Aboard(IPlayer p) => p != null && p.Body && p.IsAlive &&
+            GameServices.World is { CaveReady: true } world && world.InTrain(p.Body.position);
+
+        // Nobody waits at the train doors: when somebody is aboard and nobody is left to tease, the whole ring goes.
+        // It gathers again around the first one who walks away from the station. Wolves shrink first.
+        private void Depart(double now)
+        {
+            if (leaving)
+            {
+                if (now-leaveEnd < 0) return;
+                foreach (var g in pack) if (g.phase==Phase.Dead) desired--;
+                pack.Clear();
+                minds.Clear();
+                helper = -1;
+                release = 0;
+                retry = now+.5;
+                leaving = false;
+                return;
+            }
+            if (angry >= 0 || Count == 0 || PlayerFor(0,false) != null) return;
+            bool aboard = false;
+            foreach (var p in PlayerRegistry.All) aboard |= Aboard(p);
+            if (!aboard) return;
+            leaving = true;
+            leaveEnd = now+rules.leaveSeconds;
+            for (int i=0;i<Count;i++)
+            {
+                var g = pack[i];
+                if (g.phase==Phase.Dead) continue;
+                Set(ref g,Phase.Leave,now);
+                pack[i] = g;
+            }
+        }
 
         private IPlayer PlayerFor(int i, bool locked)
         {
@@ -113,7 +148,8 @@ namespace MineYourBusiness.Monsters
             {
                 float dt = Mathf.Min(.12f,(float)(now-last));
                 last = now;
-                if (angry < 0 && Count < desired && now >= retry)
+                Depart(now);
+                if (!leaving && angry < 0 && Count < desired && now >= retry)
                 {
                     retry = now + .5;
                     while (Count < desired && PlayerFor(Count,false) is IPlayer player &&
@@ -127,6 +163,11 @@ namespace MineYourBusiness.Monsters
                 for (int i=0;i<Count;i++) Think(i,pack[i],now,dt);
             }
             if (!IsClient) return;
+            while (rigs.Count > Count)
+            {
+                rigs[^1].Dispose();
+                rigs.RemoveAt(rigs.Count-1);
+            }
             while (rigs.Count < Count)
                 rigs.Add(new BriarRig(transform,paint,rules,pack[rigs.Count]));
             for (int i=0;i<Count;i++) rigs[i].Pose(pack[i],now,Time.deltaTime);
@@ -344,7 +385,7 @@ namespace MineYourBusiness.Monsters
 
         private void Think(int i,Gnome g,double now,float dt)
         {
-            if (g.phase is Phase.Guard or Phase.Lure or Phase.Dead or Phase.Shrink) return;
+            if (g.phase is Phase.Guard or Phase.Lure or Phase.Dead or Phase.Shrink or Phase.Leave) return;
             var brain = minds[i];
             var p = PlayerFor(i,angry==i || g.phase>=Phase.Rise);
             double age = now-g.start;
