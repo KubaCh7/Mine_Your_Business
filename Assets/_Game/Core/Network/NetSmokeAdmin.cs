@@ -65,7 +65,7 @@ namespace MineYourBusiness.Core
             yield return Wait(1f);
             Check(Spawned<OreItem>().Count == before + 1, "admin: without the rights nothing comes");
             Mark("taken");
-            yield return Until(() => Marked("client", "days"), 60f, "admin: the client is done with the days");
+            yield return Until(() => Marked("client", "days"), 120f, "admin: the client is done with the days");
             if (failed) yield break;
             Check(Day.DayNumber == 2 && Day.DayInQuota == 2, "admin: it is day 2 for the host too");
             Line.Order(0);
@@ -131,12 +131,21 @@ namespace MineYourBusiness.Core
             yield return Order("day 0", AdminAct.Day, 0, false);
             yield return Order("day 2", AdminAct.Day, 2);
             Check(((QuotaManager)GameServices.Quota).Round == 0, "admin: day 2 belongs to the first quota");
+            // The client watches from the square while the train takes the crew away.
+            yield return Order("the square before the ride", AdminAct.Go, (int)TeamPlace.Square);
+            TeamPerks.WatchFirst = host;
+            yield return Order("watch the host in the lobby", AdminAct.Watch, 1, true, host);
             Mark("days");
 
             yield return Until(() => Marked("host", "cave"), 200f, "admin: the host is in the cave");
             yield return Until(() => Shifting && GameServices.World.CaveReady, 30f, "admin: in the cave");
             if (failed) yield break;
             yield return Wait(2f);
+            Check(TeamPerks.Watching(NetworkManager.Singleton.LocalClientId) && SelfAlive, "admin: the client still watches after the ride");
+            Check(Vector3.Distance(GameServices.LocalBody.Eyes.transform.position, Other().Body.position) < 4.5f, "admin: the camera came to the cave with the host");
+            Check(GameServices.World.InTrain(Self.position + Vector3.up * .5f), "admin: the body of the client rode along in the train");
+            yield return Snap("admin_watch_after_ride");
+            yield return Order("stop watching after the ride", AdminAct.Watch);
             yield return Order("a day in the cave", AdminAct.Day, 3, false);
             yield return Order("Vesper", AdminAct.Monster, (int)CaveMonster.Encounter.Vesper);
             yield return Order("the lift from the cave", AdminAct.Go, (int)TeamPlace.Lift, false);
@@ -224,6 +233,8 @@ namespace MineYourBusiness.Core
             {
                 yield return Tap(Key.Escape);
                 yield return Until(() => !TeamPerks.Watching(NetworkManager.Singleton.LocalClientId), 3f, "admin: Esc ends it");
+                yield return Wait(.3f);
+                Check(!GameServices.LocalBody.InputLocked && !CaveTest.Inp.shut, "admin: that Esc opens no pause menu");
             }
             TeamPerks.WatchAsThem = false;
             yield return Wait(.5f);

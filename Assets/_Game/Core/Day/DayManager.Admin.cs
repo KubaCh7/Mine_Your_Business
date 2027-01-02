@@ -302,7 +302,7 @@ namespace MineYourBusiness.Core
             return true;
         }
 
-        // The train goes home: the bodies of admins who watch somebody ride along, wherever they stood.
+        // The train leaves, either way: the bodies of admins who watch somebody ride along, wherever they stood.
         private void SeatWatchers()
         {
             foreach (var player in new System.Collections.Generic.List<IPlayer>(PlayerRegistry.All))

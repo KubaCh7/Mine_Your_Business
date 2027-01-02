@@ -291,6 +291,7 @@ namespace MineYourBusiness.Core
                     // Nobody starts a shift dead.
                     if (!Everyone()) ReviveAll();
                     fare = 0;
+                    SeatWatchers();
                     Go(TrainStage.Closing);
                     break;
                 case TrainStage.Closing:

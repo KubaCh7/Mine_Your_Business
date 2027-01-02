@@ -16,7 +16,10 @@ namespace CaveTest
         /// The player writes a line on the keyboard (TeamMenu): like shut, but no menu is open
         public static bool typing;
         /// An admin looks at another player (SpectatorCamera): the own body gets no keys
-        public static bool watching; static bool Off { get { return down || test || shut || typing || watching; } }
+        public static bool watching { get { return looks; } set { if (looks && !value) kept = Time.frameCount + 1; looks = value; } } static bool looks; static int kept;
+        /// Esc belongs to what the player writes or watches, also in the frame that ends it: no pause menu
+        public static bool Kept { get { return typing || looks || Time.frameCount <= kept; } }
+        static bool Off { get { return down || test || shut || typing || watching; } }
         /// Klawisze pianina: dolny rzad od Z i gorny od Q, razem dwie oktawy i jeden dzwiek
         public const int Tones = 25;
 #if ENABLE_INPUT_SYSTEM
