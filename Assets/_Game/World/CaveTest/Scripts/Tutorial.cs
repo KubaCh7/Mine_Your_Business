@@ -8,8 +8,9 @@ namespace CaveTest
 {
     /// The tutorial of the network game. The narrator of the intro says a line when the player gets to the thing it is about,
     /// a stone card on the left shows it with the goal and its keys, and a mark shows where to go. Every machine plays it for its
-    /// own player: nothing goes over the network, no monster hears it, and nobody waits for it. A step that was heard does not
-    /// come back in the next game (Options.Lessons). Holding N ends it, TUTORIAL in the settings starts it over.
+    /// own player: nothing goes over the network, no monster hears it, and nobody waits for it. It plays in
+    /// every new game. A step that was heard or skipped does not come back in the same game, also when its save goes on
+    /// (Options.Lessons, IDayState.GameId). Holding N skips the step on the screen, TUTORIAL in the settings switches all of it off.
     public class Tutorial : MonoBehaviour
     {
         /// Seconds before the train leaves, from which the way back is all that counts
@@ -24,11 +25,13 @@ namespace CaveTest
         /// The step on the screen, -1 = none
         public int At { get; private set; } = -1;
         public int Heard { get; private set; }
+        /// The game whose steps are in Options.Lessons, null = none
+        public string Of { get; private set; }
         /// Missing recordings, for tests
         public int Mute { get; private set; }
 
         readonly AudioClip[] clips = new AudioClip[TutorialPlan.Count]; readonly List<string> goal = new List<string>();
-        AudioSource voice; bool ready, trial, done, near, ore; float t, rest = Gap, doneAt, held, shown, walked, down, look; Vector3 last, spot, lump; int stamp = -1, floored = -1; string goalSaid;
+        AudioSource voice; bool ready, trial, done, near, ore, let; float t, rest = Gap, doneAt, held, shown, walked, down, look; Vector3 last, spot, lump; int stamp = -1, floored = -1; string goalSaid;
 
         static ITrain Line { get { return GameServices.Train; } }
         static ILocalHands Hands { get { return LocalHands.Mine; } }
@@ -37,17 +40,24 @@ namespace CaveTest
         {
             useGUILayout = false; Now = this; voice = gameObject.AddComponent<AudioSource>(); voice.playOnAwake = false; voice.spatialBlend = 0; voice.bypassReverbZones = true; voice.priority = 10;
             // automatic runs drive the player themselves: no tutorial there, unless they ask for it, and then it leaves the saved steps alone
-            var args = Environment.GetCommandLineArgs(); bool smoke = Array.IndexOf(args, "-netsmoke") >= 0; trial = smoke && Array.IndexOf(args, "-tutorial") >= 0; if (smoke && !trial) enabled = false; if (trial) { Options.Tutorial = true; Options.Lessons = 0; }
+            var args = Environment.GetCommandLineArgs(); bool smoke = Array.IndexOf(args, "-netsmoke") >= 0; trial = smoke && Array.IndexOf(args, "-tutorial") >= 0; if (smoke && !trial) enabled = false; if (trial) Options.Tutorial = true; Options.Lessons = 0;
         }
         void OnDestroy() { if (Now == this) Now = null; }
 
         /// From the settings. Turned on again, it starts from the beginning.
         public static void Set(bool on)
         {
-            if (on && !Options.Tutorial) Options.Lessons = 0; Options.Tutorial = on; if (!on && Now) Now.Quiet();
+            bool again = on && !Options.Tutorial; Options.Tutorial = on; if (again) Options.Lessons = 0; if (again && Now) Now.Keep(); if (!on && Now) Now.Quiet();
         }
         void Quiet() { At = -1; rest = Gap; held = 0; if (voice) voice.Stop(); }
-        void Keep() { if (!trial) Options.Save(); }
+        void Keep() { if (trial || Of == null) return; Options.Remember(Of, Options.Lessons); Options.Save(); }
+        /// Only the step on the screen, the next ones still come
+        public void Skip() { if (At < 0) return; Debug.Log("Tutorial: skipped step " + (At + 1)); Learn(); Quiet(); let = true; }
+        /// Another game: a new one starts from the first step, a saved one goes on where this player was
+        void Enter(string game)
+        {
+            if (game == Of) return; Of = game; Quiet(); shown = 0; Options.Lessons = trial || game == null ? 0 : Options.HeardIn(game);
+        }
 
         // ---------- which step ----------
         bool Has(Lesson l) { return (Options.Lessons & 1 << (int)l) != 0; }
@@ -110,12 +120,14 @@ namespace CaveTest
 
         void Update()
         {
-            if (!Options.Tutorial || !game || !game.Net || !game.player || Hands == null || GameServices.Day == null) { if (At >= 0) Quiet(); shown = 0; return; }
+            var now = GameServices.Day; var id = now == null ? null : now.GameId; Enter(string.IsNullOrEmpty(id) ? null : id);
+            if (Of == null || !Options.Tutorial || !game || !game.Net || !game.player || Hands == null || GameServices.Day == null) { if (At >= 0) Quiet(); shown = 0; return; }
             // a loading screen ends the step: what it was about lies behind it
             if (Off) { if (voice.isPlaying) voice.Pause(); rest = Mathf.Max(rest, Gap); shown = 0; held = 0; if (!game.Alive) Quiet(); else if (game.busy && At >= 0) { if (t > TutorialPlan.Steps[At].length * .6f) Learn(); Quiet(); } return; }
             float dt = Time.deltaTime; Read(); voice.volume = Options.Effects; var p = game.player.transform.position; if ((p - last).magnitude < 1) walked += Flat(p - last).magnitude; last = p; down = Digging ? down + dt : game.world ? down : 0;
             look -= dt; if (look <= 0) { look = .4f; ore = game.world && Hands.OreOnFloor(4, out lump); floored = game.world ? Hands.OresInPackNear(4) : -1; if (At >= 0) near = Spot((Lesson)At, out spot); }
-            var body = GameServices.LocalBody; bool typing = body == null || body.InputLocked; held = At >= 0 && !typing && Inp.Skip ? held + dt : 0; if (held > Hold) { Debug.Log("Tutorial: skipped at step " + (At + 1)); Set(false); Keep(); return; }
+            var body = GameServices.LocalBody; bool typing = body == null || body.InputLocked; // one press skips one step
+            if (!Inp.Skip) let = false; held = At >= 0 && !typing && !let && Inp.Skip ? held + dt : 0; if (held > Hold) { Skip(); return; }
             if (At < 0) { shown = 0; rest -= dt; if (rest <= 0) Next(); return; }
             shown = Mathf.MoveTowards(shown, done && doneAt > .5f ? 0 : 1, dt * 4); Go(dt);
         }
@@ -136,10 +148,10 @@ namespace CaveTest
         void Go(float dt)
         {
             var l = (Lesson)At; var s = TutorialPlan.Steps[At]; if (voice.clip && !voice.isPlaying && t < s.length - .1f) voice.UnPause(); t += dt; if (t < s.length) return;
-            // the line is said, so it does not come back
+            // the line is said, so it does not come back in this game
             Learn();
             if (!done && (Did(l) || !Holds(l) || t > s.length + Mathf.Max(1.5f, s.wait))) { done = true; doneAt = 0; } if (!done) return;
-            doneAt += dt; if (doneAt < .9f) return; At = -1; rest = Gap; if (l != Lesson.End) return; Options.Tutorial = false; Keep();
+            doneAt += dt; if (doneAt >= .9f) { At = -1; rest = Gap; }
         }
         /// For the self-test: the recording of a step (null = missing) and the place its mark shows
         public AudioClip Clip(int i) { Read(); return clips[i]; }
@@ -215,19 +227,21 @@ namespace CaveTest
             float unit = Stone.Unit; Stone.Begin(26 * unit, 176 * Screen.height / 900f, unit, shown); Card(At, TutorialPlan.Line(TutorialPlan.Steps[At], t), goal, Mathf.Clamp01(held / Hold)); Stone.End();
         }
         static readonly List<string> said = new List<string>(); static string saidOf; static bool saidThin; bool goalThin; static float Room { get { return Hud.Thin ? Wide - 2 * ThinSide : Wide - 2 * Side; } }
+        /// A key with a long name leaves no room for the whole sentence
+        static string SkipLine { get { var k = K(Key.N); return "Hold " + k + (k.Length > 7 ? " to skip" : " to skip this part"); } }
         /// Without the state of the game, so a picture of it can be made anywhere
         public static void Card(int step, string line, List<string> goal, float skip)
         {
             if (saidOf != line || saidThin != Hud.Thin) { saidOf = line; saidThin = Hud.Thin; Wrap(line, saidThin ? 12.5f : 21, Room, said); }
             if (saidThin) { Letters(step, goal, skip); return; }
             float high = Top + 32 + said.Count * 26 + (goal.Count > 0 ? 12 + goal.Count * 23 : 0) + Foot; Stone.Slab(new Rect(0, 0, Wide, high));
-            Stone.Text(new Rect(Side, Top, 200, 24), "TUTORIAL " + (step + 1) + "/" + TutorialPlan.Count, 14, Stone.Amber, true); Stone.Text(new Rect(Side, Top, Wide - 2 * Side, 24), "Hold " + K(Key.N) + " to skip", 15, Stone.Soft, anchor: TextAnchor.MiddleRight);
+            Stone.Text(new Rect(Side, Top, 200, 24), "TUTORIAL " + (step + 1) + "/" + TutorialPlan.Count, 14, Stone.Amber, true); Stone.Text(new Rect(Side, Top, Wide - 2 * Side, 24), SkipLine, 15, Stone.Soft, anchor: TextAnchor.MiddleRight);
             if (skip > 0) Stone.Fill(new Rect(Wide - Side - 110 * skip, Top + 24, 110 * skip, 3), Stone.Amber); float y = Top + 32; foreach (var s in said) { Stone.Text(new Rect(Side, y, Wide - 2 * Side, 26), s, 21, Stone.Cream); y += 26; }
             if (goal.Count == 0) return; y += 5; Stone.Fill(new Rect(Side, y, Wide - 2 * Side, 1.5f), new Color(1, 1, 1, .16f)); y += 7; foreach (var s in goal) { Stone.Text(new Rect(Side, y, Wide - 2 * Side, 23), s, 18, Stone.Amber); y += 23; }
         }
         static void Letters(int step, List<string> goal, float skip)
         {
-            Sketch.Text(new Rect(ThinSide, ThinTop, 200, 24), "TUTORIAL " + (step + 1) + "/" + TutorialPlan.Count, 10, Sketch.Amber); Sketch.Text(new Rect(ThinSide, ThinTop, Wide - 2 * ThinSide, 24), "Hold " + K(Key.N) + " to skip", 9, Sketch.Soft, TextAnchor.MiddleRight);
+            Sketch.Text(new Rect(ThinSide, ThinTop, 200, 24), "TUTORIAL " + (step + 1) + "/" + TutorialPlan.Count, 10, Sketch.Amber); Sketch.Text(new Rect(ThinSide, ThinTop, Wide - 2 * ThinSide, 24), SkipLine, 9, Sketch.Soft, TextAnchor.MiddleRight);
             if (skip > 0) Stone.Fill(new Rect(Wide - ThinSide - 110 * skip, ThinTop + 24, 110 * skip, 3), Stone.Amber); float y = ThinTop + 32; foreach (var s in said) { Sketch.Text(new Rect(ThinSide, y, Wide - 2 * ThinSide, 26), s, 12.5f, Sketch.White); y += 26; }
             if (goal.Count == 0) return; y += 5; Sketch.Stroke("line", new Rect(ThinSide, y - 3, 180, 8)); y += 7; foreach (var s in goal) { Sketch.Text(new Rect(ThinSide, y, Wide - 2 * ThinSide, 23), s, 11, Sketch.Amber); y += 23; }
         }

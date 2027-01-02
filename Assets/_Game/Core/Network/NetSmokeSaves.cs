@@ -164,9 +164,11 @@ namespace MineYourBusiness.Core
             Check(before.things.Count(t => t.owner == SaveGame.Host) == 6, "in the save the player has six things on them: " + string.Join(", ", before.things.Where(t => t.owner != "").Select(t => t.hold + " " + t.kind)));
             Check(before.things.Any(t => t.lift && t.loads.Any(l => l.dollars == 84)), "$84 lies on the lift in the save");
             Check(before.home && before.goods.Count >= 3 && before.upgrades == 17 && before.things.Any(t => t.kind == SavedKind.Crystal), "before: " + Belongings(before));
+            string gameId = Day.GameId;
             yield return LeaveGame("evening");
             yield return LoadNewest("evening");
             if (failed) yield break;
+            Check(gameId.Length > 0 && Day.GameId == gameId, "it is still the same game for the tutorial: " + Day.GameId);
             var after = Saver.ServerTake();
             Check(Belongings(after) == Belongings(before), "after:  " + Belongings(after));
             me = FindFirstObjectByType<PlayerCarry>();
@@ -202,6 +204,7 @@ namespace MineYourBusiness.Core
             yield return LoadNewest("lost");
             if (failed) yield break;
             var again = Saver.ServerTake();
+            Check(Day.GameId.Length > 0 && Day.GameId != gameId, "after the loss it is another game for the tutorial: " + Day.GameId);
             Check(Belongings(again) == Belongings(start), "the lost save starts over: " + Belongings(again));
             yield return LeaveGame("again");
 

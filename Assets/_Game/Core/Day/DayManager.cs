@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using MineYourBusiness.Player;
+using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -66,6 +67,9 @@ namespace MineYourBusiness.Core
         private readonly NetworkVariable<Rail> rail = new();
         private readonly NetworkVariable<Freight> freight = new();
         private readonly NetworkVariable<Shaft> shaft = new();
+        private readonly NetworkVariable<FixedString64Bytes> gameId = new();
+        private FixedString64Bytes namedId;
+        private string gameName = "";
 
         // Host only: what each machine reported after building the place the train is heading for.
         private readonly Dictionary<ulong, int> ready = new();
@@ -83,6 +87,16 @@ namespace MineYourBusiness.Core
         public DayPhase Phase => day.Value.Phase;
         public int DayNumber => day.Value.Number;
         public int DayInQuota => day.Value.InQuota;
+        public string GameId
+        {
+            get
+            {
+                if (!IsSpawned) return "";
+                // Asked for every frame.
+                if (!gameId.Value.Equals(namedId)) gameName = (namedId = gameId.Value).ToString();
+                return gameName;
+            }
+        }
         public int DaysPerQuota => settings.daysPerQuota;
         // Length of the shift that is running, or that ran last.
         public float ShiftSeconds => day.Value.Shift;
@@ -306,6 +320,8 @@ namespace MineYourBusiness.Core
         {
             running = true;
             fare = 0;
+            // SaveLoss has counted the loss before the next game starts, so that one gets another name.
+            gameId.Value = new FixedString64Bytes(save != null ? save.id + "-" + save.lost : Guid.NewGuid().ToString("N"));
             readyAt = Time.time + 3f;
             GameEvents.RaiseRunStarted();
         }

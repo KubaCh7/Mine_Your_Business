@@ -20,8 +20,10 @@ namespace CaveTest
         public static float Fov; public static bool Shake, Hints;
         /// The look of what lies over the game: false = stone, true = thin strokes
         public static bool Thin { get { return MineYourBusiness.Core.Hud.Thin; } set { MineYourBusiness.Core.Hud.Thin = value; } }
-        /// The tutorial with the narrator (Tutorial): is it on, and one bit for every step this player has heard. Not part of RESET
+        /// The tutorial with the narrator (Tutorial): is it on, and one bit for every step this player has heard in the game that runs. Not part of RESET
         public static bool Tutorial = true; public static int Lessons;
+        /// The steps heard in the last games, "name=bits;name=bits", the newest at the end
+        static string games = ""; const int Games = 40;
         // ---------- grafika ----------
         public static bool Grain;
         /// Jasnosc od -1 do 1, 0 = tak, jak zaprojektowano
@@ -49,7 +51,9 @@ namespace CaveTest
         {
             post = p; cam = c; Live = true; ColorAdjustments ca; exposure = p.TryGet(out ca) ? ca.postExposure.value : 0;
             Defaults(); Fov = Get("fov", Fov, 60, 100); Bright = Get("bright", Bright, -1, 1); Master = Get("master", Master, 0, 1); Effects = Get("effects", Effects, 0, 1); Music = Get("music", Music, 0, 1); Sense = Get("sense", Sense, .2f, 3);
-            Shake = Get("shake", Shake); Hints = Get("hints", Hints); Thin = Get("thinhud", Thin); Grain = Get("grain", Grain); Quiet = Get("quiet", Quiet); Invert = Get("invert", Invert); Tutorial = Get("tutorial", true); Lessons = PlayerPrefs.GetInt(Key + "lessons", 0);
+            Shake = Get("shake", Shake); Hints = Get("hints", Hints); Thin = Get("thinhud", Thin); Grain = Get("grain", Grain); Quiet = Get("quiet", Quiet); Invert = Get("invert", Invert); games = PlayerPrefs.GetString(Key + "lessongames", "");
+            // up to 0.13.1 the tutorial switched "tutorial" off after the last step and when it was skipped, so that one says nothing about what the player wants
+            Tutorial = Get("tutorialon", true);
             Binds.Load(); Apply();
         }
         public static void End() { Save(); AudioListener.volume = Silent ? 0 : 1; post = null; cam = null; Live = false; }
@@ -65,8 +69,20 @@ namespace CaveTest
         public static void Hear() { AudioListener.volume = Silent || Quiet && !Application.isFocused ? 0 : Master; }
         public static void Save()
         {
-            Put("fov", Fov); Put("bright", Bright); Put("master", Master); Put("effects", Effects); Put("music", Music); Put("sense", Sense); Put("shake", Shake); Put("hints", Hints); Put("thinhud", Thin); Put("grain", Grain); Put("quiet", Quiet); Put("invert", Invert); Put("tutorial", Tutorial); PlayerPrefs.SetInt(Key + "lessons", Lessons);
+            Put("fov", Fov); Put("bright", Bright); Put("master", Master); Put("effects", Effects); Put("music", Music); Put("sense", Sense); Put("shake", Shake); Put("hints", Hints); Put("thinhud", Thin); Put("grain", Grain); Put("quiet", Quiet); Put("invert", Invert); Put("tutorialon", Tutorial); PlayerPrefs.SetString(Key + "lessongames", games);
             Binds.Save(); PlayerPrefs.Save();
+        }
+        /// The steps this player has heard in that game, 0 = a new one
+        public static int HeardIn(string game) { return HeardIn(games, game); }
+        public static void Remember(string game, int steps) { games = With(games, game, steps); }
+        public static int HeardIn(string all, string game)
+        {
+            int steps; foreach (var one in all.Split(';')) { int at = one.LastIndexOf('='); if (at > 0 && one.Substring(0, at) == game && int.TryParse(one.Substring(at + 1), out steps)) return steps; } return 0;
+        }
+        /// The list with that game as its newest. The oldest ones drop out.
+        public static string With(string all, string game, int steps)
+        {
+            var rest = all.Split(';').Where(s => s.Length > 0 && !s.StartsWith(game + "=")).ToList(); rest.Add(game + "=" + steps); return string.Join(";", rest.Skip(Mathf.Max(0, rest.Count - Games)).ToArray());
         }
         static float Get(string n, float d, float lo, float hi) { return Mathf.Clamp(PlayerPrefs.GetFloat(Key + n, d), lo, hi); }
         static bool Get(string n, bool d) { return PlayerPrefs.GetInt(Key + n, d ? 1 : 0) == 1; }
@@ -86,7 +102,7 @@ namespace CaveTest
             Row(Key.E, "USE, PICK UP"), Row(Key.T, "HELMET LAMP"), Row(Key.G, "DYNAMITE"), Row(Key.M, "MAP"), Row(Key.Q, "MAP FLOOR")
         };
         /// To samo w grze sieciowej: nie ma tam dynamitu, a jest kucanie, karta zdrowia i wyciaganie klow pajaka; rzeczy trzyma prawy przycisk, a Q rzuca (na mapie dalej zmienia pietro)
-        public static readonly KeyValuePair<Key, string>[] Net = List.Where(b => b.Key != Key.G).Select(b => b.Key == Key.E ? Row(Key.E, "USE") : b.Key == Key.Q ? Row(Key.Q, "THROW, FLOOR") : b).Concat(new[] { Row(Key.LeftCtrl, "CROUCH"), Row(Key.B, "CHECK WOUNDS"), Row(Key.F, "LEFT HAND"), Row(Key.G, "BACKPACK"), Row(Key.X, "PULL OUT FANG"), Row(Key.V, "TALK, MUTE MIC"), Row(Key.Digit1, "TOOL SLOT 1"), Row(Key.Digit2, "TOOL SLOT 2"), Row(Key.Digit3, "TOOL SLOT 3"), Row(Key.N, "SKIP TUTORIAL") }).ToArray();
+        public static readonly KeyValuePair<Key, string>[] Net = List.Where(b => b.Key != Key.G).Select(b => b.Key == Key.E ? Row(Key.E, "USE") : b.Key == Key.Q ? Row(Key.Q, "THROW, FLOOR") : b).Concat(new[] { Row(Key.LeftCtrl, "CROUCH"), Row(Key.B, "CHECK WOUNDS"), Row(Key.F, "LEFT HAND"), Row(Key.G, "BACKPACK"), Row(Key.X, "PULL OUT FANG"), Row(Key.V, "TALK, MUTE MIC"), Row(Key.Digit1, "TOOL SLOT 1"), Row(Key.Digit2, "TOOL SLOT 2"), Row(Key.Digit3, "TOOL SLOT 3"), Row(Key.N, "SKIP TUTORIAL PART") }).ToArray();
         /// Rosnie po kazdej zmianie klawiszy, zeby napisy wiedzialy, kiedy sie odswiezyc
         public static int Stamp { get; private set; }
         static KeyValuePair<Key, string> Row(Key k, string n) { return new KeyValuePair<Key, string>(k, n); }
