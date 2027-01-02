@@ -4,18 +4,18 @@ using UnityEngine;
 namespace CaveTest
 {
     /// Ujecia filmu po pierwszej normie po kolei
-    public enum PaidShot { Pile, Smell, Alive, Sleep, Double }
+    public enum PaidShot { Pile, Smell, Alive, Sleep, Double, Shop, Workshop }
 
-    /// Scenariusz filmu po pierwszej splaconej normie: w nocy pracodawca liczy pieniadze, wacha je, dziwi sie, ze ekipa jeszcze zyje, i podwaja norme. Same liczby, bez obiektow Unity, wiec kadry mozna podejrzec poza silnikiem.
+    /// Scenariusz filmu po pierwszej splaconej normie: w nocy pracodawca liczy pieniadze, wacha je, dziwi sie, ze ekipa jeszcze zyje, i podwaja norme. Na koniec lektor pokazuje, gdzie mozna wydac reszte: sklep i warsztat. Same liczby, bez obiektow Unity, wiec kadry mozna podejrzec poza silnikiem.
     /// Uklad: ujecia u pracodawcy maja zero na podlodze jego pokoju (jak BossPlan), ujecie Sleep jest w lobby (jak LossPlan). Poza pracodawcy jest w jego wlasnym ukladzie, a on jest BossSize razy wiekszy od gornika.
     public static class PaidPlan
     {
         /// Czern na poczatku: w tym czasie powstaja aktorzy i budzi sie pokoj pracodawcy
         public const float Lead = 2;
-        static readonly float[] time = { 6.4f, 6.2f, 4.6f, 5.4f, 7.4f };
+        static readonly float[] time = { 6.4f, 6.2f, 4.6f, 5.4f, 7.4f, 4.5f, 5.5f };
         public static float Length(PaidShot s) { return time[(int)s]; }
         /// Dlugosc calosci. Tyle trzyma ekipe host (DaySettings.paidSeconds)
-        public const float Seconds = 32;
+        public const float Seconds = 42;
         /// Ktore ujecie trwa w tej sekundzie filmu i ile juz trwa. false = koniec
         public static bool At(float age, out PaidShot s, out float t)
         {
@@ -25,7 +25,9 @@ namespace CaveTest
         }
         /// Sekunda filmu, w ktorej zaczyna sie ujecie
         public static float Start(PaidShot s) { float t = Lead; for (int i = 0; i < (int)s; i++) t += time[i]; return t; }
-        public static bool InOffice(PaidShot s) { return s != PaidShot.Sleep; }
+        public static bool InOffice(PaidShot s) { return s != PaidShot.Sleep && s < PaidShot.Shop; }
+        /// Ostatnie ujecia sa w zwyklym lobby: jego lampy i powietrze, bez aktorow
+        public static bool InLobby(PaidShot s) { return s >= PaidShot.Shop; }
 
         static float Go(float t, float from, float to) { return IntroPlan.Ease((t - from) / (to - from)); }
         static Vector3 V(float x, float y, float z) { return new Vector3(x, y, z); }
@@ -42,14 +44,21 @@ namespace CaveTest
                 case PaidShot.Smell: return Move(V(-1.25f, 4.45f, 31.2f), V(-1.0f, 4.45f, 31.55f), V(.05f, 4.1f, 33.5f), V(.05f, 4.3f, 33.5f), 42, 38, k);
                 case PaidShot.Alive: return Move(V(.25f, 3.95f, 30.4f), V(.15f, 4.05f, 31.2f), V(0, 4.35f, 33.8f), V(0, 4.4f, 33.8f), 36, 32, k);
                 case PaidShot.Sleep: return LossPlan.Camera(LossShot.Sleep, t);
+                case PaidShot.Shop: return Before(21.85f, 21.85f, 45, V(-1.7f, 1.8f, -4.7f), V(-.9f, 1.7f, -3.9f), V(-.1f, 1.4f, 0), 54, 52, k);
+                case PaidShot.Workshop: return Before(4.8f, 29.24f, 0, V(-1.15f, 1.7f, -2.35f), V(-1.75f, 1.75f, -2.5f), V(.2f, 1.35f, 0), 64, 66, k);
                 default: return Move(V(.9f, 3.3f, 28.6f), V(.75f, 3.4f, 29.1f), V(.1f, 4.3f, 33.9f), V(.1f, 4.4f, 33.9f), 42, 42, k);
             }
+        }
+        /// Widok na miejsce w lobby (Lobby.Kept): x = w prawo, patrzac na nie, z = w glab
+        static IntroPlan.View Before(float x, float z, float yaw, Vector3 p0, Vector3 p1, Vector3 at, float f0, float f1, float k)
+        {
+            float a = yaw * Mathf.Deg2Rad, c = Mathf.Cos(a), s = Mathf.Sin(a); var v = Move(p0, p1, at, at, f0, f1, k); v.p = V(x + v.p.x * c + v.p.z * s, v.p.y, z + v.p.z * c - v.p.x * s); v.at = V(x + v.at.x * c + v.at.z * s, v.at.y, z + v.at.z * c - v.at.x * s); return v;
         }
         /// 0 = widac, 1 = czern. Przed zmiana miejsca i zaraz po niej jest ciemno: pokoj pracodawcy budzi sie dopiero, gdy kamera w nim stoi
         public static float Dark(PaidShot s, float t)
         {
             float left = Length(s) - t; if (s == PaidShot.Pile) return 1 - Mathf.Clamp01((t - .2f) / .9f); if (s == PaidShot.Alive) return 1 - Mathf.Clamp01((left - .05f) / .35f);
-            if (s == PaidShot.Sleep) return 1 - Mathf.Min(Mathf.Clamp01((t - .1f) / .4f), Mathf.Clamp01((left - .05f) / .4f)); if (s == PaidShot.Double) return 1 - Mathf.Min(Mathf.Clamp01((t - .2f) / .3f), Mathf.Clamp01((left - .1f) / .5f)); return 0;
+            if (s == PaidShot.Sleep) return 1 - Mathf.Min(Mathf.Clamp01((t - .1f) / .4f), Mathf.Clamp01((left - .05f) / .4f)); if (s == PaidShot.Double) return 1 - Mathf.Min(Mathf.Clamp01((t - .2f) / .3f), Mathf.Clamp01((left - .1f) / .5f)); if (s == PaidShot.Shop) return 1 - Mathf.Clamp01((t - .2f) / .3f); if (s == PaidShot.Workshop) return 1 - Mathf.Clamp01((left - .1f) / .7f); return 0;
         }
 
         // ---------- pieniadze ----------
@@ -108,6 +117,9 @@ namespace CaveTest
             Say("16_slept", PaidShot.Sleep, .6f, 3.99f, "You slept well that night. You thought the hard part was over."),
             Say("17_double", PaidShot.Double, .7f, .96f, "\"Double it.\""),
             Say("18_over", PaidShot.Double, 4.5f, 1.51f, "It was not over."),
+            // kwestia o sklepie przechodzi przez ciecie: o warsztacie jest juz mowa przy warsztacie
+            Say("21_spend", PaidShot.Shop, .5f, 5.97f, "Whatever was left, you could keep. The shop sold gear. The workshop sold upgrades."),
+            Say("22_both", PaidShot.Workshop, 2.5f, 1.64f, "You were going to need both."),
         };
         /// Kwestie w cudzyslowie mowi pracodawca, wiec rusza wtedy ustami
         public static bool BossSays(Cue c) { return c.text.StartsWith("\""); }
@@ -120,10 +132,11 @@ namespace CaveTest
             On(PaidShot.Smell, .1f, "rustle", .30f), On(PaidShot.Smell, 2.9f, "nod", .40f), On(PaidShot.Smell, 5.3f, "nod", .30f),
             On(PaidShot.Alive, .1f, "boss", .30f), On(PaidShot.Sleep, 3.4f, "groan", .12f),
             On(PaidShot.Double, .35f, "point", .5f), On(PaidShot.Double, Stamp, "stamp", .9f), On(PaidShot.Double, Next, "contract", .6f),
+            On(PaidShot.Shop, .15f, "hall", .35f), On(PaidShot.Workshop, .05f, "point", .3f),
         };
         /// Tlo w petli: pokoj pracodawcy, a w kwaterze zegar
         public static float Office(PaidShot s) { return InOffice(s) ? .16f : 0; }
-        public static float Clock(PaidShot s) { return InOffice(s) ? 0 : .7f; }
+        public static float Clock(PaidShot s) { return s == PaidShot.Sleep ? .7f : 0; }
         /// Pieczatka QUOTA PAID, a pod nia nowa norma, gdy pracodawca ja juz podwoil
         public const float Stamp = 2.2f, Next = 3.3f;
     }
