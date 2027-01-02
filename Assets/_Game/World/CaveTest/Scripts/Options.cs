@@ -40,7 +40,7 @@ namespace CaveTest
         public static void Reset(int page, bool use = true)
         {
             if (page == 0) { Fov = 75; Shake = Hints = true; Thin = false; if (use) Gfx.Counter = true; }
-            if (page == 1) { Grain = true; Bright = 0; if (use) { Gfx.VSync = true; Gfx.Cap = 0; } }
+            if (page == 1) { Grain = true; Bright = 0; if (use) { Gfx.VSync = true; Gfx.Cap = Gfx.Render = 0; } }
             if (page == 2) { Master = Effects = Music = 1; Quiet = true; if (use) MineYourBusiness.Core.VoiceOptions.Reset(); }
             if (page == 3) { Sense = 1; Invert = false; if (use) Binds.Reset(); }
             if (use) { Apply(); Save(); }

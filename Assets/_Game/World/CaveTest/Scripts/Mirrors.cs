@@ -43,6 +43,13 @@ namespace CaveTest
             if (best != now) { if (now >= 0) glass[now].sharedMaterial = dull; if (best >= 0) glass[best].sharedMaterial = live; now = best; } if (best < 0) return;
             live.SetFloat("_Show", Mathf.Clamp01((Seen - near) / 1.2f)); Draw(all[best], main);
         }
+        /// The first picture in a mirror made a Mac stand still for a second, because the graphics card prepares everything for it then. So one is drawn unseen while the lobby starts
+        public void Warm()
+        {
+            if (now >= 0 || all.Count == 0) return; var eye = lobby.game.player.cam.transform; var net = GameServices.LocalBody; cam.ResetProjectionMatrix(); cam.nearClipPlane = .1f; cam.farClipPlane = 22; cam.fieldOfView = 70; cam.aspect = W / H;
+            cam.transform.SetPositionAndRotation(all[0].TransformPoint(new Vector3(0, 0, .1f)), all[0].rotation); cam.Render();
+            var d = eye.forward; d.y = 0; if (d.sqrMagnitude < .01f) return; d.Normalize(); cam.transform.SetPositionAndRotation(eye.position + d * 2, Quaternion.LookRotation(-d)); if (lobby.game.Net && net != null) net.Reflect(render ??= cam.Render); else cam.Render();
+        }
         /// Kamera stoi w odbitym oku i patrzy przez szybe jak przez okno, dlatego obraz jest od razu lustrzany.
         void Draw(Transform m, Camera main)
         {
