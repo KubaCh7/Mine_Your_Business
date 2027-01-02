@@ -9,10 +9,10 @@ namespace MineYourBusiness.Economy
     // Roulette on the crew's cash. A stack handed over becomes chips (Credit), E on a field of the felt puts one chip
     // there, E on SPIN lets the ball run, E anywhere else on the table gives the rest back as cash.
     // The host draws the number and owns all sums. Every machine shows the same spin from the same start time.
-    // There is no limit: the crew may bet all it has and win any sum.
-    public sealed class RouletteTable : CashDesk
+    // There is no limit: the crew may bet all it has and win any sum. Ore as a stake is in RouletteTable.Ore.cs.
+    public sealed partial class RouletteTable : CashDesk
     {
-        private enum Line : byte { Chips, NoChips, NoBets, Tray, Rolling, Won, Lost, Back, Hello }
+        private enum Line : byte { Chips, NoChips, NoBets, Tray, Rolling, Won, Lost, Back, Hello, OreHelp, OreOff, WonOre }
 
         [SerializeField] private RouletteSettings settings;
         [SerializeField] private Transform wheel, ball;
@@ -53,6 +53,8 @@ namespace MineYourBusiness.Economy
         private bool AllIn => chip.Value >= settings.chips.Length;
         internal int ChipSize => AllIn ? Credit : settings.chips[chip.Value];
 
+        private bool AnyBet => OnTable > 0 || OreField >= 0 && OreWorth > 0;
+
         internal int OnTable
         {
             get
@@ -63,7 +65,11 @@ namespace MineYourBusiness.Economy
             }
         }
 
-        private void Awake() => bets = new NetworkList<int>();
+        private void Awake()
+        {
+            bets = new NetworkList<int>();
+            BuildStand();
+        }
 
         public override void OnNetworkSpawn()
         {
@@ -83,6 +89,7 @@ namespace MineYourBusiness.Economy
                 tick = CaveTest.Synth.Knock("Roulette tick", 1900f, .012f, .5f);
                 knock = CaveTest.Synth.Knock("Roulette ball lands", 900f, .05f, .4f);
             }
+            OreSpawned();
             marker.gameObject.SetActive(false);
             landed = !Spinning;
             dirty = true;
@@ -91,6 +98,7 @@ namespace MineYourBusiness.Economy
         public override void OnNetworkDespawn()
         {
             base.OnNetworkDespawn();
+            OreDespawned();
             bets.OnListChanged -= BetsChanged;
             lastWin.OnValueChanged -= SumChanged;
             chip.OnValueChanged -= ChipChanged;
@@ -139,8 +147,10 @@ namespace MineYourBusiness.Economy
             {
                 if (Spinning) return "The wheel is spinning";
                 if (aim == RouletteLayout.Chip) return (AllIn ? "Bet everything" : "Chips of $" + ChipSize) + "  (change)";
-                if (aim == RouletteLayout.Back) return OnTable > 0 ? "Take the bets back  $" + OnTable : "No bets on the table";
-                if (aim == RouletteLayout.Spin) return OnTable > 0 ? "Spin the wheel" : "Place a bet first";
+                if (aim == RouletteLayout.Ore) return OreWorth == 0 ? "Put ore here to bet it" : OreField < 0 ? "Ore worth $" + OreWorth + "  (pick a field)" : "Take the ore off " + RouletteLayout.Name(OreField);
+                if (aim == RouletteLayout.Back) return OnTable > 0 ? "Take the bets back  $" + OnTable : OreField >= 0 ? "Take the ore off " + RouletteLayout.Name(OreField) : "No bets on the table";
+                if (StakesOre(aim)) return "Ore worth $" + OreWorth + " on " + RouletteLayout.Name(aim) + "  (pays x" + RouletteLayout.Pays(aim) + ")";
+                if (aim == RouletteLayout.Spin) return AnyBet ? "Spin the wheel" : "Place a bet first";
                 if (aim >= 0) return Credit < Mathf.Max(1, ChipSize) ? "Hand over cash for chips first" : (AllIn ? "All $" : "$") + ChipSize + " on " + RouletteLayout.Name(aim) + "  (pays x" + RouletteLayout.Pays(aim) + ")";
                 return Credit > 0 ? "Cash out  $" + Credit : "Talk to the croupier";
             }
@@ -157,7 +167,9 @@ namespace MineYourBusiness.Economy
                 dirty = false;
                 Paint();
                 DrawChips();
+                PaintOre();
             }
+            if (IsServer && !Spinning && Time.time >= scanAt) Scan();
             if (IsServer && Spinning && NetworkManager.ServerTime.Time - startedAt.Value >= settings.spinSeconds) Settle();
         }
 
@@ -172,12 +184,14 @@ namespace MineYourBusiness.Economy
                 var along = transform.InverseTransformDirection(eyes.transform.forward);
                 float far = along.y < -.01f ? (RouletteLayout.Felt - from.y) / along.y : -1f;
                 if (far > 0f && far < Reach) aim = RouletteLayout.At(from.x + along.x * far, from.z + along.z * far);
+                if (aim == RouletteLayout.Nothing && OnStand(from, along, Reach, out _)) aim = RouletteLayout.Ore;
             }
             if (aim == toldAim) return;
             toldAim = aim;
             AimRpc(aim);
-            marker.gameObject.SetActive(aim >= 0);
-            if (aim < 0) return;
+            bool onFelt = aim >= 0 && aim <= RouletteLayout.Spin;
+            marker.gameObject.SetActive(onFelt);
+            if (!onFelt) return;
             var place = RouletteLayout.Place(aim);
             const float bar = .012f;
             Bar(0, place.xMin, place.center.y, bar, place.height);
@@ -210,6 +224,12 @@ namespace MineYourBusiness.Economy
             int field = aimed.TryGetValue(clientId, out int seen) ? seen : RouletteLayout.Nothing;
             if (field == RouletteLayout.Chip) chip.Value = (byte)((chip.Value + 1) % (settings.chips.Length + 1));
             else if (field == RouletteLayout.Back) TakeBack();
+            else if (field == RouletteLayout.Ore)
+            {
+                Say((byte)(OreField >= 0 ? Line.OreOff : Line.OreHelp));
+                oreField.Value = RouletteLayout.Nothing;
+            }
+            else if (StakesOre(field)) oreField.Value = field;
             else if (field == RouletteLayout.Spin) Spin();
             else if (field >= 0 && field < RouletteLayout.Fields) Bet(field);
             else
@@ -246,6 +266,7 @@ namespace MineYourBusiness.Economy
         {
             Credit += OnTable;
             ClearBets();
+            oreField.Value = RouletteLayout.Nothing;
         }
 
         private void ClearBets()
@@ -256,11 +277,14 @@ namespace MineYourBusiness.Economy
 
         private void Spin()
         {
-            if (OnTable == 0)
+            // What lies there at this moment is what counts.
+            Scan();
+            if (!AnyBet)
             {
                 Say((byte)Line.NoBets);
                 return;
             }
+            PledgeOre();
             number.Value = Forced >= 0 ? Forced : RandomNumberGenerator.GetInt32(37);
             startedAt.Value = NetworkManager.ServerTime.Time;
             Say((byte)Line.Rolling);
@@ -268,13 +292,17 @@ namespace MineYourBusiness.Economy
 
         private void Settle()
         {
+            bool withOre = OreField >= 0 && OreWorth > 0 && RouletteLayout.Covers(OreField, number.Value);
             int won = Payout(number.Value);
             Credit += won;
+            int onOre = (int)System.Math.Min(SettleOre(number.Value), int.MaxValue - Credit);
+            Credit += onOre;
+            won += onOre;
             lastWin.Value = won;
             history.Value = history.Value << 8 | (byte)(number.Value + 1);
             startedAt.Value = 0d;
             ClearBets();
-            Say((byte)(won > 0 ? Line.Won : Line.Lost), won);
+            Say((byte)(withOre ? Line.WonOre : won > 0 ? Line.Won : Line.Lost), won);
         }
 
         // A new day. A spin that still runs is paid first, chips on the felt go back to the crew.
@@ -289,6 +317,7 @@ namespace MineYourBusiness.Economy
             base.ServerNewRun();
             startedAt.Value = 0d;
             ClearBets();
+            FreeOre();
             lastWin.Value = 0;
             history.Value = 0;
         }
@@ -305,7 +334,10 @@ namespace MineYourBusiness.Economy
             Line.Won => Result(Number) + "\nThe crew gets $" + number + ".",
             Line.Lost => Result(Number) + "\nThe house wins.",
             Line.Back => number > 0 ? "Here you go.\n$" + number + " is still in chips." : "Here is your money.",
-            _ => "Feeling lucky, miner?\nCash buys chips."
+            Line.OreHelp => "Ore on that table,\nthen pick a field.",
+            Line.OreOff => "The ore is off the bet.",
+            Line.WonOre => Result(Number) + "\nKeep the ore and $" + number + ".",
+            _ => "Feeling lucky, miner?\nCash buys chips. Ore works too."
         };
 
         private static string Result(int n) => n == 0 ? "Zero." : n + (RouletteLayout.IsRed(n) ? " red." : " black.");
@@ -381,7 +413,7 @@ namespace MineYourBusiness.Economy
             Row(c, 19, "CREW CHIPS", "$" + Credit, amber.Pale);
             Row(c, 31, "ON THE TABLE", "$" + OnTable, amber.Pale);
             Row(c, 43, "LAST WIN", "$" + lastWin.Value, amber.Pale);
-            Row(c, 55, "TABLE LIMIT", "NONE", amber.Ink);
+            Row(c, 55, OreField < 0 ? "ORE TABLE" : "ORE ON " + RouletteLayout.Name(OreField).ToUpperInvariant(), "$" + OreWorth, amber.Pale);
             c.Box(5, 66, c.W - 10, 1, amber.Mid);
             int x = 5;
             for (int i = 0; i < 8; i++)
@@ -397,8 +429,8 @@ namespace MineYourBusiness.Economy
             c.Frame(0, 0, c.W, c.H, amber.Mid);
             screen.Show();
             Button(chipPlate, AllIn ? "BET ALL" : "CHIP $" + ChipSize, !Spinning);
-            Button(backPlate, "TAKE BACK", !Spinning && OnTable > 0);
-            Button(spinPlate, "SPIN", !Spinning && OnTable > 0);
+            Button(backPlate, "TAKE BACK", !Spinning && AnyBet);
+            Button(spinPlate, "SPIN", !Spinning && AnyBet);
         }
 
         private static void Row(TermCanvas c, int y, string name, string value, Color32 ink)

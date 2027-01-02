@@ -9,7 +9,8 @@ namespace MineYourBusiness.Economy
     {
         // 0-36 are the numbers. The three buttons lie on the free felt in front of the players.
         public const int Nothing = -1, Column = 37, Dozen = 40, Low = 43, Even = 44, Red = 45, Black = 46, Odd = 47, High = 48,
-            Fields = 49, Chip = 49, Back = 50, Spin = 51;
+            Fields = 49, Chip = 49, Back = 50, Spin = 51,
+            Ore = 52;   // the table for ore beside the wheel, not on the felt
         public const float Scale = 1.6f;   // the size of the table against its model, the height stays
         public const float Felt = .866f;
         public static readonly Vector2 Wheel = new(-.78f * Scale, 0f);

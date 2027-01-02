@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using MineYourBusiness.Core;
 using Unity.Netcode;
 using Unity.Netcode.Components;
@@ -37,9 +38,13 @@ namespace MineYourBusiness.Player
 
         public bool IsCarried => carrierId.Value != Free;
         bool IResting.Resting { set => resting = value; }
-        public bool CanPickUp => IsSpawned && !IsCarried && !broken.Value && grounded.Value;
+        public bool CanPickUp => IsSpawned && !IsCarried && !broken.Value && !pledged.Value && grounded.Value;
         // It can also be caught in the air. Only the big crystal has to lie.
-        internal bool CanGrab => CanPickUp || IsSpawned && !IsCarried && !broken.Value && !Heavy && free.Value;
+        internal bool CanGrab => CanPickUp || IsSpawned && !IsCarried && !broken.Value && !pledged.Value && !Heavy && free.Value;
+        // It is the stake of a running game of roulette: nobody takes it and nothing damages it.
+        private readonly NetworkVariable<bool> pledged = new();
+        internal bool Pledged { get => pledged.Value; set => pledged.Value = value; }
+        internal static IReadOnlyList<OreItem> All => all;
         internal bool InAir => CanGrab && !grounded.Value;
         public ulong LastCarrierId => lastCarrier.Value;
         internal Transform Visual => model.transform;
@@ -64,7 +69,11 @@ namespace MineYourBusiness.Player
 
         public override void OnNetworkSpawn()
         {
-            if (IsServer) ClearSupport();
+            if (IsServer)
+            {
+                ClearSupport();
+                pledged.Value = false;
+            }
             all.Add(this);
             flewAt = float.NegativeInfinity;
             SpawnGem();

@@ -181,6 +181,12 @@ namespace MineYourBusiness.Player
                 prompt = "Let go to put it in the cart";
                 return;
             }
+            if (OnOreStand(eyes.forward, out _))
+            {
+                key = "RMB";
+                prompt = "Let go to put it on the ore table";
+                return;
+            }
             string pass = carry.CanPass ? "  /  F: Left hand" : "";
             if (carry.Holding || carry.Prop)
             {
@@ -540,6 +546,21 @@ namespace MineYourBusiness.Player
                 target.TryGetComponent<Backpack>(out var bag) && bag.ServerLoad(carry.Held));
         }
 
+        // The ore in the hand and the table of the casino under the crosshair: where the ore would lie.
+        private bool OnOreStand(Vector3 direction, out Vector3 middle)
+        {
+            middle = default;
+            return carry.Holding && !carry.Heavy && carry.Held.Amount == 0 && GameServices.OreStand != null &&
+                   GameServices.OreStand.OrePlace(eyes.position, direction, settings.reach, OreCatalog.RadiusOf(carry.Held.WeightKg), out middle);
+        }
+
+        private bool ServerStand(Vector3 direction)
+        {
+            if (!Mathf.Approximately(direction.sqrMagnitude, 1f) || Vector3.Dot(direction, transform.forward) < 0f || !OnOreStand(direction, out var middle)) return false;
+            carry.Held.ServerRelease(middle, transform.rotation, hover: false);
+            return true;
+        }
+
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void PutBackRpc(ulong expectedId)
         {
@@ -584,7 +605,7 @@ namespace MineYourBusiness.Player
             var ware = Ware;
             if (ware == null)
             {
-                if (carry.Holding && (CarriesCash && ServerPayIn(carry.Held, direction) || ServerFill(direction))) return;
+                if (carry.Holding && (CarriesCash && ServerPayIn(carry.Held, direction) || ServerFill(direction) || ServerStand(direction))) return;
                 carry.ServerDrop(eyes, view, grip);
                 return;
             }

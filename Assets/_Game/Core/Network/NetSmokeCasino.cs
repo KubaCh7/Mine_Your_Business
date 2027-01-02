@@ -11,7 +11,8 @@ namespace MineYourBusiness.Core
     //     -netsmoke host|client -casino [-port <n>] [-out <folder>] [-shots <folder>]
     // The client pays for a beer with a stack of $200, drinks it, walks off with a vodka and gets its price back, takes
     // the rest of the money to the table, bets all it has on red and 14, wins, loses on black (the host spins, the
-    // numbers are fixed) and cashes out more than fits on the tray. After every step both machines must read the same sums.
+    // numbers are fixed), puts an ore on the table beside the wheel, wins with it, keeps it and then loses it, and cashes
+    // out more than fits on the tray. After every step both machines must read the same sums.
     // The players aim and press like real ones, see NetSmokeShop.cs. Works with -batchmode, not with -nographics.
     public sealed partial class NetSmoke
     {
@@ -150,8 +151,30 @@ namespace MineYourBusiness.Core
             yield return OnFelt(RouletteLayout.Spin, "Spin the wheel");
             yield return Spun(null);
             yield return Sums("black lost", 0, 2850, 0, all + 2650);
+
+            // An ore as the stake: 14 is red, so red wins and black loses.
+            var at = TheTable.transform;
+            var ore = Instantiate(OrePrefab(), at.TransformPoint(new Vector3(-2.95f, .5f, -1.9f)), Quaternion.identity).GetComponent<OreItem>();
+            ore.ServerSetup(1, 3f, 7);
+            ore.NetworkObject.Spawn(true);
+            int worth = StakeWorth;
+            yield return Sums("ore on red", 0, 2850, 0, all + 2650);
+            GameServices.LocalBody.Teleport(at.TransformPoint(new Vector3(-1.9f, .05f, -3.2f)), at.eulerAngles.y);
+            yield return Wait(.2f);
+            LookTo(TheTable.StandTop);
+            yield return Wait(.8f);
+            yield return Snap("casino_5_ore");
+            yield return OnFelt(RouletteLayout.Spin, "Spin the wheel");
+            yield return Spun(null);
+            yield return Sums("ore won", 0, 2850 + worth, 0, all + 2650 + worth);
+            yield return Sums("ore on black", 0, 2850 + worth, 0, all + 2650 + worth);
+            yield return OnFelt(RouletteLayout.Spin, "Spin the wheel");
+            yield return Spun(null);
+            yield return Sums("ore lost", 0, 2850 + worth, 0, all + 2650 + worth);
+            Check(!ore || !ore.IsSpawned, "casino: the house took the ore");
+
             yield return View(TheTable, "casino_4_after", -.5f, -2.2f, 1.1f);
-            yield return Sums("tray full", 0, 850, 0, all + 2650);
+            yield return Sums("tray full", 0, 850 + worth, 0, all + 2650 + worth);
             RouletteTable.Forced = -1;
             yield return Meet("casino done");
             yield return Until(() => Players == 1, 20f, "the client left");
@@ -241,18 +264,69 @@ namespace MineYourBusiness.Core
             yield return Sums("black placed", 0, 2850, 50, start + 2700);
             yield return Spun(null);
             yield return Sums("black lost", 0, 2850, 0, start + 2650);
-            yield return Offered(TheTable, .6f, Croupier, "Cash out  $2850");
-            yield return Until(() => TheTable.Credit == 850 && CashAt(TheTable), 4f, "casino: $2000 lie on the tray, the rest stays in chips");
+
+            // The ore is picked up from the carpet and let go of over the ore table.
+            int worth = StakeWorth;
+            yield return Until(() => Stake(), 10f, "casino: an ore lies in front of the ore table");
+            if (failed) yield break;
+            var ore = Stake();
             yield return Wait(1f);
-            yield return Offered(TheTable, .6f, Croupier, "Cash out  $850");
+            var place = TheTable.transform.InverseTransformPoint(ore.transform.position);
+            GameServices.LocalBody.Teleport(TheTable.transform.TransformPoint(new Vector3(place.x, .05f, place.z - 1f)), TheTable.transform.eulerAngles.y);
+            yield return Wait(.2f);
+            LookTo(ore.transform.position);
+            yield return Wait(1.5f);
+            string hint = Press(true);
+            Check(hint == "Pick up ore", "casino: the hint says \"" + hint + "\" (expected \"Pick up ore\")");
+            yield return Until(() => Hands(Self).Held == ore, 3f, "casino: the client holds the ore");
+            if (failed) yield break;
+            yield return AtStand();
+            hint = Press(false);
+            Check(hint == "Let go to put it on the ore table", "casino: the hint says \"" + hint + "\"");
+            Drop();
+            yield return Until(() => !ore.IsCarried && TheTable.OreWorth == worth, 4f, "casino: the ore on the table is worth $" + worth + " (reads $" + TheTable.OreWorth + ")");
+            yield return OnFelt(RouletteLayout.Red, "Ore worth $" + worth + " on red  (pays x2)");
+            yield return Until(() => TheTable.OreField == RouletteLayout.Red, 3f, "casino: the ore is on red");
+            yield return Sums("ore on red", 0, 2850, 0, start + 2650);
+            yield return Until(() => TheTable.Spinning, 40f, "casino: the wheel spins for the ore");
+            yield return Until(() => ore.Pledged && !ore.CanGrab, 2f, "casino: nobody can take the ore while the wheel spins");
+            yield return Spun("casino_client_ore");
+            yield return Until(() => ore && ore.IsSpawned && !ore.Pledged && ore.CanGrab, 3f, "casino: the winner keeps the ore");
+            yield return Sums("ore won", 0, 2850 + worth, 0, start + 2650 + worth);
+            yield return OnFelt(RouletteLayout.Black, "Ore worth $" + worth + " on black  (pays x2)");
+            yield return Until(() => TheTable.OreField == RouletteLayout.Black, 3f, "casino: the ore is on black");
+            yield return Sums("ore on black", 0, 2850 + worth, 0, start + 2650 + worth);
+            yield return Spun(null);
+            yield return Until(() => !Stake() && TheTable.OreWorth == 0 && TheTable.OreField < 0, 3f, "casino: the ore is gone");
+            yield return Sums("ore lost", 0, 2850 + worth, 0, start + 2650 + worth);
+
+            yield return Offered(TheTable, .6f, Croupier, "Cash out  $" + (2850 + worth));
+            yield return Until(() => TheTable.Credit == 850 + worth && CashAt(TheTable), 4f, "casino: $2000 lie on the tray, the rest stays in chips");
+            yield return Wait(1f);
+            yield return Offered(TheTable, .6f, Croupier, "Cash out  $" + (850 + worth));
             yield return Until(() => Says(TheTable, "off the tray first."), 3f, "casino: no more fits on the tray");
-            yield return Sums("tray full", 0, 850, 0, start + 2650);
+            yield return Sums("tray full", 0, 850 + worth, 0, start + 2650 + worth);
             yield return Snap("casino_client_tray");
             // One stack taken, room for one more.
             yield return TakeCash(TheTable, 500);
             yield return Meet("casino done");
             connection.Leave();
             yield return Wait(1f);
+        }
+
+        // The ore of this test: 3 kg of the first ore of the catalog.
+        private static int StakeWorth => OreCatalog.Main.ValueOf(1, 3f);
+        private static OreItem Stake() => OreItem.All.FirstOrDefault(o => o && o.Amount == 0 && o.OreTypeId == 1 && Mathf.Approximately(o.WeightKg, 3f) &&
+                                                                          Vector3.Distance(o.transform.position, TheTable.StandTop) < 4f);
+
+        private IEnumerator AtStand()
+        {
+            var at = TheTable.transform;
+            var top = TheTable.StandTop;
+            GameServices.LocalBody.Teleport(top - at.up * .45f - at.forward * 1.25f, at.eulerAngles.y);
+            yield return Wait(.15f);
+            LookTo(top);
+            yield return Wait(1.5f);
         }
 
         // The wooden front of the table: the croupier himself is out of reach.

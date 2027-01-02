@@ -17,6 +17,8 @@ namespace MineYourBusiness.Core
         public static INight Night { get; set; }
         // The waiting room before a hosted game starts (DayManager). Null until that object has spawned, and in the solo scene.
         public static ICrewRoom Room { get; set; }
+        // The table of the casino where ore is put down to bet it. Null while there is none.
+        public static IOreStand OreStand { get; set; }
         // Breaks stone off the cave walls. Null while no DayManager has spawned.
         public static IWallDigger Digger { get; set; }
 
@@ -49,6 +51,7 @@ namespace MineYourBusiness.Core
             Night = null;
             Room = null;
             Digger = null;
+            OreStand = null;
             localBody = null;
             LocalBodyChanged = null;
         }

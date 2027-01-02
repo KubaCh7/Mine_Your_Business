@@ -161,7 +161,7 @@ namespace MineYourBusiness.Player
 
         private void ServerDamage(float speed, Vector3 point)
         {
-            if (fresh || broken.Value || IsCash) return;
+            if (fresh || broken.Value || pledged.Value || IsCash) return;
             var limits = Limits;
             // Metals survive falls that destroy a gem.
             float hit = speed * Mathf.Lerp(.76f, 1f, OreCatalog.Main.Get(kind.Value).fragility);
