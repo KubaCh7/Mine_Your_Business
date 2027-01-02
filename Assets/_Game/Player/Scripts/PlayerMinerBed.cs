@@ -43,6 +43,24 @@ namespace MineYourBusiness.Player
             return true;
         }
 
+        // Money is kept in bed: the stack lies on the belly and the hand that held it stays on its side.
+        private void Clutch(int side, OreItem cash)
+        {
+            if (!cash || cash.Amount <= 0) return;
+            IHandItem item = cash;
+            var body = miner.transform;
+            var pose = miner.pose;
+            var outside = side == 0 ? body.right : -body.right;
+            // The body lies on its back, so its front is up. Long side of the notes along the body.
+            var middle = Vector3.Lerp(pose.hips.position, pose.chest.position, .5f) + Vector3.up * (pose.FrontDepth + item.Size.y * .5f) + outside * (item.Size.z * .5f + .01f);
+            var turn = Quaternion.LookRotation(body.right, Vector3.up);
+            var out01 = (outside + Vector3.up * .3f).normalized;
+            var palm = middle + out01 * HandItems.Surface(item, turn, out01);
+            MinerReach.Reach(pose, side, palm, out01, false, outside * .9f - Vector3.up * .4f - body.up * .3f, 1f);
+            item.Visual.SetPositionAndRotation(middle - turn * item.Middle, turn);
+            item.Visual.localScale = Vector3.one;
+        }
+
         // The own eyes, after everything else has moved the camera.
         private void Rest()
         {

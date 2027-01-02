@@ -504,6 +504,13 @@ namespace MineYourBusiness.Player
                 receiver.ServerHandover(OwnerClientId, ware);
         }
 
+        // Owner, every frame in bed: money sleeps in the hand and stays there in the morning without the button, until
+        // the button has been down once.
+        internal void KeepCash()
+        {
+            if (CarriesCash) carry.Given = CarriedId;
+        }
+
         private bool CarriesCash => carry.Holding && carry.Held.Amount > 0;
         // Money in either hand can be paid in.
         private OreItem Cash => CarriesCash ? carry.Held : carry.Left is OreItem { Amount: > 0 } stack ? stack : null;
@@ -567,7 +574,8 @@ namespace MineYourBusiness.Player
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]
         private void ReleaseRpc(ulong expectedId, Quaternion view, Vector3 grip, Vector3 direction)
         {
-            if (!carry.Loose || CarriedId != expectedId) return;
+            // In bed the hands hold only money. The button may have been let go just before this player heard of the bed.
+            if (!carry.Loose || CarriedId != expectedId || health.InBed) return;
             if (carry.Cart)
             {
                 carry.Cart.ServerLetGo();

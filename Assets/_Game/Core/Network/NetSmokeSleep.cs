@@ -9,7 +9,7 @@ namespace MineYourBusiness.Core
 {
     // -sleep: two windows, -netsmoke host -sleep and -netsmoke client -sleep. How a day ends.
     // Trip 1: the train takes no second order, both go to bed with E, one gets up again, then the night falls.
-    // Trip 2: only the host goes to bed, the client is put there when the clock runs out.
+    // Trip 2: only the host goes to bed, the client is put there when the clock runs out. Both keep the cash in their hands.
     // Every morning one more cave is open, and in the new game only the first one again. The ride to the second cave
     // and the one to the third are paid out of one stack of cash that is just enough for both.
     // Trip 3: the quota is not paid. The crew sleeps, the cutscene runs, a new game starts and everybody lives.
@@ -157,6 +157,11 @@ namespace MineYourBusiness.Core
             yield return Until(() => Night.BedOf(OtherId) == 1, 20f, "night 1: the client lies in bed");
             yield return Until(() => Night.Countdown > 0f, 2f, "night 1: the clock for the other one runs");
             yield return Snap("sleep_client_in_bed");
+            // How the others see money on a sleeper.
+            var shown = TestCash(Hands(Other().Body), SavedHold.Right);
+            yield return Wait(.5f);
+            yield return Snap("sleep_client_cash");
+            shown.NetworkObject.Despawn();
             yield return Until(() => Night.InBed == 0, 10f, "night 1: the client got up again");
             yield return Wait(.3f);
             Check(Night.Countdown < 0f && Night.Part == NightPart.None, "night 1: the clock stopped");
@@ -179,11 +184,29 @@ namespace MineYourBusiness.Core
             own.ServerTakeDamage(40, DeathCause.Other);
             other.Pierce(PlayerHealth.Zone.LeftArm);
             Check(own.Health < own.MaxHealth && other.Health < other.MaxHealth && other.Injured, "night 2: both are hurt, " + own.Health + " and " + other.Health);
+            // Money stays in the hands: the host lets go of the button in bed, the client is put to bed by the clock.
+            var mine = TestCash(Hands(Self), SavedHold.Right);
+            var theirs = TestCash(Hands(Other().Body), SavedHold.Left);
+            var grip = Self.GetComponent<PlayerInteractor>();
+            grip.GripLocked = true;
+            yield return Wait(.5f);
+            Hands(Self).Given = 0;
+            Check(Hands(Self).Held == mine && ReferenceEquals(Hands(Other().Body).Left, theirs), "night 2: both hold a stack of cash");
             yield return GoToBed(0, "night 2");
+            grip.GripLocked = false;
+            yield return Wait(1f);
+            yield return Snap("sleep_cash_eyes");
             yield return Until(() => Night.Part == NightPart.Falling, TestWait + 3f, "night 2: the clock ran out, the night falls without the client");
             Check(Night.BedOf(OtherId) == 1, "night 2: the client was put to bed");
             yield return Morning(3, 0);
             if (failed) yield break;
+            yield return Wait(1f);
+            Check(Hands(Self).Held == mine && mine.Amount == 50, "night 2: the cash is still in the right hand in the morning");
+            Check(ReferenceEquals(Hands(Other().Body).Left, theirs) && theirs.Amount == 50, "night 2: the client still has its cash in the left hand");
+            // The next ticket is paid out of one stack alone.
+            mine.NetworkObject.Despawn();
+            theirs.NetworkObject.Despawn();
+            yield return Wait(.5f);
 
             // ---------- trip 3: not paid ----------
             yield return OpenCaves(3);
@@ -215,6 +238,15 @@ namespace MineYourBusiness.Core
             yield return Wait(2f);
         }
 
+        private OreItem TestCash(PlayerCarry hands, SavedHold hold)
+        {
+            var stack = Instantiate(OrePrefab(), hands.transform.position + Vector3.up, Quaternion.identity).GetComponent<OreItem>();
+            stack.ServerSetupCash(50);
+            stack.NetworkObject.Spawn(true);
+            Check(hands.ServerTakeBack(stack.NetworkObject, hold, false), "cash: $50 into the hand, " + hold);
+            return stack;
+        }
+
         private const int QuotaTargetAtStart = 1000;
 
         private IEnumerator SleepClient()
@@ -229,7 +261,7 @@ namespace MineYourBusiness.Core
             yield return SleepTrip(1);
             yield return Until(() => Marked("host", "bed1"), 20f, "night 1: the host is ready");
             yield return GoToBed(1, "night 1");
-            yield return Wait(2f);
+            yield return Wait(3.5f);
             yield return Tap(Key.E);
             yield return Until(() => Night.BedOf(OwnId) < 0, 3f, "night 1: up again with E");
             yield return Wait(.5f);
@@ -243,6 +275,9 @@ namespace MineYourBusiness.Core
             yield return SleepTrip(2);
             GameServices.LocalBody.Teleport(Place(1), -90f);
             yield return Until(() => Night.BedOf(OwnId) == 1, TestWait + 15f, "night 2: put to bed by the clock");
+            yield return Wait(.3f);
+            Check(Hands(Self).Left is OreItem { Amount: 50 }, "night 2: the cash is still in the left hand in bed");
+            yield return Snap("sleep_cash_left");
             yield return Morning(3, 1);
             if (failed) yield break;
             yield return OpenCaves(3);
