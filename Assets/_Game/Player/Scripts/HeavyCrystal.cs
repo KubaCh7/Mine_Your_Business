@@ -7,7 +7,7 @@ namespace MineYourBusiness.Player
 {
     // OreItem owns the first grip, ground checks, impacts and the ICargo lifecycle.
     [RequireComponent(typeof(OreItem))]
-    public sealed class HeavyCrystal : NetworkBehaviour, ICrystal
+    public sealed partial class HeavyCrystal : NetworkBehaviour, ICrystal
     {
         private const ulong Empty = ulong.MaxValue;
         private const float Patience = .75f;   // seconds two carriers may be too far apart, one of them may just have been moved
@@ -27,6 +27,8 @@ namespace MineYourBusiness.Player
         private PlayerCarry lastSolo;
         private Vector3 lastRock, lastPlayer;
         private float movingUntil, chipDistance, pitchBase, speed;
+        private static int nextModel = -1;
+        private Material template;
         public bool Paired => partnerId.Value != Empty;
         public float DragSpeed => settings.dragSpeed;
 
@@ -36,32 +38,42 @@ namespace MineYourBusiness.Player
             body = GetComponent<Rigidbody>();
             scrape = GetComponent<AudioSource>();
             debris = GetComponentInChildren<ParticleSystem>();
-            Colour();
         }
 
-        // The model was made in blue. It gets the two colours of its ore, the grey stone parts stay.
-        private void Colour()
+        // Every machine: one of the models of OreShapes.Great.cs, the seed says which.
+        internal void Dress(int seed, MeshCollider shape)
         {
             var model = ore.Visual.GetComponent<MeshRenderer>();
-            var parts = model.sharedMaterials;
-            if (parts.Length != 6) return;
-            var own = OreShapes.Materials(OreCatalog.Main.HeavyTypeId, parts[0]);
-            parts[0] = parts[3] = own[0];
-            parts[1] = own[1];
-            model.sharedMaterials = parts;
-            debris.GetComponent<ParticleSystemRenderer>().sharedMaterial = own[0];
+            if (!template) template = model.sharedMaterial;
+            var (look, hull) = OreShapes.BuildGreat(seed, transform.localScale.x);
+            model.GetComponent<MeshFilter>().sharedMesh = look;
+            model.sharedMaterials = Materials;
+            debris.GetComponent<ParticleSystemRenderer>().sharedMaterial = Materials[0];
+            shape.sharedMesh = null;
+            shape.sharedMesh = hull;
+            body.ResetInertiaTensor();
         }
 
-        public void ServerSetup(float kg) => ore.ServerSetup(OreCatalog.Main.HeavyTypeId, kg, 1);
+        private Material[] Materials => OreShapes.Materials(OreCatalog.Main.HeavyTypeId, template);
+
+        public void ServerSetup(float kg)
+        {
+            // Steps of 4 meet all 15 models before one comes again.
+            if (nextModel < 0) nextModel = Random.Range(0, OreShapes.GreatModels);
+            nextModel = (nextModel + 4) % OreShapes.GreatModels;
+            ore.ServerSetup(OreCatalog.Main.HeavyTypeId, kg, nextModel + 1);
+        }
 
         public override void OnNetworkSpawn()
         {
             partnerId.OnValueChanged += ChangePartner;
             ChangePartner(Empty, partnerId.Value);
+            SpawnCrust();
         }
 
         public override void OnNetworkDespawn()
         {
+            DespawnCrust();
             partnerId.OnValueChanged -= ChangePartner;
             lastSolo = null;
             scrape.Stop();
@@ -109,6 +121,7 @@ namespace MineYourBusiness.Player
 
         private void Update()
         {
+            Shine();
             if (Paired && !partner && IsSpawned) ChangePartner(Empty, partnerId.Value);
         }
 
@@ -215,6 +228,7 @@ namespace MineYourBusiness.Player
 
         private void FixedUpdate()
         {
+            if (IsSpawned && IsServer && Buried && !body.isKinematic) body.isKinematic = true;
             if (!IsSpawned || !IsServer || !ore.Carrier)
             {
                 dragged = 0f;

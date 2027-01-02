@@ -38,6 +38,7 @@ namespace MineYourBusiness.Player
         public float Condition => condition.Value;
         public int Value => broken.Value || IsCash ? 0 : OreCatalog.Main.ValueOf(kind.Value, weight.Value, condition.Value);
         public bool Broken => broken.Value;
+        internal int ShapeSeed => shapeSeed.Value;
         internal Material Template => model.sharedMaterial;
         // Chips in the colour of this ore. The heavy crystal keeps the look of its own model.
         private Material ChipLook => Heavy || kind.Value == 0 ? null :
@@ -134,10 +135,15 @@ namespace MineYourBusiness.Player
 
         private void KindChanged(byte before, byte now) => Dress(true);
 
-        // The heavy crystal keeps its own model, because its drag code depends on that shape.
         private void Dress(bool withCollider)
         {
-            if (Heavy || kind.Value == 0) return;
+            if (kind.Value == 0) return;
+            if (Heavy)
+            {
+                // One of its own models, all of the size its drag code needs. Damage does not show on them.
+                if (withCollider) Heavy.Dress(shapeSeed.Value, (MeshCollider)shape);
+                return;
+            }
             if (IsCash)
             {
                 DressCash(withCollider);

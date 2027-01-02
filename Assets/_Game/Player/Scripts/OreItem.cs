@@ -360,7 +360,11 @@ namespace MineYourBusiness.Player
         private void Place(Vector3 position, Quaternion rotation)
         {
             heavySetDown = resting = false;
-            if (Heavy) Heavy.ClearPartner();
+            if (Heavy)
+            {
+                Heavy.ClearPartner();
+                Heavy.ServerFree();
+            }
             ClearSupport();
             fallAt = 0;
             carrierId.Value = Free;

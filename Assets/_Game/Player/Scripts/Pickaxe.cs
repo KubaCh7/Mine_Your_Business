@@ -96,7 +96,7 @@ namespace MineYourBusiness.Player
                 return;
             }
             aiming = active && Trace(eyes.position, eyes.forward, out var aim)
-                     && DepositAt(aim);
+                     && (DepositAt(aim) || CrystalAt(aim));
             if (!active) struck = torn = true;
             // Require a fresh press after focus or cursor capture, even if LMB is still down.
             held = active && down && (held || pressed);
@@ -215,8 +215,10 @@ namespace MineYourBusiness.Player
             }
             if (!solid) return;
             var deposit = DepositAt(hit);
+            var crystal = CrystalAt(hit);
             var kind = ContactKind.Blocked;
-            if (deposit)
+            if (crystal) kind = crystal.ServerHit(hit.point) ? ContactKind.Break : ContactKind.Ore;
+            else if (deposit)
             {
                 if (deposit.Depleted) return;
                 kind = deposit.ServerHit(hit.point, direction, deposit.IsCore(hit.collider)) ? ContactKind.Break : ContactKind.Ore;
@@ -243,6 +245,10 @@ namespace MineYourBusiness.Player
             var deposit = hit.collider.GetComponentInParent<OreDeposit>();
             return deposit || hit.rigidbody ? deposit : OreDeposit.Near(hit.point);
         }
+
+        // The big crystal, as long as it is stuck in its rock.
+        private static HeavyCrystal CrystalAt(RaycastHit hit) =>
+            hit.rigidbody && hit.rigidbody.TryGetComponent<HeavyCrystal>(out var crystal) && crystal.Buried ? crystal : null;
 
         [Rpc(SendTo.ClientsAndHost, InvokePermission = RpcInvokePermission.Server)]
         private void ImpactRpc(Vector3 point, Vector3 normal, ContactKind kind)

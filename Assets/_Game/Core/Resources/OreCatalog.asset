@@ -303,7 +303,7 @@ MonoBehaviour:
     fragility: 0.6
     shape: 3
     main: {r: 1, g: 0.22745098, b: 0.3529412, a: 1}
-    accent: {r: 1, g: 0.6901961, b: 0.627451, a: 1}
+    accent: {r: 1, g: 0.5254902, b: 0.627451, a: 1}
     metallic: 0
     smoothness: 0.9
   - name: Galena

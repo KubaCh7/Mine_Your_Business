@@ -26,6 +26,8 @@ namespace MineYourBusiness.Core
     public interface ICrystal
     {
         void ServerSetup(float kg);   // host only, between Instantiate and Spawn
+        void ServerBury();            // host only, before Spawn as well: it is stuck in rock until somebody digs it out
+        bool Buried { get; }
         bool Paired { get; }          // two players hold it
     }
 }

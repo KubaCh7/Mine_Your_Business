@@ -83,7 +83,7 @@ namespace MineYourBusiness.Player
         {
             int cash = target.Cash;
             int value = cash > 0 ? cash : target.Value;
-            bool buried = target is OreDeposit;
+            bool buried = target is OreDeposit || target is OreItem { Heavy: { Buried: true } };
             if (buried == shownBuried && value == shownValue && target.OreTypeId == shownType && target.WeightKg == shownKg) return;
             if (buried != shownBuried || target.OreTypeId != shownType || target.WeightKg != shownKg) typed = 0f;
             shownValue = value;

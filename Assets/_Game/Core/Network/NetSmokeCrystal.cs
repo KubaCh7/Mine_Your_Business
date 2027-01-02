@@ -109,6 +109,23 @@ namespace MineYourBusiness.Core
             LookAt(BigAt);
             yield return Wait(.6f);
             yield return Snap("crystal_1_found");
+            Check(BigOne.Buried && !cargo.IsCarried, "it is stuck in the rock");
+            yield return TakeCrystal(() => cargo.IsCarried);
+            Check(!cargo.IsCarried, "nobody can take it before it is dug out");
+            int swings = 0;
+            for (; swings < 25 && BigOne.Buried; swings++)
+            {
+                yield return Grab();
+                LookAt(BigAt);
+                yield return Click();
+                yield return Wait(.8f);
+                if (swings == 3) yield return Snap("crystal_1_digging");
+            }
+            Check(!BigOne.Buried, "it came loose after " + swings + " swings");
+            if (BigOne.Buried) yield break;
+            yield return Wait(1.5f);
+            Check(cargo.Value == place.Ore.Value && Vector3.Distance(BigAt, place.Spot.Position) < 1.6f, "digging did not damage it");
+            yield return Snap("crystal_1_loose");
             yield return TakeCrystal(() => cargo.IsCarried);
             Check(cargo.IsCarried && !BigOne.Paired, "one player holds it alone");
             if (!cargo.IsCarried) yield break;

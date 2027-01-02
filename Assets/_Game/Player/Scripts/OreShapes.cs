@@ -28,6 +28,8 @@ namespace MineYourBusiness.Player
             };
             // The rarer, the stronger the ore glows by itself in a dark cave. Metals only shimmer.
             float glow = GlowByRarity[Mathf.Clamp((int)type.rarity, 0, GlowByRarity.Length - 1)] * Mathf.Lerp(1f, .3f, type.metallic * 2f);
+            // The big crystal has to be seen from far away.
+            if (typeId == OreCatalog.Main.HeavyTypeId) glow = .75f;
             ready[0].SetFloat("_Glow", glow);
             ready[1].SetFloat("_Glow", glow);
             Cache[typeId] = ready;

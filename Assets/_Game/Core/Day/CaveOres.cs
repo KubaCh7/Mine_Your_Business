@@ -10,7 +10,7 @@ namespace MineYourBusiness.Core
     // of the cave walls, some in every room, and shares the pool of this cave (OreCatalog.PoolFor) out among them:
     // many cheap ores and a few dear ones, the better ones rather deeper and never close to the train. The same cave gets the same ores. When the train is gone, the rocks and every ore left in
     // the cave are removed. Ores in the lobby, in the train and in somebody's hands are never touched.
-    // In about every second cave a big crystal for two people stands free on the floor. Its value is a part of the
+    // In about every second cave a big crystal for two people stands on the floor, stuck in rock. Its value is a part of the
     // pool, so in such a cave the small ones are cheaper and the whole is worth the same.
     //
     // Core knows a rock only as a network prefab with an IOreDeposit. The prefab and the numbers come from the
@@ -166,6 +166,7 @@ namespace MineYourBusiness.Core
         {
             Crystal = Instantiate(crystalPrefab, place.Spot.Position + Vector3.up * CrystalLift, place.Rotation);
             Crystal.GetComponent<ICrystal>().ServerSetup(place.Ore.Kg);
+            Crystal.GetComponent<ICrystal>().ServerBury();
             Crystal.Spawn();
         }
 

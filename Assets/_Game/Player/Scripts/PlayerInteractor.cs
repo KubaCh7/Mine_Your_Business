@@ -295,6 +295,12 @@ namespace MineYourBusiness.Player
             }
             bool isOre = target.TryGetComponent<OreItem>(out var ore);
             bool join = isOre && ore.Heavy && ore.IsCarried && !ore.Heavy.Paired;
+            if (isOre && ore.Heavy && ore.Heavy.Buried)
+            {
+                key = carry.PickaxeOut ? "LMB" : "";
+                prompt = carry.PickaxeOut ? "Dig it out  " + ore.Heavy.Dug : "Stuck in the rock  /  Needs a pickaxe";
+                return true;
+            }
             if (isOre && !ore.CanGrab && !join) return false;
             if (isOre && ore.Heavy && carry.Left != null)
             {

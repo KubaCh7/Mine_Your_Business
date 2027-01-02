@@ -75,6 +75,12 @@ namespace MineYourBusiness.Player.Fakes
             Check(Resources.Load<OreCatalog>("OreCatalog"), "catalog asset exists");
             Check(catalog.types.Length == 100, "100 ores, got " + catalog.types.Length);
             Check(catalog.types.Select(type => type.name).Distinct().Count() == catalog.types.Length, "every ore has its own name");
+            for (int i = 1; i <= OreShapes.GreatModels; i++)
+            {
+                var (look, hull) = OreShapes.BuildGreat(i, 1f);
+                Check(look.bounds.min.y > -.52f && look.bounds.max.y < .6f && look.bounds.extents.x < .67f && look.bounds.extents.z < .51f && hull.vertexCount > 100,
+                    "big crystal " + i + " has the size the hands need, " + look.triangles.Length / 3 + " triangles");
+            }
             Check(catalog.Get(catalog.HeavyTypeId).name == "Heart of the Mountain", "the big crystal is the Heart of the Mountain");
             var random = new System.Random(7);
             foreach (float multiplier in new[] { 1f, 1.8f, 2.2f })
