@@ -117,6 +117,7 @@ namespace MineYourBusiness.Core
             yield return Until(() => Marked("host", "taken"), 30f, "admin: the host has lost the rights");
             if (failed) yield break;
             yield return AdminPage();
+            yield return AdminMoves(host);
 
             yield return Order("day 5", AdminAct.Day, 5);
             Check(Day.DayNumber == 5 && Day.DayInQuota == 2 && ((QuotaManager)GameServices.Quota).Round == 1, "admin: day 5 is the second day of the second quota");
@@ -131,6 +132,11 @@ namespace MineYourBusiness.Core
             yield return Wait(2f);
             yield return Order("a day in the cave", AdminAct.Day, 3, false);
             yield return Order("Vesper", AdminAct.Monster, (int)CaveMonster.Encounter.Vesper);
+            yield return Order("the lift from the cave", AdminAct.Go, (int)TeamPlace.Lift, false);
+            yield return Order("the deep end", AdminAct.Go, (int)TeamPlace.DeepEnd);
+            Check(!GameServices.World.InTrain(Self.position), "admin: the client is deep in the cave");
+            yield return Order("back to the train", AdminAct.Go, (int)TeamPlace.Train);
+            yield return Until(() => GameServices.World.InTrain(Self.position + Vector3.up * .5f), 3f, "admin: the client is in the train again");
             yield return InFrontOfMe();
             yield return Order("a cave-in with warning", AdminAct.CaveIn);
             Check(Day.SecondsLeft <= Boss.CaveInWarning + .5f && Boss.CaveInAge < 0f, "admin: the warning runs, " + Day.SecondsLeft.ToString("0") + " s left");
@@ -142,6 +148,45 @@ namespace MineYourBusiness.Core
             yield return Until(() => AtHome, 120f, "admin: the train is home");
             Mark("over");
             yield return Until(() => Marked("host", "over"), 30f, "admin: the host is done");
+        }
+
+        // Teleport, flight and speed, in the lobby.
+        private IEnumerator AdminMoves(ulong host)
+        {
+            ulong me = NetworkManager.Singleton.LocalClientId;
+            foreach (var place in new[] { TeamPlace.Square, TeamPlace.Lift, TeamPlace.Quarters, TeamPlace.Shop, TeamPlace.Workshop, TeamPlace.Bar, TeamPlace.Casino, TeamPlace.OreBay, TeamPlace.Boss })
+            {
+                var was = Self.position;
+                yield return Order("go to " + place, AdminAct.Go, (int)place);
+                if (failed) yield break;
+                Check(place == TeamPlace.Square || Vector3.Distance(was, Self.position) > 2f, "admin: the client moved to " + Text(Self.position));
+                if (place == TeamPlace.Lift) Check(GameServices.World.OnLift(Self.position), "admin: it stands on the lift");
+                yield return Snap("admin_go_" + place);
+            }
+            yield return Order("the deep end from the lobby", AdminAct.Go, (int)TeamPlace.DeepEnd, false);
+            yield return Order("go to myself", AdminAct.GoTo, 0, false, me);
+            yield return Order("go to the host", AdminAct.GoTo, 0, true, host);
+            Check(Flat(Other().Body.position, Self.position) < 4f, "admin: the client is beside the host");
+            yield return Order("go to the square", AdminAct.Go, (int)TeamPlace.Square);
+            yield return Order("the shop, away from the host", AdminAct.Go, (int)TeamPlace.Shop);
+            yield return Order("bring the host", AdminAct.Bring, 0, true, host);
+            yield return Until(() => Flat(Other().Body.position, Self.position) < 4f, 3f, "admin: the host is beside the client");
+            if (failed) yield break;
+
+            yield return Order("back to the square", AdminAct.Go, (int)TeamPlace.Square);
+            yield return Order("flying on", AdminAct.Fly, 1);
+            Check(TeamPerks.Has(me, TeamPerk.Fly) && !TeamPerks.Has(host, TeamPerk.Fly) && !Boss.TeamMember, "admin: only the client flies, without the team code");
+            var from = Self.position;
+            yield return Wait(1.5f);
+            Check(Vector3.Distance(Self.position, from) < .3f, "admin: who flies does not fall or drift");
+            yield return Order("flying off", AdminAct.Fly);
+            Check(!TeamPerks.Has(me, TeamPerk.Fly), "admin: the client walks again");
+            yield return Order("speed x3", AdminAct.Speed, 30);
+            Check(Mathf.Approximately(TeamPerks.Speed(me), 3f) && TeamPerks.Speed(host) == 1f, "admin: only the client is three times as fast");
+            yield return Order("speed x100", AdminAct.Speed, 1000);
+            Check(Mathf.Approximately(TeamPerks.Speed(me), 5f), "admin: five times is the most");
+            yield return Order("normal speed", AdminAct.Speed, 10);
+            Check(TeamPerks.Speed(me) == 1f, "admin: normal speed again");
         }
 
         // Every kind, before the eyes of the client. The harmless ones first, Vesper last and only for a moment.
@@ -200,7 +245,7 @@ namespace MineYourBusiness.Core
             yield return Tap(Key.F7);
             Check(TheTeamMenu.Open && TheTeamMenu.Count == 1, "admin: F7 shows the admin page only, without the team code");
             yield return Tap(Key.Enter);
-            Check(TheTeamMenu.Current == TeamMenu.Page.Admin && TheTeamMenu.Count == 9, "admin: the page has 9 rows");
+            Check(TheTeamMenu.Current == TeamMenu.Page.Admin && TheTeamMenu.Count == 14, "admin: the page has 14 rows");
             yield return Snap("admin_page");
             yield return Tap(Key.UpArrow);
             yield return Tap(Key.Enter);

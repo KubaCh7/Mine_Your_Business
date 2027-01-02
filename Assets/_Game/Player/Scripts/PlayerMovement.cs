@@ -631,7 +631,8 @@ namespace MineYourBusiness.Player
             bool grounded = body.isGrounded && verticalSpeed <= 0f;
             float speed = low.Value ? settings.crouchSpeed : running ? settings.sprintSpeed : settings.walkSpeed;
             if (!low.Value) speed *= Boots;
-            if (TeamPerks.Has(OwnerClientId, TeamPerk.Fast)) speed *= TeamPerks.FastTimes;
+            float boost = TeamPerks.Speed(OwnerClientId);
+            speed *= boost;
             speed *= (1f + speedBonus) * health.Mobility * legs;
             if (carry.Dragging) speed *= carry.Heavy.DragSpeed;
             else if (carry.Cart) speed *= carry.Cart.PushSpeed;
@@ -640,6 +641,7 @@ namespace MineYourBusiness.Player
             Vector3 desired = (transform.right * input.x + transform.forward * input.y) * speed;
             float rate = grounded ? (input.sqrMagnitude > 0 ? settings.acceleration : settings.braking)
                                   : settings.airControl;
+            rate *= boost;
             if (grounded && beer > 0)
             {
                 float extra = Mathf.Max(0, beer - 1f);

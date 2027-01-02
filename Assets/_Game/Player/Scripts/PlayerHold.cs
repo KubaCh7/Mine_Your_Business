@@ -84,6 +84,7 @@ namespace MineYourBusiness.Player
             float rise = accept ? (jump.IsPressed() ? 1f : 0f) - (crouch.IsPressed() ? 1f : 0f) : 0f;
             var way = view.Eyes.transform.rotation * new Vector3(input.x, 0f, input.y) + Vector3.up * rise;
             float speed = accept && sprint.IsPressed() ? TeamPerks.FlySprint : TeamPerks.FlySpeed;
+            speed = Mathf.Min(speed * TeamPerks.Speed(OwnerClientId), TeamPerks.FlyMost);
             // The controller would bring the body back to the place it knows.
             body.enabled = false;
             transform.position += Vector3.ClampMagnitude(way, 1f) * (speed * dt);
