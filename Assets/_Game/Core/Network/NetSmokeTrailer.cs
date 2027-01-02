@@ -211,7 +211,7 @@ namespace MineYourBusiness.Core
             if (Wants("night")) yield return Safely(SceneNight());
             ExitAll();
             if (Wants("lobby")) yield return Safely(SceneLobby());
-            if (!Wants("cave") && !Wants("crystal") && !Wants("monster") && !Wants("eaten") && !Wants("gnomes"))
+            if (!Wants("cave") && !Wants("cart") && !Wants("crystal") && !Wants("monster") && !Wants("eaten") && !Wants("gnomes"))
             {
                 if (Wants("lobby")) yield return Safely(SceneRide());
                 ExitAll();
@@ -230,6 +230,14 @@ namespace MineYourBusiness.Core
             yield return Beat(1.5f);
             trailerGame.cut = true;
             if (Wants("cave")) yield return Safely(SceneCave());
+            if (Wants("cart"))
+            {
+                // Only the cart on the rails, for another throw of the rider ("-crashthrow").
+                yield return Await(() => Veins && Veins.Placed, 60f, "trailer: the ores stand");
+                studio.Reach = 14f;
+                if (came) yield return Safely(SceneCart());
+                ExitAll();
+            }
             if (Wants("crystal"))
             {
                 yield return Await(() => Veins && Veins.Placed, 60f, "trailer: the ores stand");
@@ -756,17 +764,21 @@ namespace MineYourBusiness.Core
             cart.Sim.S = from;
             int blows = cart.Sim.Blows;
             bool driving = true, crashed = false;
+            // "-crashthrow 7.5;5.2,4;3": how hard the crash throws the rider, ahead and up in m/s. Every further pair is one more take.
+            var throws = (Arg(Environment.GetCommandLineArgs(), "-crashthrow") ?? "7.5;5.2").Split(',')
+                .Select(pair => pair.Split(';').Select(part => float.Parse(part, NumberStyles.Float, Plain)).ToArray()).ToArray();
+            int take = 0;
+            float v = 2f;
             StartCoroutine(Drive());
             IEnumerator Drive()
             {
-                float v = 2f;
                 while (driving)
                 {
                     if (cart.Sim.Blows != blows)
                     {
                         crashed = true;
                         rider.Hold(default);
-                        rider.Fly(cart.Ahead * 7.5f + Vector3.up * 5.2f);
+                        rider.Fly(cart.Ahead * throws[take][0] + Vector3.up * throws[take][1]);
                         yield break;
                     }
                     v = Mathf.Min(7.2f, v + 2.6f * Time.deltaTime);
@@ -786,6 +798,28 @@ namespace MineYourBusiness.Core
                 Vector3 end = track.At(cart.Sim.Last), way = track.Along(cart.Sim.Last - .5f);
                 float look = BestSide(end + Vector3.up * 1.2f, Quaternion.LookRotation(-way + Vector3.Cross(Vector3.up, way) * .9f).eulerAngles.y, 4f, .3f);
                 yield return Shoot("14_crash", 5f, t => new TrailerView(Round(end + Vector3.up * 1.2f, look, 4.2f, .15f), Vector3.Lerp(cart.transform.position + Vector3.up, end + Vector3.up * .9f, .6f), 58f), () => crashed, false, 2.4f);
+                for (take = 1; take < throws.Length; take++)
+                {
+                    Exit(rider);
+                    cart.Sim.V = 0f;
+                    yield return Beat(1f);
+                    cart.Sim.S = Mathf.Max(cart.Sim.First, cart.Sim.Last - 22f);
+                    yield return null;
+                    rider = Enter(1, cart.SeatAt, 0f);
+                    rider.Hold(new Hold(HoldKind.CartRide, cart.Id));
+                    rider.Low(true);
+                    rider.Mood = FaceMood.Happy;
+                    rider.Does = Gesture.Cheer;
+                    rider.Talks = true;
+                    yield return Beat(1f);
+                    blows = cart.Sim.Blows;
+                    crashed = false;
+                    v = 7.2f;
+                    cart.Sim.S = Mathf.Max(cart.Sim.First, cart.Sim.Last - 13f);
+                    StartCoroutine(Drive());
+                    yield return null;
+                    yield return Shoot("14_crash_" + (take + 1), 5f, t => new TrailerView(Round(end + Vector3.up * 1.2f, look, 4.2f, .15f), Vector3.Lerp(cart.transform.position + Vector3.up, end + Vector3.up * .9f, .6f), 58f), () => crashed, false, 2.4f);
+                }
             }
             driving = false;
             cart.Sim.V = 0f;
@@ -1388,8 +1422,28 @@ namespace MineYourBusiness.Core
             var away = Quaternion.Euler(0f, side, 0f) * Vector3.forward;
             one.Look = one.At + away * 4f + Vector3.up * 1.5f;
             two.Look = two.At + away * 4f + Vector3.up * 1.5f;
+            // The pack only frightens: both must still run in the last shot. And it grows only behind somebody's back, where
+            // there is room: if nothing happens, the two turn round until there is.
+            int bite = ring.rules.damage;
+            ring.rules.damage = 0;
+            bool waiting = true;
+            StartCoroutine(TurnRound());
+            IEnumerator TurnRound()
+            {
+                for (float turn = 50f; ; turn += 50f)
+                {
+                    yield return Beat(7f);
+                    if (!waiting) yield break;
+                    var to = Quaternion.Euler(0f, turn, 0f) * away;
+                    one.Look = one.At + to * 4f + Vector3.up * 1.5f;
+                    two.Look = two.At + to * 4f + Vector3.up * 1.5f;
+                }
+            }
             yield return Await(() => Large(ring), 90f, "trailer: the gnomes grow");
-            if (!came) yield break;
+            waiting = false;
+            if (!came) { ring.rules.damage = bite; yield break; }
+            one.Look = one.At + away * 4f + Vector3.up * 1.5f;
+            two.Look = two.At + away * 4f + Vector3.up * 1.5f;
             // The pack closes in from all sides. Whoever stands between the camera and the crew is not drawn.
             var pack = ring.transform.Cast<Transform>().Select(root => root.GetComponentsInChildren<Renderer>(true)).Where(all => all.Length > 0).ToArray();
             TrailerView Free(Vector3 from, Vector3 to, float fov)
@@ -1419,6 +1473,7 @@ namespace MineYourBusiness.Core
                 two.Go(On(lane, lane.Count - 2.2f));
                 yield return Shoot("33_away", 3.2f, t => Free(one.At + way * 3.2f + Vector3.up * .9f, one.At - way * .5f + Vector3.up * 1.3f, 64f));
             }
+            ring.rules.damage = bite;
         }
     }
 }
