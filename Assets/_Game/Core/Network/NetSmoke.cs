@@ -178,6 +178,8 @@ namespace MineYourBusiness.Core
             smoke.mode = role;
             if (ushort.TryParse(Arg(args, "-port"), out ushort wanted)) smoke.port = wanted;
             smoke.film = Arg(args, "-film");
+            // -gfx low|medium|high: this run only. Low and medium swap far models for simpler ones, high never does.
+            if (Enum.TryParse(Arg(args, "-gfx"), true, out CaveTest.GfxLevel picture)) CaveTest.Gfx.Set(picture, false);
             smoke.menuShow = Array.IndexOf(args, "-menu") >= 0;
             smoke.wholeIntro = Array.IndexOf(args, "-whole") >= 0;
             smoke.updateRun = Array.IndexOf(args, "-update") >= 0;

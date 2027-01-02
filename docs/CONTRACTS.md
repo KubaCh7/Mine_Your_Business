@@ -543,7 +543,7 @@ Branch `kuba/one-game`. Opis dla ekipy: `docs/ONE_GAME.md`. Co się zmieniło pr
 - **E i lewy przycisk myszy.** Gdy świat ma swoją akcję pod E, `PlayerInteractor` nie pokazuje swojej podpowiedzi. Z rzeczą ze świata w ręce kilof nie macha, a z towarem albo rudą w ręce świat nie daje nic do podniesienia (`ClickTaken`, `HandsFull` w `ILocalBody`).
 - **Napisy o pociągu.** W grze sieciowej mówi o nim tylko `ShiftPanel`. Mała linijka u góry została w scenie solo.
 - **Szyldy sklepu i podpowiedź przy celowniku** są rysowane zestawem terminala: `PixelPlate` (Economy) na obiektach, `PromptPlate` (Player) na ekranie. Test sklepu czyta litery z obrazka na szyldzie, więc nowy szyld nie potrzebuje niczego dodatkowego.
-- **Testy.** `-netsmoke host|client -shop -shift 40` to zakupy we dwóch i wyjazd z towarem (`NetSmokeShop.cs`). `-fps 60` ogranicza liczbę klatek w oknach, których nikt nie ogląda.
+- **Testy.** `-netsmoke host|client -shop -shift 40` to zakupy we dwóch i wyjazd z towarem (`NetSmokeShop.cs`). `-fps 60` ogranicza liczbę klatek w oknach, których nikt nie ogląda. `-gfx low|medium|high` ustawia jakość tylko na ten test. Przed wydaniem puść `-day` też na `medium`: tam dalekie modele są podmieniane na prostsze (`Detail.cs`), a na `high` nie.
 
 ## Wszystkie potwory na każdej wyprawie: Vesper, pająki, skrzaty i skamieniali górnicy
 
