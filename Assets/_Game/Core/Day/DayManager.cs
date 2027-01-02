@@ -80,7 +80,8 @@ namespace MineYourBusiness.Core
         private int refused;
         private float shift;
         private int warned;
-        private bool running, lost, won, firstPaid;
+        private bool running, lost, won;
+        private int paidFilm;   // host: the cutscene of the quota that was just paid, 0 = none
         private float fallenAt = -1f;   // Time.time at which the lobby first had a dead player it must not wait with
 
         // ---------- IDayState ----------
@@ -242,7 +243,7 @@ namespace MineYourBusiness.Core
             }
             GameEvents.RunFailed += OnRunFailed;
             GameEvents.RunWon += OnRunWon;
-            GameEvents.FirstQuotaPaid += OnFirstQuotaPaid;
+            GameEvents.QuotaFilmDue += OnQuotaFilmDue;
             GameEvents.PlayerDied += OnPlayerDied;
             if (TryGetComponent<LobbyFixtures>(out var fixtures)) fixtures.ServerSpawn();
         }
@@ -258,7 +259,7 @@ namespace MineYourBusiness.Core
             CloseSave();
             GameEvents.RunFailed -= OnRunFailed;
             GameEvents.RunWon -= OnRunWon;
-            GameEvents.FirstQuotaPaid -= OnFirstQuotaPaid;
+            GameEvents.QuotaFilmDue -= OnQuotaFilmDue;
             GameEvents.PlayerDied -= OnPlayerDied;
         }
 
@@ -672,7 +673,7 @@ namespace MineYourBusiness.Core
 
         // Comes with DayEnded too. The night is longer by the cutscene, nothing else changes.
         private void OnRunWon() => won = true;
-        private void OnFirstQuotaPaid() => firstPaid = true;
+        private void OnQuotaFilmDue(int quota) => paidFilm = quota;
 
         // Nothing to do at once: the shift clock sees every frame whether anybody is still alive.
         private void OnPlayerDied(PlayerDiedInfo info)

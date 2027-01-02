@@ -36,7 +36,7 @@ Zmiana kontraktu wymaga zgody Kuby, bo psuje kod innym.
 | `QuotaMet` | QuotaManager (Economy) | DayManager | norma wyrobiona |
 | `RunFailed` | QuotaManager (Economy) | DayManager | norma niewyrobiona |
 | `RunWon` | QuotaManager (Economy) | DayManager | ostatnia norma spłacona, gra trwa dalej |
-| `FirstQuotaPaid` | QuotaManager (Economy) | DayManager | pierwsza norma spłacona, w nocy leci krótka cutscenka |
+| `QuotaFilmDue` | QuotaManager (Economy) | DayManager | spłacona norma 1-4, w nocy leci jej cutscenka |
 
 ## Kod kontraktów
 
@@ -102,7 +102,7 @@ namespace MineYourBusiness.Core
         public static event Action<QuotaResultInfo> QuotaMet;
         public static event Action<QuotaResultInfo> RunFailed;
         public static event Action RunWon;
-        public static event Action FirstQuotaPaid;
+        public static event Action<int> QuotaFilmDue;
 
         public static void RaiseRunStarted() => RunStarted?.Invoke();
         public static void RaiseDayStarted(DayInfo info) => DayStarted?.Invoke(info);
@@ -113,7 +113,7 @@ namespace MineYourBusiness.Core
         public static void RaiseQuotaMet(QuotaResultInfo info) => QuotaMet?.Invoke(info);
         public static void RaiseRunFailed(QuotaResultInfo info) => RunFailed?.Invoke(info);
         public static void RaiseRunWon() => RunWon?.Invoke();
-        public static void RaiseFirstQuotaPaid() => FirstQuotaPaid?.Invoke();
+        public static void RaiseQuotaFilmDue(int quota) => QuotaFilmDue?.Invoke(quota);
 
         // Czyści zdarzenia przy każdym Play, także gdy Unity nie przeładowuje domeny.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -128,7 +128,7 @@ namespace MineYourBusiness.Core
             QuotaMet = null;
             RunFailed = null;
             RunWon = null;
-            FirstQuotaPaid = null;
+            QuotaFilmDue = null;
         }
     }
 
@@ -740,7 +740,7 @@ Decyzja Kuby z 30.12: jeden przejazd pociągiem dziennie, potem wszyscy śpią w
 - **Przegrana:** `Loss` trwa `DaySettings.lossSeconds`, potem nowa gra i `Rising`. Cutscenkę wpina się w `Game.Loss`. Czas liczy się z `INight.LossAge`, żeby wszyscy widzieli to samo. Bez cutscenki jest czarny ekran z GAME OVER.
 - **Cutscenka przegranej:** `CaveTest/Scripts/LossPlan.cs` (ujęcia, kwestie, dźwięki, same liczby) i `LossFilm.cs` (odtwarzanie). `LossPlan.Seconds` i `DaySettings.lossSeconds` muszą być równe. Lektor: `Resources/CaveTest/Loss/<clip>.mp3`, zmiana nagrania = nowa długość w `LossPlan.Voice`. Przytrzymana spacja pomija film tylko u tego gracza i tylko, gdy już raz go obejrzał. Test: `-netsmoke host -loss -shots <folder>`, na dwa okna `-sleep -cutscene`.
 - **Wygrana:** po spłacie kwoty numer `QuotaSettings.winAfter` (5, 0 = nigdy) QuotaManager w odpowiedzi na `DayEnded` zgłasza `RunWon`. Noc ma wtedy część `Win`: trwa `DaySettings.winSeconds` (równe `LossPlan.Seconds` + `WinPlan.More`), ta sama cutscenka z innym końcem (`WinPlan.cs`, `WinDancer.cs`, odtwarza ją `LossFilm` z `Won`), a potem `Rising` i ta sama gra trwa dalej. Test: `-netsmoke host -win -shots <folder>`.
-- **Pierwsza norma:** po spłacie kwoty numer 1 QuotaManager w odpowiedzi na `DayEnded` zgłasza `FirstQuotaPaid`. Noc ma wtedy część `Paid`: trwa `DaySettings.paidSeconds` (równe `PaidPlan.Seconds`), leci krótka cutscenka z pracodawcą, a na końcu lektor pokazuje sklep i warsztat, bo jest za co kupować (`PaidPlan.cs` same liczby, `PaidFilm.cs` odtwarzanie, uruchamia ją `LossFilm.Play`), a potem `Rising` i ta sama gra trwa dalej. Gra prawdziwy pracodawca z `BossRoom`, film oddaje mu na koniec twarz i ręce. Test: `-netsmoke host -firstquota -shots <folder>`.
+- **Filmy po normach 1-4:** po spłacie kwoty QuotaManager w odpowiedzi na `DayEnded` zgłasza `QuotaFilmDue(numer)` (czwarty film tylko przy `winAfter` = 5, bo mówi, że została jedna norma). Noc ma wtedy część `Paid`, a `INight.PaidFilm` mówi, który film leci. Trwa `DaySettings.paidSeconds[numer - 1]` (równe `PaidPlan.Seconds` tego filmu), potem `Rising` i ta sama gra trwa dalej. `PaidPlan.cs` to same liczby (ujęcia każdego filmu w `films`, kwestie w `lines`, efekty w `hits`), `PaidFilm.cs` odtwarza, uruchamia ją `LossFilm.Play`. 1: szef liczy pieniądze, a na końcu sklep i warsztat. 2: podwyżka. 3: napiwek. 4: telefon do trzech ludzi z filmu wygranej. Gra prawdziwy pracodawca z `BossRoom`, film oddaje mu na koniec twarz i ręce. Pominięcie liczy się osobno dla każdego filmu (`Cutscenes.PaidBy`). Test: `-netsmoke host -firstquota -shots <folder>`.
 - W nocy nikt nie dołączy do gry („Crew is asleep”).
 - Test na dwa okna: `-netsmoke host|client -sleep`. Inne testy mają włączone `DayManager.SleepOnOrder` (omija łóżka, więc niespłacona kwota przegrywa tam w nocy, bez `Short`): zamówienie po wyprawie robi krótką noc i dopiero potem woła pociąg. W prawdziwej grze jest zawsze wyłączone.
 

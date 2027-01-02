@@ -134,7 +134,8 @@ namespace MineYourBusiness.Economy
                 bill.Value = b;
                 // Round already counts the one that was just paid.
                 if (b.Round == settings.winAfter) GameEvents.RaiseRunWon();
-                else if (b.Round == 1) GameEvents.RaiseFirstQuotaPaid();
+                // The fourth one says that one quota is left, so it only fits a game that is won with the fifth.
+                else if (b.Round is >= 1 and <= 3 || b.Round == 4 && settings.winAfter == 5) GameEvents.RaiseQuotaFilmDue(b.Round);
             }
             else if (!Off) GameEvents.RaiseRunFailed(new QuotaResultInfo { Earned = b.Earned, Target = b.Target });
         }

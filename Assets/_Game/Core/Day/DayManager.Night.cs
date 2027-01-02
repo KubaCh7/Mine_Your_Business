@@ -12,7 +12,7 @@ namespace MineYourBusiness.Core
     // DaySettings.sleepWaitSeconds after half of it does, the night falls and whoever is still up is put into a free bed.
     // Behind closed eyes DayEnded goes out. The quota was not paid: Loss, the cutscene, then a new game. Otherwise it is
     // the next morning, after the last quota with the cutscene of the winners before it (Win), after the first one with
-    // a short one about the boss (Paid). Either way everybody wakes up in bed and stands beside it a moment later.
+    // a short one about the boss (Paid, another one after each of the first four quotas). Either way everybody wakes up in bed and stands beside it a moment later.
     //
     // While a quota is due no bed takes anybody. The crew settles with the boss first: enough, and it may sleep; too
     // little (ServerShort), and the boss looks at it (Short). Then the crew is in bed behind a black screen and Loss runs.
@@ -31,6 +31,7 @@ namespace MineYourBusiness.Core
         private struct Rest : INetworkSerializeByMemcpy
         {
             public NightPart Part;
+            public byte Film;         // Paid: the quota whose cutscene runs, 1 to 4
             public double Start;      // server time at which Part began
             public double Due;        // server time at which the others are put to bed, 0 while nobody waits
             public ulong Bed0, Bed1, Bed2, Bed3;   // who lies there, as client id + 1, 0 = empty
@@ -60,9 +61,10 @@ namespace MineYourBusiness.Core
         public float PartAge => IsSpawned && Part != NightPart.None ? Mathf.Max(0f, (float)(Now - night.Value.Start)) : 0f;
         public bool Tired => IsSpawned && Part == NightPart.None && day.Value.Phase == DayPhase.Settlement;
         public float FallSeconds => SleepOnOrder ? QuickNight : Fall;
-        public float LossSeconds => SleepOnOrder ? QuickLoss : Part == NightPart.Win ? settings.winSeconds : Part == NightPart.Paid ? settings.paidSeconds : Part == NightPart.Short ? settings.shortSeconds : settings.lossSeconds;
-        /// How long the cutscene after the first quota lasts. For the test.
-        public float PaidSeconds => settings.paidSeconds;
+        public float LossSeconds => SleepOnOrder ? QuickLoss : Part == NightPart.Win ? settings.winSeconds : Part == NightPart.Paid ? PaidSeconds(PaidFilm) : Part == NightPart.Short ? settings.shortSeconds : settings.lossSeconds;
+        public int PaidFilm => night.Value.Film;
+        /// How long the cutscene after this quota lasts.
+        public float PaidSeconds(int film) => settings.paidSeconds[Mathf.Clamp(film, 1, settings.paidSeconds.Length) - 1];
         public float LossAge => Part is NightPart.Loss or NightPart.Win or NightPart.Paid or NightPart.Short ? PartAge : 0f;
         public float Countdown => Tired && night.Value.Due > 0d ? Mathf.Max(0f, (float)(night.Value.Due - Now)) : -1f;
 
@@ -148,9 +150,10 @@ namespace MineYourBusiness.Core
                     break;
                 case NightPart.Falling:
                     if (PartAge < FallSeconds) break;
-                    won = firstPaid = false;
+                    won = false;
+                    paidFilm = 0;
                     EndDay();
-                    Go(won ? NightPart.Win : firstPaid && !SleepOnOrder ? NightPart.Paid : NightPart.Rising, NightPart.Loss, day.Value.Phase == DayPhase.GameOver);
+                    Go(won ? NightPart.Win : paidFilm > 0 && !SleepOnOrder ? NightPart.Paid : NightPart.Rising, NightPart.Loss, day.Value.Phase == DayPhase.GameOver);
                     break;
                 case NightPart.Short:
                     if (PartAge < LossSeconds) break;
@@ -186,6 +189,7 @@ namespace MineYourBusiness.Core
         {
             var rest = night.Value;
             rest.Part = other ? instead : part;
+            rest.Film = rest.Part == NightPart.Paid ? (byte)paidFilm : (byte)0;
             rest.Start = Now;
             rest.Due = 0d;
             night.Value = rest;

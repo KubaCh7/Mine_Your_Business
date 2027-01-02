@@ -209,7 +209,7 @@ Do podania graczom (opis wydania i napisy w grze):
 | `Assets/_Game/World/CaveTest/Resources/CaveTest/Intro/01_home.mp3` do `13_nobody.mp3` | Lektor w intro (po angielsku) | ElevenLabs, model `eleven_v4`, głos „Sterling - Warm, Wry British Narrator” z biblioteki głosów, https://elevenlabs.io, 30.12.2026. ElevenLabs daje licencję komercyjną na planach płatnych. Przed sprzedażą gry sprawdź, czy obejmuje konto, na którym powstały nagrania. |
 | `Assets/_Game/World/CaveTest/Resources/CaveTest/Loss/1_unpaid.mp3` do `4_beds.mp3` | Lektor w cutscence przegranej (po angielsku) | Ten sam głos, model i warunki co wyżej, 30.12.2026. |
 | `Assets/_Game/World/CaveTest/Resources/CaveTest/Loss/19_count.mp3` i `20_short.mp3` | Lektor w scenie przy oddaniu za małej kwoty (po angielsku) | Ten sam głos, model i warunki co wyżej, 02.01.2027. |
-| `Assets/_Game/World/CaveTest/Resources/CaveTest/Loss/13_first.mp3` do `18_over.mp3`, `21_spend.mp3`, `22_both.mp3` | Lektor w cutscence po pierwszej normie (po angielsku) | Ten sam głos, model i warunki co wyżej, 02.01.2027. |
+| `Assets/_Game/World/CaveTest/Resources/CaveTest/Loss/13_first.mp3` do `18_over.mp3`, `21_spend.mp3` do `36_left.mp3` | Lektor w cutscenkach po normach 1-4 (po angielsku) | Ten sam głos, model i warunki co wyżej, 02.01.2027. |
 
 ## Strzał w cutscence przegranej
 

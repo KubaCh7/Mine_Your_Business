@@ -17,8 +17,8 @@ namespace MineYourBusiness.Core
         public static event Action<QuotaResultInfo> RunFailed;
         // Host only, in the night after the last quota was paid (QuotaSettings.winAfter). The game goes on afterwards.
         public static event Action RunWon;
-        // Host only, in the night after the very first quota was paid. The game goes on afterwards.
-        public static event Action FirstQuotaPaid;
+        // Host only, in the night after a quota was paid that has a cutscene of its own: 1, 2, 3 or 4. The game goes on afterwards.
+        public static event Action<int> QuotaFilmDue;
         // On every machine: something ended well or badly for whoever stands at this place (a spin of the roulette).
         public static event Action<Vector3, bool> LuckTurned;
 
@@ -32,7 +32,7 @@ namespace MineYourBusiness.Core
         public static void RaiseQuotaMet(QuotaResultInfo info) => QuotaMet?.Invoke(info);
         public static void RaiseRunFailed(QuotaResultInfo info) => RunFailed?.Invoke(info);
         public static void RaiseRunWon() => RunWon?.Invoke();
-        public static void RaiseFirstQuotaPaid() => FirstQuotaPaid?.Invoke();
+        public static void RaiseQuotaFilmDue(int quota) => QuotaFilmDue?.Invoke(quota);
         public static void RaiseLuckTurned(Vector3 place, bool good) => LuckTurned?.Invoke(place, good);
 
         // Czyści zdarzenia przy każdym Play, także gdy Unity nie przeładowuje domeny.
@@ -49,7 +49,7 @@ namespace MineYourBusiness.Core
             QuotaMet = null;
             RunFailed = null;
             RunWon = null;
-            FirstQuotaPaid = null;
+            QuotaFilmDue = null;
             LuckTurned = null;
         }
     }

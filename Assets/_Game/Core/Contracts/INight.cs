@@ -3,7 +3,7 @@ namespace MineYourBusiness.Core
     // One night in the crew quarters. None: nobody sleeps yet. Falling: everybody lies down and the eyes close.
     // Loss: the quota was due and is not paid, so the crew does not wake up (the cutscene plays here). Rising: morning.
     // Win: the last quota is paid. The same length as Loss, with the other cutscene, and then the same game goes on.
-    // Paid: the first quota is paid. A short cutscene with the boss, and then the same game goes on.
+    // Paid: one of the quotas before that is paid. A short cutscene with the boss, and then the same game goes on.
     // Short: no night yet. The crew settled with the boss and it was not enough: he looks at it, and Loss follows at once.
     public enum NightPart : byte { None, Falling, Loss, Rising, Win, Paid, Short }
 
@@ -25,6 +25,7 @@ namespace MineYourBusiness.Core
         void GetUp();
 
         float FallSeconds { get; }
+        int PaidFilm { get; }         // Paid: which quota was paid, 1 to 4, otherwise 0
         float LossAge { get; }        // seconds since the cutscene (Loss, Win, Paid or Short) began, 0 outside it
         float LossSeconds { get; }    // the host goes on after that, whatever a machine still shows
     }

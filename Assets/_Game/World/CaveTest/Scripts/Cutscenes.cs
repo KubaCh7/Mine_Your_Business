@@ -9,6 +9,8 @@ namespace CaveTest
         public const string Intro = "intro", Loss = "loss", Win = "win", Paid = "paid", Short = "short";
         /// Napis dla kogos, kto trzyma spacje, a filmu jeszcze nie widzial
         public const string Locked = "Watch it once to skip it next time";
+        /// Film po kolejnej splaconej normie: kazdy ma swoj zapis
+        public static string PaidBy(int film) { return film <= 1 ? Paid : Paid + film; }
         const string Key = "CaveTest.seen.";
         /// Tylko dla testu: zapis w pamieci zamiast prawdziwego
         public static HashSet<string> Trial;
