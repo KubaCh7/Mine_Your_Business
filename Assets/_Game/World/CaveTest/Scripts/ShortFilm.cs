@@ -51,6 +51,7 @@ namespace CaveTest
         IEnumerator Start()
         {
             voice = Source(false); ear = Source(false); office = Source(true); office.clip = LossFilm.Load("Intro/fx_office"); says = new AudioClip[ShortPlan.Voice.Length]; for (int i = 0; i < says.Length; i++) says[i] = LossFilm.Load("Loss/" + ShortPlan.Voice[i].clip); hits = new AudioClip[ShortPlan.Sounds.Length]; for (int i = 0; i < hits.Length; i++) hits[i] = LossFilm.Load("Intro/fx_" + ShortPlan.Sounds[i].clip);
+            foreach (var c in says) if (c) c.LoadAudioData(); foreach (var c in hits) if (c) c.LoadAudioData(); if (office.clip) office.clip.LoadAudioData();
             bossFace = new MinerFace(room.boss);
             // jedna paczka zamiast calego stosu. Kto nie oddal nic, temu szef liczy puste rece
             held = new GameObject("Jedna paczka"); made.Add(held); held.transform.SetParent(room.boss.transform, false); held.transform.localScale = Vector3.one * (PaidPlan.CashSize / PaidPlan.BossSize); int one = PaidPlan.Cash.Length / PaidPlan.Bundles; if (paid > 0 || !night) for (int i = 0; i < one; i++) { var b = PaidPlan.Cash[one * (PaidPlan.Bundles / 2) + i]; LossFilm.Put(made, "Paczka", LossFilm.Cube(b.size), b.c, held.transform, 0, .15f).transform.localPosition = b.p; }
@@ -67,7 +68,7 @@ namespace CaveTest
             if (ended) return; float dt = Time.deltaTime; var n = GameServices.Night;
             // host poszedl dalej, swiat sie zmienil albo gra odebrala nam ekran
             if (night && (n == null || n.Part != NightPart.Short) || g.world || !g.cut || !room.boss) { Finish(); return; }
-            age = night ? n.LossAge : age + dt; ShortShot s; float now; bool on = ShortPlan.At(age, out s, out now); if (Ready && from < 0) from = age;
+            age = night ? PaidFilm.Clock(age, dt, n.LossAge) : age + dt; ShortShot s; float now; bool on = ShortPlan.At(age, out s, out now); if (Ready && from < 0) from = age;
             // obejrzany: od pierwszego ujecia do ostatniej sekundy (sam koniec moze uciac host)
             if (from >= 0 && from < ShortPlan.Start(ShortShot.Look) && leaveAt < 0 && age > ShortPlan.Seconds - 1) Cutscenes.Done(Cutscenes.Short);
             if (!on) { Finish(); return; } shot = s; t = now;
