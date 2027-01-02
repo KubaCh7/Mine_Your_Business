@@ -204,6 +204,7 @@ namespace MineYourBusiness.Core
             smoke.skinsRun = Array.IndexOf(args, "-skins") >= 0;
             smoke.realLoss = Array.IndexOf(args, "-cutscene") >= 0;
             smoke.winRun = Array.IndexOf(args, "-win") >= 0;
+            smoke.paidRun = Array.IndexOf(args, "-firstquota") >= 0;
             smoke.lossRun = smoke.winRun || Array.IndexOf(args, "-loss") >= 0;
             // Every other run is about something else: there an order after a trip brings a short night first.
             DayManager.SleepOnOrder = !smoke.sleepRun && !smoke.savesRun && !smoke.crewRun && !smoke.lessonsRun && role != "manual";
@@ -344,6 +345,7 @@ namespace MineYourBusiness.Core
                 else if (quartersRun) yield return Host ? QuartersHost() : QuartersClient();
                 else if (homeRun) yield return Host ? HomeHost() : HomeClient();
                 else if (lossRun) yield return LossRun();
+                else if (paidRun) yield return PaidRun();
                 else if (savesRun) yield return SavesHost();
                 else if (crewRun) yield return Host ? CrewHost() : CrewClient();
                 else if (skinsRun) yield return SkinsHost();

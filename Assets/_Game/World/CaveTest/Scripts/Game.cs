@@ -19,7 +19,7 @@ namespace CaveTest
         public bool cut;
         /// Intro po kliknieciu Play. Dostaje gre i funkcje, ktora ma wywolac raz na koncu. Gdy puste, gra zaczyna sie od razu
         public static System.Action<Game, System.Action> Intro;
-        /// Cutscene of a crew that did not pay the quota, or that paid the last one (NightPart.Win). Called once on every machine, with a black screen and the player in bed. The function given to it ends it on this machine alone; the new game starts for all at once (INight.LossSeconds). Empty: a black screen that says GAME OVER
+        /// Cutscene of a crew that did not pay the quota, or that paid the last one (NightPart.Win) or the first one (NightPart.Paid). Called once on every machine, with a black screen and the player in bed. The function given to it ends it on this machine alone; the new game starts for all at once (INight.LossSeconds). Empty: a black screen that says GAME OVER
         public static System.Action<Game, System.Action> Loss;
         public int seed = 1, runs, sticks = 3, cash;
         public Lobby lobby; public Train train; public FreightTrain freight; public float fade; CaveType loadType; bool loadHome; string note = ""; float noteT; Bloom bloom; ColorAdjustments ca; Vignette vig; MapView view; Color tint = Color.white; Font font, big;
@@ -178,8 +178,8 @@ namespace CaveTest
             if (abed && !was) { CloseScreens(); if (lobby && lobby.parlor) lobby.parlor.Leave(); fade = 1; }
             if (abed && !cut) player.locked = true; else if (was && !abed) { if (!cut && !busy) player.locked = false; fade = 1; }
             var part = n != null ? n.Part : NightPart.None; float t = n != null ? n.PartAge : 0;
-            sleep.shut = part == NightPart.Loss || part == NightPart.Win ? 1 : part == NightPart.Falling ? Mathf.Lerp(.16f, 1, Shut(t / Mathf.Max(.1f, n.FallSeconds - .6f))) : part == NightPart.Rising ? 1 - Shut((t - .4f) / 1.8f) : abed ? .16f : 0;
-            bool loss = (part == NightPart.Loss || part == NightPart.Win) && abed; if (loss == losing) return; losing = loss;
+            sleep.shut = part == NightPart.Loss || part == NightPart.Win || part == NightPart.Paid ? 1 : part == NightPart.Falling ? Mathf.Lerp(.16f, 1, Shut(t / Mathf.Max(.1f, n.FallSeconds - .6f))) : part == NightPart.Rising ? 1 - Shut((t - .4f) / 1.8f) : abed ? .16f : 0;
+            bool loss = (part == NightPart.Loss || part == NightPart.Win || part == NightPart.Paid) && abed; if (loss == losing) return; losing = loss;
             if (!loss) { if (film) Over(); return; } if (Loss == null) return; film = cut = true;
             int turn = ++filmed; try { Loss(this, () => { if (turn == filmed && film) Over(); }); } catch (System.Exception e) { Debug.LogException(e); Over(); }
         }

@@ -133,6 +133,7 @@ namespace MineYourBusiness.Economy
                 bill.Value = b;
                 // Round already counts the one that was just paid.
                 if (b.Round == settings.winAfter) GameEvents.RaiseRunWon();
+                else if (b.Round == 1) GameEvents.RaiseFirstQuotaPaid();
             }
             else if (!Off) GameEvents.RaiseRunFailed(new QuotaResultInfo { Earned = b.Earned, Target = b.Target });
         }

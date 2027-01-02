@@ -3,7 +3,8 @@ namespace MineYourBusiness.Core
     // One night in the crew quarters. None: nobody sleeps yet. Falling: everybody lies down and the eyes close.
     // Loss: the quota was due and is not paid, so the crew does not wake up (the cutscene plays here). Rising: morning.
     // Win: the last quota is paid. The same length as Loss, with the other cutscene, and then the same game goes on.
-    public enum NightPart : byte { None, Falling, Loss, Rising, Win }
+    // Paid: the first quota is paid. A short cutscene with the boss, and then the same game goes on.
+    public enum NightPart : byte { None, Falling, Loss, Rising, Win, Paid }
 
     // The night as every machine sees it. Implemented by DayManager, changed only by the host.
     // One trip a day: after the trip the train takes no order until the crew has slept. The night begins when every
@@ -22,7 +23,7 @@ namespace MineYourBusiness.Core
         void GetUp();
 
         float FallSeconds { get; }
-        float LossAge { get; }        // seconds since the cutscene (Loss or Win) began, 0 outside it
+        float LossAge { get; }        // seconds since the cutscene (Loss, Win or Paid) began, 0 outside it
         float LossSeconds { get; }    // the host goes on after that, whatever a machine still shows
     }
 }

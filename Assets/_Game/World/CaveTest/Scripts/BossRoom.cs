@@ -15,6 +15,8 @@ namespace CaveTest
         const string Boss = "Eyes_Angry,Mouth_Grumpy,Hair_Balding,Beard_Mustache,,,Top_Suit,,Bottom_TrackPants,Shoes_DressShoes,,,,Neck_GoldChain;B9BDC2;E2A27C;0.5||0";
         public Miner boss; public BossPlan plan; Lobby lobby; Volume post; Material solid, mirror, glass, pane; Transform holo, holo2, lid; GameObject under; readonly List<Transform> heads = new List<Transform>(); readonly List<Lamp> lamps = new List<Lamp>(); readonly List<Lamp> shaft = new List<Lamp>(); readonly List<Object> made = new List<Object>(); ParticleSystem mist;
         class Screen_ { public string name; public Canvas c; public Material m; public Vector3 p; public float next; } readonly List<Screen_> screens = new List<Screen_>(); bool on = true, tinted, met; float gaze, nod;
+        /// Czy pracodawca wodzi glowa za kamera. Film wylacza to, gdy on patrzy na cos innego; po wlaczeniu podnosi wzrok powoli
+        public bool Stare = true;
 
         public static BossRoom Create(Lobby l)
         {
@@ -89,7 +91,7 @@ namespace CaveTest
             for (int i = 0; i < heads.Count; i++) { var d = transform.InverseTransformPoint(p) - heads[i].localPosition; float a = Mathf.Clamp(Mathf.DeltaAngle(180, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg), -75, 75); var q = Quaternion.Euler(0, a, 0); heads[i].localRotation = Quaternion.RotateTowards(heads[i].localRotation, q, dt * 55); under.transform.GetChild(i + 2).localRotation = heads[i].localRotation; }
             foreach (var s in screens) if (BossArt.Live(s.name) && t > s.next && (s.p - eye).sqrMagnitude < 1600) { s.next = t + .1f; BossArt.Draw(s.c, s.name, t); s.c.Send(); }
             // pracodawca patrzy na pracownika z gory; przy pierwszym podejsciu odzywa sie raz
-            if (boss) { var h = boss.pose.head; var d = pl.cam.transform.position - h.position; float yaw = Mathf.Clamp(Mathf.DeltaAngle(180, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg), -50, 50), pitch = Mathf.Clamp(Mathf.Atan2(-d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg, -10, 28); float e = 1 - Mathf.Exp(-dt * 2.2f); gaze = Mathf.Lerp(gaze, yaw, e); nod = Mathf.Lerp(nod, pitch, e); h.rotation = Quaternion.AngleAxis(gaze, Vector3.up) * Quaternion.AngleAxis(-nod, Vector3.right) * h.rotation; }
+            if (!Stare) gaze = nod = 0; else if (boss) { var h = boss.pose.head; var d = pl.cam.transform.position - h.position; float yaw = Mathf.Clamp(Mathf.DeltaAngle(180, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg), -50, 50), pitch = Mathf.Clamp(Mathf.Atan2(-d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg, -10, 28); float e = 1 - Mathf.Exp(-dt * 2.2f); gaze = Mathf.Lerp(gaze, yaw, e); nod = Mathf.Lerp(nod, pitch, e); h.rotation = Quaternion.AngleAxis(gaze, Vector3.up) * Quaternion.AngleAxis(-nod, Vector3.right) * h.rotation; }
             var m = transform.TransformPoint(BossPlan.Mark) - p; m.y = 0; if (!met && m.sqrMagnitude < 2.2f && p.y < Floor + 1) { met = true; lobby.game.Note("\"Yes? Make it quick.\"", 4); }
         }
         /// k: 0 = powietrze lobby, 1 = powietrze pokoju

@@ -39,6 +39,7 @@ namespace CaveTest
         {
             var n = GameServices.Night; bool real = n != null && (n.Part == NightPart.Loss || n.Part == NightPart.Win);
             // testy innych rzeczy skracaja noc do kilku sekund: na film nie ma tam czasu
+            if (n != null && n.Part == NightPart.Paid) { PaidFilm.Play(g, done); return; }
             if (Now || g.world || !g.lobby || real && n.LossSeconds < LossPlan.Seconds * .5f) { done(); return; }
             var x = new GameObject("Film przegranej").AddComponent<LossFilm>(); Now = x; x.g = g; x.done = done; x.pl = g.player; x.lobby = g.lobby; x.night = real; x.Won = real ? n.Part == NightPart.Win : Test; x.crew = Crew; Heard = Played = Frames = Still = 0; x.transform.SetParent(g.lobby.transform, false); var q = GameServices.Quota; if (q != null) { x.target = q.Target; x.paid = q.Earned; } x.Begin();
         }
@@ -61,7 +62,7 @@ namespace CaveTest
         {
             // kazda postac w osobnej klatce, pod czernia z poczatku filmu
             Sounds(); Lights(); yield return null;
-            sleeper = Miner.Create("Spiacy", transform); if (!sleeper) { Finish(); yield break; } sleeper.SetBigHead(false); Rest(sleeper); Place(sleeper.transform, LossPlan.Bed, LossPlan.BedAhead, LossPlan.BedUp); Lids(); lying = new LossSleeper(sleeper); mask = new MinerFace(sleeper); mask.Tick(FaceMood.Calm, 0, 10); yield return null;
+            sleeper = Miner.Create("Spiacy", transform); if (!sleeper) { Finish(); yield break; } sleeper.SetBigHead(false); Rest(sleeper); Place(sleeper.transform, LossPlan.Bed, LossPlan.BedAhead, LossPlan.BedUp); Lids(sleeper, lids, made); lying = new LossSleeper(sleeper); mask = new MinerFace(sleeper); mask.Tick(FaceMood.Calm, 0, 10); yield return null;
             for (int i = 0; i < men.Length; i++) { men[i] = Miner.Create("Czlowiek szefa " + (i + 1), transform); men[i].Apply(LossPlan.Looks[i]); Rest(men[i]); walkers[i] = new LossWalker(men[i], i); masks[i] = new MinerFace(men[i]); yield return null; }
             Gun(); Rain(); yield return null; if (Won) { yield return Guests(); Ready = true; yield break; }
             Blood(); hatter = Miner.Create("Kask", transform); hatter.Apply("Eyes_Angry,Mouth_Grumpy,,,Hat_MinerHelmet,,Top_Suit,,Bottom_TrackPants,Shoes_DressShoes,,,,;1F1A18;D9A07A;0||0"); hatter.transform.localPosition = new Vector3(0, -40, 0); foreach (var r in hatter.parts) r.forceRenderingOff = true; yield return null; yield return null;
@@ -120,17 +121,19 @@ namespace CaveTest
             for (int i = 0; i < WinPlan.Papers; i++) { Vector3 p, a, b; WinPlan.Confetti(i, shot, t, out p, out a, out b); int o = i * 8; var u = Vector3.Cross(b, a).normalized; sheetAt[o] = sheetAt[o + 4] = p - a - b; sheetAt[o + 1] = sheetAt[o + 5] = p - a + b; sheetAt[o + 2] = sheetAt[o + 6] = p + a + b; sheetAt[o + 3] = sheetAt[o + 7] = p + a - b; for (int k = 0; k < 4; k++) { sheetUp[o + k] = u; sheetUp[o + 4 + k] = -u; } }
             sheet.vertices = sheetAt; sheet.normals = sheetUp;
         }
-        static void Rest(Miner m) { foreach (var r in m.parts) r.updateWhenOffscreen = true; }
-        static void Place(Transform a, Vector3 p, Vector3 ahead, Vector3 up) { a.localPosition = p; a.localRotation = Quaternion.LookRotation(ahead, up); }
+        internal static void Rest(Miner m) { foreach (var r in m.parts) r.updateWhenOffscreen = true; }
+        internal static void Place(Transform a, Vector3 p, Vector3 ahead, Vector3 up) { a.localPosition = p; a.localRotation = Quaternion.LookRotation(ahead, up); }
         T Keep<T>(T x) where T : UnityEngine.Object { made.Add(x); return x; }
         /// Siatka w kolorze: ten sam shader co pokoj szefa, kolor w wierzcholkach
-        GameObject Put(string n, Mesh m, Color c, Transform parent, float glow = 0, float smooth = 0)
+        GameObject Put(string n, Mesh m, Color c, Transform parent, float glow = 0, float smooth = 0) { return Put(made, n, m, c, parent, glow, smooth); }
+        /// made = co skasowac po filmie
+        internal static GameObject Put(List<UnityEngine.Object> made, string n, Mesh m, Color c, Transform parent, float glow = 0, float smooth = 0)
         {
-            var col = new Color[m.vertexCount]; var uv = new Vector2[m.vertexCount]; c = c.linear; c.a = 0; for (int i = 0; i < col.Length; i++) { col[i] = c; uv[i] = new Vector2(glow, smooth); } m.colors = col; m.uv = uv; var mat = Keep(Props.New("Boss", null)); mat.SetFloat("_FloorY", BossRoom.Floor);
-            var o = new GameObject(n); o.transform.SetParent(parent, false); o.AddComponent<MeshFilter>().sharedMesh = Keep(m); o.AddComponent<MeshRenderer>().sharedMaterial = mat; return o;
+            var col = new Color[m.vertexCount]; var uv = new Vector2[m.vertexCount]; c = c.linear; c.a = 0; for (int i = 0; i < col.Length; i++) { col[i] = c; uv[i] = new Vector2(glow, smooth); } m.colors = col; m.uv = uv; var mat = Props.New("Boss", null); made.Add(mat); made.Add(m); mat.SetFloat("_FloorY", BossRoom.Floor);
+            var o = new GameObject(n); o.transform.SetParent(parent, false); o.AddComponent<MeshFilter>().sharedMesh = m; o.AddComponent<MeshRenderer>().sharedMaterial = mat; return o;
         }
         /// Zamkniete powieki spiacego: dwie skorupki na galkach oczu, przypiete do glowy
-        void Lids()
+        internal static void Lids(Miner sleeper, GameObject[] lids, List<UnityEngine.Object> made)
         {
             const int N = 14, M = 8; var skin = sleeper.SkinColor * .95f; skin.a = 1;
             for (int s = 0; s < 2; s++)
@@ -138,7 +141,7 @@ namespace CaveTest
                 var v = new Vector3[(N + 1) * (M + 1)]; var no = new Vector3[v.Length]; var id = new List<int>(); var z = LossPlan.LidSize;
                 for (int i = 0; i <= N; i++) for (int k = 0; k <= M; k++) { float a = i * 2 * Mathf.PI / N, b = k * Mathf.PI / M; var q = new Vector3(Mathf.Cos(a) * Mathf.Sin(b), Mathf.Cos(b), Mathf.Sin(a) * Mathf.Sin(b)); v[i * (M + 1) + k] = Vector3.Scale(q, z); no[i * (M + 1) + k] = new Vector3(q.x / z.x, q.y / z.y, q.z / z.z).normalized; }
                 for (int i = 0; i < N; i++) for (int k = 0; k < M; k++) { int a = i * (M + 1) + k, b = a + M + 1; Tri(id, v, no, a, b, a + 1); Tri(id, v, no, b, b + 1, a + 1); }
-                var m = new Mesh { name = "Powieka", vertices = v, normals = no, triangles = id.ToArray() }; m.RecalculateBounds(); var o = lids[s] = Put("Powieka", m, skin, sleeper.transform);
+                var m = new Mesh { name = "Powieka", vertices = v, normals = no, triangles = id.ToArray() }; m.RecalculateBounds(); var o = lids[s] = Put(made, "Powieka", m, skin, sleeper.transform);
                 // animacja jeszcze nie ruszyla, postac jest w pozie z pliku: glowa prosto
                 var at = LossPlan.Lid; if (s == 1) at.x = -at.x; o.transform.localPosition = at; o.transform.localRotation = Quaternion.identity; o.transform.SetParent(sleeper.pose.head, true);
             }
@@ -152,7 +155,7 @@ namespace CaveTest
             for (int i = 0; i < N * 2; i++) Tri(id, v, no, 0, i + 1, (i + 1) % (N * 2) + 1); var m = new Mesh { name = "Blysk", vertices = v, normals = no, triangles = id.ToArray() }; m.RecalculateBounds(); flash = Put("Blysk", m, new Color(1, .86f, .55f), transform, 7); Quiet(flash); Show(gun, false); Show(flash, false);
         }
         static void Quiet(GameObject o) { o.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off; }
-        static Mesh Cube(Vector3 z)
+        internal static Mesh Cube(Vector3 z)
         {
             var v = new List<Vector3>(); var n = new List<Vector3>(); var id = new List<int>(); for (int a = 0; a < 3; a++) for (int s = -1; s <= 1; s += 2)
             {
@@ -232,7 +235,7 @@ namespace CaveTest
             lines = Won ? WinPlan.Voice : LossPlan.Lines(Crew); effects = Won ? WinPlan.Sounds : LossPlan.Sounds; says = new AudioClip[lines.Length]; for (int i = 0; i < says.Length; i++) says[i] = Load("Loss/" + lines[i].clip); hits = new AudioClip[effects.Length]; for (int i = 0; i < hits.Length; i++) hits[i] = Load(WinPlan.File(effects[i].clip));
         }
         AudioSource Source(bool loop) { var a = gameObject.AddComponent<AudioSource>(); a.spatialBlend = 0; a.playOnAwake = false; a.loop = loop; a.volume = 0; return a; }
-        static AudioClip Load(string n) { var c = Resources.Load<AudioClip>("CaveTest/" + n); if (!c) Debug.LogError("CaveTest: brak nagrania " + n + " (git lfs pull?)"); return c; }
+        internal static AudioClip Load(string n) { var c = Resources.Load<AudioClip>("CaveTest/" + n); if (!c) Debug.LogError("CaveTest: brak nagrania " + n + " (git lfs pull?)"); return c; }
 
         // ---------- przebieg ----------
         /// Ktory to film dla Cutscenes i ile trwa
@@ -346,7 +349,7 @@ namespace CaveTest
             float red = LossPlan.Red(shot, t), bang = LossPlan.Flash(shot, t); if (red > 0) Box(new Rect(0, 0, W, H), new Color(.55f, 0, .01f, red)); if (LossPlan.Splat(shot, t)) { GUI.color = new Color(.36f, .005f, .015f, .93f); GUI.DrawTexture(new Rect(0, 0, W, H), splat); GUI.color = Color.white; }
             if (bang > 0) Box(new Rect(0, 0, W, H), new Color(1, .93f, .78f, .55f * bang * bang));
         }
-        static void Put(Rect r, string s, GUIStyle g, Color c) { GUI.color = new Color(0, 0, 0, .8f * c.a); GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), s, g); GUI.color = c; GUI.Label(r, s, g); GUI.color = Color.white; }
-        static void Box(Rect r, Color c) { GUI.color = c; GUI.DrawTexture(r, Texture2D.whiteTexture); GUI.color = Color.white; }
+        internal static void Put(Rect r, string s, GUIStyle g, Color c) { GUI.color = new Color(0, 0, 0, .8f * c.a); GUI.Label(new Rect(r.x + 1.5f, r.y + 1.5f, r.width, r.height), s, g); GUI.color = c; GUI.Label(r, s, g); GUI.color = Color.white; }
+        internal static void Box(Rect r, Color c) { GUI.color = c; GUI.DrawTexture(r, Texture2D.whiteTexture); GUI.color = Color.white; }
     }
 }
