@@ -261,6 +261,7 @@ namespace MineYourBusiness.Core
                 // The game's own settings (VSync) would undo it as soon as the lobby is built.
                 CaveTest.Gfx.Forced = fps;
             }
+            if (float.TryParse(Arg(args, "-load"), System.Globalization.NumberStyles.Float, Plain, out float load)) CaveTest.Gfx.Load = Mathf.Clamp(load, 1f, 2f);
             smoke.places = Arg(args, "-places");
             smoke.selfTest = Arg(args, "-selftest");
             smoke.folder = Arg(args, "-out") ?? smoke.film ?? smoke.shots ?? Path.Combine(Application.persistentDataPath, "NetSmoke");

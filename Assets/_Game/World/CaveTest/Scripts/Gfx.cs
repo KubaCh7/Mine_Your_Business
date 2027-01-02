@@ -99,6 +99,8 @@ namespace CaveTest
         public static void Force(int step) { scale = step > 0 ? Floor : Top; if (me) me.Resize(); }
         /// For the test "-netsmoke frames -probe": one part of the picture switched off or made cheaper
         public static string Trial = "";
+        /// For the test "-load 2": so many times more pixels across and down than the scale says, which makes a strong card behave like a weak one
+        public static float Load = 1;
         // 60 frames a second leave 16.7 ms. With VSync a frame that misses it by a hair waits for the next picture of the monitor, so 60 falls to 30 at once:
         // the time of a frame says little then, and the graphics card is asked for its own time.
         const float Window = 1; float sum, from, cardSum; int count, cards, wide, high; readonly ScalePilot pilot = new ScalePilot(); readonly FrameTiming[] card = new FrameTiming[1];
@@ -107,24 +109,25 @@ namespace CaveTest
         void Adapt()
         {
             if (Screen.width != wide || Screen.height != high) Fresh();
-            if (hold || Forced > 0 || Render > 0 || !Application.isFocused || game && game.busy || Time.timeSinceLevelLoad < 5) { Clean(); return; }
+            if (hold || Forced > 0 || Render > 0 || !Application.isFocused && Load == 1 || game && game.busy || Time.timeSinceLevelLoad < 5) { Clean(); return; }
             FrameTimingManager.CaptureFrameTimings(); if (FrameTimingManager.GetLatestTimings(1, card) > 0 && card[0].gpuFrameTime > .1) { cardSum += (float)card[0].gpuFrameTime; cards++; }
             float now = Time.unscaledTime; if (now < from) return; sum += Time.unscaledDeltaTime * 1000; count++; if (now < from + Window) return;
+            // Metal counts two overlapping frames, so its number is 1.2 to 1.7 times the real cost (measured on an M4 Pro)
             // a limit the player has chosen is not slowness, and neither is a monitor of 50 Hz
-            float hz = (float)Screen.currentResolution.refreshRateRatio.value, ms = sum / count, gpu = cards * 2 > count ? cardSum / cards : 0, slow = Mathf.Max(18.5f, VSync ? hz > 30 ? 1150f / hz : 0 : Cap > 0 ? 1150f / Cap : 0); Clean();
+            float hz = (float)Screen.currentResolution.refreshRateRatio.value, ms = sum / count, gpu = cards * 2 > count ? cardSum / cards * (Apple ? .8f : 1) : 0, slow = Mathf.Max(18.5f, VSync ? hz > 30 ? 1150f / hz : 0 : Cap > 0 ? 1150f / Cap : 0); Clean();
             float to = pilot.Next(now, scale, Top, Floor, ms, gpu, slow); if (to != scale) { scale = to; Resize(); }
         }
         void Clean() { sum = cardSum = 0; count = cards = 0; from = Time.unscaledTime + .4f; }
         void Fresh() { wide = Screen.width; high = Screen.height; scale = Top; pilot.Reset(); Clean(); Resize(); }
         void Resize()
         {
-            if (!copy) return; copy.renderScale = scale; copy.upscalingFilter = scale < 1 ? UpscalingFilterSelection.FSR : source.upscalingFilter;
+            if (!copy) return; copy.renderScale = scale * Load; copy.upscalingFilter = scale * Load < 1 ? UpscalingFilterSelection.FSR : source.upscalingFilter;
         }
         /// See Trial. Names that this method does not know leave the picture as it is
         public static void Try(string what)
         {
-            Trial = what; if (!me || !me.copy) return; me.Apply(); hold = true; if (what == "lowest scale") Force(1); else if (what == "full window") { scale = 1; me.Resize(); }
-            foreach (var f in me.ssao) if (f) f.SetActive(what != "no corner shade"); if (what == "half corner shade") me.Occlusion(true); if (what == "no edges") Shader.SetGlobalFloat("_CaveLow", 1);
+            Trial = what; if (!me || !me.copy) return; me.Apply(); hold = true; if (what == "lowest scale") Force(1); else if (what == "full window" || what == "as before") { scale = 1; me.Resize(); }
+            foreach (var f in me.ssao) if (f) f.SetActive(what != "no corner shade"); if (what == "half corner shade") me.Occlusion(true); if (what == "as before") me.Occlusion(Level == GfxLevel.Low); if (what == "no edges") Shader.SetGlobalFloat("_CaveLow", 1);
             if (me.view) { me.view.renderPostProcessing = what != "no effects"; me.view.renderShadows = what != "no shadows"; if (what == "no smoothing") me.view.antialiasing = AntialiasingMode.None; }
             foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l.shadows == LightShadows.Soft) { if (what == "cheap soft shadows") l.GetUniversalAdditionalLightData().softShadowQuality = SoftShadowQuality.Low; else Soft(l); }
             if (me.copy.scriptableRenderer is UniversalRenderer u) u.depthPrimingMode = what == "depth first" ? DepthPrimingMode.Forced : DepthPrimingMode.Disabled;
@@ -148,7 +151,7 @@ namespace CaveTest
             x.detail = Detail.Create(o, cam); x.meter = o.AddComponent<FrameMeter>(); x.meter.enabled = Counter; if (g && (Application.isEditor || Debug.isDebugBuild)) g.gameObject.AddComponent<FrameLog>().game = g; x.Pace(); x.Apply(); return x;
         }
         /// Pierwszy widok kazdego materialu przycina gre, bo karta dopiero go przygotowuje. Dlatego na starcie ogladamy wazne miejsca w malym, niewidocznym obrazku
-        IEnumerator Start() { if (!player) yield break; yield return null; yield return Warm(Lobby.Spawn + Vector3.up * 1.6f, new Vector3(0, 1.8f, 0), new Vector3(28, 1.8f, 3), new Vector3(0, 6, 0)); }
+        IEnumerator Start() { if (!player) yield break; yield return null; yield return Warm(Lobby.Spawn + Vector3.up * 1.6f, new Vector3(0, 1.8f, 0), new Vector3(28, 1.8f, 3), new Vector3(0, 6, 0)); var m = FindAnyObjectByType<Mirrors>(); if (m) m.Warm(); }
         public static IEnumerator Warm(params Vector3[] at)
         {
             foreach (var p in at) for (int i = 0; i < 4; i++)
