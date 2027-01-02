@@ -38,6 +38,7 @@ namespace MineYourBusiness.Player
         private SkinnedMeshRenderer[] heads;
         private MinerArms arms;
         private MinerReflection reflection;
+        private StanceFigure stance;     // the small one above the health while the owner crouches
         private Pickaxe pickaxe;
         private FirstPersonRig rig;
         private bool visible = true, headless;
@@ -71,6 +72,7 @@ namespace MineYourBusiness.Player
         // The owner holds up its left forearm to look at it. Whoever wants that says so in every frame.
         internal bool HoldForearm { get; set; }
         internal MinerArms Arms => arms;
+        internal StanceFigure Stance => stance;
         // Goes up with every change of clothes.
         internal int Outfits { get; private set; }
         // The owner lies, or physics has the body of somebody who is alive.
@@ -137,6 +139,8 @@ namespace MineYourBusiness.Player
             arms = null;
             reflection?.Dispose();
             reflection = null;
+            stance?.Dispose();
+            stance = null;
             if (miner) Destroy(miner.gameObject);
             miner = null;
             ForgetFace();
@@ -166,6 +170,7 @@ namespace MineYourBusiness.Player
             miner.Apply(code);
             arms?.Wear(code);
             reflection?.Miner.Apply(code);
+            stance?.Wear(code);
             face?.Dress();
             mirrored?.Dress();
             TintPieces();
@@ -309,6 +314,8 @@ namespace MineYourBusiness.Player
                 arms?.Follow(HoldForearm && !health.Busy, transform.rotation, dt);
                 HoldForearm = false;
                 Own(dt);
+                if (movement.Sneaking) stance ??= StanceFigure.Create(miner);
+                stance?.Tick(movement.Sneaking, dt);
                 return;
             }
             ShowHead(headPiece.gameObject.activeSelf);
