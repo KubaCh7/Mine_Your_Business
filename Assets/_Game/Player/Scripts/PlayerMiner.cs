@@ -302,6 +302,8 @@ namespace MineYourBusiness.Player
             {
                 Show(true);
                 ShowHead(!IsOwner);
+                Clutch(0, carry.Right as OreItem);
+                Clutch(1, carry.Left as OreItem);
                 if (IsOwner) Rest();
                 return;
             }
