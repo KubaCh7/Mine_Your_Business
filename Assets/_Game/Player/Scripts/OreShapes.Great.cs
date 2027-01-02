@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using MineYourBusiness.Core;
 using UnityEngine;
 
 namespace MineYourBusiness.Player
@@ -12,9 +13,43 @@ namespace MineYourBusiness.Player
         private const float GreatFloor = .51f, GreatTop = .58f, GreatWide = .66f, GreatDeep = .5f;
         private static readonly Mesh[] Great = new Mesh[GreatModels], GreatHulls = new Mesh[GreatModels];
 
+        private const float GreatGlow = .75f;   // it has to be seen from far away
         private static float greatScale;
 
         internal static int GreatModel(int seed) => ((seed - 1) % GreatModels + GreatModels) % GreatModels;
+
+        // Main colour and the paler one of the tips and edges. Seeds 1 to 15 are red, 16 to 30 orange and so on.
+        private static readonly (Color main, Color accent)[] GreatPalette =
+        {
+            (Rgb(0xFF3A5A), Rgb(0xFF86A0)),   // red
+            (Rgb(0xFF7A1F), Rgb(0xFFC070)),   // orange
+            (Rgb(0xFFD21F), Rgb(0xFFF09A)),   // yellow
+            (Rgb(0x2FE05A), Rgb(0xA6FFB0)),   // green
+            (Rgb(0x1FE0D8), Rgb(0xA8FFF6)),   // turquoise
+            (Rgb(0x2F6BFF), Rgb(0x8FB8FF)),   // blue
+            (Rgb(0x7434FF), Rgb(0xC0A0FF)),   // violet
+            (Rgb(0xFF55B0), Rgb(0xFFB8DC))    // pink
+        };
+
+        internal static int GreatColours => GreatPalette.Length;
+        internal static int GreatSeed(int model, int colour) => 1 + model + colour * GreatModels;
+        internal static int GreatColour(int seed) => Mathf.Max(0, seed - 1) / GreatModels % GreatColours;
+        internal static Color GreatShine(int seed) => GreatPalette[GreatColour(seed)].main;
+
+        private static Color Rgb(int hex) => new((hex >> 16 & 255) / 255f, (hex >> 8 & 255) / 255f, (hex & 255) / 255f);
+
+        // The same parts as of an ore (Materials), shared by all crystals of one colour.
+        internal static Material[] GreatMaterials(int seed, Material template)
+        {
+            int colour = GreatColour(seed);
+            // Ores have keys from 1 up.
+            if (Cache.TryGetValue(-1 - colour, out var ready) && ready[0]) return ready;
+            var type = OreCatalog.Main.Get(OreCatalog.Main.HeavyTypeId);
+            var (main, accent) = GreatPalette[colour];
+            ready = Parts(template, main, accent, type.metallic, type.smoothness, GreatGlow);
+            Cache[-1 - colour] = ready;
+            return ready;
+        }
 
         // scale = size of the object it is shown on. Both meshes are shared, never change or destroy them.
         internal static (Mesh look, Mesh hull) BuildGreat(int seed, float scale)

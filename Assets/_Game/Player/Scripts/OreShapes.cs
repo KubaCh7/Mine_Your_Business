@@ -19,21 +19,25 @@ namespace MineYourBusiness.Player
         {
             if (Cache.TryGetValue(typeId, out var ready) && ready[0]) return ready;
             var type = OreCatalog.Main.Get(typeId);
-            ready = new[]
-            {
-                Paint(template, type.main, type.metallic, type.smoothness),
-                Paint(template, type.accent, type.metallic, type.smoothness),
-                Paint(template, Color.Lerp(type.main, Color.black, .62f), 0f, .08f),
-                Paint(template, RockColor, 0f, .1f)
-            };
             // The rarer, the stronger the ore glows by itself in a dark cave. Metals only shimmer.
             float glow = GlowByRarity[Mathf.Clamp((int)type.rarity, 0, GlowByRarity.Length - 1)] * Mathf.Lerp(1f, .3f, type.metallic * 2f);
-            // The big crystal has to be seen from far away.
-            if (typeId == OreCatalog.Main.HeavyTypeId) glow = .75f;
-            ready[0].SetFloat("_Glow", glow);
-            ready[1].SetFloat("_Glow", glow);
+            ready = Parts(template, type.main, type.accent, type.metallic, type.smoothness, glow);
             Cache[typeId] = ready;
             return ready;
+        }
+
+        private static Material[] Parts(Material template, Color main, Color accent, float metallic, float smoothness, float glow)
+        {
+            var parts = new[]
+            {
+                Paint(template, main, metallic, smoothness),
+                Paint(template, accent, metallic, smoothness),
+                Paint(template, Color.Lerp(main, Color.black, .62f), 0f, .08f),
+                Paint(template, RockColor, 0f, .1f)
+            };
+            parts[0].SetFloat("_Glow", glow);
+            parts[1].SetFloat("_Glow", glow);
+            return parts;
         }
 
         internal static Material Paint(Material template, Color color, float metallic, float smoothness)

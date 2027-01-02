@@ -27,7 +27,7 @@ namespace MineYourBusiness.Player
         private PlayerCarry lastSolo;
         private Vector3 lastRock, lastPlayer;
         private float movingUntil, chipDistance, pitchBase, speed;
-        private static int nextModel = -1;
+        private static int nextModel = -1, nextColour;
         private Material template;
         public bool Paired => partnerId.Value != Empty;
         public float DragSpeed => settings.dragSpeed;
@@ -40,7 +40,7 @@ namespace MineYourBusiness.Player
             debris = GetComponentInChildren<ParticleSystem>();
         }
 
-        // Every machine: one of the models of OreShapes.Great.cs, the seed says which.
+        // Every machine: one of the models and colours of OreShapes.Great.cs, the seed says which.
         internal void Dress(int seed, MeshCollider shape)
         {
             var model = ore.Visual.GetComponent<MeshRenderer>();
@@ -54,14 +54,19 @@ namespace MineYourBusiness.Player
             body.ResetInertiaTensor();
         }
 
-        private Material[] Materials => OreShapes.Materials(OreCatalog.Main.HeavyTypeId, template);
+        internal Material[] Materials => OreShapes.GreatMaterials(ore.ShapeSeed, template ? template : ore.Template);
 
         public void ServerSetup(float kg)
         {
-            // Steps of 4 meet all 15 models before one comes again.
-            if (nextModel < 0) nextModel = Random.Range(0, OreShapes.GreatModels);
+            // Steps of 4 meet all 15 models before one comes again, steps of 3 all 8 colours.
+            if (nextModel < 0)
+            {
+                nextModel = Random.Range(0, OreShapes.GreatModels);
+                nextColour = Random.Range(0, OreShapes.GreatColours);
+            }
             nextModel = (nextModel + 4) % OreShapes.GreatModels;
-            ore.ServerSetup(OreCatalog.Main.HeavyTypeId, kg, nextModel + 1);
+            nextColour = (nextColour + 3) % OreShapes.GreatColours;
+            ore.ServerSetup(OreCatalog.Main.HeavyTypeId, kg, OreShapes.GreatSeed(nextModel, nextColour));
         }
 
         public override void OnNetworkSpawn()

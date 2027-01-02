@@ -203,7 +203,7 @@ namespace MineYourBusiness.Player
             float radius = OreCatalog.RadiusOf(weight.Value);
             Dress(false);
             punch = 1f;
-            var colors = OreShapes.Materials(kind.Value, Template);
+            var colors = Heavy ? Heavy.Materials : OreShapes.Materials(kind.Value, Template);
             OreRubble.Burst(transform.position, colors[0], radius * .28f, 4 + Mathf.RoundToInt(12 * (before - now)), 1.9f);
             OrePopup.Show(((IOreInfo)this).LabelPoint, "-$" + Mathf.Max(5, loss), new Color(1f, .36f, .26f), 1f);
         }
@@ -213,7 +213,7 @@ namespace MineYourBusiness.Player
             if (!now) return;
             int lost = OreCatalog.Main.ValueOf(kind.Value, weight.Value, condition.Value);
             float radius = OreCatalog.RadiusOf(weight.Value);
-            var colors = OreShapes.Materials(kind.Value, Template);
+            var colors = Heavy ? Heavy.Materials : OreShapes.Materials(kind.Value, Template);
             OreRubble.Burst(transform.position, colors[0], radius * .62f, 9, 3.4f);
             OreRubble.Burst(transform.position, colors[1], radius * .30f, 14, 4.6f);
             OrePopup.Show(((IOreInfo)this).LabelPoint, "SHATTERED  -$" + lost, new Color(1f, .20f, .16f), 1.5f);

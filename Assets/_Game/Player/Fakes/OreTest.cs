@@ -81,6 +81,11 @@ namespace MineYourBusiness.Player.Fakes
                 Check(look.bounds.min.y > -.52f && look.bounds.max.y < .6f && look.bounds.extents.x < .67f && look.bounds.extents.z < .51f && hull.vertexCount > 100,
                     "big crystal " + i + " has the size the hands need, " + look.triangles.Length / 3 + " triangles");
             }
+            bool pairs = OreShapes.GreatColours == 8;
+            for (int model = 0; model < OreShapes.GreatModels; model++)
+                for (int colour = 0; colour < OreShapes.GreatColours; colour++)
+                    pairs &= OreShapes.GreatModel(OreShapes.GreatSeed(model, colour)) == model && OreShapes.GreatColour(OreShapes.GreatSeed(model, colour)) == colour;
+            Check(pairs, "every big crystal comes in 8 colours");
             Check(catalog.Get(catalog.HeavyTypeId).name == "Heart of the Mountain", "the big crystal is the Heart of the Mountain");
             var random = new System.Random(7);
             foreach (float multiplier in new[] { 1f, 1.8f, 2.2f })

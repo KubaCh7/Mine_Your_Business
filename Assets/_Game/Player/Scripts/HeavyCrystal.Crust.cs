@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace MineYourBusiness.Player
 {
-    // The big crystal as it is found: stuck in a ring of stones, with a light of its own and a red beam over it, so that
+    // The big crystal as it is found: stuck in a ring of stones, with a light and a beam of its own colour, so that
     // it is seen across the cave. Each blow of a pickaxe takes the nearest stone away, with the last one it is loose.
     public sealed partial class HeavyCrystal
     {
@@ -15,6 +15,7 @@ namespace MineYourBusiness.Player
         private GameObject stones, beam;
         private Mesh crustLook, crustHull;
         private Light glow;
+        private float evenness = 1f;           // yellow looks brighter than blue at the same power
 
         private int Stones => Mathf.Clamp(settings.stones, 3, 24);
         private int All => (1 << Stones) - 1;
@@ -51,11 +52,12 @@ namespace MineYourBusiness.Player
                 glow = new GameObject("Crystal light").AddComponent<Light>();
                 glow.transform.SetParent(transform, false);
                 glow.type = LightType.Point;
-                glow.color = new Color(1f, .22f, .32f);
                 glow.range = settings.lightRange;
                 glow.shadows = LightShadows.None;
             }
             glow.enabled = true;
+            glow.color = OreShapes.GreatShine(ore.ShapeSeed);
+            evenness = Mathf.Clamp(.47f / glow.color.grayscale, .6f, 1.3f);
             if (!Buried) return;
             stones = new GameObject("Crystal crust") { layer = gameObject.layer };
             stones.transform.SetParent(transform, false);
@@ -172,7 +174,7 @@ namespace MineYourBusiness.Player
             if (!glow) return;
             glow.enabled = IsSpawned && !ore.Broken;
             float power = Buried ? 1f + .22f * Mathf.Sin(Time.time * 1.9f) : ore.IsCarried ? .25f : .55f;
-            glow.intensity = settings.lightPower * power;
+            glow.intensity = settings.lightPower * power * evenness;
             // Over the crystal: a light inside of it would reach only the floor round it.
             glow.transform.position = transform.position + Vector3.up * .95f;
         }
@@ -207,8 +209,8 @@ namespace MineYourBusiness.Player
             var mesh = new Mesh { name = "Crystal beam", vertices = points, normals = normals, uv = uv, triangles = faces };
             mesh.RecalculateBounds();
             var material = new Material(shader);
-            material.SetColor("_Color", new Color(1f, .16f, .26f));
-            material.SetFloat("_Power", settings.beamPower);
+            material.SetColor("_Color", glow.color);
+            material.SetFloat("_Power", settings.beamPower * evenness);
             beam = new GameObject("Crystal beam");
             beam.AddComponent<MeshFilter>().sharedMesh = mesh;
             var draw = beam.AddComponent<MeshRenderer>();

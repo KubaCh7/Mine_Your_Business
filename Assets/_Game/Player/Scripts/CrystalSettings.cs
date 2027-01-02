@@ -15,7 +15,7 @@ namespace MineYourBusiness.Player
         [Header("How far it can be seen")]
         [Min(0f)] public float lightPower = 9f;
         [Min(1f)] public float lightRange = 13f;
-        [Min(0f)] public float beamPower = 1.1f;      // the red beam over a crystal that is still in the rock
+        [Min(0f)] public float beamPower = 1.1f;      // the beam over a crystal that is still in the rock
         [Min(1f)] public float beamHeight = 16f;
     }
 }
