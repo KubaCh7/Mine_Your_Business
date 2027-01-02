@@ -194,23 +194,25 @@ namespace CaveTest
     /// Decides once a second with what share of the pixels the world is drawn. Plain numbers in, one number out, so a test can feed it any computer
     public class ScalePilot
     {
-        const float Goal = 13; float last, before, rest, good, climbed = -99, patience = 20, pause = 60; bool tried;
-        public void Reset() { tried = false; rest = good = 0; climbed = -99; patience = 20; pause = 60; }
+        const float Goal = 13, Wait = 20, Keep = 600; float last, before, rest, good, climbed = -99, from, bad, badAt, pause = 120; bool tried;
+        public void Reset() { tried = false; rest = good = 0; climbed = -99; bad = 0; pause = 120; }
         /// ms = time of a frame, gpu = what the graphics card needed for it (0 = it does not say), slow = from here on a frame is too slow
         public float Next(float now, float scale, float top, float floor, float ms, float gpu, float slow)
         {
             float cost = gpu > 0 ? gpu : ms;
-            if (tried) { tried = false; if (ms > slow && cost > last * .95f) { rest = now + pause; pause = Mathf.Min(pause * 3, 600); good = now; return before; } }
+            // fewer pixels did not help, so it is not the card: back again, and leave it alone for a while
+            if (tried) { tried = false; if (ms > slow && cost > last * .95f) { rest = now + pause; pause = Keep; good = now; bad = 0; return before; } }
             if (ms > slow)
             {
-                // climbing back was a mistake: wait longer before the next try
-                if (now - climbed < 5) { patience = Mathf.Min(patience * 3, 600); climbed = -99; }
                 good = now; if (now < rest || scale <= floor + .01f || gpu > 0 && gpu < Goal) return scale;
+                // climbing back was a mistake: one step down again, and no further than that for ten minutes
+                if (now - climbed < 5) { bad = scale; badAt = now; climbed = -99; return from; }
                 last = cost; before = scale; tried = true; return Mathf.Max(floor, gpu > 0 ? Mathf.Min(scale * Mathf.Sqrt(Goal / gpu), scale * .94f) : floor);
             }
-            if (scale >= top || now <= good + patience) return scale;
-            float up = Mathf.Min(top, scale + .08f); if (gpu > 0 && gpu * up * up / (scale * scale) > Goal) { good = now; return scale; }
-            good = climbed = now; return up;
+            if (scale >= top || now <= good + Wait) return scale;
+            float up = Mathf.Min(top, scale + .08f); if (bad > 0 && up > bad - .01f) { if (now < badAt + Keep) return scale; bad = 0; }
+            if (gpu > 0 && gpu * up * up / (scale * scale) > Goal) { good = now; return scale; }
+            good = climbed = now; from = scale; return up;
         }
     }
 
