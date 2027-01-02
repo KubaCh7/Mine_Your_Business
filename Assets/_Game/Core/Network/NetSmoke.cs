@@ -111,8 +111,8 @@ namespace MineYourBusiness.Core
     //     -netsmoke host|client -crew <2 to 4> -nomonster -shift 60 [-seat <1 to 3>] [-out <folder>] [-shots <folder>]
     //         Up to four windows: friends join a saved game, one of them pays for the train, and the host saves between the
     //         payment and the departure (NetSmokeCrew.cs).
-    //     -netsmoke host -tutorial -lessons -nomonster -shift 310 [-out <folder>] [-shots <folder>]
-    //         One window: steps 9 to 16 of the tutorial, over three days (NetSmokeLessons.cs).
+    //     -netsmoke host -tutorial -lessons -nomonster -shift 380 [-out <folder>] [-shots <folder>]
+    //         One window: the tutorial from the backpack on, over three days (NetSmokeLessons.cs).
     //     -netsmoke host -skins -shots <folder> [-out <folder>]
     //         One window: the kitchen of the intro in seven outfits, ten frames in a row each (NetSmokeSkins.cs).
     //     -fps <n>   with any of the runs above

@@ -7,10 +7,13 @@ namespace MineYourBusiness.Player
     public sealed partial class PlayerCarry : ILocalHands
     {
         private static readonly Collider[] around = new Collider[128];
+        private static Cart trolley;
 
         bool ILocalHands.HasPickaxe => HasPickaxe;
         bool ILocalHands.HasPack => Pack || HeldPack;
         int ILocalHands.PackedOres => Pack ? Pack.Count : HeldPack ? HeldPack.Count : 0;
+        bool ILocalHands.PackFull => (Pack ? Pack : HeldPack) is { } pack && pack && pack.Count >= pack.Room;
+        bool ILocalHands.LeftBusy => Left != null;
         bool ILocalHands.HoldsOre => IsOre(Right) || IsOre(Left);
 
         int ILocalHands.OresInPackNear(float within)
@@ -28,6 +31,21 @@ namespace MineYourBusiness.Player
                 ores = pack.Count;
             }
             return ores;
+        }
+
+        bool ILocalHands.Trolley(out Vector3 at, out int ores, out bool pushed)
+        {
+            at = default;
+            ores = 0;
+            pushed = false;
+            if (!trolley)
+                foreach (var cart in FindObjectsByType<Cart>(FindObjectsSortMode.None))
+                    if (cart.Old) trolley = cart;
+            if (!trolley) return false;
+            at = trolley.transform.position;
+            ores = trolley.Count;
+            pushed = Cart == trolley;
+            return true;
         }
 
         private static bool IsOre(IHandItem item) => item is OreItem ore && ore && ore.Amount == 0;
