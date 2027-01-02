@@ -656,11 +656,12 @@ Gracz wygląda jak górnik Gabulozy (`CaveTest.Miner`), w ubraniu z garderoby. M
 - **`Tutorial`** (World, na obiekcie `Game`, tylko gra sieciowa) mówi głosem z intro. Kwestie, napisy i czasy są w `TutorialPlan.cs`, nagrania w `Resources/CaveTest/Tutorial/*.mp3`. Bez nagrania zostaje sam napis.
 - **Każdy ma swój.** Nic nie idzie przez sieć, nikt na nikogo nie czeka, potwór lektora nie słyszy.
 - **Krok włącza się, gdy pasuje do chwili** (`When`), i kończy, gdy gracz zrobi swoje (`Did`), chwila minie albo skończy się cierpliwość (`Step.wait`). Kwestia raz powiedziana albo pominięta nie wraca w tej samej grze (`Options.Lessons`, jeden bit na krok, dlatego nowe kroki dopisuj na końcu). Ostatnie 4 minuty zmiany należą do powrotu do pociągu.
+- **Urobek** (prośba Kuby z 2.01): pełny plecak to powrót do pociągu i wysypanie rud na podłogę (`Full`), w lobby rudy idą do starego wózka (`Trolley`), a z wózka na windę (`Lift`). Coś w lewej ręce: lektor raz mówi, jak to wyrzucić (`Left`).
 - **W każdej nowej grze leci od początku** (decyzja Kuby z 2.01). Którą grę gra ekipa, mówi `IDayState.GameId`: wczytany zapis ma tę samą nazwę, gra po przegranej nową. Każdy komputer pamięta w PlayerPrefs kroki z ostatnich 40 gier, więc po wczytaniu zapisu tutorial idzie dalej, także u kolegi, który znów dołączy.
 - **Pomijanie:** przytrzymane N pomija tylko krok z ekranu, następne dalej przychodzą. Jedno naciśnięcie to jeden krok. Cały tutorial wyłącza TUTORIAL w ustawieniach (GAME), a wyłączony i włączony zaczyna w tej grze od początku.
 - **Klawiszy lektor nie nazywa**, bo gracz może je zmienić. Są w bursztynowej linijce na karcie (`Tutorial.Goal`, przez `Binds.Name`).
 - **`ILocalHands`** (`LocalHands.Mine`, robi to `PlayerCarry`) mówi, co lokalny gracz ma przy sobie i gdzie jest najbliższa ruda.
-- **Testy:** `-netsmoke` wyłącza tutorial, chyba że jest `-tutorial` (wtedy zaczyna od zera i nie zapisuje kroków). Kroki 9 do 16: `-netsmoke host -tutorial -lessons -nomonster -shift 310`. Sprawdzian nagrań, napisów i znaczników: `-netsmoke world -selftest tutorial -tutorial`.
+- **Testy:** `-netsmoke` wyłącza tutorial, chyba że jest `-tutorial` (wtedy zaczyna od zera i nie zapisuje kroków). Kroki od plecaka do końca: `-netsmoke host -tutorial -lessons -nomonster -shift 380`. Sprawdzian nagrań, napisów i znaczników: `-netsmoke world -selftest tutorial -tutorial`.
 
 ## Ręka, rzut i sloty
 
