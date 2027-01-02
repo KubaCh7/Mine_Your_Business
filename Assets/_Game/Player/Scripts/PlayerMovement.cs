@@ -545,7 +545,9 @@ namespace MineYourBusiness.Player
                 if (Stamina >= .25f) exhausted = false;
             }
             // Controller.velocity describes only the last substep.
-            if (dt > 0f) view.UpdateCamera(settings, OffFeet ? Vector3.zero : moved / dt, body.isGrounded, drop, shot, health.ShotRoll,
+            // Who watches somebody (SpectatorCamera) keeps the camera there all the time: the world picks its lamps and its water
+            // by where the camera is, also before LateUpdate.
+            if (dt > 0f && !health.Watching) view.UpdateCamera(settings, OffFeet ? Vector3.zero : moved / dt, body.isGrounded, drop, shot, health.ShotRoll,
                 health.WhiskyActive, pulse, vaultImpact.Pitch);
             if (standBlend > 0)
             {
