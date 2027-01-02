@@ -18,7 +18,8 @@ ends() { # file, seconds
 }
 done_with() { sleep 5; pkill -f "$app/Contents/MacOS" ; sleep 2; }
 
-game menu host -menu; ends "$out/menu/host.txt" 400; done_with
+game menu host -menu; sleep 5; game menu client -menu
+ends "$out/menu/host.txt" 400; ends "$out/menu/client.txt" 60; done_with
 game day host -day -nomonster -shift 60 -fps 30
 sleep 5
 game day client -day -nomonster -shift 60 -fps 30
