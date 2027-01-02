@@ -30,6 +30,8 @@ namespace MineYourBusiness.Audio
             One("rail_joint", () => Joint(1), () => Joint(2)), One("train_brake", Brake), One("door_open", DoorOpen), One("door_close", DoorClose), One("door_beep", () => Beeps(1040, 1040)),
             Loop("cave_rusty", RustyAir), Loop("cave_fungal", FungalAir), Loop("cave_flooded", FloodedAir), Loop("stream", Stream), Loop("underwater", Underwater),
             One("drip", () => Drip(1), () => Drip(2), () => Drip(3), () => Drip(4)), One("pebbles", () => Pebbles(1), () => Pebbles(2)), One("beams", () => Beams(1), () => Beams(2)), One("spores", () => Spores(1), () => Spores(2)), One("bubbles", () => Bubbles(1), () => Bubbles(2)),
+            One("far_groan", () => FarGroan(1), () => FarGroan(2), () => FarGroan(3)), One("far_boom", () => FarBoom(1), () => FarBoom(2)), One("far_knock", () => FarKnock(1), () => FarKnock(2), () => FarKnock(3)), One("far_wind", () => FarWind(1), () => FarWind(2)),
+            One("far_iron", () => FarIron(1), () => FarIron(2)), One("far_choir", () => FarChoir(1), () => FarChoir(2)), One("far_deep", () => FarDeep(1), () => FarDeep(2)),
             One("hit_ore", () => HitOre(1), () => HitOre(2), () => HitOre(3)), One("hit_wall", () => HitWall(1), () => HitWall(2), () => HitWall(3)), One("hit_blocked", () => HitBlocked(1), () => HitBlocked(2)), One("ore_loose", OreLoose), One("swing", () => Swing(1), () => Swing(2), () => Swing(3)),
             One("hurt", () => Hurt(1), () => Hurt(2), () => Hurt(3)), One("death", Death), One("heartbeat", Heartbeat), One("gulp", Gulp), One("bandage", Bandage), One("gasp", Gasp),
             One("splash", Splash), One("wade", () => Wade(1), () => Wade(2), () => Wade(3)), One("bounce", Bounce), One("rope", () => Rope(1), () => Rope(2)),
@@ -300,6 +302,70 @@ namespace MineYourBusiness.Audio
         }
         private static float[] Spores(uint n) { var d = New(1.3f); Puff(d, 0, 1, 520 + 90 * n, .8f, true, .07f, .16f, n + 240, 240); Slide(d, .01f, .22f, 190, 95, .16f, .2f, .6f); Echo(d, .14f, .2f, 900); return End(d, .004f, .3f); }
         private static float[] Bubbles(uint n) { var d = New(1.6f); var r = new Noise(n + 250); float at = .02f; for (int i = 0; i < 9; i++) { Blip(d, at, .4f + .5f * r.Unit(), r.Between(260, 620)); at += .04f + .15f * r.Unit(); } Echo(d, .17f, .25f, 900); return End(d, .001f, .3f); }
+
+        // ---------- far away in the cave ----------
+
+        // Things that happen where nobody is: slow, dull and with a long tail. Nothing here sounds like the claws, the
+        // breath or the steps of a monster, so the real one can still be told from the cave.
+
+        private static float[] Hall(float[] d, float back, float hz)
+        {
+            Echo(d, .231f, back, hz); Echo(d, .377f, back * .8f, hz * .8f); Echo(d, .613f, back * .6f, hz * .6f); return End(d, .02f, 1.2f);
+        }
+        // The rock takes the load: a low tone that rubs, sinks and gives way.
+        private static float[] FarGroan(uint n)
+        {
+            var d = New(7); var r = new Noise(n + 700); Filter f = new Filter(), g = new Filter(); double ph = 0; float len = 2.9f + .5f * n, hz = 58 + 9 * n;
+            for (int i = 0; i < len * Rate; i++)
+            {
+                float t = i / (float)Rate, u = t / len, e = Smooth(0, .35f, u) * (1 - Smooth(.7f, 1, u)); ph += hz * (1.12f - .34f * u + .05f * Sin(t * .9) + .02f * Sin(t * 5.1)) / Rate;
+                float saw = (float)(ph - Math.Floor(ph)) * 2 - 1, x = saw * (.72f + .28f * r.White()); f.Step(x, 250 + 90 * Sin(t * .37 + n * .2), 3.5f); g.Step(x, 520 - 160 * u, 5); d[i] = (f.Band + .35f * g.Band) * e;
+            }
+            return Hall(d, .64f, 900);
+        }
+        // Something heavy comes down a long way off, and the mine answers.
+        private static float[] FarBoom(uint n)
+        {
+            var d = New(7.5f); Thud(d, .05f, .8f, 66 + 9 * n, .22f, n + 710); if (n == 2) Thud(d, .62f, .5f, 61, .2f, n + 712);
+            var r = new Noise(n + 714); var f = new Filter(); for (int i = 0; i < d.Length; i++) { float t = i / (float)Rate, e = Smooth(.05f, .5f, t) * Exp(-t / 1.1f); if (t > 5) break; f.Step(r.White(), 340 - 30 * t, .9f); d[i] += f.Low * 2.6f * e; }
+            var q = new Noise(n + 718); for (int i = 0; i < 9; i++) Puff(d, .7f + 2.2f * q.Unit(), .05f + .07f * q.Unit(), q.Between(500, 1100), 2.5f, true, .001f, .02f, n * 50 + 720 + (uint)i);
+            return Hall(d, .62f, 750);
+        }
+        // Somebody knocks on a prop, where nobody works any more. Each take has its own rhythm.
+        private static float[] FarKnock(uint n)
+        {
+            var d = New(6); float[] at = n == 1 ? new[] { .05f, .75f, 1.45f } : n == 2 ? new[] { .05f, .36f, 1.62f } : new[] { .05f, 1.18f }; float p = .9f + .07f * n;
+            for (int i = 0; i < at.Length; i++) { float k = i == at.Length - 1 ? 1 : .8f; Thud(d, at[i], .8f * k, 118 * p, .05f, n * 10 + 730 + (uint)i); Ring(d, at[i], .30f * k, 236 * p, 1, .09f, 417 * p, .7f, .06f, 690 * p, .3f, .035f); }
+            return Hall(d, .66f, 1100);
+        }
+        // Air that finds its way through a shaft.
+        private static float[] FarWind(uint n)
+        {
+            var d = New(8); var r = new Noise(n + 760); var q = new Noise(n + 762); Filter a = new Filter(), b = new Filter(); float len = 6.2f;
+            for (int i = 0; i < len * Rate; i++) { float t = i / (float)Rate, u = t / len, e = Smooth(0, .45f, u) * (1 - Smooth(.55f, 1, u)), hz = 235 + 30 * n + 170 * Smooth(0, .5f, u) * (1 - Smooth(.5f, 1, u)) + 12 * Sin(t * .7); a.Step(r.White(), hz, 16); b.Step(q.White(), hz * 1.49f, 20); d[i] = (a.Band + .5f * b.Band) * e; }
+            return Hall(d, .5f, 900);
+        }
+        // Old rails and pipes that bend: tones that do not belong together and beat against each other.
+        private static float[] FarIron(uint n)
+        {
+            var d = New(7.5f); float p = n == 1 ? 1 : .84f; var r = new Noise(n + 770); var f = new Filter(); double ph = 0; float len = 1.9f;
+            for (int i = 0; i < len * Rate; i++) { float t = i / (float)Rate, u = t / len, e = Smooth(0, .5f, u) * (1 - Smooth(.75f, 1, u)); ph += (31 + 8 * u + 3 * Sin(t * 2.3)) / Rate; float saw = (float)(ph - Math.Floor(ph)), kick = saw < .1f ? 1 : 0; f.Step(kick * (.6f + .4f * r.White()), 395 * p + 60 * u, 14); d[i] = f.Band * e * .8f; }
+            Ring(d, 1.75f, .22f, 173 * p, 1, 1.5f, 181 * p, .8f, 1.4f, 388 * p, .7f, .9f, 407 * p, .5f, .8f, 713 * p, .2f, .4f); return Hall(d, .58f, 1000);
+        }
+        // The fungi hum for themselves: a few high, soft tones a little too close to each other.
+        private static float[] FarChoir(uint n)
+        {
+            var d = New(8.5f); float b = n == 1 ? 311.1f : 277.2f; float[] hz = { b, b * 1.0595f, b * 1.4983f, b * .5f }; float len = 7;
+            for (int i = 0; i < len * Rate; i++) { float t = i / (float)Rate, x = 0; for (int k = 0; k < hz.Length; k++) { float u = Math.Max(0, Math.Min(1, (t - k * .6f) / (len - k * .6f))); x += Sin(hz[k] * t * (1 - .0011 * t) + .25 * Sin(t * (.45 + .1 * k))) * Smooth(0, .5f, u) * (1 - Smooth(.55f, 1, u)) / (1 + .5f * k); } d[i] = x; }
+            return Hall(d, .55f, 1000);
+        }
+        // Deep under the water something large turns over.
+        private static float[] FarDeep(uint n)
+        {
+            var d = New(8); var r = new Noise(n + 790); var f = new Filter(); double ph = 0; float len = 3.6f + .5f * n, hz = 92 - 9 * n;
+            for (int i = 0; i < len * Rate; i++) { float t = i / (float)Rate, u = t / len, e = Smooth(0, .3f, u) * (1 - Smooth(.5f, 1, u)); ph += hz * (1 + .45f * Smooth(0, .4f, u) - .55f * Smooth(.4f, 1, u) + .012f * Sin(t * 4.3)) / Rate; f.Step(r.White(), 170, .9f); d[i] = (Sin(ph) + .55f * Sin(2 * ph) + .28f * Sin(3 * ph) + .12f * Sin(5 * ph) + f.Low * .5f) * e; }
+            return Hall(d, .62f, 650);
+        }
         private static float[] Stream()
         {
             var d = New(5.6f); var r = new Noise(261); var q = new Noise(262); Filter a = new Filter(), b = new Filter(); for (int i = 0; i < d.Length; i++) { float t = i / (float)Rate; a.Step(r.White(), 480 + 90 * Sin(t * .4), .8f); b.Step(q.White(), 1700 + 300 * Sin(t * .8), .9f); d[i] = a.Band * .8f + b.Band * .28f * (.7f + .3f * Sin(t * 3.4) * Sin(t * 1.2)); }

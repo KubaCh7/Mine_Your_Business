@@ -38,6 +38,8 @@ namespace MineYourBusiness.Player
         internal bool Winded => exhausted;
         internal int Jumps { get; private set; }
         public bool Crouching => low.Value;
+        // 0 stands, 1 is all the way down. For the figure above the health.
+        internal float Lowness => Mathf.Clamp01(drop / Mathf.Max(.01f, settings.crouchDepth));
         internal Vector3 ServerVelocity { get; private set; }
         private PlayerHealth health;
         private readonly AudioSource[] steps = new AudioSource[5];

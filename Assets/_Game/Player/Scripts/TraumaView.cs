@@ -78,6 +78,11 @@ namespace MineYourBusiness.Player
             GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),shade);
         }
 
+        private static bool HasPocket(PlayerHealth miner) => miner.Injured || miner.Bandages != 0;
+
+        // How much room the bandages take above the health, in units of the layout.
+        internal static float PocketTall(PlayerHealth miner) => !HasPocket(miner) ? 0f : Hud.Thin ? 34f : 51f;
+
         // The bandages in the pocket, right above the health. In the thin look the cross of the health says if one is needed.
         private static void Pocket(PlayerHealth miner, float left, float below)
         {
@@ -117,7 +122,7 @@ namespace MineYourBusiness.Player
             }
             else
             {
-                if (below > 0f && (miner.Injured || miner.Bandages != 0)) Pocket(miner, left, below);
+                if (below > 0f && HasPocket(miner)) Pocket(miner, left, below);
                 if (miner.Wrapping)
                 {
                     const float wide = 250f, tall = 50f;
