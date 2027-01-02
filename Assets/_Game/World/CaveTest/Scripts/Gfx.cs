@@ -101,7 +101,7 @@ namespace CaveTest
         public static string Trial = "";
         // 60 frames a second leave 16.7 ms. With VSync a frame that misses it by a hair waits for the next picture of the monitor, so 60 falls to 30 at once:
         // the time of a frame says little then, and the graphics card is asked for its own time.
-        const float Window = 1, Goal = 13; float sum, from, cardSum, last, rest, good, climbed, patience = 20; int count, cards, wide, high; bool tried; float before_; readonly FrameTiming[] card = new FrameTiming[1];
+        const float Window = 1; float sum, from, cardSum; int count, cards, wide, high; readonly ScalePilot pilot = new ScalePilot(); readonly FrameTiming[] card = new FrameTiming[1];
 
         /// Every second: too slow because of the graphics card = fewer pixels. If that did not help, the processor is to blame and the sharpness comes back
         void Adapt()
@@ -111,24 +111,11 @@ namespace CaveTest
             FrameTimingManager.CaptureFrameTimings(); if (FrameTimingManager.GetLatestTimings(1, card) > 0 && card[0].gpuFrameTime > .1) { cardSum += (float)card[0].gpuFrameTime; cards++; }
             float now = Time.unscaledTime; if (now < from) return; sum += Time.unscaledDeltaTime * 1000; count++; if (now < from + Window) return;
             // a limit the player has chosen is not slowness, and neither is a monitor of 50 Hz
-            float hz = (float)Screen.currentResolution.refreshRateRatio.value, ms = sum / count, gpu = cards * 2 > count ? cardSum / cards : 0, slow = Mathf.Max(18.5f, VSync ? hz > 30 ? 1150f / hz : 0 : Cap > 0 ? 1150f / Cap : 0), cost = gpu > 0 ? gpu : ms; Clean();
-            if (tried)
-            {
-                tried = false; if (ms > slow && cost > last * .95f) { scale = before_; Resize(); rest = now + 60; return; }
-            }
-            if (ms > slow)
-            {
-                good = now; if (now - climbed < 5) patience = Mathf.Min(patience * 3, 600); if (now < rest || scale <= Floor + .01f || gpu > 0 && gpu < Goal) return;
-                last = cost; before_ = scale; tried = true; scale = gpu > 0 ? Mathf.Clamp(scale * Mathf.Sqrt(Goal / gpu), Floor, scale * .94f) : Floor; scale = Mathf.Max(scale, Floor); Resize();
-            }
-            else if (scale < Top && now > good + patience)
-            {
-                float up = Mathf.Min(Top, scale + .08f); if (gpu > 0 && gpu * up * up / (scale * scale) > Goal) { good = now; return; }
-                good = climbed = now; scale = up; Resize();
-            }
+            float hz = (float)Screen.currentResolution.refreshRateRatio.value, ms = sum / count, gpu = cards * 2 > count ? cardSum / cards : 0, slow = Mathf.Max(18.5f, VSync ? hz > 30 ? 1150f / hz : 0 : Cap > 0 ? 1150f / Cap : 0); Clean();
+            float to = pilot.Next(now, scale, Top, Floor, ms, gpu, slow); if (to != scale) { scale = to; Resize(); }
         }
         void Clean() { sum = cardSum = 0; count = cards = 0; from = Time.unscaledTime + .4f; }
-        void Fresh() { wide = Screen.width; high = Screen.height; scale = Top; tried = false; rest = good = 0; climbed = -99; patience = 20; Clean(); Resize(); }
+        void Fresh() { wide = Screen.width; high = Screen.height; scale = Top; pilot.Reset(); Clean(); Resize(); }
         void Resize()
         {
             if (!copy) return; copy.renderScale = scale; copy.upscalingFilter = scale < 1 ? UpscalingFilterSelection.FSR : source.upscalingFilter;
@@ -195,6 +182,29 @@ namespace CaveTest
             if (copy) copy.supportsCameraOpaqueTexture = false; Fresh();
             Occlusion(!high); Smooth();
             if (player) Soft(player.lamp); if (!high) Merge.Use(false); detail.Use(!high); if (high) Merge.Use(true);
+        }
+    }
+
+    /// Decides once a second with what share of the pixels the world is drawn. Plain numbers in, one number out, so a test can feed it any computer
+    public class ScalePilot
+    {
+        const float Goal = 13; float last, before, rest, good, climbed = -99, patience = 20, pause = 60; bool tried;
+        public void Reset() { tried = false; rest = good = 0; climbed = -99; patience = 20; pause = 60; }
+        /// ms = time of a frame, gpu = what the graphics card needed for it (0 = it does not say), slow = from here on a frame is too slow
+        public float Next(float now, float scale, float top, float floor, float ms, float gpu, float slow)
+        {
+            float cost = gpu > 0 ? gpu : ms;
+            if (tried) { tried = false; if (ms > slow && cost > last * .95f) { rest = now + pause; pause = Mathf.Min(pause * 3, 600); good = now; return before; } }
+            if (ms > slow)
+            {
+                // climbing back was a mistake: wait longer before the next try
+                if (now - climbed < 5) { patience = Mathf.Min(patience * 3, 600); climbed = -99; }
+                good = now; if (now < rest || scale <= floor + .01f || gpu > 0 && gpu < Goal) return scale;
+                last = cost; before = scale; tried = true; return Mathf.Max(floor, gpu > 0 ? Mathf.Min(scale * Mathf.Sqrt(Goal / gpu), scale * .94f) : floor);
+            }
+            if (scale >= top || now <= good + patience) return scale;
+            float up = Mathf.Min(top, scale + .08f); if (gpu > 0 && gpu * up * up / (scale * scale) > Goal) { good = now; return scale; }
+            good = climbed = now; return up;
         }
     }
 
