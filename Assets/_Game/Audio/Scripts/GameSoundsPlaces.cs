@@ -32,6 +32,7 @@ namespace MineYourBusiness.Audio
             railDone = trainAt = trainSpeed = 0;
             nextWhisper = Time.time + 8;
             fires.Clear();
+            ForgetDread();
         }
 
         private void TickMenu()
@@ -165,29 +166,31 @@ namespace MineYourBusiness.Audio
 
         private void TickAir()
         {
-            if (game.busy) return;
+            if (game.busy) { dreading = false; return; }   // on the way to another place
             if (Under) { KeepAround("water", "underwater", .5f); return; }
             if (!game.world)
             {
                 bool below = Ear.y < BossRoom.Floor + 14;
-                KeepAround("lobby", "lobby", game.cut ? .10f : below ? .15f : .26f, below ? .9f : 1);
+                KeepAround("lobby", "lobby", game.cut ? .10f : below ? .20f : .34f, below ? .9f : 1);
                 TickFires();
+                TickLobbyDread();
                 return;
             }
             var kind = game.world.cave.spec.type;
             bool wet = kind == CaveType.FloodedShaft, soft = kind == CaveType.FungalHollow;
-            // Quiet on purpose: the breath and the claws of the monster have to stay on top.
-            KeepAround("cave", wet ? "cave_flooded" : soft ? "cave_fungal" : "cave_rusty", soft ? .24f : .22f);
+            TickDread(wet, soft);
+            // It steps back for the breath and the claws of a monster, they have to stay on top.
+            KeepAround("cave", wet ? "cave_flooded" : soft ? "cave_fungal" : "cave_rusty", (soft ? .33f : .30f) * calm);
             TickStream();
             if (Time.time < nextWhisper) return;
-            nextWhisper = Time.time + Random.Range(5f, 15f);
+            nextWhisper = Time.time + Random.Range(4f, 11f);
             float pick = Random.value;
             string sound = wet ? pick < .7f ? "drip" : pick < .85f ? "bubbles" : "beams"
                 : soft ? pick < .45f ? "spores" : pick < .85f ? "drip" : "pebbles"
                 : pick < .4f ? "drip" : pick < .7f ? "pebbles" : "beams";
             var side = Random.insideUnitCircle.normalized * Random.Range(6f, 15f);
             // From somewhere around, picked on this machine only: it belongs to the air and tells nothing.
-            Once(sound, Ear + new Vector3(side.x, Random.Range(1f, 5f), side.y), sound == "beams" ? .20f : .26f, 40, 1, .1f, 3, false);
+            Once(sound, Ear + new Vector3(side.x, Random.Range(1f, 5f), side.y), (sound == "beams" ? .30f : .38f) * calm, 40, 1, .1f, 3, false);
         }
 
         private void TickFires()

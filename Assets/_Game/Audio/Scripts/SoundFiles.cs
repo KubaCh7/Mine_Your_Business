@@ -105,6 +105,29 @@ namespace MineYourBusiness.Audio
             ["pour"] = 1,
             ["upgrade"] = 2,
             ["piano"] = 15,
+
+            // The fear in the air, GameSoundsDread.
+            ["boom"] = 3,
+            ["breath_behind"] = 2,
+            ["deep_call"] = 2,
+            ["dread_flooded"] = 1,
+            ["dread_fungal"] = 1,
+            ["dread_rusty"] = 1,
+            ["far_beast"] = 3,
+            ["far_chain"] = 2,
+            ["far_creak"] = 2,
+            ["far_dig"] = 2,
+            ["far_fall"] = 1,
+            ["far_hum"] = 2,
+            ["far_laugh"] = 1,
+            ["far_metal"] = 4,
+            ["far_moan"] = 4,
+            ["far_scream"] = 3,
+            ["far_splash"] = 2,
+            ["knock"] = 3,
+            ["skitter"] = 3,
+            ["steps_behind"] = 3,
+            ["whisper"] = 3,
         };
 
         internal static string Path(string name, int take) => Folder + name + "_" + (take + 1);

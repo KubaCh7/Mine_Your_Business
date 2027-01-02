@@ -157,7 +157,7 @@ namespace MineYourBusiness.Audio
         private void Own(string sound, float volume, float pitch = 1, float spread = .03f) =>
             Once(sound, Ear, volume, 500, pitch, spread, 400, true);
 
-        private AudioSource Once(string sound, Vector3 point, float volume, float far, float pitch, float spread, float near, bool own)
+        private AudioSource Once(string sound, Vector3 point, float volume, float far, float pitch, float spread, float near, bool own, float rock = 1)
         {
             var clip = SoundBank.Get(sound);
             if (!clip) return null;
@@ -174,7 +174,7 @@ namespace MineYourBusiness.Audio
             source.loop = false;
             source.pitch = pitch * UnityEngine.Random.Range(1 - spread, 1 + spread);
             Range(source, near, far, own);
-            voice.Rock = own ? 0 : Rock(point);
+            voice.Rock = own ? 0 : Rock(point) * rock;
             source.volume = volume * Options.Effects * Mathf.Lerp(1, .45f, voice.Rock);
             Dampen(voice, own);
             source.Play();

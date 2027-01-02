@@ -775,6 +775,7 @@ Kod: `Assets/_Game/Audio/Scripts`. `GameSounds` tworzy się sam przy starcie i t
 - **Nowy dźwięk:** przepis w `SoundTones.All`, potem `At` (raz w miejscu), `Own` (raz w uszach gracza), `Keep` albo `KeepAround` (pętla, wołana w każdej klatce, w której ma grać).
 - **Głośność:** EFFECTS i MUSIC z ustawień mnożą wszystko z tego folderu.
 - **Test bez uszu:** `-soundlog plik.txt` zapisuje każdy dźwięk z czasem i miejscem, `-soundrec plik.wav` nagrywa to, co słychać na tym komputerze, i wycisza głośniki.
+- **Straszne tło** (Kuba, 2.01.2027): `GameSoundsDread.cs`. Ciemna pętla pod każdą jaskinią i co 9 do 30 s coś strasznego z ciemności, w lobby rzadziej i ciszej. Każdy słyszy co innego i nic z tego nie istnieje naprawdę. Gdy słychać potwora, tło cichnie do 35% i nic nowego się nie zaczyna, gdy ktoś mówi, do 60%. Test: `-dread` gra wszystkie po kolei co 7 s.
 - Skąd są dźwięki: `Assets/_Game/Audio/CREDITS.md`.
 - **Prawdziwe nagranie:** plik `Assets/_Game/Audio/Resources/GameSounds/<nazwa>_<numer od 1>.wav`, nazwa i liczba wersji w `SoundFiles.Takes`, autor i licencja w `CREDITS.md`. Nazwa musi też być w `SoundTones.All`: gdy pliku brakuje, gra dźwięk z kodu.
 

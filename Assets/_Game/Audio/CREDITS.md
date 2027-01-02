@@ -291,6 +291,65 @@ Prawdziwe nagrania, przycięte, złożone i zmiksowane pod ujęcia filmu. Leżą
 | `fx_ring.wav` | whoosh.wav | bart | https://opengameart.org/content/18-random-video-game-sound-effects | CC0 |
 | `fx_groan.wav` | WOODFric_CreaksCreepyReverb_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
 
+## Straszne tło (2.01.2027)
+
+Gra je `Scripts/GameSoundsDread.cs`. Nagrania zwolnione, przyciemnione i z dodanym echem jaskini, dobrane bez Kuby.
+
+| Plik | Nagranie | Autor | Link | Licencja |
+|---|---|---|---|---|
+| `far_scream_1.wav` | VOXScrm_MaleScream_OS_02.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `far_scream_2.wav` | VOXScrm_FemaleScream_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `far_scream_3.wav` | VOXScrm_MaleScream_OS_03.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `far_moan_1.wav` | VOXMale_GroanCreepy_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `far_moan_2.wav` | VOXFem_GroanCreepy_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `far_moan_3.wav` | ZombieMoans - Track 5 - ZombieMoan1.wav | EmoPreben | https://opengameart.org/content/zombie-moans-01-by-emopreben | CC0 |
+| `far_moan_4.wav` | undead-3.ogg | AntumDeluge | https://opengameart.org/content/undead-moans | CC0 |
+| `whisper_1.wav` | VOXWhsp_WhispersCreepyReverb_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `whisper_2.wav` | VOXWhsp_WhispersCreepy_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `whisper_3.wav` | VOXWhsp_WhispersCreepy_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `breath_behind_1.wav` | ghostbreath.flac | qubodup | https://opengameart.org/content/ghost-breath | CC0 |
+| `breath_behind_2.wav` | HMNBrth_MaleBreathing_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `far_hum_1.wav` | ghostly_humming.ogg | Nocturnal_Vanguard | https://opengameart.org/content/ghostly-humming | CC0 |
+| `far_hum_2.wav` | ghostly_humming.ogg | Nocturnal_Vanguard | https://opengameart.org/content/ghostly-humming | CC0 |
+| `far_laugh_1.wav` | ghostly_cackle_laugh_1.ogg | Nocturnal_Vanguard | https://opengameart.org/content/ghostly-cackle-laugh-1 | CC0 |
+| `far_beast_1.wav` | CREAMnstr_CreatureCreepyReverb_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `far_beast_2.wav` | CREAMnstr_CreatureCreepyReverb_OS_02.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `far_beast_3.wav` | CREAMnstr_CreatureCreepyReverb_OS_03.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `steps_behind_1.wav` | FEETHmn_ShoeDirtWalk_OS_01.ogg, FEETHmn_ShoeDirtWalk_OS_02.ogg, FEETHmn_ShoeDirtWalk_OS_03.ogg, FEETHmn_ShoeDirtWalk_OS_04.ogg, FEETHmn_ShoeDirtWalk_OS_05.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `steps_behind_2.wav` | FEETHmn_ShoeConcreteWalk_OS_01.ogg, FEETHmn_ShoeConcreteWalk_OS_02.ogg, FEETHmn_ShoeConcreteWalk_OS_03.ogg, FEETHmn_ShoeConcreteWalk_OS_04.ogg, FEETHmn_ShoeConcreteWalk_OS_05.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `steps_behind_3.wav` | FEETHmn_ShoeDirtWalk_OS_01.ogg, FEETHmn_ShoeDirtWalk_OS_02.ogg, FEETHmn_ShoeDirtWalk_OS_03.ogg, FEETHmn_ShoeDirtWalk_OS_04.ogg, FEETHmn_ShoeDirtWalk_OS_05.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `skitter_1.wav` | 0.ogg, 1.ogg, 2.ogg, 3.ogg, 4.ogg | congusbongus | https://opengameart.org/content/bones-rattle | CC0 |
+| `skitter_2.wav` | 0.ogg, 1.ogg, 2.ogg, 3.ogg, 4.ogg | congusbongus | https://opengameart.org/content/bones-rattle | CC0 |
+| `skitter_3.wav` | 0.ogg, 1.ogg, 3.ogg, 4.ogg | congusbongus | https://opengameart.org/content/bones-rattle | CC0 |
+| `far_metal_1.wav` | METLFric_ScratchCreepyReverb_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `far_metal_2.wav` | METLFric_ScratchCreepyReverb_OS_02.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `far_metal_3.wav` | WOODFric_LargeWoodMetalDrag_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `far_metal_4.wav` | scrape-4.wav | AntumDeluge | https://opengameart.org/content/scrapes | CC0 |
+| `knock_1.wav` | bfh1_wood_hit_01.ogg | rubberduck | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | CC0 |
+| `knock_2.wav` | METLImpt_MetalHitSurface_OS_04.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `knock_3.wav` | impactWood_heavy_002.ogg | Kenney | https://kenney.nl/assets/impact-sounds | CC0 |
+| `boom_1.wav` | DSGNImpt_ImpactCreepyReverb_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `boom_2.wav` | DSGNImpt_ImpactCreepyReverb_OS_02.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `boom_3.wav` | DSGNImpt_ImpactCreepyReverb_OS_03.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `far_chain_1.wav` | CHAINMvmt_ChainsCreepy_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `far_chain_2.wav` | CHAINMvmt_ChainsCreepy_OS_02.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `far_dig_1.wav` | impactMining_000.ogg, impactMining_001.ogg, impactMining_002.ogg, impactMining_003.ogg | Kenney | https://kenney.nl/assets/impact-sounds | CC0 |
+| `far_dig_2.wav` | impactMining_001.ogg, impactMining_002.ogg, impactMining_003.ogg | Kenney | https://kenney.nl/assets/impact-sounds | CC0 |
+| `far_creak_1.wav` | WOODFric_CreaksCreepyReverb_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `far_creak_2.wav` | tree_creak.flac | AntumDeluge | https://opengameart.org/content/tree-creaking | CC0 |
+| `far_fall_1.wav` | cave_in_-_starninjas_0.ogg | StarNinjas | https://opengameart.org/content/cave-in | CC0 |
+| `far_splash_1.wav` | splash_02.ogg | rubberduck | https://opengameart.org/content/40-cc0-water-splash-slime-sfx | CC0 |
+| `far_splash_2.wav` | splash_08.ogg | rubberduck | https://opengameart.org/content/40-cc0-water-splash-slime-sfx | CC0 |
+| `deep_call_1.wav` | camel_02.flac | AntumDeluge | https://opengameart.org/content/camel-groan | CC0 |
+| `deep_call_2.wav` | camel_01.flac | AntumDeluge | https://opengameart.org/content/camel-groan | CC0 |
+| `dread_rusty_1.wav` | atmoseerie02.mp3.flac | qubodup (independent.nu) | https://opengameart.org/content/4-atmospheric-ghostly-loops | CC0 |
+|  | DSGNDron_DroneCreepy_OS_01.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+| `dread_fungal_1.wav` | DSGNDron_DroneCreepy_OS_02.ogg | Meta (Oculus Audio Pack) | https://github.com/facebookincubator/Meta-open-sound | CC BY 4.0 |
+|  | space-wind_0.mp3 | aquinn | https://opengameart.org/content/space-winds | CC0 |
+| `dread_flooded_1.wav` | atmoseerie01.mp3.flac | qubodup (independent.nu) | https://opengameart.org/content/4-atmospheric-ghostly-loops | CC0 |
+|  | Wind2.ogg | IgnasD | https://opengameart.org/content/wind | CC0 |
+|  | dungeon_ambient_1_0.ogg | JaggedStone | https://opengameart.org/content/loopable-dungeon-ambience | CC0 |
+
 ## Dźwięki z kodu
 
 Gdy nazwa jest też w tabeli wyżej, gra nagranie, a dźwięk z kodu jest tylko na zapas.
