@@ -64,9 +64,9 @@ Wózek ($1370) zamawiasz małym wózkiem na dolnej półce (E), po zapłacie sto
 3. Nie rzucaj z wysoka: mocny upadek obniża cenę, a bardzo mocny niszczy rudę.
 4. Co zostanie w jaskini, przepada. Co przyjedzie pociągiem, leży w lobby także następnego dnia.
 
-## Zagroda na rudy
+## Stary wózek na rudy
 
-Przy drodze z pociągu na plac stoi duża zagroda ORE BAY. Wrzuć tam wszystkie rudy: nic się w niej nie niszczy, nic się z niej nie wyturla i wszystko czeka po powrocie. Ekran pokazuje, ile są warte.
+Przy drodze z pociągu na plac stoi stary wózek sklepowy na 25 rud. Wysyp do niego plecak (stań przed wózkiem i przytrzymaj lewy przycisk), zawieź rudy na windę i do szefa. Nic z niego nie ginie i wszystko czeka po powrocie.
 
 ## Pająki
 

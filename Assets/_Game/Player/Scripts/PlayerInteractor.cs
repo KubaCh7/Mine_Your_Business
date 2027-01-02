@@ -219,10 +219,19 @@ namespace MineYourBusiness.Player
             bool down = input.Wind && !input.WindTaken && !wound;
             wound = input.Wind;
             key = "Q";
-            prompt = "Put down  /  G: Put on" + (pack.Count > 0 ? "  /  LMB: Pour out  " + pack.Load : "");
+            prompt = "Put down  /  G: Put on" + PourHint(pack);
             if (down) SetPackDownRpc();
             else if (input.Pack) PackRpc(0, eyes.forward);
             return true;
+        }
+
+        private string PourHint(Backpack pack)
+        {
+            if (pack.Count == 0) return "";
+            var cart = Cart.Before(transform.position, transform.forward);
+            if (!cart) return "  /  LMB: Pour out  " + pack.Load;
+            string name = cart.Old ? "trolley" : "cart";
+            return cart.Count < cart.Room ? "  /  LMB: Pour into the " + name + "  " + pack.Load : "  /  The " + name + " is full";
         }
 
         [Rpc(SendTo.Server, InvokePermission = RpcInvokePermission.Owner)]

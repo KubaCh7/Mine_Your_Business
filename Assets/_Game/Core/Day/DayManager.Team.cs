@@ -35,7 +35,7 @@ namespace MineYourBusiness.Core
         MonstersOff
     }
 
-    public enum TeamPlace : byte { Train, Square, Quarters, Shop, Workshop, Bar, Casino, OreBay, Boss, DeepEnd, Crystal, Lift }
+    public enum TeamPlace : byte { Train, Square, Quarters, Shop, Workshop, Bar, Casino, Boss = 8, DeepEnd, Crystal, Lift }
 
     // The team menu's work: tools for the developers, so that they can test the game quickly.
     //
@@ -524,7 +524,6 @@ namespace MineYourBusiness.Core
                 case TeamPlace.Workshop: found = InFront(world, LobbyPlaces.Upgrades, .55f, out feet, out yaw); break;
                 case TeamPlace.Bar: found = InFront(world, LobbyPlaces.Bar, 3.8f, out feet, out yaw); break;
                 case TeamPlace.Casino: found = InFront(world, LobbyPlaces.Casino, 2.7f, out feet, out yaw); break;
-                case TeamPlace.OreBay: found = InFront(world, LobbyPlaces.OreBay, 1.5f, out feet, out yaw); break;
                 case TeamPlace.Lift:
                     line = "THE LIFT IS MOVING";
                     var deck = Platforms.Get(Platforms.Lift);

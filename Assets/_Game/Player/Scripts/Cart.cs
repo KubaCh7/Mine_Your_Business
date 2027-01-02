@@ -44,7 +44,7 @@ namespace MineYourBusiness.Player
     [RequireComponent(typeof(NetworkObject), typeof(Rigidbody), typeof(NetworkTransform))]
     public sealed class Cart : NetworkBehaviour, ICargo, IInteractable, IOreInfo
     {
-        private const int SmallRoom = 6, OldRoom = 18;
+        private const int SmallRoom = 6, OldRoom = 25;
         private const ulong Free = ulong.MaxValue;
         internal const float Ahead = 1.56f;                     // metres from the pusher to the middle of the cart
         private const float Closest = .8f;
@@ -54,6 +54,9 @@ namespace MineYourBusiness.Player
         private const float RattleEvery = 1.1f, RattleRadius = 7f;
         private static readonly Vector3 Box = new(.38f, .2f, .58f);
         private static readonly RaycastHit[] Hits = new RaycastHit[24];
+        private static readonly List<Cart> All = new();
+        private const float PourReach = 1.5f, PourAside = 40f, PourFrom = 1.15f;
+        private const float DropTime = .22f, DropFrom = .5f;
 
         [SerializeField] private OreItem itemPrefab;
         [SerializeField] private Transform basin;               // the raised floor in the basin
@@ -67,6 +70,7 @@ namespace MineYourBusiness.Player
         private readonly List<GameObject> drawn = new();
         private readonly List<Mesh> meshes = new();
         private Collider[] solids;
+        private BoxCollider mouth;                              // the trigger over the basin
         private Rigidbody body;
         private PlayerCarry hands;
         private CharacterController walker;
@@ -75,6 +79,9 @@ namespace MineYourBusiness.Player
         private float swing = 1f, fall;
         private Transform look;                                 // of the old trolley
         private float tilt, tipAt, shutUntil;
+        private Transform dropping;                             // the newest thing in it, still on its way down
+        private Vector3 dropTo;
+        private float dropAge;
 
         public int Count => loads.Count;
         public bool Old => old.Value;
@@ -128,6 +135,7 @@ namespace MineYourBusiness.Player
             loads = new NetworkList<CartLoad>();
             body = GetComponent<Rigidbody>();
             solids = Array.FindAll(GetComponentsInChildren<Collider>(), c => !c.isTrigger);
+            mouth = Array.Find(GetComponents<BoxCollider>(), c => c.isTrigger);
         }
 
         public override void OnNetworkSpawn()
@@ -142,12 +150,14 @@ namespace MineYourBusiness.Player
             Changed(Free, pusher.Value);
             Draw();
             OreHologram.Ensure();
+            All.Add(this);
         }
 
         public override void OnNetworkDespawn()
         {
             pusher.OnValueChanged -= Changed;
             loads.OnListChanged -= Filled;
+            All.Remove(this);
             Detach();
             Clean();
         }
@@ -196,6 +206,48 @@ namespace MineYourBusiness.Player
             if (!IsServer || !IsSpawned || Count >= Room || !item || !item.IsSpawned || item.Heavy || item.Broken) return false;
             loads.Add(item.Pack());
             item.ServerConsume();
+            return true;
+        }
+
+        // ---------- a backpack poured out over it ----------
+
+        // The cart in front of who stands there and looks that way, full or not. Whoever pours stands a step away from it,
+        // so what counts is that its basin is ahead and within reach, not that the ore would fall exactly into it.
+        internal static Cart Before(Vector3 feet, Vector3 ahead)
+        {
+            Cart best = null;
+            float near = PourReach;
+            foreach (var cart in All)
+            {
+                if (!cart || !cart.mouth || Mathf.Abs(cart.transform.position.y - feet.y) > .6f) continue;
+                var box = cart.mouth;
+                var at = cart.transform.InverseTransformPoint(feet + ahead * .95f);
+                at.x = Mathf.Clamp(at.x, box.center.x - box.size.x * .4f, box.center.x + box.size.x * .4f);
+                at.z = Mathf.Clamp(at.z, box.center.z - box.size.z * .4f, box.center.z + box.size.z * .4f);
+                at.y = box.center.y;
+                at = cart.transform.TransformPoint(at);
+                var way = Vector3.ProjectOnPlane(at - feet, Vector3.up);
+                if (way.magnitude > near || Vector3.Angle(way, ahead) > PourAside || cart.Behind(feet + Vector3.up * PourFrom, at)) continue;
+                near = way.magnitude;
+                best = cart;
+            }
+            return best;
+        }
+
+        // A wall or a post stands in between.
+        private bool Behind(Vector3 from, Vector3 to)
+        {
+            int count = Physics.RaycastNonAlloc(from, (to - from).normalized, Hits, Vector3.Distance(from, to), Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+                if (Solid(Hits[i].collider)) return true;
+            return false;
+        }
+
+        // Host: one thing straight out of the backpack. It never becomes a loose ore on the way, so it can't miss.
+        internal bool ServerPour(CartLoad load)
+        {
+            if (!IsServer || !IsSpawned || Count >= Room || tipping.Value || Time.time < shutUntil) return false;
+            loads.Add(load);
             return true;
         }
 
@@ -395,7 +447,7 @@ namespace MineYourBusiness.Player
             {
                 if (LooseKeeper.World && LooseKeeper.World.Fallen(transform.position)) ServerGoHome();
             }
-            else if (y < -200f && (GameServices.OreBay == null || !GameServices.OreBay.ServerRescue(this))) NetworkObject.Despawn();
+            else if (y < -200f && !(GameServices.Day is DayManager day && day.ServerRescue(this))) NetworkObject.Despawn();
         }
 
         public void ServerTeleport(Vector3 position)
@@ -445,7 +497,9 @@ namespace MineYourBusiness.Player
 
         private void Update()
         {
-            if (!IsSpawned || !Old) return;
+            if (!IsSpawned) return;
+            Drop();
+            if (!Old) return;
             if (tipping.Value || tilt > 0f)
             {
                 tilt = Mathf.MoveTowards(tilt, tipping.Value ? 1f : 0f, Time.deltaTime * 3.5f);
@@ -516,6 +570,20 @@ namespace MineYourBusiness.Player
         {
             Draw();
             LocalSounds.Play(SoundId.OrePickup, transform.position + Vector3.up * .7f);
+            if (change.Type != NetworkListEvent<CartLoad>.EventType.Add || drawn.Count == 0) return;
+            dropping = drawn[drawn.Count - 1].transform;
+            dropTo = dropping.localPosition;
+            dropAge = 0f;
+            Drop();
+        }
+
+        // What has just been put in falls the last bit to its place.
+        private void Drop()
+        {
+            if (!dropping) return;
+            dropAge += Time.deltaTime / DropTime;
+            dropping.localPosition = dropTo + Vector3.up * (DropFrom * Mathf.Max(0f, 1f - dropAge * dropAge));
+            if (dropAge >= 1f) dropping = null;
         }
 
         private void Draw()
@@ -549,11 +617,14 @@ namespace MineYourBusiness.Player
                 // Two rows of three. A big piece is drawn smaller and nearer to the middle, so nothing pokes through the slanted walls.
                 if (Old)
                 {
-                    // Three layers of two rows of three, a little untidy.
-                    float small = Mathf.Min(1f, .14f / size), jolt = (load.Seed % 7 - 3) * .006f;
-                    int layer = i / 6;
+                    // Three layers of two rows of four, a little untidy, and the last one on top in the middle.
+                    const int perLayer = 8;
+                    float small = Mathf.Min(1f, .125f / size), jolt = (load.Seed % 7 - 3) * .005f;
+                    int layer = i / perLayer;
+                    bool top = i == OldRoom - 1;
                     thing.transform.localScale = Vector3.one * small;
-                    thing.transform.localPosition = new Vector3((i % 2 == 0 ? -1f : 1f) * (.115f + .02f * layer) + jolt, size * small + layer * .18f, (i % 6 / 2 - 1) * .28f + (layer % 2 == 0 ? .03f : -.03f) - jolt);
+                    thing.transform.localPosition = new Vector3(top ? 0f : (i % 2 == 0 ? -1f : 1f) * (.11f + .02f * layer) + jolt, size * small + layer * .165f,
+                        top ? 0f : (i % perLayer / 2 - 1.5f) * .22f + (layer % 2 == 0 ? .02f : -.02f) - jolt);
                     thing.transform.localRotation = Quaternion.Euler(0f, cash ? 90f : load.Seed % 360, 0f);
                     thing.AddComponent<MeshFilter>().sharedMesh = mesh;
                     thing.AddComponent<MeshRenderer>().sharedMaterials = paint;

@@ -327,10 +327,30 @@ namespace MineYourBusiness.Player
         private void Pour()
         {
             if (Count == 0 || Time.time < pourAt) return;
-            pourAt = Time.time + PourEvery;
             var ahead = carrier.transform.forward;
+            var feet = carrier.transform.position;
+            // Over a cart or the old trolley everything goes into it. A full one takes nothing, and the rest stays in here.
+            var cart = Cart.Before(feet, ahead);
+            if (cart)
+            {
+                if (!cart.ServerPour(loads[Count - 1])) return;
+                loads.RemoveAt(Count - 1);
+                pourAt = Time.time + PourEvery;
+                return;
+            }
+            pourAt = Time.time + PourEvery;
+            float radius = OreCatalog.RadiusOf(loads[Count - 1].Kg);
+            // The cart on the rails: its own rule for what a hand lets go over it.
+            var over = feet + Vector3.up * PourHeight;
+            foreach (float far in new[] { PourAhead, PourAhead - .25f, PourAhead + .25f })
+            {
+                if (!CaveRig.IntoCart(over + Vector3.up * .35f, ahead, over + ahead * far, radius, out var inCart, out var along)) continue;
+                var ore = Last(inCart, carrier.transform.rotation);
+                if (ore && along != Vector3.zero) ore.Throw(along);
+                return;
+            }
             var side = carrier.transform.right * (Count % 2 == 0 ? .07f : -.07f);
-            var item = Last(carrier.ReleasePoint(carrier.transform.position + Vector3.up * PourHeight + ahead * PourAhead + side, PourHeight), carrier.transform.rotation);
+            var item = Last(carrier.ReleasePoint(over + ahead * PourAhead + side, PourHeight, radius), carrier.transform.rotation);
             if (item) item.Throw(ahead * PourSpeed);
         }
 

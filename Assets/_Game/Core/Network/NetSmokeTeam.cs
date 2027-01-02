@@ -64,7 +64,7 @@ namespace MineYourBusiness.Core
             yield return TeamPages();
 
             // ---------- the lobby ----------
-            foreach (var place in new[] { TeamPlace.Square, TeamPlace.Quarters, TeamPlace.Shop, TeamPlace.Workshop, TeamPlace.Bar, TeamPlace.Casino, TeamPlace.OreBay, TeamPlace.Boss })
+            foreach (var place in new[] { TeamPlace.Square, TeamPlace.Quarters, TeamPlace.Shop, TeamPlace.Workshop, TeamPlace.Bar, TeamPlace.Casino, TeamPlace.Boss })
             {
                 yield return Wish("go to " + place, TeamAct.Go, (int)place);
                 if (failed) yield break;
