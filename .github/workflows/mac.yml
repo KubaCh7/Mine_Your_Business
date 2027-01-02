@@ -27,7 +27,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 40
     permissions:
-      contents: write
+      contents: write # drafts are only visible with write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -46,5 +46,3 @@ jobs:
       - if: steps.get.outputs.here && always()
         uses: actions/upload-artifact@v4
         with: { name: mac-run, path: shots }
-      - if: steps.get.outputs.here
-        run: gh release upload mac-build out/MineYourBusiness-mac.dmg out/MineYourBusiness-mac.zip --clobber

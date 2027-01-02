@@ -29,4 +29,9 @@ game update host -update -updatezip "$zip"; ends "$out/update/host.txt" 300; end
 
 echo "== Errors in the logs"
 grep -hiE "shader.*(error|not supported)|Metal: .*error|Exception|DllNotFound" -r "$out" --include='*.log' | sort | uniq -c | sort -rn | head -40
+echo "== The first exceptions, with where they came from"
+for log in $(find "$out" -name '*.log'); do
+  n=$(grep -nm1 Exception "$log" | cut -d: -f1); [ -n "$n" ] && { echo "-- $log"; sed -n "$((n > 15 ? n - 15 : 1)),$((n + 25))p" "$log"; }
+done
+echo "== The end of the menu run"; tail -n 25 "$out"/menu/*.txt
 exit $bad
