@@ -35,7 +35,7 @@ namespace MineYourBusiness.Core
         MonstersOff
     }
 
-    public enum TeamPlace : byte { Train, Square, Quarters, Shop, Workshop, Bar, Casino, OreBay, Boss, DeepEnd, Crystal }
+    public enum TeamPlace : byte { Train, Square, Quarters, Shop, Workshop, Bar, Casino, OreBay, Boss, DeepEnd, Crystal, Lift }
 
     // The team menu's work: tools for the developers, so that they can test the game quickly.
     //
@@ -99,6 +99,8 @@ namespace MineYourBusiness.Core
         {
             TeamPerks.Clear();
             team.OnValueChanged += TeamChanged;
+            admin.OnValueChanged += AdminChanged;
+            AdminChanged(default, admin.Value);
             TeamChanged(default, team.Value);
             askAt = 0f;
             if (!TryGetComponent<TeamMenu>(out _)) gameObject.AddComponent<TeamMenu>();
@@ -107,6 +109,7 @@ namespace MineYourBusiness.Core
         private void DespawnTeam()
         {
             team.OnValueChanged -= TeamChanged;
+            admin.OnValueChanged -= AdminChanged;
             TeamPerks.Clear();
         }
 
@@ -343,6 +346,8 @@ namespace MineYourBusiness.Core
             var now = team.Value;
             int at = now.Find(client);
             var next = now.Perk(at) ^ perk;
+            // The admin page may have let this player fly: then this switches it off.
+            if (perk == TeamPerk.Fly && AdminFlies(client, false)) next &= ~perk;
             now.Set(at, client + 1, next);
             team.Value = now;
             string name = perk switch
@@ -520,6 +525,13 @@ namespace MineYourBusiness.Core
                 case TeamPlace.Bar: found = InFront(world, LobbyPlaces.Bar, 3.8f, out feet, out yaw); break;
                 case TeamPlace.Casino: found = InFront(world, LobbyPlaces.Casino, 2.7f, out feet, out yaw); break;
                 case TeamPlace.OreBay: found = InFront(world, LobbyPlaces.OreBay, 1.5f, out feet, out yaw); break;
+                case TeamPlace.Lift:
+                    line = "THE LIFT IS MOVING";
+                    var deck = Platforms.Get(Platforms.Lift);
+                    if (!deck || Mathf.Abs(world.LiftLevel - Goal) > .05f) return false;
+                    line = "THERE IS NO ROOM TO STAND THERE";
+                    found = Stand(new Vector3(deck.position.x, world.LiftLevel, deck.position.z), 3f, out feet) && world.OnLift(feet);
+                    break;
                 case TeamPlace.Boss: found = Stand(world.Intake, 3.6f, out feet); break;
                 case TeamPlace.DeepEnd:
                     // The spots are sorted by the way from the train. The last one that has room.

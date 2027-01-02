@@ -15,7 +15,12 @@ namespace MineYourBusiness.Core
         CaveIn,     // 0 = with the usual warning, 1 = at once
         Day,        // number of the day
         MonsterHere,   // CaveMonster.Encounter, in front of the one who asks
-        Rights      // 1 = that player becomes an admin too, 0 = no longer. Only the one with the key
+        Rights,     // 1 = that player becomes an admin too, 0 = no longer. Only the one with the key
+        Fly,        // 1 = the one who asks flies through walls, 0 = no longer
+        Speed,      // how fast the one who asks moves, in tenths: 10 = normal
+        Go,         // TeamPlace
+        GoTo,       // the player
+        Bring       // the player, to the one who asks
     }
 
     // The ADMIN page of the team menu (TeamMenu): one person, who has the private key (AdminKey), and whoever that person
@@ -27,6 +32,7 @@ namespace MineYourBusiness.Core
     {
         public const int MostDay = 30;
         public const int LongestMessage = 60;   // signs. A sign takes two bytes at most, so they always fit
+        public const int SlowestTenths = 10, FastestTenths = 50;
         private const float MessageSeconds = 12f;
 
         private struct Admin : INetworkSerializeByMemcpy
@@ -34,6 +40,23 @@ namespace MineYourBusiness.Core
             public ulong Question;
             public ulong Id;       // client id + 1, 0 = the admin is not here
             public ulong A, B, C;  // client id + 1 of those the admin has lent the rights to, 0 = nobody
+
+            public byte Flying;    // one bit for each of the four, in this order
+            public uint Speeds;    // one byte for each of the four: tenths of the normal speed, 0 = normal
+
+            public readonly ulong At(int i) => i switch { 0 => Id, 1 => A, 2 => B, _ => C };
+            public readonly int Find(ulong id) => id == 0 ? -1 : Id == id ? 0 : A == id ? 1 : B == id ? 2 : C == id ? 3 : -1;
+            public readonly bool Flies(int i) => (Flying >> i & 1) != 0;
+            public readonly int Tenths(int i) => (int)(Speeds >> i * 8 & 255u);
+            public void SetFlying(int i, bool on) => Flying = (byte)(on ? Flying | 1 << i : Flying & ~(1 << i));
+            public void SetTenths(int i, int tenths) => Speeds = Speeds & ~(255u << i * 8) | (uint)tenths << i * 8;
+
+            // Who is no admin any more walks like everybody else.
+            public void Ground(int i)
+            {
+                SetFlying(i, false);
+                SetTenths(i, 0);
+            }
 
             public readonly bool Lent(ulong id) => id != 0 && (A == id || B == id || C == id);
             public readonly bool Has(ulong id) => id != 0 && (Id == id || Lent(id));
@@ -50,9 +73,12 @@ namespace MineYourBusiness.Core
 
             public void Take(ulong id)
             {
-                if (A == id) A = 0;
-                if (B == id) B = 0;
-                if (C == id) C = 0;
+                int i = Find(id);
+                if (i < 1) return;
+                Ground(i);
+                if (i == 1) A = 0;
+                else if (i == 2) B = 0;
+                else C = 0;
             }
         }
 
@@ -79,10 +105,14 @@ namespace MineYourBusiness.Core
                 if (now.Question == 0) now.Question = TeamKey.NewQuestion();
                 if (now.Id != 0 && !NetworkManager.ConnectedClients.ContainsKey(now.Id - 1)) now.Id = 0;
                 if (now.Id == 0 && AdminKey.Have) now.Id = NetworkManager.LocalClientId + 1;
-                if (now.Id != before.Id) now.A = now.B = now.C = 0;
-                now.A = Here(now.A);
-                now.B = Here(now.B);
-                now.C = Here(now.C);
+                if (now.Id != before.Id)
+                {
+                    now.A = now.B = now.C = 0;
+                    now.Flying = 0;
+                    now.Speeds = 0;
+                }
+                for (int i = 1; i < 4; i++)
+                    if (now.At(i) != 0 && !NetworkManager.ConnectedClients.ContainsKey(now.At(i) - 1)) now.Take(now.At(i));
                 if (now.Question != before.Question || now.Id != before.Id || now.A != before.A || now.B != before.B || now.C != before.C) admin.Value = now;
                 return;
             }
@@ -91,7 +121,22 @@ namespace MineYourBusiness.Core
             JoinAdminRpc(new FixedString512Bytes(AdminKey.Sign(now.Question, NetworkManager.LocalClientId, GameName)));
         }
 
-        private ulong Here(ulong id) => id != 0 && NetworkManager.ConnectedClients.ContainsKey(id - 1) ? id : 0;
+        // On every machine.
+        private static void AdminChanged(Admin before, Admin now)
+        {
+            for (int i = 0; i < 4; i++) TeamPerks.SetAdmin(i, now.At(i), now.Flies(i), now.Tenths(i) > 0 ? now.Tenths(i) * .1f : 1f);
+        }
+
+        // Host only. True when it was the other way before.
+        private bool AdminFlies(ulong client, bool on)
+        {
+            var now = admin.Value;
+            int at = now.Find(client + 1);
+            if (at < 0 || now.Flies(at) == on) return false;
+            now.SetFlying(at, on);
+            admin.Value = now;
+            return true;
+        }
 
         [Rpc(SendTo.Server)]
         private void JoinAdminRpc(FixedString512Bytes answer, RpcParams rpc = default)
@@ -173,11 +218,68 @@ namespace MineYourBusiness.Core
                     return cave.ServerSummonBefore((CaveMonster.Encounter)number, player, out line);
                 }
                 case AdminAct.Rights: return SetRights(who, number != 0, out line);
+                case AdminAct.Fly:
+                    AdminFlies(client, number != 0);
+                    // Whoever is on the team too may fly because of the other page.
+                    var tools = team.Value;
+                    int seat = tools.Find(client);
+                    if (number == 0 && seat >= 0 && (tools.Perk(seat) & TeamPerk.Fly) != 0)
+                    {
+                        tools.Set(seat, client + 1, tools.Perk(seat) & ~TeamPerk.Fly);
+                        team.Value = tools;
+                    }
+                    line = number != 0 ? "YOU FLY. JUMP = UP, CROUCH = DOWN" : "YOU WALK AGAIN";
+                    return true;
+                case AdminAct.Speed:
+                {
+                    var now = admin.Value;
+                    int at = now.Find(client + 1);
+                    number = Mathf.Clamp(number, SlowestTenths, FastestTenths);
+                    now.SetTenths(at, number);
+                    admin.Value = now;
+                    line = number == SlowestTenths ? "NORMAL SPEED" : "SPEED X" + (number * .1f).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+                    return true;
+                }
+                case AdminAct.Go:
+                case AdminAct.GoTo:
+                {
+                    line = "YOU ARE NOT THERE YET";
+                    var self = PlayerOf(client);
+                    if (self == null || !self.Body) return false;
+                    line = "THAT IS YOU. PICK SOMEBODY IN THE FIRST ROW";
+                    if (act == AdminAct.GoTo && who == client) return false;
+                    return TeamDo(act == AdminAct.Go ? TeamAct.Go : TeamAct.GoTo, number, who, client, self, out line);
+                }
+                case AdminAct.Bring: return BringOne(who, client, out line);
                 case AdminAct.CaveIn: return BringDown(number != 0, out line);
                 case AdminAct.Day: return SetDay(number, out line);
             }
             line = "UNKNOWN WISH";
             return false;
+        }
+
+        private bool BringOne(ulong who, ulong client, out string line)
+        {
+            var me = PlayerOf(client);
+            var other = PlayerOf(who);
+            line = "THAT IS YOU. PICK SOMEBODY IN THE FIRST ROW";
+            if (who == client) return false;
+            line = "WAIT UNTIL THE TRAIN STOPS";
+            if (!Calm || InShift && !GameServices.World.CaveReady) return false;
+            line = "YOU ARE DEAD. REVIVE FIRST";
+            if (me == null || !me.Body || !me.IsAlive) return false;
+            line = "THAT PLAYER IS NOT THERE";
+            if (other == null || !other.Body) return false;
+            line = "THAT PLAYER IS DEAD";
+            if (!other.IsAlive) return false;
+            line = "THAT PLAYER IS IN BED";
+            if (BedOf(who) >= 0) return false;
+            line = "THERE IS NO ROOM BESIDE YOU";
+            if (!Stand(me.Body.position + Facing(me) * Vector3.forward * 1.4f, 2.4f, out var place)) return false;
+            Put(other, place, me.Body.eulerAngles.y + 180f);
+            MessageRpc(new FixedString128Bytes("THE ADMIN HAS BROUGHT YOU HERE"), RpcTarget.Single(who, RpcTargetUse.Temp));
+            line = "HERE THEY ARE";
+            return true;
         }
 
         private bool SetRights(ulong who, bool on, out string line)
